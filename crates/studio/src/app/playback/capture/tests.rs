@@ -10,7 +10,7 @@ use crate::{
     document::Error,
     song::Song,
 };
-use perty_core::units::DeviceSampleRate;
+use perty_core::{midi::MidiChannel, units::DeviceSampleRate};
 use perty_project::{
     authoring::{
         operations::HistoryDirection,
@@ -879,10 +879,9 @@ fn applied_notes_may_overlap_at_one_pitch_without_hanging() -> Result<(), Error>
 #[test]
 fn midi_and_ui_unisons_keep_independent_lengths() -> Result<(), Error> {
     let mut bench = Bench::new(DeviceSampleRate::DVD_QUALITY, 120., 256, TAKE_NOTES, false)?;
-    let a = MidiSlot::available(|_| false).ok_or("first slot")?;
-    let b = MidiSlot::available(|s| s == a)
-        .ok_or("second slot")?
-        .with_channel(perty_core::midi::MidiChannel::new(2)?);
+    let a = MidiSlot::available(MidiChannel::CH1, |_| false).ok_or("first slot")?;
+    let b =
+        MidiSlot::available(MidiChannel::new(2)?, |lane| lane == a.lane).ok_or("second slot")?;
     let key = MidiNote::C4;
     let soft = NoteVelocity::new(UnitValue::try_from(0.25)?);
     for (tick, lane, velocity) in [
@@ -916,7 +915,7 @@ fn midi_and_ui_unisons_keep_independent_lengths() -> Result<(), Error> {
 fn midi_loss_seals_open_notes_and_preserves_a_controller_refusal() -> Result<(), Error> {
     let mut bench = Bench::new(DeviceSampleRate::DVD_QUALITY, 120., 256, TAKE_NOTES, false)?;
     bench.hear(bench.frame(240)?)?;
-    let slot = MidiSlot::available(|_| false).ok_or("slot")?;
+    let slot = MidiSlot::available(MidiChannel::CH1, |_| false).ok_or("slot")?;
     bench.sequence.midi(
         slot,
         MidiNote::C4,
@@ -940,7 +939,7 @@ fn midi_loss_seals_open_notes_and_preserves_a_controller_refusal() -> Result<(),
 #[test]
 fn midi_pedal_edges_do_not_merge_and_focus_loss_only_releases_ui_keys() -> Result<(), Error> {
     let mut bench = Bench::new(DeviceSampleRate::DVD_QUALITY, 120., 256, TAKE_NOTES, false)?;
-    let slot = MidiSlot::available(|_| false).ok_or("slot")?;
+    let slot = MidiSlot::available(MidiChannel::CH1, |_| false).ok_or("slot")?;
     bench.hear(bench.frame(240)?)?;
     bench.sequence.midi(
         slot,

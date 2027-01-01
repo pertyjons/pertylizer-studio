@@ -1,23 +1,18 @@
 //! One accepted gesture and its reports to the UI.
 use super::*;
-use perty_core::units::DeviceSampleRate;
+use perty_core::{midi::MidiChannel, units::DeviceSampleRate};
+use perty_render::owned_patch::jobs::MidiVelocityByte;
 
 pub(super) enum Source {
     Capture(crate::app::analyze::Excerpt),
     Sample(crate::app::samples::Preview),
+    /// With the channel and the velocity of a MIDI key.
     Key(
         InstrumentId,
         MidiNote,
-        Option<(
-            perty_core::midi::MidiChannel,
-            perty_render::owned_patch::jobs::MidiVelocityByte,
-        )>,
+        Option<(MidiChannel, MidiVelocityByte)>,
     ),
-    MapKey(
-        InstrumentId,
-        MidiNote,
-        perty_render::owned_patch::jobs::MidiVelocityByte,
-    ),
+    MapKey(InstrumentId, MidiNote, MidiVelocityByte),
     Pattern(InstrumentId, MidiNote, sequence::Sequence),
     Arrangement {
         repeat: AtomicBool,
@@ -36,9 +31,29 @@ impl Source {
         }
     }
 
+    pub(super) const fn is_midi_key(&self) -> bool {
+        matches!(self, Self::Key(_, _, Some(_)))
+    }
+
+    /// The channel and the velocity that the first key starts with.
+    pub(super) const fn onset(&self) -> (MidiChannel, MidiVelocityByte) {
+        match self {
+            Self::Key(_, _, Some(onset)) => *onset,
+            Self::MapKey(_, _, velocity) => (MidiChannel::CH1, *velocity),
+            _ => (MidiChannel::CH1, MidiVelocityByte::MAX),
+        }
+    }
+
+    pub(super) const fn sequence(&self) -> Option<&sequence::Sequence> {
+        match self {
+            Self::Pattern(_, _, sequence) => Some(sequence),
+            _ => None,
+        }
+    }
+
     /// The worker lets go of the gesture, so a recording that still waits ends.
     pub(super) fn close(&self, reason: &'static str) {
-        if let Self::Pattern(_, _, sequence) = self {
+        if let Some(sequence) = self.sequence() {
             sequence.close(reason);
         }
     }

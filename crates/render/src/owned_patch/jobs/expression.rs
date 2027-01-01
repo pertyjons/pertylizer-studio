@@ -1,7 +1,26 @@
-//! Non-key messages accepted by the live stream, excluding the host-owned pedal.
+//! The MIDI messages that a preview or a loop sends to its live stream.
+use super::MidiVelocityByte;
 use perty_core::midi::{MidiChannel, MidiNote};
 use perty_engine::midi_input::{Midi1Event, Midi1Input};
 
+/// A status byte for `channel`.
+const fn status(kind: u8, channel: MidiChannel) -> u8 {
+    kind | (channel.as_u8() - 1)
+}
+
+pub(super) const fn note_on(
+    channel: MidiChannel,
+    key: MidiNote,
+    velocity: MidiVelocityByte,
+) -> [u8; 3] {
+    [status(0x90, channel), key.as_u8(), velocity.as_u8()]
+}
+
+pub(super) const fn note_off(channel: MidiChannel, key: MidiNote) -> [u8; 3] {
+    [status(0x80, channel), key.as_u8(), 0]
+}
+
+/// A message that is no key, excluding the pedal, which belongs to the host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[must_use]
 pub struct MidiExpression([u8; 3], MidiChannel);
@@ -19,6 +38,7 @@ impl MidiExpression {
         }
     }
 
+    /// Whether the value outlives the keys that sound now.
     pub const fn persistent(self) -> bool {
         self.0[0] & 0xf0 != 0xa0
     }
@@ -26,11 +46,19 @@ impl MidiExpression {
         self.1
     }
     pub const fn reset(channel: MidiChannel) -> Self {
-        Self([0xb0 | (channel.as_u8() - 1), 121, 0], channel)
+        Self([status(0xb0, channel), 121, 0], channel)
+    }
+    #[must_use]
+    pub fn is_reset(self) -> bool {
+        self == Self::reset(self.1)
     }
 
-    /// Only consecutive updates to one address can replace one another.
+    /// Whether `previous` has no effect once this message follows it. A reset replaces
+    /// every message of its channel, and another message only the one to the same address.
     pub fn replaces(self, previous: Self) -> bool {
+        if self.is_reset() {
+            return self.1 == previous.1;
+        }
         let [status, first, _] = self.0;
         status == previous.0[0]
             && match status & 0xf0 {

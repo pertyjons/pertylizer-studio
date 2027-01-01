@@ -164,7 +164,7 @@ impl PatternLoopPlayback {
                         }
                         match self.try_queue_seq(
                             at,
-                            [0x90, edge.mapped_key.as_u8(), edge.velocity.as_u8()],
+                            note_on(MidiChannel::CH1, edge.mapped_key, edge.velocity),
                             edge.mapped_key,
                             edge.articulation,
                         )? {

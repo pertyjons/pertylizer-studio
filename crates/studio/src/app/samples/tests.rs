@@ -296,7 +296,7 @@ fn echoing_map_plays_the_bound_patch_at_the_requested_velocity() -> Result<(), E
         DeviceSampleRate::DVD_QUALITY,
         CutoffControls::Available,
     )?;
-    plan.press_at(velocity)?;
+    plan.press_at(perty_core::midi::MidiChannel::CH1, velocity)?;
     let mut pcm = [0.; 512];
     plan.render(&mut pcm)?;
     assert_eq!(

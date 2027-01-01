@@ -1,10 +1,12 @@
 //! ALSA Sequencer frames MIDI messages. Only this worker reads the nonblocking port.
 use super::*;
 use alsa::seq::{
-    Addr, ClientIter, Connect, EvNote, Event, EventType, PortCap, PortIter, PortSubscribe,
+    Addr, ClientIter, Connect, EvCtrl, EvNote, Event, EventType, PortCap, PortIter, PortSubscribe,
     PortType, Seq,
 };
-use std::time::Duration;
+use perty_engine::midi_input::{Midi1Event, Midi1Input};
+use perty_project::sampling::UnitValue;
+use std::io::ErrorKind;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Port {
@@ -83,24 +85,19 @@ impl Reader {
     ) -> Result<(), String> {
         let mut input = self.seq.input();
         let mut counts = Counts::default();
+        // The last controllers that were sent, while nothing has come after them.
         let mut last: Option<Pending> = None;
         while !stop.load(Ordering::Acquire) {
             let event = match input.event_input() {
                 Ok(event) => event,
-                Err(error)
-                    if std::io::Error::from_raw_os_error(error.errno()).kind()
-                        == std::io::ErrorKind::WouldBlock =>
-                {
-                    std::thread::park_timeout(Duration::from_millis(1));
-                    continue;
-                }
-                Err(error)
-                    if std::io::Error::from_raw_os_error(error.errno()).kind()
-                        == std::io::ErrorKind::Interrupted =>
-                {
-                    continue;
-                }
-                Err(error) => return Err(error.to_string()),
+                Err(error) => match std::io::Error::from_raw_os_error(error.errno()).kind() {
+                    ErrorKind::WouldBlock => {
+                        std::thread::park_timeout(Duration::from_millis(1));
+                        continue;
+                    }
+                    ErrorKind::Interrupted => continue,
+                    _ => return Err(error.to_string()),
+                },
             };
             if event.get_type() == EventType::PortUnsubscribed
                 && event.get_data::<Connect>() == Some(self.route)
@@ -110,134 +107,125 @@ impl Reader {
             if event.get_source() != self.route.sender {
                 continue;
             }
-            if let Some(mut note) = decode(&event, &mut counts) {
-                note.monitored = monitor.deliver(destination, note.input)?;
-                let previous = last.take();
-                if let Message::Control(_, event) = note.input
-                    && note.monitored.is_none()
-                {
-                    if let Some(message) = expression(event) {
-                        if Mode::from_event(event).is_none()
-                            && let Some(ref pending) = previous
-                            && let Some(value) = pending
-                                .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                                .as_mut()
+            let Some(message) = decode(&event, &mut counts) else {
+                continue;
+            };
+            let at = Instant::now();
+            let monitored = monitor.deliver(destination, message)?;
+            let previous = last.take();
+            let delivery = match (monitored, message) {
+                (Some(report), _) => Delivery::Report(report),
+                (None, Message::Key(edge)) => Delivery::Key {
+                    edge,
+                    pedal: destination.pedal(edge.channel),
+                    controls: if edge.velocity.is_some() {
+                        destination.controls()
+                    } else {
+                        Vec::new()
+                    },
+                },
+                (None, Message::Control(channel, event)) => {
+                    let mode = Mode::from_event(event);
+                    let message = expression(event);
+                    if mode.is_none() {
+                        let Some(message) = message else {
+                            continue;
+                        };
+                        if let Some(pending) = previous
+                            && pending.merge(message)
                         {
-                            sequence::merge(value, message);
-                            last = Some(pending.clone());
+                            last = Some(pending);
                             continue;
                         }
-                        note.pending = Some(Arc::new(std::sync::Mutex::new(Some(vec![message]))));
-                        if Mode::from_event(event).is_none() {
-                            last = note.pending.clone();
-                        }
-                    } else if Mode::from_event(event).is_none() {
-                        continue;
+                    }
+                    let pending = message.map(Pending::new);
+                    if mode.is_none() {
+                        last.clone_from(&pending);
+                    }
+                    Delivery::Control {
+                        channel,
+                        mode,
+                        pending,
                     }
                 }
-                if let Message::Key(key) = note.input {
-                    note.pedal = destination.pedal(key.channel());
-                    if note.monitored.is_none()
-                        && matches!(
-                            key.event(),
-                            perty_engine::midi_input::Midi1Event::NoteOn { .. }
-                        )
-                    {
-                        note.controls = destination.controls();
-                    }
-                }
-                let monitored = note.monitored.is_some();
-                match events.send(note) {
-                    Ok(()) => {}
-                    Err(pert_ui::SendError::Closed(_)) => break,
-                    Err(pert_ui::SendError::Full(_)) if monitored => continue,
-                    Err(pert_ui::SendError::Full(_)) => return Err("MIDI input full".into()),
-                }
+            };
+            let note = Note {
+                delivery,
+                at,
+                counts,
+            };
+            match events.send(note) {
+                Ok(()) => {}
+                Err(pert_ui::SendError::Closed(_)) => break,
+                // The loop has the message. Only its report is lost.
+                Err(pert_ui::SendError::Full(_)) if monitored.is_some() => {}
+                Err(pert_ui::SendError::Full(_)) => return Err("MIDI input full".into()),
             }
         }
         Ok(())
     }
 }
 
-fn decode(event: &Event<'_>, counts: &mut Counts) -> Option<Note> {
-    let status = match event.get_type() {
+fn decode(event: &Event<'_>, counts: &mut Counts) -> Option<Message> {
+    let message = match event.get_type() {
+        EventType::Noteon => key(event, 0x90),
+        EventType::Noteoff => key(event, 0x80),
         EventType::Controller
         | EventType::Pitchbend
         | EventType::Chanpress
-        | EventType::Keypress => {
-            let Some(input) = control(event) else {
-                counts.invalid = counts.invalid.saturating_add(1);
-                return None;
-            };
-            return Some(Note {
-                controls: Vec::new(),
-                pending: None,
-                pedal: false,
-                monitored: None,
-                input,
-                at: Instant::now(),
-                counts: *counts,
-            });
-        }
-        EventType::Noteon => 0x90,
-        EventType::Noteoff => 0x80,
+        | EventType::Keypress => control(event),
         _ => {
             counts.unsupported = counts.unsupported.saturating_add(1);
             return None;
         }
     };
-    let data = event.get_data::<EvNote>()?;
-    if data.channel < 16
-        && let Ok(input) = Midi1Input::from_bytes([status | data.channel, data.note, data.velocity])
-    {
-        return Some(Note {
-            controls: Vec::new(),
-            pending: None,
-            pedal: false,
-            monitored: None,
-            input: Message::Key(input),
-            at: std::time::Instant::now(),
-            counts: *counts,
-        });
+    if message.is_none() {
+        counts.invalid = counts.invalid.saturating_add(1);
     }
-    counts.invalid = counts.invalid.saturating_add(1);
-    None
+    message
 }
 
-#[cfg(test)]
-mod tests;
+fn key(event: &Event<'_>, status: u8) -> Option<Message> {
+    let data = event.get_data::<EvNote>()?;
+    let channel = MidiChannel::from_zero_based(data.channel).ok()?;
+    let input = Midi1Input::from_bytes([status | data.channel, data.note, data.velocity]).ok()?;
+    let (key, velocity) = match input.event() {
+        Midi1Event::NoteOn { key, velocity } => {
+            let velocity = UnitValue::try_from(velocity.as_f32()).ok()?;
+            (key, Some(NoteVelocity::new(velocity)))
+        }
+        Midi1Event::KeyRelease { key, .. } => (key, None),
+        _ => return None,
+    };
+    Some(Message::Key(KeyEdge {
+        channel,
+        key,
+        velocity,
+    }))
+}
 
 fn control(event: &Event<'_>) -> Option<Message> {
+    let byte = |value: i32| u8::try_from(value).ok().filter(|byte| *byte <= 127);
     let (channel, status, data1, data2) = if event.get_type() == EventType::Keypress {
-        let d = event.get_data::<EvNote>()?;
-        (d.channel, 0xa0, d.note, d.velocity)
+        let data = event.get_data::<EvNote>()?;
+        let pressure = byte(data.velocity.into())?;
+        (data.channel, 0xa0, byte(data.note.into())?, pressure)
     } else {
-        let d = event.get_data::<alsa::seq::EvCtrl>()?;
-        match event.get_type() {
-            EventType::Controller => (
-                d.channel,
-                0xb0,
-                u8::try_from(d.param).ok()?,
-                u8::try_from(d.value).ok()?,
-            ),
-            EventType::Chanpress => (d.channel, 0xd0, u8::try_from(d.value).ok()?, 0),
+        let data = event.get_data::<EvCtrl>()?;
+        let (status, data1, data2) = match event.get_type() {
+            EventType::Controller => {
+                let number = byte(i32::try_from(data.param).ok()?)?;
+                (0xb0, number, byte(data.value)?)
+            }
+            EventType::Chanpress => (0xd0, byte(data.value)?, 0),
             EventType::Pitchbend => {
-                let raw = d.value.checked_add(8192)?;
-                (
-                    d.channel,
-                    0xe0,
-                    u8::try_from(raw & 127).ok()?,
-                    u8::try_from(raw >> 7).ok()?,
-                )
+                let raw = data.value.checked_add(8192)?;
+                (0xe0, byte(raw & 127)?, byte(raw >> 7)?)
             }
             _ => return None,
-        }
+        };
+        (data.channel, status, data1, data2)
     };
-    if data1 > 127 || data2 > 127 {
-        return None;
-    }
-    let ch = MidiChannel::from_zero_based(channel).ok()?;
     let event = if status == 0xb0 && data1 == 64 {
         CaptureSourceEvent::SustainPedal {
             pressed: data2 >= 64,
@@ -249,5 +237,9 @@ fn control(event: &Event<'_>) -> Option<Message> {
             data2,
         }
     };
-    Some(Message::Control(ch, event))
+    let channel = MidiChannel::from_zero_based(channel).ok()?;
+    Some(Message::Control(channel, event))
 }
+
+#[cfg(test)]
+mod tests;

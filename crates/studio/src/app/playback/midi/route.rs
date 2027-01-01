@@ -1,229 +1,196 @@
 //! Pair physical releases with the gesture that accepted the press.
 use super::*;
-use perty_core::midi::MidiChannel;
-use perty_engine::midi_input::Midi1Event;
-use perty_project::{document::MidiChannelSelection, notes::NoteVelocity, sampling::UnitValue};
+use crate::app::keyboard::note_name;
 use perty_render::owned_patch::jobs::MidiVelocityByte;
+use sequence::{Input, MidiSlot};
 
-struct Down {
-    latched: bool,
-    channel: MidiChannel,
-    key: MidiNote,
-    target: std::sync::Weak<Press>,
-}
+/// More keys than this would hide a lost release.
+const KEYS: usize = 128;
 
 #[derive(Default)]
 pub(super) struct Held {
-    down: Vec<Down>,
+    /// A refused key has no target. It is kept, so that its release ends no other press.
+    down: Holds<Weak<Press>>,
     pedals: BTreeSet<MidiChannel>,
-    preview: std::sync::Weak<Press>,
-    filter: Option<MidiChannelSelection>,
+    preview: Option<Target>,
 }
 impl Held {
     pub(super) fn clear(&mut self) {
         self.pedals.clear();
-        self.filter = None;
-        if let Some(press) = std::mem::take(&mut self.preview).upgrade() {
+        if let Some((press, _)) = self.preview.take()
+            && let Some(press) = press.upgrade()
+        {
             press.keys.retire();
         }
-        while !self.down.is_empty() {
-            self.release(0);
+        while !self.down.0.is_empty() {
+            let held = self.down.0.remove(0);
+            self.release(&held);
         }
     }
 
+    /// Returns false when the preview has no room for the message.
     pub(super) fn expression(&mut self, message: MidiExpression) -> bool {
-        if let Some(p) = self.preview.upgrade()
-            && !p.stopped()
-        {
-            if message == MidiExpression::reset(message.channel()) {
-                p.keys.retire();
-            } else if matches!(self.filter,Some(MidiChannelSelection::Channel(ch)) if ch!=message.channel())
-            {
-                return true;
-            }
-            if !p.released() {
-                return p.keys.expression(message);
-            }
+        let Some((press, selection)) = &self.preview else {
+            return true;
+        };
+        let Some(press) = press.upgrade().filter(|press| !press.stopped()) else {
+            return true;
+        };
+        if message.is_reset() {
+            press.keys.retire();
+        } else if !selection.accepts(message.channel()) {
+            return true;
         }
-        true
+        press.released() || press.keys.expression(message)
     }
 
     pub(super) fn mode(&mut self, channel: MidiChannel, mode: Mode) {
-        if let Some(p) = self.preview.upgrade() {
-            p.keys.barrier();
+        if let Some((press, _)) = &self.preview
+            && let Some(press) = press.upgrade()
+        {
+            press.keys.barrier();
         }
         mode.apply(channel, &mut self.pedals);
-        let mut i = 0;
-        while let Some(d) = self.down.get_mut(i) {
-            if d.channel == channel && mode.release(&mut d.latched, self.pedals.contains(&channel))
-            {
-                self.release(i);
-            } else {
-                i += 1;
-            }
+        let pedal = self.pedals.contains(&channel);
+        while let Some(held) = self.down.take_ended(channel, mode, pedal) {
+            self.release(&held);
         }
     }
-    fn release(&mut self, index: usize) {
-        let down = self.down.remove(index);
-        let Some(press) = down.target.upgrade() else {
+
+    /// Ends a key that has been taken out. The preview ends with its last key.
+    fn release(&self, held: &Hold<Weak<Press>>) {
+        let Some(press) = held.target.upgrade() else {
             return;
         };
         if press.stopped() || press.released() {
             return;
         }
-        if let Source::Key(_, _, Some(_)) = &press.source {
-            let mut others = self
-                .down
-                .iter()
-                .filter(|d| d.target.ptr_eq(&down.target))
-                .peekable();
-            if others.peek().is_none() {
-                press.release.store(true, Ordering::Release);
-            } else if !others.any(|d| d.key == down.key && d.channel == down.channel) {
-                press.keys.push(|| sequence::Input {
-                    lane: Some(sequence::MidiSlot::preview(down.channel)),
-                    key: down.key,
-                    velocity: None,
-                    at: None,
-                });
-            }
+        let mut others = self
+            .down
+            .0
+            .iter()
+            .filter(|other| other.target.ptr_eq(&held.target))
+            .peekable();
+        if others.peek().is_none() {
+            press.release.store(true, Ordering::Release);
+        } else if !others.any(|other| other.key == held.key && other.channel == held.channel) {
+            push(&press, held.channel, held.key, None);
         }
     }
 
+    /// Plays an edge through a preview, and says what it did. Returns none when the input
+    /// must be reset.
     pub(super) fn play(
         &mut self,
         session: &Session,
-        input: Midi1Input,
+        edge: KeyEdge,
         pedal: bool,
         controls: &[MidiExpression],
     ) -> Result<Option<String>, RuntimeError> {
-        let player = &session.audition;
-        let channel = input.channel();
-        let (key, velocity) = match input.event() {
-            Midi1Event::KeyRelease { key, .. } => {
-                if let Some(i) = self
-                    .down
-                    .iter()
-                    .position(|d| !d.latched && d.key == key && d.channel == channel)
-                {
-                    if pedal && self.down[i].target.strong_count() > 0 {
-                        self.down[i].latched = true;
-                    } else {
-                        self.release(i);
-                    }
+        let KeyEdge {
+            channel,
+            key,
+            velocity,
+        } = edge;
+        let Some(velocity) = velocity else {
+            if let Some(index) = self.down.pressed(channel, key) {
+                let held = &mut self.down.0[index];
+                if pedal && held.target.strong_count() > 0 {
+                    held.latched = true;
+                } else {
+                    let held = self.down.0.remove(index);
+                    self.release(&held);
                 }
-                return Ok(Some(format!(
-                    "{} up",
-                    super::super::super::keyboard::note_name(key)
-                )));
             }
-            Midi1Event::NoteOn { key, velocity } => (key, velocity),
-            _ => return Ok(Some("Unsupported controller".into())),
+            return Ok(Some(format!("{} up", note_name(key))));
         };
-        while let Some(i) = self
-            .down
-            .iter()
-            .position(|d| d.latched && d.key == key && d.channel == channel)
-        {
-            self.release(i);
+        while let Some(held) = self.down.take_latched(channel, key) {
+            self.release(&held);
         }
+        let player = &session.audition;
         let current =
             player.state.current.borrow().clone().filter(|p| {
                 !p.released() && !p.stopped() && !matches!(p.source, Source::MapKey(..))
             });
-        let target = match current.as_deref().map(|p| &p.source) {
+        // The instrument of the preview that the key can join.
+        let joined = match current.as_deref().map(|p| &p.source) {
             Some(Source::Pattern(..)) => return Ok(Some("Loop changed".into())),
             Some(Source::Arrangement { .. }) => return Ok(Some("Arrangement playing".into())),
-            Some(Source::Key(_, _, Some(_))) | None => session.instruments.target().get()?,
-            _ => return Ok(Some("Another preview is active".into())),
+            Some(Source::Key(active, _, Some(_))) => Some(*active),
+            Some(_) => return Ok(Some("Another preview is active".into())),
+            None => None,
         };
-        let Some(id) = target else {
+        let Some(id) = session.instruments.target().get()? else {
             return Ok(Some("Select an instrument".into()));
         };
         let snapshot = player.state.snapshot.borrow().clone();
-        let Some(instrument) = snapshot
-            .document()
-            .data()
-            .instruments
-            .iter()
-            .find(|i| i.id == id)
-        else {
+        let instruments = &snapshot.document().data().instruments;
+        let Some(instrument) = instruments.iter().find(|i| i.id == id) else {
             return Ok(Some("Instrument unavailable".into()));
         };
-        if matches!(instrument.performance.midi_channel,MidiChannelSelection::Channel(c) if c!=channel)
-        {
+        let selection = instrument.performance.midi_channel;
+        if !selection.accepts(channel) {
             return Ok(Some("Channel filtered".into()));
         }
-        if self.down.len() >= 128 {
+        if self.down.0.len() >= KEYS {
             return Ok(None);
         }
-        self.down.push(Down {
-            latched: false,
+        self.down.0.push(Hold {
             channel,
             key,
-            target: Default::default(),
+            latched: false,
+            target: Weak::new(),
         });
         if !player.audio().get()? && !player.taking() {
             return Ok(Some("Audio output off".into()));
         }
-        let Ok(value) = UnitValue::try_from(velocity.as_f32()) else {
-            return Ok(Some("Invalid velocity".into()));
-        };
-        let velocity = NoteVelocity::new(value);
-        let reason = player.refusal(id, key);
-        if let Some(press) = current.as_ref() {
-            match &press.source {
-                Source::Key(active, _, Some(_)) if *active == id => {
-                    if let Some(reason) = reason {
-                        return Ok(Some(reason));
-                    }
-                    press.keys.push(|| sequence::Input {
-                        lane: Some(sequence::MidiSlot::preview(channel)),
-                        key,
-                        velocity: Some(velocity),
-                        at: None,
-                    });
-                }
-                _ => return Ok(Some("Release the previous instrument".into())),
-            }
+        if joined.is_some_and(|active| active != id) {
+            return Ok(Some("Release the previous instrument".into()));
+        }
+        if let Some(reason) = player.refusal(id, key) {
+            return Ok(Some(reason));
+        }
+        let starts = current.is_none();
+        let press = if let Some(press) = current {
+            push(&press, channel, key, Some(velocity));
+            Some(press)
         } else {
-            if let Some(reason) = reason {
-                return Ok(Some(reason));
-            }
             let Some(byte) = MidiVelocityByte::from_note_velocity(velocity) else {
                 return Ok(Some("Silent velocity".into()));
             };
             if !player.start(Source::Key(id, key, Some((channel, byte))))? {
                 return Ok(Some("Preview busy".into()));
             }
-        }
-        if let Some(down) = self.down.last_mut()
-            && let Some(press) = player.state.current.borrow().as_ref()
+            player.state.current.borrow().clone()
+        };
+        if let Some(press) = press
+            && let Some(held) = self.down.0.last_mut()
         {
-            down.target = Arc::downgrade(press);
-            self.preview = down.target.clone();
-            self.filter = Some(instrument.performance.midi_channel);
-            if current.is_none() {
+            held.target = Arc::downgrade(&press);
+            self.preview = Some((held.target.clone(), selection));
+            if starts {
                 for &message in controls {
-                    let ch = message.channel();
-                    if matches!(instrument.performance.midi_channel,MidiChannelSelection::Channel(c) if c!=ch)
-                    {
-                        continue;
-                    }
-                    if !press.keys.expression(message) {
+                    if selection.accepts(message.channel()) && !press.keys.expression(message) {
                         return Ok(None);
                     }
                 }
             }
         }
-        Ok(Some(reason.unwrap_or_else(|| {
-            format!(
-                "{} · Instrument {}",
-                super::super::super::keyboard::note_name(key),
-                id.as_u64()
-            )
-        })))
+        Ok(Some(format!(
+            "{} · Instrument {}",
+            note_name(key),
+            id.as_u64()
+        )))
     }
+}
+
+fn push(press: &Press, channel: MidiChannel, key: MidiNote, velocity: Option<NoteVelocity>) {
+    press.keys.push(|| Input {
+        midi: Some(MidiSlot::preview(channel)),
+        key,
+        velocity,
+        at: None,
+    });
 }
 
 #[cfg(test)]

@@ -398,7 +398,7 @@ fn a_stop_without_a_take_leaves_nothing_behind() -> Result<(), Error> {
     let keys = Keys::default();
     let press = || -> Result<Input, Error> {
         Ok(Input {
-            lane: None,
+            midi: None,
             key: MidiNote::new(60)?,
             velocity: None,
             at: None,
@@ -435,7 +435,7 @@ fn the_time_of_a_key_is_read_while_the_worker_cannot_take_the_queue() -> Result<
     keys.push(|| {
         held += u8::from(keys.0.try_lock().is_err());
         Input {
-            lane: None,
+            midi: None,
             key,
             velocity: None,
             at: None,
@@ -474,7 +474,7 @@ fn a_loss_of_warnings_or_shown_keys_is_told() -> Result<(), Error> {
     let mut cursor = Cursor::new(&snapshot);
     for count in 1..=MONITOR_CAPACITY + 1 {
         let input = Input {
-            lane: None,
+            midi: None,
             key: MidiNote::C4,
             velocity: Some(NoteVelocity::new(perty_project::sampling::UnitValue::MAX)),
             at: Some(FrameCount::ZERO),
@@ -540,6 +540,7 @@ fn midi_chord_velocity_and_release_reach_preview_and_loop() -> Result<(), Error>
     )?;
     loud.press()?;
     loud.add_key(
+        MidiChannel::CH1,
         MidiNote::new(67)?,
         perty_render::owned_patch::jobs::MidiVelocityByte::MAX,
     )?;
@@ -559,13 +560,8 @@ fn midi_chord_velocity_and_release_reach_preview_and_loop() -> Result<(), Error>
         };
         assert_eq!(input.channel().as_u8(), 16);
         assert!(
-            super::super::worker::chord_edge(
-                &mut preview,
-                perty_core::midi::MidiChannel::CH1,
-                key,
-                velocity
-            )?
-            .is_none()
+            super::super::worker::chord_edge(&mut preview, MidiChannel::CH1, key, velocity)?
+                .is_none()
         );
         preview.render(&mut pcm)?;
         if velocity.is_some() {
@@ -625,7 +621,6 @@ fn two_monitored_presses_of_the_same_key_need_two_releases() -> Result<(), Error
 
 #[test]
 fn midi_sweeps_coalesce_between_keys_and_pedal_edges() {
-    use perty_render::owned_patch::jobs::MidiExpression;
     let keys = Keys::default();
     let sweep = |status| {
         for high in 0..=127 {
@@ -638,7 +633,7 @@ fn midi_sweeps_coalesce_between_keys_and_pedal_edges() {
     keys.barrier();
     sweep(0xe0);
     keys.push(|| Input {
-        lane: None,
+        midi: None,
         key: MidiNote::C4,
         velocity: None,
         at: None,
@@ -650,13 +645,12 @@ fn midi_sweeps_coalesce_between_keys_and_pedal_edges() {
     assert_eq!(steps.len(), 5);
     assert!(matches!(steps[2], Step::Key(_)));
     assert!(
-        matches!(&steps[4],Step::Expression(batch) if batch[1]==MidiExpression::reset(perty_core::midi::MidiChannel::new(2).unwrap()))
+        matches!(&steps[4],Step::Expression(batch) if batch[1]==MidiExpression::reset(MidiChannel::new(2).unwrap()))
     );
 }
 
 #[test]
 fn alternating_controls_keep_their_last_values_and_leave_room_for_release() {
-    use perty_render::owned_patch::jobs::MidiExpression;
     let keys = Keys::default();
     for value in 0..=127 {
         for bytes in [[0xe0, 0, value], [0xb0, 1, value], [0xd0, value, 0]] {
@@ -671,7 +665,6 @@ fn alternating_controls_keep_their_last_values_and_leave_room_for_release() {
 
 #[test]
 fn reset_and_overflow_both_survive_regardless_of_order() {
-    use perty_render::owned_patch::jobs::MidiExpression;
     for reset_first in [true, false] {
         let keys = Keys::default();
         assert!(keys.expression(MidiExpression::from_bytes([0xe0, 127, 127]).unwrap()));
@@ -680,7 +673,7 @@ fn reset_and_overflow_both_survive_regardless_of_order() {
         }
         for _ in 0..=MONITOR_CAPACITY {
             keys.push(|| Input {
-                lane: None,
+                midi: None,
                 key: MidiNote::C4,
                 velocity: None,
                 at: None,
@@ -691,7 +684,7 @@ fn reset_and_overflow_both_survive_regardless_of_order() {
         }
         let steps = keys.take().unwrap();
         assert!(
-            matches!(&steps[..],[Step::Expression(batch),Step::Overflow(_)] if batch==&[MidiExpression::reset(perty_core::midi::MidiChannel::CH1)])
+            matches!(&steps[..],[Step::Expression(batch),Step::Overflow(_)] if batch==&[MidiExpression::reset(MidiChannel::CH1)])
         );
     }
 }

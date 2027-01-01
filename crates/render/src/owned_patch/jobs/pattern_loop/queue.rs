@@ -67,7 +67,7 @@ impl PatternLoopPlayback {
         let key = note.mapped_key;
         let next = self.seq_serial.next()?;
         let id = AuditionId::new(self.seq_source, next.as_u64()).map_err(rendering)?;
-        let input = Midi1Input::from_bytes([0x80, key.as_u8(), 0]).map_err(rendering)?;
+        let input = Midi1Input::from_bytes(note_off(MidiChannel::CH1, key)).map_err(rendering)?;
         match self.stream.queue_release_for(id, at, input, note.onset_id) {
             Ok(()) => {
                 self.seq_serial = next;
@@ -98,17 +98,8 @@ impl PatternLoopPlayback {
             }
         }
         let mut mon_error = None;
-        while let Some(&(channel, key)) = self.pending_monitor_releases.last() {
-            match self.try_queue_monitor(
-                at,
-                channel,
-                [
-                    0x80 | (channel.unwrap_or(MidiChannel::CH1).as_u8() - 1),
-                    key.as_u8(),
-                    0,
-                ],
-                key,
-            ) {
+        while let Some(&key) = self.pending_monitor_releases.last() {
+            match self.try_queue_monitor_release(at, key) {
                 Ok(QueueOutcome::Queued(_)) => {
                     let _ = self.pending_monitor_releases.pop();
                 }

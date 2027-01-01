@@ -21,23 +21,27 @@ fn releases_belong_to_the_original_preview_and_wait_for_unisons() {
             load: Default::default(),
         })
     };
+    let release_first = |keys: &mut Held| {
+        let held = keys.down.0.remove(0);
+        keys.release(&held);
+    };
     let old = preview();
     let current = preview();
-    let down = |press: &Arc<Press>, channel| Down {
+    let down = |press: &Arc<Press>, channel| Hold {
         latched: false,
         channel: MidiChannel::new(channel).unwrap(),
         key: MidiNote::C4,
         target: Arc::downgrade(press),
     };
     let mut keys = Held {
-        preview: Arc::downgrade(&current),
-        down: vec![down(&old, 1), down(&current, 1), down(&current, 2)],
+        preview: Some((Arc::downgrade(&current), MidiChannelSelection::Omni {})),
+        down: Holds(vec![down(&old, 1), down(&current, 1), down(&current, 2)]),
         ..Default::default()
     };
-    keys.release(0);
+    release_first(&mut keys);
     assert!(old.released());
     assert!(!current.released());
-    keys.release(0);
+    release_first(&mut keys);
     assert_eq!(current.keys.take().unwrap().len(), 1);
     assert!(!current.released());
     keys.clear();
@@ -46,7 +50,7 @@ fn releases_belong_to_the_original_preview_and_wait_for_unisons() {
     assert!(!current.keys.reusable());
     let tail = preview();
     tail.release.store(true, Ordering::Release);
-    keys.preview = Arc::downgrade(&tail);
+    keys.preview = Some((Arc::downgrade(&tail), MidiChannelSelection::Omni {}));
     assert!(keys.expression(MidiExpression::reset(MidiChannel::CH1)));
     assert!(!tail.keys.reusable());
 }
@@ -55,28 +59,28 @@ fn releases_belong_to_the_original_preview_and_wait_for_unisons() {
 fn sustain_and_channel_mode_messages_only_release_their_own_keys() {
     let one = MidiChannel::new(1).unwrap();
     let two = MidiChannel::new(2).unwrap();
-    let down = |channel, latched| Down {
+    let down = |channel, latched| Hold {
         key: MidiNote::C4,
         channel,
         latched,
         target: Default::default(),
     };
     let mut keys = Held {
-        down: vec![down(one, true), down(one, false), down(two, true)],
+        down: Holds(vec![down(one, true), down(one, false), down(two, true)]),
         pedals: BTreeSet::from([one, two]),
         ..Default::default()
     };
     keys.mode(one, Mode::Sustain(false));
-    assert_eq!(keys.down.len(), 2);
-    assert!(!keys.down[0].latched);
+    assert_eq!(keys.down.0.len(), 2);
+    assert!(!keys.down.0[0].latched);
     keys.mode(one, Mode::Sustain(true));
     keys.mode(one, Mode::AllNotesOff);
-    assert!(keys.down[0].latched);
+    assert!(keys.down.0[0].latched);
     keys.mode(one, Mode::Reset);
-    assert_eq!(keys.down.len(), 1);
-    assert_eq!(keys.down[0].channel, two);
+    assert_eq!(keys.down.0.len(), 1);
+    assert_eq!(keys.down.0[0].channel, two);
     keys.mode(two, Mode::AllSoundOff);
-    assert!(keys.down.is_empty());
+    assert!(keys.down.0.is_empty());
     assert!(keys.pedals.contains(&two));
     keys.clear();
     assert!(keys.pedals.is_empty());

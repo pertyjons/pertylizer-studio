@@ -93,7 +93,7 @@ impl Controller {
             && (velocity.is_some() || !press.latch)
         {
             press.keys.push(|| sequence::Input {
-                lane: None,
+                midi: None,
                 key: note,
                 velocity,
                 at: None,
@@ -183,7 +183,7 @@ impl Controller {
             )
         });
         // The worker takes the next key only once the previous release has rendered.
-        let queued_midi = matches!(source, Source::Key(_, _, Some(_)))
+        let queued_midi = source.is_midi_key()
             && state
                 .current
                 .borrow()

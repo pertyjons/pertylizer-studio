@@ -1,4 +1,5 @@
 use super::*;
+use perty_project::sampling::UnitValue;
 
 #[test]
 fn old_releases_and_events_after_failure_go_back_to_audition() -> Result<(), crate::document::Error>
@@ -43,6 +44,13 @@ fn old_releases_and_events_after_failure_go_back_to_audition() -> Result<(), cra
         )
     };
     assert_eq!(monitor.deliver(&target, bend(127))?, None);
+    let edge = |velocity| {
+        Message::Key(KeyEdge {
+            channel,
+            key: MidiNote::C4,
+            velocity,
+        })
+    };
     target.update(&p, &snapshot);
     let Source::Pattern(_, _, sequence) = &p.source else {
         panic!("pattern")
@@ -57,9 +65,9 @@ fn old_releases_and_events_after_failure_go_back_to_audition() -> Result<(), cra
     sequence.drain()?;
     target.resume();
     assert_eq!(sequence.drain()?, 1);
-    let release = Message::Key(Midi1Input::from_bytes([0x80, 60, 0])?);
+    let release = edge(None);
     assert_eq!(monitor.deliver(&target, release)?, None);
-    let key = Message::Key(Midi1Input::from_bytes([0x90, 60, 80])?);
+    let key = edge(Some(NoteVelocity::new(UnitValue::MAX)));
     assert!(monitor.deliver(&target, key)?.is_some());
 
     assert!(target.pedal(channel));

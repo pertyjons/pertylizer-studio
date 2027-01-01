@@ -2,7 +2,10 @@ use crate::{
     document::{Error, open_core},
     song::Song,
 };
-use perty_core::{midi::MidiNote, units::DeviceSampleRate};
+use perty_core::{
+    midi::{MidiChannel, MidiNote},
+    units::DeviceSampleRate,
+};
 use perty_engine::host::live::UpdateVersion;
 use perty_project::{
     authoring::revision::ProjectSnapshot,
@@ -122,6 +125,7 @@ fn rapid_tap_and_retrigger_do_not_leak_a_hold() -> Result<(), Error> {
     assert!(
         preview
             .press_key(
+                MidiChannel::CH1,
                 MidiNote::new(72)?,
                 perty_render::owned_patch::jobs::MidiVelocityByte::MAX
             )
@@ -133,6 +137,7 @@ fn rapid_tap_and_retrigger_do_not_leak_a_hold() -> Result<(), Error> {
     assert!(preview.released());
     for key in [69, 72, 69] {
         preview.press_key(
+            MidiChannel::CH1,
             MidiNote::new(key)?,
             perty_render::owned_patch::jobs::MidiVelocityByte::MAX,
         )?;

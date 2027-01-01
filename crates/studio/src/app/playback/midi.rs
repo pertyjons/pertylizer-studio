@@ -2,14 +2,19 @@
 mod linux;
 mod monitor;
 mod pedal;
-pub(super) use monitor::Destination;
-use pedal::Mode;
 mod route;
 use super::*;
 use crate::app::Session;
 use linux::{Port, Reader};
-use perty_engine::midi_input::Midi1Input;
-use std::time::Instant;
+pub(super) use monitor::Destination;
+use pedal::{Hold, Holds, Mode};
+use perty_core::midi::MidiChannel;
+use perty_project::{document::MidiChannelSelection, notes::NoteVelocity};
+use perty_render::owned_patch::jobs::{CaptureSourceEvent, MidiExpression};
+use std::{
+    sync::{Mutex, MutexGuard, PoisonError, Weak},
+    time::{Duration, Instant},
+};
 
 #[derive(Clone, Copy, Default)]
 struct Counts {
@@ -17,16 +22,20 @@ struct Counts {
     invalid: u64,
 }
 
-use perty_core::midi::MidiChannel;
-use perty_render::owned_patch::jobs::CaptureSourceEvent;
+/// A key press, or a release when there is no velocity.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct KeyEdge {
+    channel: MidiChannel,
+    key: MidiNote,
+    velocity: Option<NoteVelocity>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Message {
-    Key(Midi1Input),
+    Key(KeyEdge),
     Control(MidiChannel, CaptureSourceEvent),
 }
 
-use perty_render::owned_patch::jobs::MidiExpression;
 fn expression(event: CaptureSourceEvent) -> Option<MidiExpression> {
     if let CaptureSourceEvent::UnsupportedMidi {
         status,
@@ -40,13 +49,53 @@ fn expression(event: CaptureSourceEvent) -> Option<MidiExpression> {
     }
 }
 
-type Pending = Arc<std::sync::Mutex<Option<Vec<MidiExpression>>>>;
+/// What plays the keys, and the channels that it takes them from.
+type Target = (Weak<Press>, MidiChannelSelection);
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Controllers on their way to a preview. The reader adds to them until they are taken, so
+/// a sweep does not fill the mailbox.
+#[derive(Clone)]
+struct Pending(Arc<Mutex<Option<Vec<MidiExpression>>>>);
+impl Pending {
+    fn new(message: MidiExpression) -> Self {
+        Self(Arc::new(Mutex::new(Some(vec![message]))))
+    }
+    /// Returns false when they have been taken.
+    fn merge(&self, message: MidiExpression) -> bool {
+        let mut waiting = locked(&self.0);
+        if let Some(batch) = waiting.as_mut() {
+            sequence::merge(batch, message);
+        }
+        waiting.is_some()
+    }
+    fn take(&self) -> Option<Vec<MidiExpression>> {
+        locked(&self.0).take()
+    }
+}
+
+/// What the reader leaves to the user interface.
+enum Delivery {
+    /// The loop has the message, which only shows as activity.
+    Report(&'static str),
+    Key {
+        edge: KeyEdge,
+        pedal: bool,
+        /// The controllers that a new preview starts with.
+        controls: Vec<MidiExpression>,
+    },
+    Control {
+        channel: MidiChannel,
+        mode: Option<Mode>,
+        pending: Option<Pending>,
+    },
+}
+
 struct Note {
-    controls: Vec<MidiExpression>,
-    pending: Option<Pending>,
-    pedal: bool,
-    monitored: Option<&'static str>,
-    input: Message,
+    delivery: Delivery,
     at: Instant,
     counts: Counts,
 }
@@ -95,19 +144,50 @@ impl Midi {
         self.status.set(reason)
     }
 
+    /// Plays a message through a preview.
+    fn receive(&self, session: &Session, note: Note) -> Result<(), RuntimeError> {
+        let stalled = note.at.elapsed() > Duration::from_secs(1);
+        match note.delivery {
+            Delivery::Report(report) => self.activity.set(report.into()),
+            _ if stalled => {
+                session.audition.midi_lost();
+                self.disconnect("MIDI delivery stalled · Reconnect".into())
+            }
+            Delivery::Control {
+                channel,
+                mode,
+                pending,
+            } => self.control(channel, mode, pending),
+            Delivery::Key {
+                edge,
+                pedal,
+                controls,
+            } => {
+                let played = self
+                    .held
+                    .borrow_mut()
+                    .play(session, edge, pedal, &controls)?;
+                let Some(played) = played else {
+                    session.audition.midi_lost();
+                    return self.disconnect("MIDI key capacity exceeded · Reconnect".into());
+                };
+                self.activity.set(format!(
+                    "Ch {} · {played} · {} ignored · {} invalid",
+                    edge.channel.as_u8(),
+                    note.counts.unsupported,
+                    note.counts.invalid
+                ))
+            }
+        }
+    }
+
     fn control(
         &self,
         channel: MidiChannel,
-        event: CaptureSourceEvent,
+        mode: Option<Mode>,
         pending: Option<Pending>,
     ) -> Result<(), RuntimeError> {
-        let message = pending.and_then(|pending| {
-            pending
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .take()
-        });
-        if let Some(messages) = message {
+        if let Some(messages) = pending.and_then(|pending| pending.take()) {
             for message in messages {
                 if !self.held.borrow_mut().expression(message) {
                     return self.disconnect("MIDI controller queue full · Reconnect".into());
@@ -116,7 +196,7 @@ impl Midi {
             self.activity
                 .set(format!("Ch {} · Controller", channel.as_u8()))?;
         }
-        if let Some(mode) = Mode::from_event(event) {
+        if let Some(mode) = mode {
             self.held.borrow_mut().mode(channel, mode);
             self.activity
                 .set(format!("Ch {} · {mode}", channel.as_u8()))?;
@@ -130,7 +210,8 @@ impl Midi {
         port: &Port,
         session: impl Fn() -> Result<Rc<Session>, RuntimeError> + 'static,
     ) -> Result<(), RuntimeError> {
-        if session()?.audition.taking() {
+        let current = session()?;
+        if current.audition.taking() {
             return self
                 .activity
                 .set("Stop recording before changing MIDI input".into());
@@ -146,41 +227,11 @@ impl Midi {
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = stop.clone();
         let owner = Rc::downgrade(self);
-        let session = Rc::new(session);
-        let destination = session()?.audition.coordinator.midi.clone();
         let notes = ui.mailbox(Capacity::new(128)?, move |_, note: Note| {
             if !stopped.load(Ordering::Acquire)
                 && let Some(midi) = owner.upgrade()
             {
-                let current = session()?;
-                if let Some(report) = note.monitored {
-                    return midi.activity.set(report.into());
-                }
-                if note.at.elapsed() > std::time::Duration::from_secs(1) {
-                    current.audition.midi_lost();
-                    return midi.disconnect("MIDI delivery stalled · Reconnect".into());
-                }
-                let input = match note.input {
-                    Message::Key(input) => input,
-                    Message::Control(channel, event) => {
-                        return midi.control(channel, event, note.pending);
-                    }
-                };
-                let message =
-                    midi.held
-                        .borrow_mut()
-                        .play(&current, input, note.pedal, &note.controls)?;
-                let Some(message) = message else {
-                    current.audition.midi_lost();
-                    return midi.disconnect("MIDI key capacity exceeded · Reconnect".into());
-                };
-                let counts = note.counts;
-                midi.activity.set(format!(
-                    "Ch {} · {message} · {} ignored · {} invalid",
-                    input.channel().as_u8(),
-                    counts.unsupported,
-                    counts.invalid
-                ))?;
+                midi.receive(&*session()?, note)?;
             }
             Ok(())
         })?;
@@ -201,25 +252,15 @@ impl Midi {
         let events = notes.sender();
         let failure = fault.sender();
         let cancelled = stop.clone();
+        let destination = current.audition.coordinator.midi.clone();
         let (activate, ready) = mpsc::channel();
         let worker = std::thread::Builder::new()
             .name("studio-midi".into())
             .spawn(move || {
                 // Only one reader may deliver to the loop, including during port changes.
-                if ready.recv().is_err() {
-                    return;
+                if ready.recv().is_ok() {
+                    read(reader, &cancelled, &events, &failure, &destination);
                 }
-                let mut monitor = monitor::Monitor::default();
-                if let Err(reason) = reader.run(&cancelled, &events, &destination, &mut monitor) {
-                    monitor.lost(&destination);
-                    cancelled.store(true, Ordering::Release);
-                    // Only one error per connection. A closed mailbox belongs to a retired input.
-                    match failure.send(reason) {
-                        Ok(())
-                        | Err(pert_ui::SendError::Closed(_) | pert_ui::SendError::Full(_)) => {}
-                    }
-                }
-                monitor.reset(&destination);
             })
             .map_err(pert_ui::ApplicationError::new)?;
         let connection = Connection {
@@ -325,4 +366,24 @@ impl Midi {
         .gap(4)
         .key("midi"))
     }
+}
+
+/// Reads one connection until it is cancelled or lost, and releases what it holds.
+fn read(
+    reader: Reader,
+    cancelled: &AtomicBool,
+    events: &pert_ui::UiSender<Note>,
+    failure: &pert_ui::UiSender<String>,
+    destination: &Destination,
+) {
+    let mut monitor = monitor::Monitor::default();
+    if let Err(reason) = reader.run(cancelled, events, destination, &mut monitor) {
+        monitor.lost(destination);
+        cancelled.store(true, Ordering::Release);
+        // Only one error per connection. A closed mailbox belongs to a retired input.
+        match failure.send(reason) {
+            Ok(()) | Err(pert_ui::SendError::Closed(_) | pert_ui::SendError::Full(_)) => {}
+        }
+    }
+    monitor.reset(destination);
 }

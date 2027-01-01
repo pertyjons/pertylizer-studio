@@ -1,5 +1,4 @@
 use super::*;
-use perty_engine::midi_input::Midi1Event;
 
 fn note(kind: EventType, channel: u8, velocity: u8) -> Event<'static> {
     Event::new(
@@ -30,13 +29,16 @@ fn invalid_notes_and_clock_do_not_create_activity() {
         assert!(decode(&event, &mut counts).is_none());
     }
     let released = decode(&note(EventType::Noteon, 15, 0), &mut counts).unwrap();
-    let Message::Key(input) = released.input else {
-        panic!("release")
-    };
-    assert_eq!(input.channel().as_u8(), 16);
-    assert!(matches!(input.event(), Midi1Event::KeyRelease { .. }));
-    assert_eq!(released.counts.invalid, 2);
-    assert_eq!(released.counts.unsupported, 1);
+    assert_eq!(
+        released,
+        Message::Key(KeyEdge {
+            channel: MidiChannel::MAX,
+            key: MidiNote::C4,
+            velocity: None,
+        })
+    );
+    assert_eq!(counts.invalid, 2);
+    assert_eq!(counts.unsupported, 1);
 }
 
 #[test]
@@ -64,8 +66,12 @@ fn virtual_sender_disappears_while_a_note_is_down() -> Result<(), Box<dyn std::e
     let mut input = reader.seq.input();
     let received = decode(&input.event_input()?, &mut Counts::default()).ok_or("missing key")?;
     assert_eq!(
-        received.input,
-        Message::Key(Midi1Input::from_bytes([0x9f, 60, 47])?)
+        received,
+        Message::Key(KeyEdge {
+            channel: MidiChannel::MAX,
+            key: MidiNote::C4,
+            velocity: Some(NoteVelocity::new(UnitValue::try_from(47. / 127.)?)),
+        })
     );
     drop(sender);
     let loss = input.event_input()?;
@@ -76,7 +82,6 @@ fn virtual_sender_disappears_while_a_note_is_down() -> Result<(), Box<dyn std::e
 
 #[test]
 fn controllers_preserve_channel_and_reach_the_recording_guard() {
-    use alsa::seq::EvCtrl;
     let message = |kind, param, value| {
         control(&Event::new(
             kind,

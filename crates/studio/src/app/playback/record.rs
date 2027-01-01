@@ -45,10 +45,7 @@ impl Controller {
     }
 
     fn with_loop<T>(&self, run: impl FnOnce(&Sequence) -> T) -> Option<T> {
-        match &self.state.current.borrow().as_ref()?.source {
-            Source::Pattern(_, _, sequence) => Some(run(sequence)),
-            _ => None,
-        }
+        (self.state.current.borrow().as_ref()?.source.sequence()).map(run)
     }
 
     pub(in crate::app) fn looping_pattern(&self) -> Option<PatternId> {
@@ -59,35 +56,14 @@ impl Controller {
     pub(in crate::app) fn armed_midi_channel(
         &self,
     ) -> Option<perty_project::document::MidiChannelSelection> {
-        self.with_loop(|s| {
-            *s.frozen_channel
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-        })
-        .flatten()
+        self.with_loop(Sequence::armed_channel).flatten()
     }
 
     /// Starts recording over the running loop, once it sounds.
     pub(in crate::app) fn arm(&self, arm: capture::Arm) -> Result<(), RuntimeError> {
         #[cfg(target_os = "linux")]
-        if let Some(press) = self.state.current.borrow().as_ref()
-            && let Source::Pattern(id, _, sequence) = &press.source
-        {
-            let channel = self
-                .state
-                .snapshot
-                .borrow()
-                .document()
-                .data()
-                .instruments
-                .iter()
-                .find(|i| i.id == *id)
-                .map(|i| i.performance.midi_channel);
-            *sequence
-                .frozen_channel
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = channel;
-        }
+        let _no_loop =
+            self.with_loop(|sequence| sequence.freeze_channel(self.coordinator.midi.channel()));
         self.with_loop(|sequence| sequence.arm(arm))
             .unwrap_or(Ok(()))
             .map_err(|error| pert_ui::ApplicationError::new(error).into())

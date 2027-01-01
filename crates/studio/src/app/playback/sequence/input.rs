@@ -96,7 +96,7 @@ impl Placement {
             .and_then(|at| clock.map_input_timestamp(SampleTime::new(at.as_u64())).ok())
             .map(|at| (at.projected_pass(), at.tick()));
         if let Some(velocity) = input.velocity {
-            self.down.remove(&(input.lane, input.key));
+            self.down.remove(&(input.midi, input.key));
             if let Some((pass, start)) = at {
                 let heard = Heard {
                     key: input.key,
@@ -105,10 +105,10 @@ impl Placement {
                     start,
                     held: None,
                 };
-                self.down.insert((input.lane, input.key), heard);
+                self.down.insert((input.midi, input.key), heard);
                 self.report(heard);
             }
-        } else if let Some(heard) = self.down.remove(&(input.lane, input.key)) {
+        } else if let Some(heard) = self.down.remove(&(input.midi, input.key)) {
             self.release(clock, heard, at);
         }
     }

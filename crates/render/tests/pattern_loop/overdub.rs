@@ -10,11 +10,11 @@ fn live_monitoring_stop_panic_and_atomic_overlay_commit_prevent_double_playback(
         PatternLoopPlayback::prepare_pattern(&snap0, pattern_id, instrument_id, rate).unwrap();
 
     assert_eq!(
-        player.monitor_note_on(MidiNote::new(60).unwrap(), vel(0.0)),
+        player.monitor_note_on(None, MidiNote::new(60).unwrap(), vel(0.0)),
         MonitorDispatchOutcome::Refused(MonitorRefusalReason::SilentVelocity)
     );
     assert_eq!(
-        player.monitor_note_on(MidiNote::new(60).unwrap(), vel(0.8)),
+        player.monitor_note_on(None, MidiNote::new(60).unwrap(), vel(0.8)),
         MonitorDispatchOutcome::Queued
     );
     assert_eq!(player.active_monitored_notes(), 1);
@@ -28,7 +28,7 @@ fn live_monitoring_stop_panic_and_atomic_overlay_commit_prevent_double_playback(
     );
     assert!(peak_abs(&mon_buf) > 0.01);
     assert_eq!(
-        player.monitor_note_off(MidiNote::new(60).unwrap()),
+        player.monitor_note_off(None, MidiNote::new(60).unwrap()),
         MonitorDispatchOutcome::Queued
     );
     assert_eq!(player.active_monitored_notes(), 0);
@@ -114,7 +114,7 @@ fn live_monitoring_stop_panic_and_atomic_overlay_commit_prevent_double_playback(
     );
     assert_eq!(player.active_sequenced_notes(), 1);
     assert_eq!(
-        player.monitor_note_on(MidiNote::new(67).unwrap(), vel(0.8)),
+        player.monitor_note_on(None, MidiNote::new(67).unwrap(), vel(0.8)),
         MonitorDispatchOutcome::Queued
     );
     player.stop_playback().unwrap();

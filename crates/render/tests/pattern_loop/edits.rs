@@ -252,7 +252,7 @@ fn live_lane_rejects_channel_mute_and_unmatched_monitor_release() {
     ));
     assert_eq!(player.snapshot_revision(), base.revision());
     assert_eq!(
-        player.monitor_note_off(MidiNote::C4),
+        player.monitor_note_off(None, MidiNote::C4),
         MonitorDispatchOutcome::Refused(MonitorRefusalReason::UnmatchedRelease)
     );
     assert!(
@@ -901,7 +901,7 @@ fn a_stop_takes_back_the_notes_that_have_not_been_heard() {
     for duration in [800, 20] {
         let mut player = prepare_as(0, duration, AllocationMode::Mono);
         let _progress = player.render(&mut pcm[..512]).unwrap();
-        let _outcome = player.monitor_note_on(MidiNote::new(67).unwrap(), vel(0.9));
+        let _outcome = player.monitor_note_on(None, MidiNote::new(67).unwrap(), vel(0.9));
         let _progress = player.render(&mut pcm[..512]).unwrap();
         player.panic().unwrap();
         let mut end = vec![0.; 4096 * 2];
@@ -921,7 +921,7 @@ fn a_stop_takes_back_the_notes_that_have_not_been_heard() {
     player
         .clear_take_overlay(OverlayTakeId::try_new(1).unwrap())
         .unwrap();
-    let _outcome = player.monitor_note_on(MidiNote::new(67).unwrap(), vel(0.9));
+    let _outcome = player.monitor_note_on(None, MidiNote::new(67).unwrap(), vel(0.9));
     for _ in 0..40 {
         let _progress = player.render(&mut pcm).unwrap();
     }
@@ -932,7 +932,7 @@ fn a_stop_takes_back_the_notes_that_have_not_been_heard() {
     let _progress = player.render(&mut pcm).unwrap();
     let _progress = player.render(&mut pcm[..28]).unwrap();
     player.stop_playback().unwrap();
-    let _outcome = player.monitor_note_on(MidiNote::new(67).unwrap(), vel(0.9));
+    let _outcome = player.monitor_note_on(None, MidiNote::new(67).unwrap(), vel(0.9));
     for _ in 0..40 {
         let _progress = player.render(&mut pcm).unwrap();
     }

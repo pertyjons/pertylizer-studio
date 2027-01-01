@@ -66,9 +66,10 @@ pub struct Audition {
     onset: Option<AuditionId>,
     release: Option<AuditionId>,
     held: bool,
+    /// The channel of the first key.
+    channel: MidiChannel,
     /// Mapped keys held besides the first one.
     chord: Vec<(MidiChannel, MidiNote)>,
-    channel: MidiChannel,
     /// Chord edges that no block has taken yet, in order.
     waiting: VecDeque<[u8; 3]>,
     /// Chord edges in the stream.

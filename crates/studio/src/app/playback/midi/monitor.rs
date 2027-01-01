@@ -1,11 +1,10 @@
 //! The MIDI reader samples the same consumed-frame counter as the UI keyboard.
 //! Only activity reports cross the UI mailbox during a pattern loop.
 use super::*;
-use perty_engine::midi_input::Midi1Event;
-use perty_project::{document::MidiChannelSelection, notes::NoteVelocity, sampling::UnitValue};
-use std::sync::{Mutex, Weak};
+use sequence::{MidiSlot, Sequence};
 
-type Target = (Weak<Press>, MidiChannelSelection);
+/// Where the reader delivers, and the pedals and controllers of the input, which also hold
+/// for what starts later.
 #[derive(Clone, Default)]
 #[must_use]
 pub(in crate::app::playback) struct Destination(Arc<Mutex<State>>);
@@ -16,316 +15,282 @@ struct State {
     controls: Vec<MidiExpression>,
 }
 impl State {
-    fn restore(&self, s: &sequence::Sequence, channel: MidiChannelSelection) {
-        for &message in &self.controls {
-            if matches!(channel,MidiChannelSelection::Channel(ch) if ch!=message.channel()) {
-                continue;
+    fn current(&self) -> Option<(Arc<Press>, MidiChannelSelection)> {
+        let (press, selection) = self.target.as_ref()?;
+        let press = press.upgrade()?;
+        (!press.stopped()).then_some((press, *selection))
+    }
+
+    /// Follows the pedals and controllers, also while nothing plays. Returns a channel mode,
+    /// with whether the pedal is down after it.
+    fn track(&mut self, channel: MidiChannel, event: CaptureSourceEvent) -> Option<(Mode, bool)> {
+        if let Some(control) = expression(event)
+            && control.persistent()
+        {
+            if control.is_reset() {
+                self.controls.retain(|earlier| !control.replaces(*earlier));
+            } else {
+                sequence::merge(&mut self.controls, control);
             }
-            if !s.live_expression(message) {
+        }
+        let mode = Mode::from_event(event)?;
+        mode.apply(channel, &mut self.pedals);
+        Some((mode, self.pedals.contains(&channel)))
+    }
+
+    fn restore(&self, sequence: &Sequence, selection: MidiChannelSelection) {
+        for &message in &self.controls {
+            if selection.accepts(message.channel()) && !sequence.live_expression(message) {
                 // The worker has already queued an overflow warning or is still catching up.
                 break;
             }
         }
     }
 
-    fn sustain(&self, selection: MidiChannelSelection) -> bool {
-        match selection {
-            MidiChannelSelection::Omni {} => !self.pedals.is_empty(),
-            MidiChannelSelection::Channel(ch) => self.pedals.contains(&ch),
+    fn sustain(&self, selection: MidiChannelSelection) -> CaptureSourceEvent {
+        CaptureSourceEvent::SustainPedal {
+            pressed: self
+                .pedals
+                .iter()
+                .any(|channel| selection.accepts(*channel)),
         }
     }
 }
 
 impl Destination {
+    fn state(&self) -> MutexGuard<'_, State> {
+        locked(&self.0)
+    }
+
+    /// Gives the loop its controllers back after a take.
     pub(in crate::app::playback) fn resume(&self) {
-        let state = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some((weak, channel)) = &state.target
-            && let Some(p) = weak.upgrade()
-            && !p.stopped()
-            && let Source::Pattern(_, _, s) = &p.source
+        let state = self.state();
+        if let Some((press, selection)) = state.current()
+            && let Some(sequence) = press.source.sequence()
         {
-            state.restore(s, *channel);
+            state.restore(sequence, selection);
         }
     }
 
-    pub(in crate::app::playback) fn update(&self, p: &Arc<Press>, snapshot: &ProjectSnapshot) {
-        if let Source::Pattern(id, ..) = p.source {
-            let target = snapshot
-                .document()
-                .data()
-                .instruments
-                .iter()
-                .find(|i| i.id == id)
-                .map(|i| (Arc::downgrade(p), i.performance.midi_channel));
-            let mut state = self
-                .0
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if let Some((_, channel)) = &target
-                && let Source::Pattern(_, _, s) = &p.source
-                && !s.is_taking()
-            {
-                if state
-                    .target
-                    .as_ref()
-                    .is_none_or(|(old, _)| !old.ptr_eq(&Arc::downgrade(p)))
-                {
-                    state.restore(s, *channel);
-                }
-                s.controller(
-                    CaptureSourceEvent::SustainPedal {
-                        pressed: state.sustain(*channel),
-                    },
-                    p.output.as_deref(),
-                );
+    pub(in crate::app::playback) fn update(&self, press: &Arc<Press>, snapshot: &ProjectSnapshot) {
+        let Source::Pattern(id, _, sequence) = &press.source else {
+            return;
+        };
+        let instruments = &snapshot.document().data().instruments;
+        let instrument = instruments.iter().find(|i| i.id == *id);
+        let selection = instrument.map(|i| i.performance.midi_channel);
+        let target = Arc::downgrade(press);
+        let mut state = self.state();
+        if let Some(selection) = selection
+            && !sequence.is_taking()
+        {
+            let same = (state.target.as_ref()).is_some_and(|(old, _)| old.ptr_eq(&target));
+            if !same {
+                state.restore(sequence, selection);
             }
-            state.target = target;
+            sequence.controller(state.sustain(selection), press.output.as_deref());
         }
+        state.target = selection.map(|selection| (target, selection));
+    }
+
+    /// The channels that the loop takes its keys from.
+    pub(in crate::app::playback) fn channel(&self) -> Option<MidiChannelSelection> {
+        Some(self.state().target.as_ref()?.1)
     }
 
     pub(super) fn controls(&self) -> Vec<MidiExpression> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .controls
-            .clone()
+        self.state().controls.clone()
     }
     pub(super) fn pedal(&self, channel: MidiChannel) -> bool {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .pedals
-            .contains(&channel)
-    }
-
-    fn current(&self) -> Option<(Arc<Press>, MidiChannelSelection)> {
-        let (p, ch) = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .target
-            .clone()?;
-        let p = p.upgrade()?;
-        (!p.stopped()).then_some((p, ch))
+        self.state().pedals.contains(&channel)
     }
 }
 
-struct Pressed {
-    latched: bool,
-    channel: MidiChannel,
-    key: MidiNote,
-    slot: sequence::MidiSlot,
+/// The loop that takes a message.
+struct Playing<'a> {
+    sequence: &'a Sequence,
+    device: Option<&'a output::Gate>,
+    selection: MidiChannelSelection,
+}
+impl Playing<'_> {
+    fn release(&self, held: &Hold<MidiSlot>) {
+        self.sequence.midi(held.target, held.key, None, self.device);
+    }
+
+    /// Tells the take, and the keys that sound, of a pedal or a controller.
+    fn control(
+        &self,
+        channel: MidiChannel,
+        event: CaptureSourceEvent,
+        pedal: CaptureSourceEvent,
+    ) -> Result<&'static str, String> {
+        let mode = Mode::from_event(event);
+        let accepted = self.selection.accepts(channel);
+        if accepted {
+            // The pedals of all selected channels count as one.
+            if matches!(mode, Some(Mode::Sustain(_) | Mode::Reset)) {
+                self.sequence.controller(pedal, self.device);
+            }
+            if !matches!(mode, Some(Mode::Sustain(_))) {
+                self.sequence.controller(event, self.device);
+            }
+        }
+        // A reset also ends what came before the instrument selected another channel.
+        if (accepted || mode == Some(Mode::Reset))
+            && let Some(message) = expression(event)
+            && !self.sequence.live_expression(message)
+        {
+            return Err("MIDI controller queue full".into());
+        }
+        Ok(if accepted {
+            "MIDI controller"
+        } else {
+            "Channel filtered"
+        })
+    }
 }
 
 #[derive(Default)]
 pub(super) struct Monitor {
     press: Weak<Press>,
-    down: Vec<Pressed>,
+    down: Holds<MidiSlot>,
 }
 impl Monitor {
+    /// Plays a message over the loop, and says what it did. Returns none when it belongs to
+    /// a preview instead.
     pub(super) fn deliver(
         &mut self,
         route: &Destination,
         message: Message,
     ) -> Result<Option<&'static str>, String> {
-        if let Message::Control(_, event) = message
-            && let Some(control) = expression(event)
-            && control.persistent()
-        {
-            let mut state = route
-                .0
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if control == MidiExpression::reset(control.channel()) {
-                state.controls.retain(|m| m.channel() != control.channel());
-            } else {
-                sequence::merge(&mut state.controls, control);
-            }
+        let mode = match message {
+            Message::Key(_) => None,
+            Message::Control(channel, event) => route.state().track(channel, event),
+        };
+        let Some((press, selection)) = route.state().current() else {
+            return Ok(None);
+        };
+        let Some(sequence) = press.source.sequence() else {
+            return Ok(None);
+        };
+        if !self.press.ptr_eq(&Arc::downgrade(&press)) {
+            self.down.0.clear();
+            self.press = Arc::downgrade(&press);
         }
-        let mode = if let Message::Control(ch, event) = message
-            && let Some(mode) = Mode::from_event(event)
-        {
-            let mut state = route
-                .0
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            mode.apply(ch, &mut state.pedals);
-            Some((ch, mode, state.pedals.contains(&ch)))
+        let armed = if sequence.is_taking() {
+            sequence.armed_channel()
         } else {
             None
         };
-        let Some((p, channel)) = route.current() else {
-            return Ok(None);
+        let playing = Playing {
+            sequence,
+            device: press.output.as_deref(),
+            selection: armed.unwrap_or(selection),
         };
-        let Source::Pattern(_, _, s) = &p.source else {
-            return Ok(None);
-        };
-        if !self.press.ptr_eq(&Arc::downgrade(&p)) {
-            self.down.clear();
-            self.press = Arc::downgrade(&p);
-        }
-        let device = p.output.as_deref();
-        if let Some((ch, mode, pedal)) = mode {
-            s.monitor.barrier();
-            self.down.retain_mut(|held| {
-                if held.channel == ch && mode.release(&mut held.latched, pedal && !s.is_taking()) {
-                    s.midi(held.slot, held.key, None, device);
-                    false
-                } else {
-                    true
-                }
-            });
-        }
-        let incoming =
-            match message {
-                Message::Key(input) => {
-                    if let Midi1Event::KeyRelease { key, .. } = input.event() {
-                        if let Some(idx) = self.down.iter().position(|d| {
-                            !d.latched && d.channel == input.channel() && d.key == key
-                        }) {
-                            if !s.is_taking()
-                                && route
-                                    .0
-                                    .lock()
-                                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                                    .pedals
-                                    .contains(&input.channel())
-                            {
-                                self.down[idx].latched = true;
-                                return Ok(Some("Sustained"));
-                            }
-                            let held = self.down.remove(idx);
-                            s.midi(held.slot, key, None, device);
-                            return Ok(Some("Key up"));
-                        }
-                        return Ok(None);
-                    }
-                    input.channel()
-                }
-                Message::Control(channel, _) => channel,
-            };
-        let selection = if s.is_taking() {
-            s.frozen_channel
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .unwrap_or(channel)
-        } else {
-            channel
-        };
-        if matches!(selection,MidiChannelSelection::Channel(c) if c!=incoming) {
-            if matches!(mode, Some((_, Mode::Reset, _)))
-                && !s.live_expression(MidiExpression::reset(incoming))
-            {
-                return Err("MIDI controller queue full".into());
-            }
-            return Ok(Some("Channel filtered"));
-        }
-        if device.is_none() && !s.is_taking() && matches!(message, Message::Key(_)) {
-            return Ok(Some("Audio output off"));
-        }
         match message {
-            Message::Control(_, event) => {
-                if matches!(mode, Some((_, Mode::Reset, _))) {
-                    s.controller(
-                        CaptureSourceEvent::SustainPedal {
-                            pressed: route
-                                .0
-                                .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                                .sustain(selection),
-                        },
-                        device,
-                    );
-                }
-                let event = if matches!(event, CaptureSourceEvent::SustainPedal { .. }) {
-                    CaptureSourceEvent::SustainPedal {
-                        pressed: route
-                            .0
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .sustain(selection),
+            Message::Control(channel, event) => {
+                if let Some((mode, pedal)) = mode {
+                    sequence.monitor.barrier();
+                    let pedal = pedal && !sequence.is_taking();
+                    while let Some(held) = self.down.take_ended(channel, mode, pedal) {
+                        playing.release(&held);
                     }
-                } else {
-                    event
-                };
-                s.controller(event, device);
-                if let Some(message) = expression(event)
-                    && !s.live_expression(message)
-                {
-                    return Err("MIDI controller queue full".into());
                 }
-                Ok(Some("MIDI controller"))
+                let pedal = route.state().sustain(playing.selection);
+                playing.control(channel, event, pedal).map(Some)
             }
-            Message::Key(input) => {
-                let Midi1Event::NoteOn { key, velocity } = input.event() else {
-                    return Ok(Some("Unsupported input"));
-                };
-                self.down.retain(|d| {
-                    if d.latched && d.key == key && d.channel == incoming {
-                        s.midi(d.slot, key, None, device);
-                        false
-                    } else {
-                        true
-                    }
-                });
-                let slot = sequence::MidiSlot::available(|slot| {
-                    self.down.iter().any(|d| d.slot.source() == slot.source())
-                })
-                .ok_or("MIDI key capacity exceeded")?
-                .with_channel(incoming);
-                let velocity = NoteVelocity::new(
-                    UnitValue::try_from(velocity.as_f32()).map_err(|e| e.to_string())?,
-                );
-                self.down.push(Pressed {
-                    latched: false,
-                    channel: incoming,
-                    key,
-                    slot,
-                });
-                s.midi(slot, key, Some(velocity), device);
-                Ok(Some("Pattern input"))
+            Message::Key(KeyEdge {
+                channel,
+                key,
+                velocity: Some(velocity),
+            }) => self.press(&playing, channel, key, velocity).map(Some),
+            Message::Key(KeyEdge { channel, key, .. }) => {
+                let pedal = route.pedal(channel) && !sequence.is_taking();
+                Ok(self.release(&playing, channel, key, pedal))
             }
         }
     }
-    pub(super) fn reset(&self, route: &Destination) {
-        {
-            let mut state = route
-                .0
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            state.controls.clear();
-            state.pedals.clear();
+
+    fn press(
+        &mut self,
+        playing: &Playing<'_>,
+        channel: MidiChannel,
+        key: MidiNote,
+        velocity: NoteVelocity,
+    ) -> Result<&'static str, String> {
+        if !playing.selection.accepts(channel) {
+            return Ok("Channel filtered");
         }
-        if let Some((p, _)) = route.current()
-            && let Source::Pattern(_, _, s) = &p.source
+        if playing.device.is_none() && !playing.sequence.is_taking() {
+            return Ok("Audio output off");
+        }
+        while let Some(held) = self.down.take_latched(channel, key) {
+            playing.release(&held);
+        }
+        let used = |lane| self.down.0.iter().any(|held| held.target.lane == lane);
+        let slot = MidiSlot::available(channel, used).ok_or("MIDI key capacity exceeded")?;
+        self.down.0.push(Hold {
+            channel,
+            key,
+            latched: false,
+            target: slot,
+        });
+        playing
+            .sequence
+            .midi(slot, key, Some(velocity), playing.device);
+        Ok("Pattern input")
+    }
+
+    fn release(
+        &mut self,
+        playing: &Playing<'_>,
+        channel: MidiChannel,
+        key: MidiNote,
+        pedal: bool,
+    ) -> Option<&'static str> {
+        let index = self.down.pressed(channel, key)?;
+        if pedal {
+            self.down.0[index].latched = true;
+            return Some("Sustained");
+        }
+        playing.release(&self.down.0.remove(index));
+        Some("Key up")
+    }
+
+    pub(super) fn reset(&self, route: &Destination) {
+        let mut state = route.state();
+        state.controls.clear();
+        state.pedals.clear();
+        let current = state.current();
+        drop(state);
+        if let Some((press, _)) = current
+            && let Some(sequence) = press.source.sequence()
         {
-            s.monitor.reset_expression();
-            s.controller(
+            sequence.monitor.reset_expression();
+            sequence.controller(
                 CaptureSourceEvent::SustainPedal { pressed: false },
-                p.output.as_deref(),
+                press.output.as_deref(),
             );
         }
     }
     pub(super) fn lost(&self, route: &Destination) {
-        if let Some((p, _)) = route.current()
-            && let Source::Pattern(_, _, s) = &p.source
-            && s.is_taking()
+        let current = route.state().current();
+        if let Some((press, _)) = current
+            && let Some(sequence) = press.source.sequence()
+            && sequence.is_taking()
         {
-            s.midi_lost();
+            sequence.midi_lost();
         }
     }
 }
 impl Drop for Monitor {
     fn drop(&mut self) {
-        if let Some(p) = self.press.upgrade()
-            && !p.stopped()
-            && let Source::Pattern(_, _, s) = &p.source
+        if let Some(press) = self.press.upgrade()
+            && !press.stopped()
+            && let Some(sequence) = press.source.sequence()
         {
-            for held in &self.down {
-                s.midi(held.slot, held.key, None, p.output.as_deref());
+            for held in &self.down.0 {
+                sequence.midi(held.target, held.key, None, press.output.as_deref());
             }
         }
     }

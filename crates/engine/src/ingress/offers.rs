@@ -17,25 +17,24 @@ impl PerformanceIngress {
         crate::time::TimeSource::Simulated
     }
 
-    /// Whether one new entry fits, together with `holds` further release reservations it
-    /// would itself create.
+    /// Refuses, and counts the refusal, unless `entries` more ring entries fit together with
+    /// the `holds` further release reservations that they would create.
     ///
     /// The invariant is `occupied + outstanding holds <= capacity`: every queued entry has
     /// a slot, and every hold has a slot kept for the release that will redeem it. A
     /// **note-on therefore needs two units** — its own entry and the reservation for the
-    /// release it does not yet know about — which is why the count is a parameter rather
-    /// than a constant. Asking for one unit for a note-on is the off-by-one that lets the
-    /// last note-on into a queue with no room for its own release, and the promise this
-    /// reservation exists to keep is exactly that release.
+    /// release it does not yet know about. Asking for one unit for a note-on is the
+    /// off-by-one that lets the last note-on into a queue with no room for its own release,
+    /// and the promise this reservation exists to keep is exactly that release.
     ///
     /// A release asks nothing: it converts a reservation into an entry, so the sum does not
     /// move and the invariant carries it.
-    fn room_for(&self, holds: usize) -> bool {
-        self.room_for_entries(1, holds)
-    }
-
-    pub(crate) fn check_expression_room(&mut self, count: usize) -> Result<(), IngressRefused> {
-        if self.room_for_entries(count, 0) {
+    pub(crate) fn require_room(
+        &mut self,
+        entries: usize,
+        holds: usize,
+    ) -> Result<(), IngressRefused> {
+        if self.room_for_entries(entries, holds) {
             return Ok(());
         }
         self.counters.dropped_slot = self.counters.dropped_slot.saturating_add(1);
@@ -90,12 +89,7 @@ impl PerformanceIngress {
         value: ParameterValue,
     ) -> Result<(), IngressRefused> {
         self.admit(time)?;
-        if !self.room_for(0) {
-            self.counters.dropped_slot = self.counters.dropped_slot.saturating_add(1);
-            return Err(IngressRefused::Dropped {
-                resource: ExhaustedResource::Slot,
-            });
-        }
+        self.require_room(1, 0)?;
         self.enqueue_entry(time, EventPayload::SetParameter { slot, value }, false);
         Ok(())
     }
@@ -107,12 +101,7 @@ impl PerformanceIngress {
         change: crate::controller::ControllerChange,
     ) -> Result<(), IngressRefused> {
         self.admit(time)?;
-        if !self.room_for_entries(1, 0) {
-            self.counters.dropped_slot = self.counters.dropped_slot.saturating_add(1);
-            return Err(IngressRefused::Dropped {
-                resource: ExhaustedResource::Slot,
-            });
-        }
+        self.require_room(1, 0)?;
         self.enqueue_entry(time, EventPayload::Controller(change), false);
         Ok(())
     }
@@ -148,12 +137,7 @@ impl PerformanceIngress {
         // The two cheap resources first, and both **before** the mint. A mint that
         // succeeded into a full queue would have to be undone, and undoing it is what
         // reissues an index whose generation has already advanced.
-        if !self.room_for(1) {
-            self.counters.dropped_slot = self.counters.dropped_slot.saturating_add(1);
-            return Err(IngressRefused::Dropped {
-                resource: ExhaustedResource::Slot,
-            });
-        }
+        self.require_room(1, 1)?;
         if self.holds_outstanding >= self.hold_entitlement {
             // ADR-0058 at the boundary, where the holds run out with the voices: a producer
             // declaring as many holds as notes holds every reservation when every voice is
@@ -296,12 +280,7 @@ impl PerformanceIngress {
         // A retrigger publishes off/on. A fade publishes fade/reset/on, even when
         // the last two events wait outside the ring for their destination quantum.
         let entries = if retrigger { 2 } else { 3 };
-        if !self.room_for_entries(entries, usize::from(!transfer_hold)) {
-            self.counters.dropped_slot = self.counters.dropped_slot.saturating_add(1);
-            return Err(IngressRefused::Dropped {
-                resource: ExhaustedResource::Slot,
-            });
-        }
+        self.require_room(entries, usize::from(!transfer_hold))?;
         let fade = policy.fade().unwrap_or(crate::time::FrameCount::ZERO);
         let Ok(starts) = time.checked_add(if retrigger {
             crate::time::FrameCount::ZERO

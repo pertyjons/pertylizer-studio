@@ -75,6 +75,7 @@ impl PatternLoopPlayback {
         self.push_channel_input(source, at, event, None)
     }
 
+    /// As [`Self::push_recording_input`], with the MIDI channel that monitors the key.
     pub fn push_channel_input(
         &mut self,
         source: RecordingSourceId,
@@ -96,7 +97,7 @@ impl PatternLoopPlayback {
         let monitor = if should_monitor {
             match event {
                 CaptureSourceEvent::NoteOn { key, velocity } => {
-                    let out = self.monitor_channel_on(channel, key, velocity);
+                    let out = self.monitor_note_on(channel, key, velocity);
                     if out == MonitorDispatchOutcome::Queued
                         && let Some(recorder) = self.active_recording.as_mut()
                     {
@@ -105,7 +106,7 @@ impl PatternLoopPlayback {
                     Some(out)
                 }
                 CaptureSourceEvent::NoteOff { key } => {
-                    let out = self.monitor_channel_off(channel, key);
+                    let out = self.monitor_note_off(channel, key);
                     // Both `Queued` and `StreamCapacity` decrement `active_monitor` (the latter
                     // enqueues into `pending_monitor_releases`), so decrement `monitored_held`
                     // on both to prevent a seal from releasing another source's voice.
@@ -209,7 +210,7 @@ impl PatternLoopPlayback {
         self.active_recording = None;
         self.sealed_recording = Some(sealed);
         for (channel, key) in release_keys {
-            let _ = self.monitor_channel_off(channel, key);
+            let _ = self.monitor_note_off(channel, key);
         }
         Ok(())
     }

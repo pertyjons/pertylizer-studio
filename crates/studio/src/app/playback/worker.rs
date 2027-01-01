@@ -6,11 +6,14 @@ use super::{
 };
 use pattern::pattern;
 use pert_ui::{SendError, UiSender};
-use perty_core::units::DeviceSampleRate;
-use perty_project::authoring::revision::ProjectRevision;
+use perty_core::{
+    midi::{MidiChannel, MidiNote},
+    units::DeviceSampleRate,
+};
+use perty_project::{authoring::revision::ProjectRevision, notes::NoteVelocity};
 use perty_render::owned_patch::jobs::JobError;
 use perty_render::owned_patch::jobs::{
-    PatternLoopPlayback,
+    MidiVelocityByte, PatternLoopPlayback,
     audition::{Audition, CutoffControls},
 };
 use std::{
@@ -23,26 +26,25 @@ use std::{
 
 mod transport;
 
+/// Plays or releases a key beside the first one. Returns why it is silent.
 pub(super) fn chord_edge(
     plan: &mut Audition,
-    channel: perty_core::midi::MidiChannel,
-    key: perty_core::midi::MidiNote,
-    velocity: Option<perty_project::notes::NoteVelocity>,
+    channel: MidiChannel,
+    key: MidiNote,
+    velocity: Option<NoteVelocity>,
 ) -> Result<Option<String>, JobError> {
     let Some(velocity) = velocity else {
-        plan.drop_channel_key(channel, key)?;
+        plan.drop_key(channel, key)?;
         return Ok(None);
     };
-    let Some(byte) =
-        perty_render::owned_patch::jobs::MidiVelocityByte::from_note_velocity(velocity)
-    else {
+    let Some(byte) = MidiVelocityByte::from_note_velocity(velocity) else {
         return Ok(Some(format!(
             "{} is silent · zero velocity",
             note_name(key)
         )));
     };
     Ok(plan
-        .add_channel_key(channel, key, byte)
+        .add_key(channel, key, byte)
         .err()
         .map(|reason| format!("{} is silent · {reason}", note_name(key))))
 }
@@ -74,8 +76,7 @@ struct Tail {
 impl Tail {
     fn can_reuse(&self, press: &Press) -> bool {
         matches!(press.source, Source::Key(..))
-            && matches!(press.source, Source::Key(_, _, Some(_)))
-                == matches!(self.owner.source, Source::Key(_, _, Some(_)))
+            && press.source.is_midi_key() == self.owner.source.is_midi_key()
             && !self.has_preview
             && self.owner.keys.reusable()
             && !self.owner.stopped()
@@ -110,14 +111,9 @@ pub(super) fn run(
                     let Tail {
                         mut plan, device, ..
                     } = old;
-                    let Source::Key(_, key, velocity) = press.source else {
-                        return Err(JobError::State);
-                    };
-                    let (channel, byte) = velocity.unwrap_or((
-                        perty_core::midi::MidiChannel::CH1,
-                        perty_render::owned_patch::jobs::MidiVelocityByte::MAX,
-                    ));
-                    plan.press_channel_key(channel, key, byte)?;
+                    let (_, key) = press.source.patch().ok_or(JobError::State)?;
+                    let (channel, velocity) = press.source.onset();
+                    plan.press_key(channel, key, velocity)?;
                     (plan, device, false)
                 }
                 incompatible => {
@@ -243,13 +239,8 @@ pub(super) fn run(
                     if press.stopped() {
                         return Ok(None);
                     }
-                    if let Source::Key(_, _, Some((channel, velocity))) = press.source {
-                        plan.press_channel(channel, velocity)?;
-                    } else if let Source::MapKey(_, _, velocity) = press.source {
-                        plan.press_at(velocity)?;
-                    } else {
-                        plan.press()?;
-                    }
+                    let (channel, velocity) = press.source.onset();
+                    plan.press_at(channel, velocity)?;
                     (plan, device, true)
                 }
             };
@@ -395,20 +386,10 @@ fn render(
             let mut refused = None;
             for step in keys {
                 match step {
-                    sequence::Step::Key(sequence::Input {
-                        lane,
-                        key,
-                        velocity,
-                        ..
-                    }) => {
-                        if let Some(reason) = chord_edge(
-                            &mut plan,
-                            lane.map_or(perty_core::midi::MidiChannel::CH1, |s| s.channel()),
-                            key,
-                            velocity,
-                        )? {
-                            refused = Some(reason);
-                        }
+                    sequence::Step::Key(input) => {
+                        let channel = input.midi.map_or(MidiChannel::CH1, |slot| slot.channel);
+                        let silent = chord_edge(&mut plan, channel, input.key, input.velocity)?;
+                        refused = silent.or(refused);
                     }
                     sequence::Step::Expression(batch) => {
                         for message in batch {
@@ -423,7 +404,6 @@ fn render(
                         plan.release_keys()?;
                     }
                     // A first key is never recorded.
-                    #[cfg(any(test, target_os = "linux"))]
                     sequence::Step::Control(..) | sequence::Step::MidiLost => {
                         return Err(JobError::State);
                     }

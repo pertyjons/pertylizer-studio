@@ -6,7 +6,7 @@ use super::{
 use crate::{
     controller::{ControllerKind, MidiCcNumber, NoteExpression},
     midi_input::Midi1Event,
-    quantities::Cents,
+    quantities::{Cents, NormalizedValue},
 };
 
 pub(super) struct Route {
@@ -44,73 +44,69 @@ impl LiveInputStream {
     ) -> Result<AuditionOutcome, LiveInputError> {
         let event = entry.input.event();
         let channel = entry.input.channel();
-        let value = match event {
-            Midi1Event::PitchBend { value }
-            | Midi1Event::Control { value, .. }
-            | Midi1Event::ChannelPressure { value } => Some(value),
-            Midi1Event::PolyPressure { .. } | Midi1Event::ResetControllers => None,
+        let reset = matches!(event, Midi1Event::ResetControllers);
+        // What the message writes to controller nodes, and to each voice that it addresses.
+        let mut value = None;
+        let mut bend = None;
+        let mut pressure = None;
+        match event {
+            Midi1Event::PitchBend { value: position } => {
+                value = Some(position);
+                let cents = Cents::new(position.as_f32() * 200.0);
+                bend = Some(cents.map_err(|_| LiveInputError::Configuration)?);
+            }
+            Midi1Event::Control { value: level, .. }
+            | Midi1Event::ChannelPressure { value: level } => value = Some(level),
+            Midi1Event::PolyPressure { value: level, .. } => pressure = Some(level),
+            Midi1Event::ResetControllers => {
+                bend = Some(Cents::ZERO);
+                pressure = Some(NormalizedValue::ZERO);
+            }
             _ => return Err(LiveInputError::Configuration),
-        };
+        }
         let voice = |held: &Held| {
             (held.id.source == entry.id.source
                 && held.channel == channel
                 && match event {
-                    Midi1Event::PitchBend { .. } | Midi1Event::ResetControllers => true,
                     Midi1Event::PolyPressure { key, .. } => held.key == key,
-                    _ => false,
+                    _ => true,
                 })
             .then_some(held.identity)
             .flatten()
         };
         let owner = Some((entry.id.source, channel));
         let selected = |route: &Route| {
-            if matches!(event, Midi1Event::ResetControllers) {
+            if reset {
                 route.owner == owner
             } else {
                 matches_source(event, route.slot.kind())
             }
         };
-        let slots = self.controllers.iter().filter(|s| selected(s));
-        let reset = matches!(event, Midi1Event::ResetControllers);
-        let count = self
+        let voices = self
             .held
             .iter()
             .flatten()
             .filter_map(voice)
             .filter(|id| self.control.is_note_live(&self.ingress, *id))
-            .count()
-            * if reset { 2 } else { 1 }
-            + slots.count();
-        if let Err(reason) = self.ingress.check_expression_room(count) {
+            .count();
+        let per_voice = usize::from(bend.is_some()) + usize::from(pressure.is_some());
+        let routes = self.controllers.iter().filter(|r| selected(r)).count();
+        if let Err(reason) = self.ingress.require_room(voices * per_voice + routes, 0) {
             return Ok(AuditionOutcome::Refused(reason));
         }
-        let bend = if let Midi1Event::PitchBend { value } = event {
-            Some(Cents::new(value.as_f32() * 200.0).map_err(|_| LiveInputError::Configuration)?)
-        } else if reset {
-            Some(Cents::ZERO)
-        } else {
-            None
-        };
         for id in self.held.iter().flatten().filter_map(voice) {
             if !self.control.is_note_live(&self.ingress, id) {
                 continue;
             }
             if let Some(cents) = bend {
                 self.control.offer_bend(&mut self.ingress, at, id, cents)?;
-                if reset {
-                    self.control.offer_expression(
-                        &mut self.ingress,
-                        at,
-                        id,
-                        NoteExpression::Pressure(crate::quantities::NormalizedValue::ZERO),
-                    )?;
-                }
-            } else if let Midi1Event::PolyPressure { value, .. } = event {
+            }
+            if let Some(level) = pressure {
                 self.control.offer_expression(
                     &mut self.ingress,
                     at,
                     id,
-                    NoteExpression::Pressure(value),
+                    NoteExpression::Pressure(level),
                 )?;
             }
         }
@@ -121,14 +117,14 @@ impl LiveInputStream {
                 .and_then(|s| s.bend.get_mut(channel.as_index()))
                 .ok_or(LiveInputError::Configuration)? = cents;
         }
-        for route in self.controllers.iter_mut().filter(|s| selected(s)) {
+        for route in self.controllers.iter_mut().filter(|r| selected(r)) {
             let change = route
                 .slot
                 .change(value)
                 .map_err(|_| LiveInputError::Configuration)?;
             self.control
                 .offer_controller(&mut self.ingress, at, change)?;
-            route.owner = if value.is_some() { owner } else { None };
+            route.owner = if reset { None } else { owner };
         }
         Ok(AuditionOutcome::Executed {
             epoch: self.epoch(),

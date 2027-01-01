@@ -1,5 +1,8 @@
 //! Keys, sequence edges and releases.
-use super::super::MidiVelocityByte;
+use super::super::{
+    MidiExpression, MidiVelocityByte,
+    expression::{note_off, note_on},
+};
 use super::*;
 use perty_project::document::PerformanceSettings;
 
@@ -73,11 +76,7 @@ impl Audition {
 
     /// Holds another key beside the first one. An error refuses only this key.
     /// Holding a key that is held already has no effect.
-    pub fn add_key(&mut self, key: MidiNote, velocity: MidiVelocityByte) -> Result<(), JobError> {
-        self.add_channel_key(MidiChannel::CH1, key, velocity)
-    }
-
-    pub fn add_channel_key(
+    pub fn add_key(
         &mut self,
         channel: MidiChannel,
         key: MidiNote,
@@ -99,25 +98,13 @@ impl Audition {
         }
         self.chorded = true;
         self.chord.push((channel, mapped));
-        self.waiting.push_back([
-            0x90 | (channel.as_u8() - 1),
-            mapped.as_u8(),
-            velocity.as_u8(),
-        ]);
+        self.waiting.push_back(note_on(channel, mapped, velocity));
         Ok(())
     }
 
     /// Releases one key of a chord. Releasing a key that is not held, such as
     /// one that was refused, has no effect.
-    pub fn drop_key(&mut self, key: MidiNote) -> Result<(), JobError> {
-        self.drop_channel_key(MidiChannel::CH1, key)
-    }
-
-    pub fn drop_channel_key(
-        &mut self,
-        channel: MidiChannel,
-        key: MidiNote,
-    ) -> Result<(), JobError> {
+    pub fn drop_key(&mut self, channel: MidiChannel, key: MidiNote) -> Result<(), JobError> {
         let Ok(mapped) = mapped_key(key, self.range, self.transpose) else {
             return Ok(());
         };
@@ -127,8 +114,7 @@ impl Audition {
         let before = self.chord.len();
         self.chord.retain(|held| *held != (channel, mapped));
         if self.chord.len() != before {
-            self.waiting
-                .push_back([0x80 | (channel.as_u8() - 1), mapped.as_u8(), 0]);
+            self.waiting.push_back(note_off(channel, mapped));
         }
         Ok(())
     }
@@ -136,17 +122,13 @@ impl Audition {
     /// Releases every key that is still held.
     pub fn release_keys(&mut self) -> Result<(), JobError> {
         for (channel, key) in std::mem::take(&mut self.chord) {
-            self.waiting
-                .push_back([0x80 | (channel.as_u8() - 1), key.as_u8(), 0]);
+            self.waiting.push_back(note_off(channel, key));
         }
         if self.held { self.release() } else { Ok(()) }
     }
 
     /// Reuse a released instrument without cutting tails or retargeting a held key.
-    pub fn press_key(&mut self, key: MidiNote, velocity: MidiVelocityByte) -> Result<(), JobError> {
-        self.press_channel_key(MidiChannel::CH1, key, velocity)
-    }
-    pub fn press_channel_key(
+    pub fn press_key(
         &mut self,
         channel: MidiChannel,
         key: MidiNote,
@@ -158,7 +140,7 @@ impl Audition {
         let mapped = mapped_key(key, self.range, self.transpose)?;
         check_pitch(&self.tuning, mapped, self.rate)?;
         self.key = mapped;
-        self.press_channel(channel, velocity)
+        self.press_at(channel, velocity)
     }
 
     /// Cold sequencer producer. A missing velocity releases the key.
@@ -176,9 +158,9 @@ impl Audition {
         let bytes = if let Some(v) = velocity {
             let velocity = MidiVelocityByte::from_note_velocity(v)
                 .ok_or_else(|| rendering("Skip silent gates before sequencing"))?;
-            [0x90, mapped.as_u8(), velocity.as_u8()]
+            note_on(MidiChannel::CH1, mapped, velocity)
         } else {
-            [0x80, mapped.as_u8(), 0]
+            note_off(MidiChannel::CH1, mapped)
         };
         let id = self.queue(bytes)?;
         self.edges.push(Some(id));
@@ -186,15 +168,11 @@ impl Audition {
     }
 
     pub fn press(&mut self) -> Result<(), JobError> {
-        self.press_at(MidiVelocityByte::MAX)
+        self.press_at(MidiChannel::CH1, MidiVelocityByte::MAX)
     }
 
     /// Start a manual audition with the same MIDI velocity as a pattern note.
-    pub fn press_at(&mut self, velocity: MidiVelocityByte) -> Result<(), JobError> {
-        self.press_channel(MidiChannel::CH1, velocity)
-    }
-
-    pub fn press_channel(
+    pub fn press_at(
         &mut self,
         channel: MidiChannel,
         velocity: MidiVelocityByte,
@@ -203,17 +181,14 @@ impl Audition {
             return Err(rendering("Previous preview key is still active"));
         }
         self.channel = channel;
-        self.onset = Some(self.queue([
-            0x90 | (channel.as_u8() - 1),
-            self.key.as_u8(),
-            velocity.as_u8(),
-        ])?);
+        self.onset = Some(self.queue(note_on(channel, self.key, velocity))?);
         self.held = true;
         self.chorded = false;
         Ok(())
     }
 
-    pub fn expression(&mut self, expression: super::super::MidiExpression) -> Result<(), JobError> {
+    /// Queues a controller, in order with the keys of the chord.
+    pub fn expression(&mut self, expression: MidiExpression) -> Result<(), JobError> {
         if self.waiting.len() >= CHORD_BACKLOG {
             return Err(JobError::Limit("preview expression queue"));
         }
@@ -229,8 +204,7 @@ impl Audition {
         if !self.held {
             return Err(rendering("No preview key held"));
         }
-        self.release =
-            Some(self.queue([0x80 | (self.channel.as_u8() - 1), self.key.as_u8(), 0])?);
+        self.release = Some(self.queue(note_off(self.channel, self.key))?);
         self.held = false;
         Ok(())
     }

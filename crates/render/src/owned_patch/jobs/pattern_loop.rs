@@ -46,12 +46,14 @@ use schedule::{
 pub use schedule::{OverlayNote, OverlayTakeId};
 
 use super::{
-    JobError, JobStage, MidiVelocityByte, grid_refusal,
+    JobError, JobStage, MidiExpression, MidiVelocityByte,
+    expression::{note_off, note_on},
+    grid_refusal,
     live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue},
     loop_record::{
         ActiveLoopRecorder, CaptureEventDisposition, CaptureSourceEvent, CaptureSourceInitialState,
         CapturedInputOutcome, LiveTakePreview, LoopRecordConfig, LoopRecordSealReason,
-        RecordingSourceId, SealedLoopTake,
+        MonitoredKey, RecordingSourceId, SealedLoopTake,
     },
     observation::ObservationMap,
     offline_export, preparation,
@@ -144,13 +146,14 @@ pub struct PatternLoopPlayback {
     sealed_recording: Option<SealedLoopTake>,
     next_recording_source_gen: u64,
     seq_source: ConnectionGeneration,
+    /// Keys of the user interface. A MIDI controller does not reach them.
     monitor_source: ConnectionGeneration,
     midi_source: ConnectionGeneration,
     seq_serial: EventSerial,
     monitor_serial: EventSerial,
     pending_outcomes: Vec<PendingOutcome>,
     pending_seq_releases: Vec<SoundingSeqNote>,
-    pending_monitor_releases: Vec<(Option<MidiChannel>, MidiNote)>,
+    pending_monitor_releases: Vec<MonitoredKey>,
     overlays: BTreeMap<OverlayTakeId, Vec<OverlayNote>>,
     intervals: Vec<CompiledInterval>,
     edges: Vec<ScheduledEdge>,
@@ -167,7 +170,7 @@ pub struct PatternLoopPlayback {
     /// events of earlier frames are before it.
     next_frame_at: SampleTime,
     sounding_seq: Vec<SoundingSeqNote>,
-    active_monitor: BTreeMap<(Option<MidiChannel>, MidiNote), usize>,
+    active_monitor: BTreeMap<MonitoredKey, usize>,
     playing: bool,
     faulted: bool,
 }
@@ -248,11 +251,4 @@ impl PatternLoopPlayback {
     pub fn interrupt(mut self) -> Result<(), JobError> {
         self.cancel_pending()
     }
-}
-
-fn mint_loop_sources() -> Result<(ConnectionGeneration, ConnectionGeneration), JobError> {
-    Ok((
-        ConnectionGeneration::issue().map_err(preparation)?,
-        ConnectionGeneration::issue().map_err(preparation)?,
-    ))
 }

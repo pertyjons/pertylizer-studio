@@ -37,6 +37,16 @@ pub enum MidiChannelSelection {
     Omni {},
     Channel(MidiChannel),
 }
+impl MidiChannelSelection {
+    /// Whether input on `channel` plays the instrument.
+    #[must_use]
+    pub fn accepts(self, channel: MidiChannel) -> bool {
+        match self {
+            Self::Omni {} => true,
+            Self::Channel(selected) => selected == channel,
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AllocationMode {

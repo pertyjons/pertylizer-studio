@@ -77,7 +77,8 @@ impl PatternLoopPlayback {
         let mut param_warning = crate::owned_patch::missing(&graph.dispositions).or(param_warning);
         let observation = ObservationMap::for_audition(snapshot, instance, &graph);
 
-        let (seq_source, monitor_source) = mint_loop_sources()?;
+        let seq_source = ConnectionGeneration::issue().map_err(preparation)?;
+        let monitor_source = ConnectionGeneration::issue().map_err(preparation)?;
         let midi_source = ConnectionGeneration::issue().map_err(preparation)?;
         let mut stream = LiveInputStream::prepare(
             graph.plan,

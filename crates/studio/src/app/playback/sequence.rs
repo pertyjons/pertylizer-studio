@@ -1,7 +1,11 @@
 //! Cold preview worker only. The device callback continues to consume stereo frames.
+#![cfg_attr(
+    not(target_os = "linux"),
+    allow(dead_code, reason = "MIDI input requires Linux")
+)]
 use super::super::phrase::Bar;
 use super::capture::{Active, Arm};
-use perty_core::midi::MidiNote;
+use perty_core::midi::{MidiChannel, MidiNote};
 use perty_engine::time::{FrameCount, SampleTime};
 use perty_project::notes::{ClipTick, NoteVelocity};
 use perty_project::{
@@ -9,16 +13,18 @@ use perty_project::{
         presentation::{node_title, note_grid},
         revision::{ProjectRevision, ProjectSnapshot},
     },
+    document::MidiChannelSelection,
     identity::PatternId,
     note_grid::NoteGridConfig,
     note_script::NoteScriptDiagnostic,
 };
 use perty_render::owned_patch::jobs::settings::take_settings;
-use perty_render::owned_patch::jobs::{JobError, JobStage};
 use perty_render::owned_patch::jobs::{
-    MonitorDispatchOutcome, OverlayNote, OverlayTakeId, PatternLoopPlayback,
-    PatternPlaybackDiagnostic, PatternUpdateOutcome, PatternUpdateReport, RenderDeadlineCheck,
+    CaptureSourceEvent, MidiExpression, MonitorDispatchOutcome, OverlayNote, OverlayTakeId,
+    PatternLoopPlayback, PatternPlaybackDiagnostic, PatternUpdateOutcome, PatternUpdateReport,
+    RenderDeadlineCheck,
 };
+use perty_render::owned_patch::jobs::{JobError, JobStage};
 use perty_script::span::LineCol;
 mod input;
 pub(super) use input::{Heard, Played};
@@ -55,8 +61,8 @@ struct Waiting {
 pub(super) struct Sequence {
     id: PatternId,
     pub(super) monitor: Keys,
-    #[cfg(target_os = "linux")]
-    pub frozen_channel: Mutex<Option<perty_project::document::MidiChannelSelection>>,
+    /// The MIDI channels of the take, fixed when it was armed.
+    armed_channel: Mutex<Option<MidiChannelSelection>>,
     pub played: Played,
     seek: Mutex<Option<perty_project::notes::ClipTick>>,
     next: Mutex<Next>,
@@ -77,8 +83,7 @@ impl Sequence {
         Self {
             id: bar.id,
             monitor: Default::default(),
-            #[cfg(target_os = "linux")]
-            frozen_channel: Default::default(),
+            armed_channel: Default::default(),
             played: Played::default(),
             seek: Default::default(),
             next: Mutex::new(Next {
@@ -97,7 +102,6 @@ impl Sequence {
     /// Asks the worker to record. The request waits until the loop sounds.
     pub fn arm(&self, arm: Arm) -> Result<(), JobError> {
         self.taking.store(true, Ordering::Release);
-        #[cfg(any(test, target_os = "linux"))]
         self.monitor.reset_expression();
         let mut waiting = self.arm.lock().map_err(|_| JobError::Poisoned)?;
         if let Some(reason) = waiting.closed {
@@ -107,6 +111,13 @@ impl Sequence {
             waiting.arm = Some(Box::new(arm));
         }
         Ok(())
+    }
+    /// Fixes the MIDI channels that a take records, whatever the instrument selects later.
+    pub fn freeze_channel(&self, channel: Option<MidiChannelSelection>) {
+        *(self.armed_channel.lock()).unwrap_or_else(std::sync::PoisonError::into_inner) = channel;
+    }
+    pub fn armed_channel(&self) -> Option<MidiChannelSelection> {
+        *(self.armed_channel.lock()).unwrap_or_else(std::sync::PoisonError::into_inner)
     }
     pub fn is_taking(&self) -> bool {
         self.taking.load(Ordering::Acquire)
@@ -138,7 +149,8 @@ impl Sequence {
             arm.handoff.refuse(reason);
         }
     }
-    /// Begins a take, with what waited before it. Those steps do not belong to the take.
+    /// Begins a take, with what waited before it and whether the pedal is down. Those steps
+    /// do not belong to the take.
     /// A seek that still waits comes first, since a take drops it.
     pub fn take_arm(&self) -> Result<Option<(Arm, Vec<Step>, bool)>, JobError> {
         let mut queue = self.monitor.0.lock().map_err(|_| JobError::Poisoned)?;
@@ -255,42 +267,40 @@ const MONITOR_CAPACITY: usize = 128;
 /// Why a take ends when it has recorded its last pass.
 pub(super) const PASSES_USED: &str = "All passes are used. Recording stopped";
 
-/// One concurrent physical press. Reuse its slot only after key-up.
+/// One concurrent physical press. Reuse it only after key-up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[must_use]
 pub(super) struct MidiLane(u8);
 
+/// A MIDI key that is down: its press, and the channel that it came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[must_use]
-pub(super) struct MidiSlot(MidiLane, perty_core::midi::MidiChannel);
-impl MidiSlot {
-    pub const fn channel(self) -> perty_core::midi::MidiChannel {
-        self.1
-    }
-    pub const fn with_channel(self, ch: perty_core::midi::MidiChannel) -> Self {
-        Self(self.0, ch)
-    }
-    pub const fn source(self) -> MidiLane {
-        self.0
-    }
+pub(super) struct MidiSlot {
+    pub lane: MidiLane,
+    pub channel: MidiChannel,
 }
-
-#[cfg(any(test, target_os = "linux"))]
 impl MidiSlot {
-    pub const fn preview(channel: perty_core::midi::MidiChannel) -> Self {
-        Self(MidiLane(0), channel)
+    /// A preview tells its keys apart by channel and key alone.
+    pub const fn preview(channel: MidiChannel) -> Self {
+        Self {
+            lane: MidiLane(0),
+            channel,
+        }
     }
-    pub fn available(mut used: impl FnMut(Self) -> bool) -> Option<Self> {
+    /// The first lane that is not in use.
+    pub fn available(channel: MidiChannel, mut used: impl FnMut(MidiLane) -> bool) -> Option<Self> {
         (0..=u8::MAX)
             .take(MONITOR_CAPACITY)
-            .map(|n| Self(MidiLane(n), perty_core::midi::MidiChannel::CH1))
-            .find(|slot| !used(*slot))
+            .map(MidiLane)
+            .find(|lane| !used(*lane))
+            .map(|lane| Self { lane, channel })
     }
 }
 
 /// One key press, or a release when there is no velocity.
 pub(super) struct Input {
-    pub lane: Option<MidiSlot>,
+    /// None for a key of the user interface.
+    pub midi: Option<MidiSlot>,
     pub key: MidiNote,
     pub velocity: Option<NoteVelocity>,
     /// The loop frames played when the key arrived, if a loop was sounding.
@@ -300,17 +310,15 @@ pub(super) struct Input {
 /// What waits for the worker, in the order in which it happened.
 pub(super) enum Step {
     Key(Input),
-    Expression(Vec<perty_render::owned_patch::jobs::MidiExpression>),
+    /// Controllers that apply at once to the keys that sound.
+    Expression(Vec<MidiExpression>),
     /// With the loop frames played when it was asked for, as in [`Input::at`].
     ReleaseAll(Option<FrameCount>),
     /// Keys were lost, so every key is released. With the time of the first of them.
     Overflow(Option<FrameCount>),
-    #[cfg(any(test, target_os = "linux"))]
-    Control(
-        perty_render::owned_patch::jobs::CaptureSourceEvent,
-        Option<FrameCount>,
-    ),
-    #[cfg(any(test, target_os = "linux"))]
+    /// A pedal or a controller for the take, with the time as in [`Input::at`].
+    Control(CaptureSourceEvent, Option<FrameCount>),
+    /// The MIDI input is gone, and the take with it.
     MidiLost,
     /// The recording ends here.
     Stop,
@@ -321,38 +329,30 @@ struct Queue {
     steps: Vec<Step>,
     /// A take has begun and no stop has been asked for.
     recording: bool,
+    /// The controllers of this preview are out of date, so no new press may reuse it.
     retired: bool,
+    /// The MIDI pedal is down.
     sustain: bool,
-    #[cfg(any(test, target_os = "linux"))]
+    /// Controllers can still join the last step. A key edge or a pedal edge ends that.
     adjacent: bool,
-    #[cfg(any(test, target_os = "linux"))]
-    touched: BTreeSet<perty_core::midi::MidiChannel>,
+    /// Channels with a controller that has not been reset.
+    touched: BTreeSet<MidiChannel>,
 }
 
 /// Keys played beside a loop or a first key, on their way to the worker.
 #[derive(Default)]
 pub(super) struct Keys(Mutex<Queue>);
 
-#[cfg(any(test, target_os = "linux"))]
-pub(super) fn merge(
-    batch: &mut Vec<perty_render::owned_patch::jobs::MidiExpression>,
-    message: perty_render::owned_patch::jobs::MidiExpression,
-) {
-    use perty_render::owned_patch::jobs::MidiExpression;
-    batch.retain(|m| {
-        if message == MidiExpression::reset(message.channel()) {
-            m.channel() != message.channel()
-        } else {
-            !message.replaces(*m)
-        }
-    });
+/// Adds a message to others that apply at the same time, in place of those it replaces.
+pub(super) fn merge(batch: &mut Vec<MidiExpression>, message: MidiExpression) {
+    batch.retain(|earlier| !message.replaces(*earlier));
     batch.push(message);
 }
 
-#[cfg(any(test, target_os = "linux"))]
 impl Queue {
-    fn expression(&mut self, message: perty_render::owned_patch::jobs::MidiExpression) -> bool {
-        if matches!(self.steps.last(), Some(Step::Overflow(_))) {
+    /// Returns false when there is no room.
+    fn expression(&mut self, message: MidiExpression) -> bool {
+        if overflowed(&self.steps) {
             return false;
         }
         if self.adjacent
@@ -374,40 +374,36 @@ impl Keys {
     pub fn reusable(&self) -> bool {
         !self.queue().retired
     }
-    #[cfg(target_os = "linux")]
     pub fn retire(&self) {
         self.queue().retired = true;
     }
-    #[cfg(any(test, target_os = "linux"))]
-    pub fn expression(&self, message: perty_render::owned_patch::jobs::MidiExpression) -> bool {
+    pub fn expression(&self, message: MidiExpression) -> bool {
         self.queue().expression(message)
     }
-    #[cfg(any(test, target_os = "linux"))]
     pub fn barrier(&self) {
         self.queue().adjacent = false;
     }
-    #[cfg(any(test, target_os = "linux"))]
+    /// Resets every controller that was moved. There is always room for that.
     pub fn reset_expression(&self) {
-        use perty_render::owned_patch::jobs::MidiExpression;
-        let mut q = self.queue();
-        if q.touched.is_empty() {
+        let mut queue = self.queue();
+        if queue.touched.is_empty() {
             return;
         }
-        let resets: Vec<_> = std::mem::take(&mut q.touched)
+        let resets: Vec<_> = std::mem::take(&mut queue.touched)
             .into_iter()
             .map(MidiExpression::reset)
             .collect();
-        let before = q.steps.len() - usize::from(matches!(q.steps.last(), Some(Step::Overflow(_))));
-        if before < q.steps.len()
-            && let Some(Step::Expression(batch)) = q.steps[..before].last_mut()
-        {
+        queue.adjacent = false;
+        let steps = &mut queue.steps;
+        // An overflow stays last, so that what follows it is still refused.
+        if let [.., Step::Expression(batch), Step::Overflow(_)] = steps.as_mut_slice() {
             for reset in resets {
                 merge(batch, reset);
             }
         } else {
-            q.steps.insert(before, Step::Expression(resets));
+            let end = steps.len() - usize::from(overflowed(steps));
+            steps.insert(end, Step::Expression(resets));
         }
-        q.adjacent = false;
     }
 
     fn queue(&self) -> std::sync::MutexGuard<'_, Queue> {
@@ -422,15 +418,13 @@ impl Keys {
         let steps = &mut self.queue().steps;
         let event = event();
         let open = after_stop(steps);
-        if matches!(steps.last(), Some(Step::Overflow(_))) {
+        if overflowed(steps) {
             return;
         }
         if steps.len() - open >= MONITOR_CAPACITY {
             let first = steps[open..].iter().find_map(|step| match step {
                 Step::Key(key) => key.at,
-                Step::ReleaseAll(at) => *at,
-                #[cfg(any(test, target_os = "linux"))]
-                Step::Control(_, at) => *at,
+                Step::ReleaseAll(at) | Step::Control(_, at) => *at,
                 _ => None,
             });
             retain_controls(steps, open);
@@ -447,20 +441,18 @@ impl Keys {
         let recording = queue.recording;
         let steps = &mut queue.steps;
         let open = after_stop(steps);
-        if matches!(steps.last(), Some(Step::Overflow(_))) {
+        if overflowed(steps) {
             return;
         }
         if !recording {
-            let mut index = 0;
-            steps.retain(|step| {
-                let keep = index < open
-                    || matches!(
-                        step,
-                        Step::Key(Input { lane: Some(_), .. }) | Step::Expression(_)
-                    );
-                index += 1;
-                keep
+            // A MIDI key has its own release.
+            let dropped = steps.extract_if(open.., |step| {
+                !matches!(
+                    step,
+                    Step::Key(Input { midi: Some(_), .. }) | Step::Expression(_)
+                )
             });
+            dropped.for_each(drop);
         }
         if !matches!(steps.last(), Some(Step::ReleaseAll(_))) {
             steps.push(Step::ReleaseAll(at));
@@ -487,92 +479,81 @@ impl Keys {
     }
 }
 
+/// Drops the keys from `open` on. What a take must know of stays, and the last value of
+/// each controller.
 fn retain_controls(steps: &mut Vec<Step>, open: usize) {
-    #[cfg(any(test, target_os = "linux"))]
-    {
-        let mut index = 0;
-        let mut latest = Vec::new();
-        steps.retain(|step| {
-            let keep = index < open || matches!(step, Step::Control(..));
-            if !keep && let Step::Expression(batch) = step {
-                for &message in batch {
-                    merge(&mut latest, message);
-                }
+    let mut latest = Vec::new();
+    for step in steps.extract_if(open.., |step| !matches!(step, Step::Control(..))) {
+        if let Step::Expression(batch) = step {
+            for message in batch {
+                merge(&mut latest, message);
             }
-            index += 1;
-            keep
-        });
-        if !latest.is_empty() {
-            steps.push(Step::Expression(latest));
         }
     }
-    #[cfg(not(any(test, target_os = "linux")))]
-    steps.truncate(open);
+    if !latest.is_empty() {
+        steps.push(Step::Expression(latest));
+    }
+}
+
+/// Keys were lost, and the worker has not released the others yet.
+fn overflowed(steps: &[Step]) -> bool {
+    matches!(steps.last(), Some(Step::Overflow(_)))
 }
 
 /// Where the steps after a stop begin. What the stop has closed off is safe from them.
 fn after_stop(steps: &[Step]) -> usize {
     steps
         .iter()
-        .rposition(|step| match step {
-            Step::Stop => true,
-            #[cfg(any(test, target_os = "linux"))]
-            Step::MidiLost => true,
-            _ => false,
-        })
+        .rposition(|step| matches!(step, Step::Stop | Step::MidiLost))
         .map_or(0, |stop| stop + 1)
 }
 
 impl Sequence {
+    fn key(
+        &self,
+        midi: Option<MidiSlot>,
+        key: MidiNote,
+        velocity: Option<NoteVelocity>,
+        device: Option<&super::output::Gate>,
+    ) {
+        self.monitor.push(|| Input {
+            midi,
+            key,
+            velocity,
+            at: self.played.now(device),
+        });
+    }
+    /// Plays a key of the user interface.
     pub fn monitor(
         &self,
         key: MidiNote,
         velocity: Option<NoteVelocity>,
         device: Option<&super::output::Gate>,
     ) {
-        self.monitor.push(|| Input {
-            lane: None,
-            key,
-            velocity,
-            at: self.played.now(device),
-        });
+        self.key(None, key, velocity, device);
     }
-
-    #[cfg(any(test, target_os = "linux"))]
     pub fn midi(
         &self,
-        lane: MidiSlot,
+        slot: MidiSlot,
         key: MidiNote,
         velocity: Option<NoteVelocity>,
         device: Option<&super::output::Gate>,
     ) {
-        self.monitor.push(|| Input {
-            lane: Some(lane),
-            key,
-            velocity,
-            at: self.played.now(device),
-        });
+        self.key(Some(slot), key, velocity, device);
     }
-    #[cfg(any(test, target_os = "linux"))]
-    pub fn live_expression(
-        &self,
-        message: perty_render::owned_patch::jobs::MidiExpression,
-    ) -> bool {
+    /// Moves a controller of the keys that sound, except during a take, which cannot hold
+    /// it. Returns false when there is no room.
+    pub fn live_expression(&self, message: MidiExpression) -> bool {
         let mut queue = self.monitor.queue();
         self.is_taking() || queue.recording || queue.expression(message)
     }
-    #[cfg(any(test, target_os = "linux"))]
-    pub fn controller(
-        &self,
-        event: perty_render::owned_patch::jobs::CaptureSourceEvent,
-        device: Option<&super::output::Gate>,
-    ) {
+    /// Tells a take of a pedal or a controller, which it cannot hold.
+    pub fn controller(&self, event: CaptureSourceEvent, device: Option<&super::output::Gate>) {
         let mut queue = self.monitor.queue();
-        if let perty_render::owned_patch::jobs::CaptureSourceEvent::SustainPedal { pressed } = event
-        {
+        if let CaptureSourceEvent::SustainPedal { pressed } = event {
             queue.sustain = pressed;
         }
-        if !queue.recording || matches!(queue.steps.last(), Some(Step::Overflow(_))) {
+        if !queue.recording || overflowed(&queue.steps) {
             return;
         }
         let open = after_stop(&queue.steps);
@@ -586,7 +567,7 @@ impl Sequence {
             queue.steps.push(Step::Overflow(at));
         }
     }
-    #[cfg(any(test, target_os = "linux"))]
+    /// Ends a take, or the request for one, before the keys of the lost input are released.
     pub fn midi_lost(&self) {
         self.withdraw("MIDI input lost before recording", false);
         let mut queue = self.monitor.queue();
@@ -830,9 +811,9 @@ impl Cursor {
         // Place the key first. A silent key was still played.
         self.keys.place(plan.clock(), event);
         if event.velocity.is_some() {
-            self.down.insert((event.lane, event.key), event.at);
+            self.down.insert((event.midi, event.key), event.at);
         } else {
-            self.down.remove(&(event.lane, event.key));
+            self.down.remove(&(event.midi, event.key));
         }
         let result = if let Some(active) = &mut self.recording {
             let (sounded, end) = active.key(plan, event)?;
@@ -841,9 +822,10 @@ impl Cursor {
             }
             sounded
         } else {
+            let channel = event.midi.map(|slot| slot.channel);
             Some(match event.velocity {
-                Some(v) => plan.monitor_channel_on(event.lane.map(MidiSlot::channel), event.key, v),
-                None => plan.monitor_channel_off(event.lane.map(MidiSlot::channel), event.key),
+                Some(velocity) => plan.monitor_note_on(channel, event.key, velocity),
+                None => plan.monitor_note_off(channel, event.key),
             })
         };
         if let Some(MonitorDispatchOutcome::Refused(reason)) = result {
@@ -986,7 +968,8 @@ impl Cursor {
                 plan,
                 &self.installed,
                 source.id(),
-                (self.down.keys().copied().collect(), sustain),
+                self.down.keys().copied().collect(),
+                sustain,
                 || source.monitor.recording_ended(),
             );
         }
@@ -1003,9 +986,11 @@ impl Cursor {
             .iter()
             .rposition(|step| matches!(step, Step::ReleaseAll(_) | Step::Overflow(_)))
             .unwrap_or(0);
-        let reset_all = matches!(steps.get(released), Some(Step::Overflow(_)));
+        // An overflow releases the MIDI keys too.
+        let all = matches!(steps.get(released), Some(Step::Overflow(_)));
         for (index, step) in steps.into_iter().enumerate() {
             if let Step::Key(Input {
+                midi,
                 velocity: Some(_),
                 at,
                 ..
@@ -1015,10 +1000,7 @@ impl Cursor {
                 self.end_passes_before(source, plan, *at)?;
                 // The take can end while its keys wait. A press that is released again
                 // already is then for nobody, and a one-shot sound would not stop with the key.
-                if index < released
-                    && self.recording.is_none()
-                    && (matches!(&step, Step::Key(Input { lane: None, .. })) || reset_all)
-                {
+                if index < released && self.recording.is_none() && (all || midi.is_none()) {
                     continue;
                 }
             }
@@ -1061,7 +1043,6 @@ impl Cursor {
                     .insert("Monitor input full · released all keys");
                 self.release_all(source, plan, None, true)
             }
-            #[cfg(any(test, target_os = "linux"))]
             Step::Control(event, at) => {
                 self.end_passes_before(source, plan, at)?;
                 if let Some(active) = &mut self.recording
@@ -1071,7 +1052,6 @@ impl Cursor {
                 }
                 Ok(())
             }
-            #[cfg(any(test, target_os = "linux"))]
             Step::MidiLost => {
                 if let Some(active) = &mut self.recording {
                     active.lost_input();
@@ -1098,23 +1078,24 @@ impl Cursor {
         Ok(())
     }
 
+    /// Releases the keys of the user interface, or every key.
     fn release_all(
         &mut self,
         source: &Sequence,
         plan: &mut PatternLoopPlayback,
         at: Option<FrameCount>,
-        panic_all: bool,
+        midi_too: bool,
     ) -> Result<(), JobError> {
-        if panic_all {
+        if midi_too {
             self.keys.end(plan.clock())?;
         }
-        for ((lane, key), pressed) in std::mem::take(&mut self.down) {
-            if !panic_all && lane.is_some() {
-                self.down.insert((lane, key), pressed);
-                continue;
-            }
+        let released: Vec<_> = self
+            .down
+            .extract_if(.., |(midi, _), _| midi_too || midi.is_none())
+            .collect();
+        for ((midi, key), pressed) in released {
             let release = Input {
-                lane,
+                midi,
                 key,
                 velocity: None,
                 // The clock here can be behind the press, or ahead of the same key played

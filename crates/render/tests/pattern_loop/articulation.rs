@@ -240,7 +240,7 @@ fn pattern_loop_executes_abutting_and_overlapping_legato_without_stealing_live_m
         );
         if hold_monitor {
             assert_eq!(
-                player.monitor_note_on(MidiNote::new(48).unwrap(), vel(0.85)),
+                player.monitor_note_on(None, MidiNote::new(48).unwrap(), vel(0.85)),
                 MonitorDispatchOutcome::Queued
             );
         }
@@ -257,7 +257,7 @@ fn pattern_loop_executes_abutting_and_overlapping_legato_without_stealing_live_m
         if hold_monitor {
             assert_eq!(player.active_monitored_notes(), 1);
             assert_eq!(
-                player.monitor_note_off(MidiNote::new(48).unwrap()),
+                player.monitor_note_off(None, MidiNote::new(48).unwrap()),
                 MonitorDispatchOutcome::Queued
             );
         }
