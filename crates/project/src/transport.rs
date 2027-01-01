@@ -29,6 +29,14 @@ impl TempoBpm {
     pub const fn as_f64(self) -> f64 {
         self.0
     }
+    /// The tempo on a ramp to `end`, where `part` goes from zero to one. The length of a
+    /// beat changes evenly, not the tempo number.
+    pub fn on_ramp(self, end: Self, part: f64) -> Result<Self, TransportError> {
+        let (first, last) = (60.0 / self.0, 60.0 / end.0);
+        let weighted = first * (1.0 - part) + last * part;
+        // The exact period lies in this interval. Sound Core bounds its rounding likewise.
+        Self::try_from(60.0 / weighted.clamp(first.min(last), first.max(last)))
+    }
 }
 impl TryFrom<f64> for TempoBpm {
     type Error = TransportError;
@@ -151,6 +159,33 @@ impl Transport {
             .first()
             .filter(|change| change.at.as_u64() == 0)
             .map_or(self.default_tempo, |change| change.bpm)
+    }
+    /// Every tempo of the song in order. The first one is at the start.
+    #[must_use]
+    pub fn tempo_points(&self) -> Vec<TempoChange> {
+        let mut points = self.tempo_changes.clone();
+        if points.first().is_none_or(|first| first.at.as_u64() != 0) {
+            let start = TempoChange {
+                at: SongTick::new(0),
+                bpm: self.default_tempo,
+                shape: TempoShape::Step,
+            };
+            points.insert(0, start);
+        }
+        points
+    }
+    /// Takes what [`Self::tempo_points`] gives. False if the first one is not at the start.
+    pub(crate) fn set_tempo_points(&mut self, mut points: Vec<TempoChange>) -> bool {
+        let Some(first) = points.first().filter(|first| first.at.as_u64() == 0) else {
+            return false;
+        };
+        self.default_tempo = first.bpm;
+        if first.shape == TempoShape::Step {
+            // The default says the same.
+            points.remove(0);
+        }
+        self.tempo_changes = points;
+        true
     }
     /// Whether beats and bars fall at the same times. Sections and the loop do not count.
     pub fn same_time(&self, other: &Self) -> bool {

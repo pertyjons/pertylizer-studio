@@ -13,6 +13,14 @@ impl Timeline {
         }
         self.chosen = cx.read_paint(&self.browser.track())?;
         self.part = cx.read_paint(&self.chosen_part)?;
+        self.tempo.chosen = cx.read_paint(&self.tempo.chosen_signal)?;
+        let shown = cx.read(&self.tempo.tempo.shown.read_only())?;
+        if self.tempo.shown != shown {
+            self.tempo.shown = shown;
+            self.input_reset();
+            cx.cancel_input();
+            cx.request_layout();
+        }
         let start = cx.read(&self.start)?;
         self.playhead = cx
             .read_paint(&self.position)?
@@ -105,6 +113,7 @@ impl Timeline {
         self.rows.clear();
         let data = snapshot.document().data();
         self.parts.clone_from(&data.transport.sections);
+        self.tempo.points = data.transport.tempo_points();
         if !self.meter {
             return Ok(());
         }
@@ -114,8 +123,9 @@ impl Timeline {
         let mut by_track = BTreeMap::new();
         self.columns = 16;
         self.out_of_range = false;
-        for section in &self.parts {
-            match u32::try_from(section.end().as_u64().div_ceil(BAR.as_u64())) {
+        let sections = self.parts.iter().map(Section::end);
+        for end in sections.chain(self.tempo.points.iter().map(|point| point.at)) {
+            match u32::try_from(end.as_u64().div_ceil(BAR.as_u64())) {
                 Ok(last) => self.columns = self.columns.max(last.saturating_add(12)),
                 Err(_) => self.out_of_range = true,
             }

@@ -386,6 +386,62 @@ fn a_new_tempo_keeps_the_beat_that_is_playing() -> Result<(), Box<dyn std::error
 }
 
 #[test]
+fn a_new_tempo_change_behind_the_playhead_keeps_the_beat() -> Result<(), Box<dyn std::error::Error>>
+{
+    use perty_project::{
+        automation::SongTick,
+        transport::{TempoChange, TempoShape},
+    };
+    use perty_render::owned_patch::jobs::{ArrangementPlayback, ReplaceAttempt};
+    use std::collections::BTreeMap;
+
+    let source = include_bytes!("../../../fixtures/native-projects/subtractive-voice.ptz.zip");
+    let DecodedArchive::Native {
+        document, assets, ..
+    } = archive::decode(&mut Cursor::new(source), ArchiveLimits::DEFAULT)?
+    else {
+        return Err("native project".into());
+    };
+    let mut candidate = document.into_candidate();
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(2));
+    let song = registry.open(candidate.clone(), assets.clone())?.snapshot();
+    let quarter = SongTick::TICKS_PER_QUARTER;
+    let change = |at, bpm: f64, shape| -> Result<_, Box<dyn std::error::Error>> {
+        Ok(TempoChange {
+            at: SongTick::new(at),
+            bpm: bpm.try_into()?,
+            shape,
+        })
+    };
+    // A ramp from the start, and the tempo after it, which is twice the old one.
+    candidate.transport.tempo_changes = vec![
+        change(0, 60.0, TempoShape::LinearPeriod)?,
+        change(quarter, 240.0, TempoShape::Step)?,
+    ];
+    let changed = registry.open(candidate, assets)?.snapshot();
+    let mut live = ArrangementPlayback::prepare(&song, DeviceSampleRate::DVD_QUALITY)?;
+    let mut block = [0.0_f32; 240 * 2];
+    let mut before = 0;
+    for _ in 0..220 {
+        before = live.render(&mut block, false)?.position.as_u64();
+    }
+    assert!(before > 2 * quarter, "{before}");
+    let queued = live.replace_running(&changed, &BTreeMap::new())?;
+    assert_eq!(queued, ReplaceAttempt::Queued);
+    let after = live.render(&mut block, false)?.position.as_u64();
+    assert!((before..=before + 20).contains(&after), "{before} {after}");
+    let mut last = after;
+    for _ in 0..40 {
+        last = live.render(&mut block, false)?.position.as_u64();
+    }
+    // A fifth of a second at 240 BPM.
+    let expected = after + 240 * quarter / 300;
+    assert!(last.abs_diff(expected) <= 2, "{last} {expected}");
+    live.stop()?;
+    Ok(())
+}
+
+#[test]
 fn audition_exposes_and_applies_general_live_parameters_beyond_cutoff()
 -> Result<(), Box<dyn std::error::Error>> {
     use perty_core::midi::MidiNote;

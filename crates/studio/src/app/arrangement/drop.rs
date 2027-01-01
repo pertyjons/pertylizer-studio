@@ -67,7 +67,7 @@ impl Timeline {
                 Ok(Some((Target::Bar(slot, id, mode), rect)))
             }
             Item::Instrument(id) if (0.0..LEFT).contains(&at.x()) && row.instrument != Some(id) => {
-                let gutter = Rect::new(0., TOP, LEFT, g.body.height())?;
+                let gutter = Rect::new(0., g.body.y(), LEFT, g.body.height())?;
                 Ok(Some((
                     Target::Header(row.id, id),
                     Rect::new(0., y, LEFT, g.height)?.intersection(gutter),

@@ -50,7 +50,7 @@ impl Timeline {
             cx.invalidate(Invalidation::Paint);
             return Ok(InputOutcome::Handled);
         }
-        if self.section_drag(cx, event)? {
+        if self.section_drag(cx, event)? || self.tempo_drag(cx, event)? {
             return Ok(InputOutcome::Handled);
         }
         if self.grid.navigate(cx, event, &self.follow, |column| {
@@ -63,6 +63,9 @@ impl Timeline {
             Ok(())
         })? {
             self.clicks.reset();
+            return Ok(InputOutcome::Handled);
+        }
+        if self.tempo_press(cx, event)? {
             return Ok(InputOutcome::Handled);
         }
         if let Some(outcome) = self.section_press(cx, event)? {
@@ -127,7 +130,7 @@ impl Timeline {
             && let Some(row) = self.rows.get(index as usize)
         {
             self.patterns.set(false)?;
-            self.inspector.leave_section()?;
+            self.inspector.leave_mark()?;
             let slot = Slot {
                 track: row.id,
                 start: SongTick::new(u64::from(column) * BAR.as_u64()),
@@ -219,7 +222,7 @@ impl Timeline {
     ) -> Result<InputOutcome, RuntimeError> {
         if event.transition == KeyTransition::Pressed {
             let key = keyboard.control_key(event);
-            if self.drag.is_some() || self.part_drag.is_some() {
+            if self.drag.is_some() || self.part_drag.is_some() || self.tempo.drag.is_some() {
                 if key == KeyCode::Escape {
                     self.cancel_input(cx);
                 }
@@ -230,10 +233,19 @@ impl Timeline {
             }
             if self.part.is_some() && !self.grid.panning() {
                 match key {
-                    KeyCode::Escape => self.inspector.leave_section()?,
+                    KeyCode::Escape => self.inspector.leave_mark()?,
                     KeyCode::Delete => self.sections.remove()?,
                     KeyCode::Enter => self.sections.go_to()?,
                     KeyCode::F2 => self.sections.rename(cx)?,
+                    _ => return self.grid.key(cx, key),
+                }
+                return Ok(InputOutcome::Handled);
+            }
+            if self.tempo.shown && self.tempo.chosen.is_some() && !self.grid.panning() {
+                match key {
+                    KeyCode::Escape => self.inspector.leave_mark()?,
+                    KeyCode::Delete => self.tempo.tempo.remove()?,
+                    KeyCode::Enter | KeyCode::F2 => self.tempo.tempo.edit(cx)?,
                     _ => return self.grid.key(cx, key),
                 }
                 return Ok(InputOutcome::Handled);

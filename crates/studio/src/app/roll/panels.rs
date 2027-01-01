@@ -223,6 +223,8 @@ pub(in crate::app) enum Editor {
     Arrangement {
         roll: ReadSignal<bool>,
         mini: ReadSignal<bool>,
+        /// Whether the timeline has a row for the tempo.
+        tempo: Signal<bool>,
         curves: ReadSignal<bool>,
     },
 }
@@ -241,6 +243,7 @@ struct EditorSpace {
     editor: Editor,
     roll_open: bool,
     mini_open: bool,
+    tempo_shown: bool,
     curves_open: bool,
     inspector: ReadSignal<bool>,
     inspecting: bool,
@@ -267,7 +270,15 @@ impl Component for EditorSpace {
             self.curves_open = open;
             cx.request_layout();
         }
-        if let Editor::Arrangement { roll, mini, .. } = &self.editor {
+        if let Editor::Arrangement {
+            roll, mini, tempo, ..
+        } = &self.editor
+        {
+            let shown = cx.read(&tempo.read_only())?;
+            if self.tempo_shown != shown {
+                self.tempo_shown = shown;
+                cx.request_layout();
+            }
             let opened = cx.read(mini)?;
             if self.mini_open != opened {
                 self.mini_open = opened;
@@ -320,6 +331,9 @@ impl Component for EditorSpace {
             Editor::Arrangement { .. } => {
                 // The bottom stripe comes below the timeline.
                 let mut height = row + crate::app::arrangement::TIMELINE_HEIGHT;
+                if self.tempo_shown {
+                    height += crate::app::arrangement::tempo::ROW;
+                }
                 if self.roll_open {
                     // Panel title, grid tools, a row that the tracker or the
                     // numeric note editor can add, and the divider.
@@ -355,6 +369,7 @@ pub(in crate::app) fn viewport(
             editor,
             roll_open: false,
             mini_open: false,
+            tempo_shown: false,
             curves_open: false,
             inspector,
             inspecting: false,

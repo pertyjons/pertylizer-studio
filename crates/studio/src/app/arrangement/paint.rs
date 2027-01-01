@@ -24,7 +24,7 @@ impl Timeline {
         }
         let h = g.height;
         g.ruler(p, |column| format!("Bar {}", u64::from(column) + 1))?;
-        let gutter = Rect::new(0., TOP, LEFT, g.body.height())?;
+        let gutter = Rect::new(0., g.body.y(), LEFT, g.body.height())?;
         g.overview(
             p,
             self.rows.iter().enumerate().flat_map(|(i, row)| {
@@ -92,6 +92,7 @@ impl Timeline {
             Ok(())
         })?;
         self.paint_sections(p, g)?;
+        self.paint_tempo(p, g)?;
         p.with_clip(g.body, |p| -> Result<(), DrawError> {
             for i in g.visible_rows() {
                 let Some(row) = self.rows.get(i as usize) else {

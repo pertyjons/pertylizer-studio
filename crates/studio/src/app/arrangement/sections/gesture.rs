@@ -166,7 +166,7 @@ impl Timeline {
             }
             None => {
                 self.clicks.reset();
-                self.inspector.leave_section()?;
+                self.inspector.leave_mark()?;
                 let tick = (g.column(at.x()) * BAR.as_u64() as f64).floor() as u64;
                 Gesture::Create(SongTick::new(tick))
             }
@@ -270,7 +270,9 @@ impl Timeline {
             Gesture::Create(_) => self.sections.create(start, end),
             Gesture::Edit(id, _) => {
                 let sections = &self.sections;
-                sections.apply(|snapshot| placed(snapshot, id, start, end))?;
+                sections
+                    .marks
+                    .apply(|snapshot| placed(snapshot, id, start, end))?;
                 Ok(())
             }
         }
