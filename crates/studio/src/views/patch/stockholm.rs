@@ -166,7 +166,8 @@ pub(crate) fn instrument(
         let NodeDefinition::ModMatrix(matrix) = &node.definition else {
             continue;
         };
-        for slot in matrix.slots().iter().map(|entry| entry.position) {
+        let slots = matrix.slots().iter().map(|entry| entry.position);
+        for slot in slots.chain(matrix.free_slot()) {
             for end in crate::scripting::matrix::End::BOTH {
                 let (list, order, matrix) = (routes.clone(), order.clone(), node.id);
                 let sync: crate::song::FieldSync = Rc::new(move |value| {
@@ -201,11 +202,12 @@ pub(crate) fn instrument(
                 .map(|m| m.category)
         });
         let graph = if order.is_some() { inserts } else { voice };
+        let variant = spec.kind.variant().to_owned();
         links.routed = Some(routes.read_only().map(move |list| {
             list.iter()
                 .filter_map(crate::scripting::matrix::RouteEnds::field)
                 .filter(|(node, _)| *node == id)
-                .map(|(_, field)| field)
+                .map(|(_, key)| module::part_key(&variant, key))
                 .collect::<Vec<_>>()
         })?);
         let show: Option<module::ShowRoute> =

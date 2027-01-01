@@ -1312,6 +1312,19 @@ pub struct MixerSettings {
     pub limiter_enabled: bool,
 }
 
+/// The gains of a mixer, on their way to what the settings say.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct MixerState {
+    pub(crate) inputs: [crate::dsp::Glide; 8],
+    pub(crate) master: crate::dsp::Glide,
+}
+
+/// How much of a modulation goes on to its target.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ModulationAmountSettings {
+    pub amount: crate::controller::BipolarValue,
+}
+
 pub(crate) mod wavetable;
 pub use wavetable::{WavetableSettings, WavetableState};
 

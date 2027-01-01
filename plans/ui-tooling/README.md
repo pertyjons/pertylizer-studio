@@ -178,9 +178,7 @@ The [Studio field tests](../../crates/studio/src/views/module/tests/sweep.rs)
 exercise the module panel and outline row controls with a synthetic V2
 document. Each of the 73 native variants mounts once. The test compares
 the set of (variant, field path) pairs against the register. On 2026-12-16
-all 558 rows and 557 card controls accepted an edit. The Mod Matrix card
-replaces its grid with a route list, leaving grid size in the outline.
-A source in every slot exposes all 16 routes. A second allocated sample
+all 558 rows and 557 card controls accepted an edit. A second allocated sample
 map gives the sampler a valid alternate reference.
 
 Every accepted edit must change the intended value, match the expected

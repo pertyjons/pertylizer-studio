@@ -440,6 +440,9 @@ catalog! {
     IrNodeKind::ControlConstant {
         value: perty_engine::quantities::NormalizedValue::FULL,
     } => IrNodeKind::ControlConstant { .. },
+    IrNodeKind::ModulationAmount {
+        settings: perty_engine::voice::ModulationAmountSettings { amount: perty_engine::controller::BipolarValue::MAX },
+    } => IrNodeKind::ModulationAmount { .. },
     IrNodeKind::TransportClock {
         source: perty_engine::ir::TransportClockSource::BeatPhase,
         tempo: perty_engine::tempo::Bpm::DEFAULT,
@@ -683,7 +686,7 @@ mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
     IrNodeKind::ControlMixer { settings: perty_engine::voice::MixerSettings { input_levels: [perty_engine::quantities::Gain::new(1.0).unwrap(); 8], master: perty_engine::quantities::Gain::new(1.0).unwrap(), mute: false, limiter_enabled: false } } => IrNodeKind::ControlMixer { .. },
     IrNodeKind::AudioInput { settings: perty_engine::voice::AudioInputSettings { level: perty_engine::quantities::Gain::UNITY } } => IrNodeKind::AudioInput { .. },
     IrNodeKind::Wavetable { settings: perty_engine::voice::WavetableSettings { bank: perty_engine::voice::WavetableSelect::Basic, position: perty_engine::quantities::NormalizedValue::ZERO, detune: perty_engine::quantities::PitchCents::new(0.0).unwrap(), octave: perty_engine::quantities::Octaves::ZERO, level: perty_engine::quantities::Gain::new(1.0).unwrap(), glide_time: perty_engine::quantities::Seconds::new(0.0).unwrap() } } => IrNodeKind::Wavetable { .. },
-    IrNodeKind::Mseg { settings: perty_engine::voice::MsegSettings { segments: [perty_engine::voice::MsegSegment { time: perty_engine::quantities::Seconds::new(0.01).unwrap(),target: perty_engine::quantities::NormalizedValue::MAX, curve: perty_engine::controller::BipolarValue::ZERO };16], active:perty_engine::voice::StepCount::new(4), sustain:perty_engine::voice::MsegSlot::new(2).unwrap(), loop_start:perty_engine::voice::MsegSlot::new(0).unwrap(),loop_end:perty_engine::voice::MsegSlot::new(1).unwrap(), loop_enabled:false,time_scale:perty_engine::voice::EnvelopeTimeScale::UNITY } } => IrNodeKind::Mseg { .. },
+    IrNodeKind::Mseg { settings: perty_engine::voice::MsegSettings { segments: [perty_engine::voice::MsegSegment { time: perty_engine::quantities::Seconds::new(0.01).unwrap(),level: perty_engine::quantities::NormalizedValue::MAX, curve: perty_engine::controller::BipolarValue::ZERO };16], active:perty_engine::voice::StepCount::new(4), sustain:perty_engine::voice::MsegSlot::new(2).unwrap(), loop_start:perty_engine::voice::MsegSlot::new(0).unwrap(),loop_end:perty_engine::voice::MsegSlot::new(1).unwrap(), loop_enabled:false,time_scale:perty_engine::voice::EnvelopeTimeScale::UNITY } } => IrNodeKind::Mseg { .. },
     IrNodeKind::MechanicalNoise {
         settings: perty_engine::voice::MechanicalNoiseSettings {
             seed: perty_engine::voice::VoiceNoiseSeed::from_identity(1),

@@ -38,28 +38,20 @@ impl Curves {
         if let Some(note) = section.note {
             return vec![MenuItem::new("note", note, |_| Ok(())).disabled()];
         }
-        let mut items = Vec::new();
-        // A lane for something silent can be drawn before it plays.
-        let mut refused = [
-            (Refusal::Pitch, false, Vec::new()),
-            (Refusal::Silent, true, Vec::new()),
+        let (offered, kept): (Vec<_>, Vec<_>) =
+            (section.choices.iter()).partition(|choice| choice.refusal.is_none());
+        let mut items = self.choice_items(revision, &offered, shown, true);
+        for (refusal, open) in [
+            (Refusal::Pitch, false),
+            // A lane for something silent can be drawn before it plays.
+            (Refusal::Silent, true),
             // Its clips can be given a module afterwards.
-            (Refusal::Unbound, true, Vec::new()),
-        ];
-        for choice in &section.choices {
-            let used = shown.lanes.iter().any(|lane| lane.target == choice.target);
-            let item = self.target_item(revision, choice, shown.owner, used);
-            let Some(refusal) = choice.refusal else {
-                items.push(item);
-                continue;
-            };
+            (Refusal::Unbound, true),
+        ] {
             // Only a lane from elsewhere can have another reason.
-            let group = (refused.iter_mut()).find(|(reason, ..)| *reason == refusal);
-            if let Some((_, open, group)) = group {
-                group.push(if *open { item } else { item.disabled() });
-            }
-        }
-        for (refusal, _, refused) in refused {
+            let refused: Vec<_> = (kept.iter().copied())
+                .filter(|choice| choice.refusal == Some(refusal))
+                .collect();
             if refused.is_empty() {
                 continue;
             }
@@ -68,7 +60,34 @@ impl Curves {
             }
             let key = format!("reason-{refusal:?}");
             items.push(MenuItem::new(key, refusal.text(), |_| Ok(())).disabled());
-            items.extend(refused);
+            items.extend(self.choice_items(revision, &refused, shown, open));
+        }
+        items
+    }
+
+    /// An item for each choice. Those of one entry of a list share a submenu.
+    fn choice_items(
+        &self,
+        revision: ProjectRevision,
+        choices: &[&Choice],
+        shown: &Shown,
+        open: bool,
+    ) -> Vec<MenuItem> {
+        let mut items = Vec::new();
+        for group in choices.chunk_by(|a, b| a.group.is_some() && a.group == b.group) {
+            let members = group.iter().map(|choice| {
+                let used = shown.lanes.iter().any(|lane| lane.target == choice.target);
+                let item = self.target_item(revision, choice, shown.owner, used);
+                if open { item } else { item.disabled() }
+            });
+            match group {
+                [first, ..] if let Some(name) = &first.group => items.push(MenuItem::submenu(
+                    format!("{}-group", first.key),
+                    name.clone(),
+                    members.collect(),
+                )),
+                _ => items.extend(members),
+            }
         }
         items
     }

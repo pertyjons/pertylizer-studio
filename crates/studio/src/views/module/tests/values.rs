@@ -6,7 +6,7 @@ fn reset_restores_the_registered_default_whatever_the_card_opened_with() -> Resu
     configuration["ratio"] = json!(17.5);
     let (song, node) = document("compressor", &configuration)?;
     let default = parameter_domains::field("compressor", "/ratio")
-        .and_then(|d| d.default_value)
+        .and_then(|d| d.default_at(0))
         .ok_or("default")?;
     let mut mounted = mount(&song, &node)?;
     let knob = mounted.part("content", "ratio", "knob")?;
@@ -335,4 +335,44 @@ fn a_number_is_set_in_one_step() -> Result<(), Error> {
     Driver::new(&mut mounted.ui).settle()?;
     assert_eq!(read_back(&song, &node, "/seed")?, 4_294_967_295_u32);
     Ok(())
+}
+
+/// What menus offer for a list: the entries in use, by their numbers on the card.
+#[test]
+fn targets_in_a_list_are_named_by_their_entry() -> Result<(), Error> {
+    for (variant, offered, first) in [
+        ("mseg", 12, "Segment 1 → Time"),
+        ("mixer", 8, "Input 1"),
+        ("sid_oscillator", 32, "Step 1 → Waveform"),
+        ("mod_matrix", 0, ""),
+    ] {
+        let (_, mut configuration) = (cases().into_iter())
+            .find(|(name, _)| *name == variant)
+            .ok_or("case")?;
+        if variant == "mseg" {
+            configuration["active_count"] = json!(4);
+        }
+        let names: Vec<_> =
+            (crate::views::module::addressable(&definition(variant, &configuration)?)?.iter())
+                .filter(|target| target.key.chars().any(|c| c.is_ascii_digit()))
+                .map(|target| target.name())
+                .collect();
+        assert_eq!(names.len(), offered, "{names:?}");
+        assert!(
+            offered == 0 || names.iter().any(|name| name == first),
+            "{names:?}"
+        );
+    }
+    Ok(())
+}
+
+/// A route marks the dial of an entry as it marks any other.
+#[test]
+fn a_mark_finds_the_dial_by_the_key_of_its_target() {
+    let card = |variant: &str, key: &str| crate::views::module::part_key(variant, key.to_owned());
+    assert_eq!(card("mseg", "segment_3_level"), "segments-2-level");
+    assert_eq!(card("mixer", "input_1"), "input_levels-0");
+    assert_eq!(card("filter", "cutoff"), "cutoff");
+    assert_eq!(card("oscillator", "pitch"), "pitch");
+    assert_eq!(card("script", "parameters-3"), "parameters-3");
 }

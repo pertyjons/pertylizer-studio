@@ -1,5 +1,4 @@
 //! Constructive conformance for typed owner-local parameter references.
-use perty_core::modulation::ModMatrixGridSize;
 use perty_project::{
     authoring::{AllocationAuthority, AllocationBatch},
     automation::{
@@ -156,7 +155,7 @@ fn fixture() -> (
     candidate.automation_clips.push(clip);
     let slots = (0..16)
         .map(|position| ModMatrixSlot {
-            position: ModMatrixPosition::try_from(position).unwrap(),
+            position: ModMatrixPosition::new(position),
             source: (position == 0).then(|| ModulationSource::Parameter {
                 address: ModulationParameter {
                     node,
@@ -176,9 +175,7 @@ fn fixture() -> (
     candidate.instruments[0].patch.graph.nodes.push(GraphNode {
         id: mint(&mut batch),
         description: String::new(),
-        definition: NodeDefinition::ModMatrix(Box::new(
-            ModMatrixDefinition::new(ModMatrixGridSize::Grid1x1, slots).unwrap(),
-        )),
+        definition: NodeDefinition::ModMatrix(Box::new(ModMatrixDefinition::new(slots).unwrap())),
     });
     let grid = perty_project::mod_grid::ModGridCandidate {
         version: perty_project::mod_grid::ModGridVersion,
@@ -316,9 +313,8 @@ impl Family {
                     }
                     _ => unreachable!(),
                 }
-                *definition = NodeDefinition::ModMatrix(Box::new(
-                    ModMatrixDefinition::new(matrix.grid_size(), slots).unwrap(),
-                ));
+                *definition =
+                    NodeDefinition::ModMatrix(Box::new(ModMatrixDefinition::new(slots).unwrap()));
             }
             Self::ModGrid => {
                 let mut grid = candidate.mod_grids[0].candidate();

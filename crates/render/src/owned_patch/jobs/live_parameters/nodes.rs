@@ -1,6 +1,6 @@
 //! The live parameters of a module.
 use super::*;
-use crate::owned_patch::driven;
+use crate::owned_patch::driven::{self, Players};
 
 /// A candidate address alone does not establish an active plan slot.
 #[must_use]
@@ -12,7 +12,7 @@ pub fn is_live_candidate(def: &NodeDefinition, path: &str) -> bool {
             .iter()
             .any(|entry| path == format!("/parameters/{}", entry.id.as_u16()));
     }
-    driven::is_driven(def, path.trim_start_matches('/'))
+    driven::is_driven_at(def, path)
 }
 
 impl LiveParameterTable {
@@ -46,21 +46,24 @@ impl LiveParameterTable {
         }
     }
 
-    pub(super) fn collect_node(
+    /// The settings of a module, or of one row of a Mod Matrix, in every node that plays them.
+    fn collect_settings(
         &mut self,
         plan: &CompiledPlan,
-        authored: &BTreeMap<NodeId, CoreNode>,
         node: &GraphNode,
-        copies: &[CoreNode],
+        players: impl IntoIterator<Item = CoreNode>,
+        path: impl Fn(&str) -> Option<String>,
     ) {
-        let Some(&core_node) = authored.get(&node.id) else {
+        let players = players.into_iter();
+        let playing: Vec<CoreNode> = players.filter(|player| plan.plays(*player)).collect();
+        if playing.is_empty() {
             return;
-        };
-        let all = std::iter::once(&core_node).chain(copies);
-        let playing: Vec<CoreNode> = all.filter(|node| plan.plays(**node)).copied().collect();
-        let fields = (!playing.is_empty()).then(|| driven::fields(&node.definition));
-        for (name, parameter, unit) in fields.into_iter().flatten() {
-            let target = LiveParameterTarget::node_field(node.id, &format!("/{name}"));
+        }
+        for (name, parameter, unit) in driven::fields(&node.definition) {
+            let Some(path) = path(name) else {
+                continue;
+            };
+            let target = LiveParameterTarget::node_field(node.id, &path);
             let entry = LiveEntry {
                 slots: Vec::new(),
                 settings: playing.iter().map(|node| (*node, parameter)).collect(),
@@ -69,6 +72,27 @@ impl LiveParameterTable {
             };
             self.entries.insert(target, entry);
         }
+    }
+
+    pub(super) fn collect_node(
+        &mut self,
+        plan: &CompiledPlan,
+        players: Players<'_>,
+        node: &GraphNode,
+        copies: &[CoreNode],
+    ) {
+        if let NodeDefinition::ModMatrix(matrix) = &node.definition {
+            for row in matrix.slots().iter().map(|slot| slot.position) {
+                self.collect_settings(plan, node, players.at(node.id, Some(row)), |name| {
+                    Some(format!("/slots/{}/{name}", row.as_u16()))
+                });
+            }
+        }
+        let Some(&core_node) = players.authored.get(&node.id) else {
+            return;
+        };
+        let all = std::iter::once(core_node).chain(copies.iter().copied());
+        self.collect_settings(plan, node, all, |name| driven::path(&node.definition, name));
         let NodeDefinition::Script(script) = &node.definition else {
             return;
         };

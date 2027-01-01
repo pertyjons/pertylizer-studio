@@ -64,7 +64,7 @@ fn validate_script_binding_targets_in_graph(
     graph: &GraphDefinition,
     bindings: &crate::script_bindings::ScriptBindingTable,
 ) -> Result<(), EditError> {
-    use crate::authoring::{parameter_domains, parameter_fields::ParameterOwner};
+    use crate::authoring::parameter_fields::settings;
     use crate::script_bindings::{ScriptBindingTarget, ScriptParameterAddress};
 
     for row in bindings.rows() {
@@ -107,21 +107,14 @@ fn validate_script_binding_targets_in_graph(
                     if matches!(target_node.definition, NodeDefinition::Script(_)) {
                         return Err(EditError::ParameterKind);
                     }
-                    let variant = ParameterOwner::Native(&target_node.definition)
-                        .variant()
-                        .map_err(|_| EditError::ParameterKind)?;
                     let key = parameter.as_str();
-                    let static_match = parameter_domains::fields(&variant)
-                        .any(|domain| domain.path.trim_start_matches('/') == key);
-                    let dynamic_match = match &target_node.definition {
-                        NodeDefinition::Mseg(mseg) => is_mseg_segment_key(mseg, key),
-                        NodeDefinition::ModMatrix(matrix) => {
-                            key == "grid_size" || is_mod_matrix_slot_key(matrix, key)
-                        }
-                        NodeDefinition::Oscillator(_) => key == "pitch",
-                        _ => false,
-                    };
-                    if !static_match && !dynamic_match {
+                    let pitch = matches!(target_node.definition, NodeDefinition::Oscillator(_))
+                        && key == "pitch";
+                    let found = settings(&target_node.definition)
+                        .map_err(|_| EditError::ParameterKind)?
+                        .iter()
+                        .any(|(domain, position)| domain.key_at(*position) == key);
+                    if !found && !pitch {
                         return Err(EditError::Invalid(
                             "script binding target parameter does not exist on target node",
                         ));
@@ -162,61 +155,4 @@ fn is_valid_script_output_port(definition: &NodeDefinition, port: &str, audio_on
             && entry.key == port
             && (!audio_only || entry.signal == PortType::Audio)
     })
-}
-
-fn is_mseg_segment_key(mseg: &crate::native::MsegDefinition, key: &str) -> bool {
-    use crate::native::{MsegSegmentParameter, MsegSegmentSlot};
-    let Some(rest) = key.strip_prefix("seg") else {
-        return false;
-    };
-    let Some((slot_str, suffix)) = rest.split_once('_') else {
-        return false;
-    };
-    let Ok(slot_num) = slot_str.parse::<u8>() else {
-        return false;
-    };
-    if slot_num >= mseg.active_count().as_u8() {
-        return false;
-    }
-    let Ok(slot) = MsegSegmentSlot::try_from(slot_num) else {
-        return false;
-    };
-    let role = match suffix {
-        "time" => MsegSegmentParameter::Time,
-        "level" => MsegSegmentParameter::Level,
-        "curve" => MsegSegmentParameter::Curve,
-        _ => return false,
-    };
-    slot.parameter_key(role)
-        .is_ok_and(|expected| expected.as_str() == key)
-}
-
-fn is_mod_matrix_slot_key(matrix: &crate::mod_matrix::ModMatrixDefinition, key: &str) -> bool {
-    use crate::mod_matrix::{ModMatrixParameter, ModMatrixPosition};
-    let Some(rest) = key.strip_prefix("slot_") else {
-        return false;
-    };
-    let Some((slot_str, suffix)) = rest.split_once('_') else {
-        return false;
-    };
-    let Ok(slot_one_based) = slot_str.parse::<u8>() else {
-        return false;
-    };
-    let Some(slot_zero_based) = slot_one_based.checked_sub(1) else {
-        return false;
-    };
-    if usize::from(slot_zero_based) >= matrix.grid_size().slot_count() {
-        return false;
-    }
-    let Ok(position) = ModMatrixPosition::try_from(slot_zero_based) else {
-        return false;
-    };
-    let role = match suffix {
-        "amount" => ModMatrixParameter::Amount,
-        "enabled" => ModMatrixParameter::Enabled,
-        _ => return false,
-    };
-    position
-        .parameter_key(role)
-        .is_ok_and(|expected| expected.as_str() == key)
 }

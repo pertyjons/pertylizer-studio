@@ -3,12 +3,13 @@
 //!
 //! Sources and destinations are the slot fields' own choices, so a card's
 //! list and its tree rows edit one value. A route's identity is its slot: the
-//! list shows the slots that hold a route and the first that does not.
+//! list shows the slots that hold a route and the one that the next route gets.
 mod choices;
 mod list;
 mod slots;
 use super::spec::script_parameters;
 use super::{
+    address::{Shape, addressable},
     binding::Control,
     build::Part,
     editor::Commit,
@@ -19,8 +20,8 @@ pub(super) use choices::Choices;
 use list::Route;
 pub(super) use list::list;
 use pert_ui::{
-    Button, ColorRole, Container, Dynamic, Group, Icon, Label, ReadSignal, Runtime, TextStyle,
-    Tooltip, View, prelude::*,
+    Button, ColorRole, Container, Dynamic, Group, Icon, Label, ReadSignal, TextStyle, Tooltip,
+    prelude::*,
 };
 use perty_core::modulation::MacroSource;
 use perty_project::voice_signals::is_intrinsic_control_source as is_control_modulation_source;
@@ -33,8 +34,9 @@ use perty_project::{
     scripts::ScriptDomain,
     values::{ParameterKey, PortKey},
 };
+use perty_render::owned_patch::Audible;
 use serde_json::Value;
-use slots::{Slot, audible, slot_field};
+use slots::{Slot, slot_field};
 use std::{collections::BTreeMap, rc::Rc};
 
 /// The graph a matrix routes within, and the names its cards carry.
@@ -56,7 +58,7 @@ pub(crate) type ShowRoute = Rc<dyn Fn(ModMatrixPosition) -> Result<(), pert_ui::
 
 /// Whether a field is drawn by the route list instead of a card cell.
 pub(super) fn hides(key: &str) -> bool {
-    key == "grid_size" || slot_field(key).is_some()
+    slot_field(key).is_some()
 }
 
 const NONE_HELP: &str = "No route: the slot has no effect.";

@@ -17,7 +17,7 @@ fn a_matrix_offers_its_graphs_outputs_and_continuous_fields() -> Result<(), Erro
         edit: None,
     };
     let mut fields = fields("mod_matrix", &configuration("mod_matrix")?)?;
-    super::super::routes::Choices::new(&scope, node.id)?.apply(&mut fields, &scope);
+    super::super::routes::Choices::new(&scope)?.apply(&mut fields, &scope);
     let options = |key: &str| -> Result<Vec<String>, Error> {
         let field = fields.iter().find(|f| f.key() == key).ok_or("field")?;
         match &field.kind {
@@ -50,7 +50,7 @@ fn a_matrix_offers_its_graphs_outputs_and_continuous_fields() -> Result<(), Erro
             "{wanted}: {destinations:?}"
         );
     }
-    // Choices, switches and nested fields are not modulation targets.
+    // Choices are not modulation targets.
     for absent in ["Filter 1 › Mode", "Oscillator 1 › Waveform"] {
         assert!(!destinations.iter().any(|s| s == absent), "{absent}");
     }
@@ -128,11 +128,10 @@ fn a_route_picker_groups_choices_by_module() -> Result<(), Error> {
     Ok(())
 }
 
-/// A new matrix shows one route to fill. Choosing both ends shows the next,
-/// the status follows the owned-patch limits, and Remove clears the slot in
-/// one edit, which hides the extra route again.
+/// A new matrix shows one route to fill. Its status follows the owned-patch
+/// limits, and Remove clears the slot in one edit.
 #[test]
-fn routes_appear_as_they_are_filled_and_remove_in_one_edit() -> Result<(), Error> {
+fn a_route_says_how_it_stands_and_is_removed_in_one_edit() -> Result<(), Error> {
     let (song, node) = matrix_document()?;
     let mut mounted = mount_in_graph(&song, &node)?;
     assert_eq!(mounted.routes(), [0]);
@@ -144,9 +143,11 @@ fn routes_appear_as_they_are_filled_and_remove_in_one_edit() -> Result<(), Error
     let oscillator = r#"{"signal":{"node":"42","port":"out"}}"#;
     let cutoff = r#"{"node":"43","parameter":{"native":"cutoff"}}"#;
     route_write(&song, &node, &[("/slots/0/source", lfo)])?;
-    Driver::new(&mut mounted.ui).settle()?;
+    // The canvas builds the card again when a row comes or goes.
+    let node = current(&song, &node)?;
+    let mut mounted = mount_in_graph(&song, &node)?;
     assert_eq!(mounted.routes(), [0, 1]);
-    assert_eq!(mounted.route_text(0, "heading")?, "Route 1");
+    assert_eq!(mounted.route_text(0, "heading")?, "Slot 1");
     assert_eq!(mounted.route_text(0, "status")?, "Choose a destination");
 
     route_write(&song, &node, &[("/slots/0/destination", cutoff)])?;
@@ -203,9 +204,19 @@ fn routes_appear_as_they_are_filled_and_remove_in_one_edit() -> Result<(), Error
     ] {
         assert_eq!(read_back(&song, &node, path)?, value, "{path}");
     }
-    assert_eq!(mounted.routes(), [0]);
-    assert_eq!(mounted.route_text(0, "heading")?, "New route");
+    let node = current(&song, &node)?;
+    let mut mounted = mount_in_graph(&song, &node)?;
+    assert_eq!(mounted.routes(), [1]);
+    assert_eq!(mounted.route_text(1, "heading")?, "New route");
     Ok(())
+}
+
+/// The module as the document has it now.
+fn current(song: &Rc<RefCell<Song>>, node: &GraphNode) -> Result<GraphNode, Error> {
+    let snapshot = song.borrow().core.snapshot();
+    let nodes = &snapshot.document().data().instruments[0].patch.graph.nodes;
+    let found = nodes.iter().find(|found| found.id == node.id);
+    Ok(found.ok_or("module")?.clone())
 }
 
 /// A source the graph does not offer, such as another node's parameter, is
@@ -216,17 +227,10 @@ fn a_source_the_graph_does_not_offer_is_kept_and_named() -> Result<(), Error> {
     let kept = r#"{"parameter":{"address":{"node":"43","parameter":{"native":"resonance"}},"layer":"base"}}"#;
     route_write(&song, &node, &[("/slots/2/source", kept)])?;
     // A card is built from the document as it is when the card is made.
-    let node = song.borrow().core.snapshot().document().data().instruments[0]
-        .patch
-        .graph
-        .nodes
-        .iter()
-        .find(|n| n.id == node.id)
-        .ok_or("matrix")?
-        .clone();
+    let node = current(&song, &node)?;
     let mut mounted = mount_in_graph(&song, &node)?;
-    // The first free slot is the new route; the slot between stays hidden.
-    assert_eq!(mounted.routes(), [0, 2]);
+    // The next route gets a number that no earlier one had.
+    assert_eq!(mounted.routes(), [2, 3]);
     assert_eq!(mounted.route_text(2, "status")?, "Choose a destination");
     let tree = mounted
         .ui

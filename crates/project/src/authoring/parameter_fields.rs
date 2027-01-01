@@ -5,6 +5,7 @@ use crate::{
     document::{ProjectCandidate, ProjectDocument},
     graph::NodeDefinition,
     identity::{GraphId, NodeId},
+    mod_matrix::{ModMatrixDataError, ModMatrixDefinition, ModMatrixPosition, ModMatrixSlot},
     script_parameters::{ScriptKnobValue, ScriptStoredValue},
     scripts::{ScriptDefinition, ScriptDomain, ScriptParameterId},
     values::ParameterKey,
@@ -21,6 +22,8 @@ pub enum FieldError {
     Preset(#[from] super::presentation::PresetError),
     #[error(transparent)]
     Grid(#[from] crate::mod_grid::ModGridDataError),
+    #[error(transparent)]
+    Matrix(#[from] ModMatrixDataError),
     #[error("unknown native parameter or node")]
     Unknown,
     #[error("parameter encoding is invalid: {0}")]
@@ -141,10 +144,35 @@ impl FieldChange {
     }
     pub fn apply(&self, node: &mut NodeDefinition) -> Result<(), FieldError> {
         let (variant, config) = encoded_node(node)?;
-        let field = parameter_domains::field(&variant, &self.path).ok_or(FieldError::Unknown)?;
-        let keys: Vec<_> = field.path.trim_start_matches('/').split('/').collect();
+        let (domain, position) =
+            parameter_domains::at(&variant, &self.path).ok_or(FieldError::Unknown)?;
+        if let NodeDefinition::ModMatrix(matrix) = node {
+            **matrix = self.route(matrix, domain, position)?;
+            return Ok(());
+        }
+        let keys: Vec<_> = self.path.trim_start_matches('/').split('/').collect();
         *node = self.decode(variant, &config, &keys)?;
         Ok(())
+    }
+
+    /// A Mod Matrix with one field of one row changed. A row begins with its first value.
+    fn route(
+        &self,
+        matrix: &ModMatrixDefinition,
+        domain: &parameter_domains::ParameterDomain,
+        position: usize,
+    ) -> Result<ModMatrixDefinition, FieldError> {
+        let number = u16::try_from(position).map_err(|_| FieldError::Unknown)?;
+        let position = ModMatrixPosition::new(number);
+        let role = domain.path.rsplit('/').next().ok_or(FieldError::Unknown)?;
+        let slot = matrix.slot(position).cloned();
+        let slot = slot.unwrap_or_else(|| ModMatrixSlot::empty(position));
+        let encoded = serde_json::value::to_raw_value(&slot)?;
+        let changed = replace(&encoded, &[role], serde_json::from_str(&self.encoded)?)?;
+        let mut slots = matrix.slots().to_vec();
+        slots.retain(|slot| slot.position != position);
+        slots.push(serde_json::from_str(changed.get())?);
+        Ok(matrix.with_slots(slots)?)
     }
 
     fn decode<T: serde::de::DeserializeOwned>(
@@ -197,6 +225,84 @@ fn declarations(
         .collect()
 }
 
+/// What a node holds for a setting: one value, or one for each entry of its list. A Mod
+/// Matrix also has the row that a new route gets.
+fn values(
+    node: &NodeDefinition,
+    object: &Value,
+    domain: &parameter_domains::ParameterDomain,
+) -> Result<Vec<(usize, Value)>, FieldError> {
+    if let NodeDefinition::ModMatrix(matrix) = node {
+        let free = matrix.free_slot().map(ModMatrixSlot::empty);
+        return (matrix.slots().iter().chain(&free))
+            .map(|slot| Ok((slot.position.index(), slot_value(slot, domain)?)))
+            .collect();
+    }
+    (0..domain.entries())
+        .map(|position| {
+            let value = object.pointer(&domain.path_at(position));
+            Ok((position, value.cloned().ok_or(FieldError::Unknown)?))
+        })
+        .collect()
+}
+
+/// What a row of a Mod Matrix holds for a setting.
+fn slot_value(
+    slot: &ModMatrixSlot,
+    domain: &parameter_domains::ParameterDomain,
+) -> Result<Value, FieldError> {
+    let role = domain.path.trim_start_matches("/slots/*");
+    // Through text, which keeps the digits of a binary32 number.
+    let slot: Value = serde_json::from_str(&serde_json::to_string(slot)?)?;
+    slot.pointer(role).cloned().ok_or(FieldError::Unknown)
+}
+
+/// The settings that a lane, a route or a script can point at, with the position of each entry
+/// of a list: only the segments that an MSEG plays and the rows that a Mod Matrix has.
+pub fn settings(
+    node: &NodeDefinition,
+) -> Result<Vec<(&'static parameter_domains::ParameterDomain, usize)>, FieldError> {
+    let (variant, _) = encoded_node(node)?;
+    let mut settings = Vec::new();
+    for domain in parameter_domains::fields(&variant) {
+        let positions: Vec<usize> = match node {
+            NodeDefinition::ModMatrix(matrix) => {
+                let slots = matrix.slots().iter();
+                slots.map(|slot| slot.position.index()).collect()
+            }
+            NodeDefinition::Mseg(mseg) if domain.in_list() => {
+                (0..usize::from(mseg.active_count().as_u8())).collect()
+            }
+            _ => (0..domain.entries()).collect(),
+        };
+        settings.extend(positions.into_iter().map(|position| (domain, position)));
+    }
+    Ok(settings)
+}
+
+fn native_descriptor(
+    domain: &parameter_domains::ParameterDomain,
+    position: usize,
+    value: &Value,
+) -> Result<Value, FieldError> {
+    let mut descriptor = serde_json::to_value(domain)?;
+    descriptor["path"] = domain.path_at(position).into();
+    descriptor["choices"] = serde_json::to_value(domain.choices()?)?;
+    descriptor["native_value"] = value.clone();
+    descriptor["default_value"] = domain
+        .default_at(position)
+        .map_or(Ok(Value::Null), serde_json::from_str)?;
+    if value.is_number() {
+        descriptor["display_value"] = if domain.is_integer() {
+            value.clone()
+        } else {
+            let native = serde_json::from_value::<f32>(value.clone())?;
+            serde_json::from_str(&domain.display_text(native))?
+        };
+    }
+    Ok(descriptor)
+}
+
 impl ParameterOwner<'_> {
     pub fn variant(self) -> Result<String, FieldError> {
         Ok(match self {
@@ -204,31 +310,32 @@ impl ParameterOwner<'_> {
             Self::Script { .. } => "script".into(),
         })
     }
+    /// One of the `descriptors`. A row that a Mod Matrix no longer has reads as an empty one,
+    /// so the edit that removed it can be read back.
+    pub fn descriptor(self, path: &str) -> Result<Option<Value>, FieldError> {
+        let found = self.descriptors()?.into_iter().find(|d| d["path"] == path);
+        if let (None, Self::Native(NodeDefinition::ModMatrix(_))) = (&found, self)
+            && let Some((domain, position)) = parameter_domains::at(&self.variant()?, path)
+            && let Ok(number) = u16::try_from(position)
+        {
+            let slot = ModMatrixSlot::empty(ModMatrixPosition::new(number));
+            let value = slot_value(&slot, domain)?;
+            return Ok(Some(native_descriptor(domain, position, &value)?));
+        }
+        Ok(found)
+    }
     pub fn descriptors(self) -> Result<Vec<Value>, FieldError> {
         match self {
             Self::Native(node) => {
                 let (variant, encoded) = encoded_node(node)?;
                 let object: Value = serde_json::from_str(encoded.get())?;
-                parameter_domains::fields(&variant)
-                    .map(|domain| {
-                        let mut descriptor = serde_json::to_value(domain)?;
-                        let value = object.pointer(domain.path).ok_or(FieldError::Unknown)?;
-                        descriptor["choices"] = serde_json::to_value(domain.choices()?)?;
-                        descriptor["native_value"] = value.clone();
-                        descriptor["default_value"] = domain
-                            .default_value
-                            .map_or(Ok(Value::Null), serde_json::from_str)?;
-                        if value.is_number() {
-                            descriptor["display_value"] = if domain.is_integer() {
-                                value.clone()
-                            } else {
-                                let native = serde_json::from_value::<f32>(value.clone())?;
-                                serde_json::from_str(&domain.display_text(native))?
-                            };
-                        }
-                        Ok(descriptor)
-                    })
-                    .collect()
+                let mut fields = Vec::new();
+                for domain in parameter_domains::fields(&variant) {
+                    for (position, value) in values(node, &object, domain)? {
+                        fields.push(native_descriptor(domain, position, &value)?);
+                    }
+                }
+                Ok(fields)
             }
             Self::Script { definition, hosted } => declarations(definition)?
                 .into_iter()

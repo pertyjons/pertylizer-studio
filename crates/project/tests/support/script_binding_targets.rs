@@ -1,7 +1,6 @@
 //! Binding reference qualification against actual validated Project documents.
 
 use super::*;
-use perty_core::modulation::ModMatrixGridSize;
 use perty_project::{
     mod_matrix::{
         ControlScriptNode, ModMatrixDefinition, ModMatrixPosition, ModMatrixSlot,
@@ -77,33 +76,15 @@ pub(super) fn binding_fixture() -> BindingFixture {
         .unwrap(),
         perty_project::script_bindings::ScriptBindingTable::empty(),
     );
-    let slots = (0_u8..16)
-        .map(|position| ModMatrixSlot {
-            position: ModMatrixPosition::try_from(position).unwrap(),
-            source: None,
-            destination: None,
-            amount: serde_json::from_str("0").unwrap(),
-            enabled: false,
-            script: if position == 15 {
-                Some(
-                    ControlScriptNode::new(
-                        child,
-                        "Hidden child".to_owned(),
-                        child_definition.clone(),
-                    )
-                    .unwrap(),
-                )
-            } else {
-                None
-            },
-        })
-        .collect();
+    let mut slot = ModMatrixSlot::empty(ModMatrixPosition::new(15));
+    slot.script = Some(
+        ControlScriptNode::new(child, "Hidden child".to_owned(), child_definition.clone()).unwrap(),
+    );
+    let slots = vec![slot];
     candidate.instruments[0].patch.graph.nodes.push(GraphNode {
         id: parent,
         description: "Real child owner".to_owned(),
-        definition: NodeDefinition::ModMatrix(Box::new(
-            ModMatrixDefinition::new(ModMatrixGridSize::Grid1x1, slots).unwrap(),
-        )),
+        definition: NodeDefinition::ModMatrix(Box::new(ModMatrixDefinition::new(slots).unwrap())),
     });
     candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
     let graph = candidate.instruments[0].patch.graph.id;
@@ -214,11 +195,9 @@ fn target_validation_follows_ids_after_reload_reorder_and_child_exchange() {
     for node in &mut candidate.instruments[0].patch.graph.nodes {
         if let NodeDefinition::ModMatrix(matrix) = &node.definition {
             let mut slots = matrix.slots().to_vec();
-            let child = slots[15].script.take();
-            slots[0].script = child;
-            node.definition = NodeDefinition::ModMatrix(Box::new(
-                ModMatrixDefinition::new(matrix.grid_size(), slots).unwrap(),
-            ));
+            slots[0].position = ModMatrixPosition::new(0);
+            node.definition =
+                NodeDefinition::ModMatrix(Box::new(ModMatrixDefinition::new(slots).unwrap()));
         }
     }
     let encoded = serde_json::to_vec(&candidate).unwrap();
@@ -326,9 +305,8 @@ pub(super) fn edit_child(
                     )
                     .unwrap(),
                 );
-                node.definition = NodeDefinition::ModMatrix(Box::new(
-                    ModMatrixDefinition::new(matrix.grid_size(), slots).unwrap(),
-                ));
+                node.definition =
+                    NodeDefinition::ModMatrix(Box::new(ModMatrixDefinition::new(slots).unwrap()));
                 return;
             }
         }

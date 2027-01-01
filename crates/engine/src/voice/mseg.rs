@@ -27,7 +27,7 @@ impl MsegSlot {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MsegSegment {
     pub time: Seconds,
-    pub target: NormalizedValue,
+    pub level: NormalizedValue,
     pub curve: BipolarValue,
 }
 
@@ -46,8 +46,8 @@ pub struct MsegSettings {
 pub struct MsegState {
     slot: Option<MsegSlot>,
     elapsed: SegmentFrames,
-    /// How long the segment lasts, from when it began.
-    frames: SegmentFrames,
+    /// How long the segment lasts and how it bends, from when it began.
+    shape: Option<(SegmentFrames, f32)>,
     start: f32,
     value: f32,
     held: bool,
@@ -59,6 +59,7 @@ impl MsegState {
     fn begin(&mut self, slot: Option<MsegSlot>) {
         self.slot = slot;
         self.elapsed = SegmentFrames::NONE;
+        self.shape = None;
         self.start = self.value;
     }
 
@@ -92,19 +93,23 @@ impl MsegState {
             let Some(segment) = settings.segments.get(slot.index()) else {
                 break;
             };
-            if self.elapsed == SegmentFrames::NONE {
+            let (frames, curve) = if let Some(shape) = self.shape {
+                shape
+            } else {
                 let (time, scale) = (segment.time.as_f32(), settings.time_scale.as_f32());
-                self.frames = crate::node::kernels::frames_of_scaled(time, scale, rate);
-            }
-            let frames = self.frames.get();
+                let frames = crate::node::kernels::frames_of_scaled(time, scale, rate);
+                (frames, segment.curve.as_f32())
+            };
+            self.shape = Some((frames, curve));
+            let frames = frames.get();
             if frames != 0 && self.elapsed.get() < frames {
                 self.elapsed = SegmentFrames::new(self.elapsed.get() + 1);
                 let progress = (f64::from(self.elapsed.get()) / f64::from(frames)) as f32;
-                let shaped = EnvelopeShaping::shape_progress(progress, segment.curve.as_f32());
-                self.value = self.start + (segment.target.as_f32() - self.start) * shaped;
+                let shaped = EnvelopeShaping::shape_progress(progress, curve);
+                self.value = self.start + (segment.level.as_f32() - self.start) * shaped;
                 break;
             }
-            self.value = segment.target.as_f32();
+            self.value = segment.level.as_f32();
             if self.held && slot == settings.sustain {
                 break;
             }

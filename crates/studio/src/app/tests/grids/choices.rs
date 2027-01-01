@@ -87,7 +87,7 @@ impl Demo {
             let mut tried = BTreeSet::new();
             for (path, choice) in &all {
                 let Some(refusal) = &choice.refusal else {
-                    playing.push(build(&choice.token, 800_000 + 100 * playing.len() as u64)?);
+                    playing.push(build(&choice.token, 600_000 + 100 * playing.len() as u64)?);
                     continue;
                 };
                 let reason = refusal.to_string();

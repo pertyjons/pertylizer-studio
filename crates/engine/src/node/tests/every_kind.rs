@@ -42,6 +42,11 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         IrNodeKind::ControlConstant {
             value: NormalizedValue::FULL,
         },
+        IrNodeKind::ModulationAmount {
+            settings: crate::voice::ModulationAmountSettings {
+                amount: crate::controller::BipolarValue::MAX,
+            },
+        },
         IrNodeKind::TransportClock {
             source: crate::ir::TransportClockSource::BeatPhase,
             tempo: crate::tempo::Bpm::DEFAULT,
@@ -430,7 +435,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
             settings: crate::voice::MsegSettings {
                 segments: [crate::voice::MsegSegment {
                     time: crate::quantities::Seconds::new(0.01).unwrap(),
-                    target: crate::quantities::NormalizedValue::MAX,
+                    level: crate::quantities::NormalizedValue::MAX,
                     curve: crate::controller::BipolarValue::ZERO,
                 }; 16],
                 active: crate::voice::StepCount::new(4),

@@ -122,7 +122,7 @@ pub(in crate::views) fn panel(
         }
         let matrix = match (&spec.extension, scope) {
             (Extension::Matrix(matrix), Some(scope)) if root => {
-                Some((*matrix, Rc::new(Choices::new(scope, group.node)?), scope))
+                Some((*matrix, Rc::new(Choices::new(scope)?), scope))
             }
             _ => None,
         };
@@ -166,6 +166,7 @@ pub(in crate::views) fn panel(
         }
         let mut editors = Vec::new();
         let mut hidden = Vec::new();
+        let unused = scope.map_or_else(Vec::new, |s| editor::unused_inputs(s.graph, group.node));
         for registered in spec.editors.iter().filter(|_| root) {
             let Some(anchor) = parts.iter().position(|part| part.name == registered.anchor) else {
                 continue;
@@ -177,6 +178,7 @@ pub(in crate::views) fn panel(
                 parts
                     .iter()
                     .map(|part| (part.name.as_str(), &part.control, &part.target))
+                    .filter(|(name, ..)| !unused.iter().any(|unused| unused == name))
                     .collect(),
             );
             if let Some(shown) = editor::build(ui, registered.kind, &fields, plan.columns, live)? {
@@ -185,12 +187,11 @@ pub(in crate::views) fn panel(
             }
         }
         if let Some((definition, choices, _)) = matrix
-            && let Some(anchor) = parts.iter().position(|part| part.name == "grid_size")
+            && let Some(anchor) = parts.iter().position(|part| routes::hides(&part.name))
             && let Some(section) = plan.sections.iter().position(|s| holds(s, anchor))
         {
             let commit = editor::Commit::new(ui, &parts[anchor].target, live)?;
             if let Some(list) = routes::list(
-                ui,
                 &parts,
                 choices,
                 definition,
@@ -206,7 +207,7 @@ pub(in crate::views) fn panel(
             && !parts.is_empty()
         {
             content.push(
-                Label::new(format!("Slot {}", slot.as_u8() + 1))
+                Label::new(format!("Slot {}", slot.as_u16() + 1))
                     .style(pert_ui::TextStyle::Caption)
                     .key(format!("{prefix}heading")),
             );

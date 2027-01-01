@@ -81,6 +81,7 @@ pub(super) fn one(
         id: instrument.id,
         settings,
         modules: Rc::new(std::cell::RefCell::new(canvas.modules())),
+        entries: canvas::entries(instrument).into(),
         memory: canvas.session(),
         actions,
         edit,

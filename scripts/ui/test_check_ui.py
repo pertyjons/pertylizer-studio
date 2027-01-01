@@ -140,16 +140,15 @@ class ParameterCoverage(unittest.TestCase):
             self.assertTrue(errors)
             self.assertEqual(count, 0)
 
-    def test_outline_only_and_null_are_explicit(self):
-        result = {"initial": 1, "checks": [{"side": "tree", "native": None}]}
-        values = ui.field_checks(("mod_matrix", "/grid_size"), result, False)
-        self.assertEqual(values, {"tree": "null"})
-        with self.assertRaises(ValueError):
-            ui.field_checks(("sampler", "/map"), result, False)
-        for invalid in ({"side": "tree"}, {"side": "tree", "native": 1}):
-            result["checks"] = [invalid]
+    def test_a_missing_side_is_refused_and_null_is_explicit(self):
+        card = {"side": "card", "native": None}
+        result = {"initial": 1, "checks": [{"side": "tree", "native": None}, card]}
+        values = ui.field_checks(("sampler", "/map"), result, False)
+        self.assertEqual(values, {"tree": "null", "card": "null"})
+        for invalid in ([card], [{"side": "tree"}, card], [{"side": "tree", "native": 1}, card]):
+            result["checks"] = invalid
             with self.assertRaises(ValueError):
-                ui.field_checks(("mod_matrix", "/grid_size"), result, False)
+                ui.field_checks(("sampler", "/map"), result, False)
 
     def test_fixed_requires_two_refusals(self):
         self.fields[1]["result"]["checks"][0] = {"side": "tree", "native": 2}

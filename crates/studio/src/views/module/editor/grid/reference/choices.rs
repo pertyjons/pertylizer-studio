@@ -141,16 +141,23 @@ impl Targets<'_> {
         let mut rows = Vec::new();
         for node in nodes {
             let owner = TargetOwner::Node(node.id);
-            let parameters = addressable(&node.definition)?
-                .into_iter()
-                .map(|parameter| {
-                    let target = ModGridTarget::Absolute(AbsoluteTarget {
-                        owner: owner.clone(),
-                        parameter: parameter.selector,
-                    });
-                    self.choice(&parameter.key, &parameter.label, &target)
-                })
-                .collect::<Result<Vec<_>, _>>()?;
+            let mut parameters = Vec::new();
+            for parameter in addressable(&node.definition)? {
+                let target = ModGridTarget::Absolute(AbsoluteTarget {
+                    owner: owner.clone(),
+                    parameter: parameter.selector,
+                });
+                let choice = self.choice(&parameter.key, &parameter.label, &target)?;
+                match (parameter.group, parameters.last_mut()) {
+                    (None, _) => parameters.push(choice),
+                    (Some(name), Some(Row::Group(group))) if group.label == name => {
+                        group.rows.push(choice);
+                    }
+                    (Some(name), _) => {
+                        parameters.push(Group::named(&name, &name, vec![choice]));
+                    }
+                }
+            }
             if !parameters.is_empty() {
                 let key = format!("node-{}", node.id.as_u64());
                 rows.push(Group::named(key, names.module(node.id)?, parameters));

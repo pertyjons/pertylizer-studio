@@ -7,15 +7,13 @@ use perty_project::authoring::parameter_domains::ParameterDomain;
 // choices. Compare the entire set so a missing endpoint also fails.
 fn references() -> BTreeSet<(&'static str, String)> {
     let mut expected = BTreeSet::from([("sampler", "/map".to_owned())]);
-    for slot in 0..16 {
-        for end in ["source", "destination"] {
-            expected.insert(("mod_matrix", format!("/slots/{slot}/{end}")));
-        }
+    for end in ["source", "destination"] {
+        expected.insert(("mod_matrix", format!("/slots/0/{end}")));
     }
     expected
 }
 
-fn check(domain: &ParameterDomain, descriptor: &Value) -> Result<(), Error> {
+fn check(domain: &ParameterDomain, position: usize, descriptor: &Value) -> Result<(), Error> {
     let at = format!("{}{}", domain.variant, domain.path);
     for name in [
         "variant",
@@ -77,7 +75,7 @@ fn check(domain: &ParameterDomain, descriptor: &Value) -> Result<(), Error> {
         }
         _ => return Err(format!("Incomplete bounds for {at}").into()),
     }
-    if let Some(token) = domain.default_value {
+    if let Some(token) = domain.default_at(position) {
         assert_eq!(
             descriptor["default_value"],
             serde_json::from_str::<Value>(token)?,
@@ -131,6 +129,7 @@ fn declarations() -> Result<Vec<Value>, Error> {
 #[test]
 fn inventory_matches_the_complete_register_and_dynamic_declarations() -> Result<(), Error> {
     let mut seen = BTreeSet::new();
+    let mut found = BTreeSet::new();
     let mut inventory = Vec::new();
     let mut missing = references();
     let mut numeric = 0;
@@ -140,13 +139,14 @@ fn inventory_matches_the_complete_register_and_dynamic_declarations() -> Result<
         let node = definition(variant, &configuration)?;
         for descriptor in ParameterOwner::Native(&node).descriptors()? {
             let path = descriptor["path"].as_str().ok_or("Missing path")?;
-            let domain = parameter_domains::field(variant, path)
+            let (domain, position) = parameter_domains::at(variant, path)
                 .ok_or_else(|| format!("Unregistered {variant}{path}"))?;
             assert!(
-                seen.insert((variant, domain.path)),
+                found.insert((variant, path.to_owned())),
                 "Duplicate {variant}{path}"
             );
-            check(domain, &descriptor)?;
+            seen.insert((variant, domain.path));
+            check(domain, position, &descriptor)?;
             let choices = descriptor["choices"]
                 .as_array()
                 .ok_or("Missing choice list")?;
@@ -167,7 +167,7 @@ fn inventory_matches_the_complete_register_and_dynamic_declarations() -> Result<
             } else {
                 "outside full-workspace oscillator pilot"
             };
-            inventory.push(json!({"descriptor":descriptor,"has_default":domain.default_value.is_some(),"pilot_scope":coverage}));
+            inventory.push(json!({"descriptor":descriptor,"has_default":domain.default_at(position).is_some(),"pilot_scope":coverage}));
         }
     }
     for domain in REGISTER {
@@ -182,7 +182,7 @@ fn inventory_matches_the_complete_register_and_dynamic_declarations() -> Result<
     assert!(missing.is_empty(), "Expected reference fields: {missing:?}");
     assert_eq!(
         (numeric, selectors, options),
-        (445, 86, 318),
+        (430, 70, 284),
         "Review the UI-011 inventory when the register changes"
     );
     let scripts = declarations()?;

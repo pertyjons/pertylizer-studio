@@ -1,4 +1,4 @@
-use perty_core::modulation::{MacroSource, ModMatrixGridSize};
+use perty_core::modulation::MacroSource;
 use perty_project::{
     graph::NodeDefinition,
     identity::{NodeId, ScriptStateId},
@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 fn fixture() -> Value {
     json!({
-        "grid_size": "Grid1x1",
+        "next_slot": 16,
         "slots": (0..16).map(|position| json!({
             "position": position,
             "source": {"signal": {"node": "1", "port": "out"}},
@@ -36,10 +36,9 @@ fn reject_each_field(value: &Value, mut reject: impl FnMut(Value)) {
 }
 
 #[test]
-fn all_sixteen_positions_and_children_round_trip_in_canonical_order() {
+fn every_row_and_its_child_round_trips_in_the_order_of_its_number() {
     let value = fixture();
     let expected = decode(&value).unwrap();
-    assert_eq!(expected.grid_size(), ModMatrixGridSize::Grid1x1);
     assert_eq!(expected.slots().len(), 16);
     assert_eq!(
         expected.slots()[15].script.as_ref().unwrap().id(),
@@ -59,14 +58,6 @@ fn all_sixteen_positions_and_children_round_trip_in_canonical_order() {
         serde_json::from_slice::<NodeDefinition>(&serde_json::to_vec(&node).unwrap()).unwrap(),
         node
     );
-    for grid in ModMatrixGridSize::ALL {
-        let changed = ModMatrixDefinition::new(grid, expected.slots().to_vec()).unwrap();
-        assert_eq!(changed.slots(), expected.slots());
-        assert_eq!(
-            decode(&serde_json::to_value(&changed).unwrap()).unwrap(),
-            changed
-        );
-    }
 }
 
 #[test]
@@ -111,9 +102,6 @@ fn every_nested_field_is_closed_and_optional_fields_are_required() {
             assert!(decode(&root).is_err());
         },
     );
-    let mut unknown_grid = value.clone();
-    unknown_grid["grid_size"] = json!("unknown_grid");
-    assert!(decode(&unknown_grid).is_err());
     let mut empty = value;
     empty["slots"][0]["source"] = Value::Null;
     empty["slots"][0]["destination"] = Value::Null;
@@ -121,21 +109,104 @@ fn every_nested_field_is_closed_and_optional_fields_are_required() {
     assert!(decode(&empty).is_ok());
 }
 
+/// Before rows could be added, a file had a grid size and always sixteen rows.
 #[test]
-fn fixed_position_coverage_and_numeric_domains_never_clamp() {
-    for position in [json!(-1), json!(16), json!(256), json!(1.0), json!("1")] {
+fn an_old_file_opens_with_the_rows_that_it_uses() {
+    let mut old = fixture();
+    let fields = old.as_object_mut().unwrap();
+    fields.remove("next_slot");
+    fields.insert("grid_size".to_owned(), json!("Grid2x2"));
+    for row in (0..16).filter(|row| ![2, 7].contains(row)) {
+        old["slots"][row] = json!({
+            "position": row, "source": null, "destination": null,
+            "amount": 0.0, "enabled": true, "script": null
+        });
+    }
+    let matrix = decode(&old).unwrap();
+    let rows: Vec<_> = (matrix.slots().iter())
+        .map(|slot| slot.position.index())
+        .collect();
+    assert_eq!(rows, [2, 7]);
+    assert_eq!(matrix.free_slot(), Some(ModMatrixPosition::new(8)));
+    let saved = serde_json::to_value(&matrix).unwrap();
+    assert!(saved.get("grid_size").is_none());
+    assert_eq!(decode(&saved).unwrap(), matrix);
+    // Another size, a row too few, and a row in the place of another.
+    let mut wrong = old.clone();
+    wrong["grid_size"] = json!("Grid5x5");
+    assert!(decode(&wrong).is_err());
+    let mut wrong = old.clone();
+    wrong["slots"].as_array_mut().unwrap().pop();
+    assert!(decode(&wrong).is_err());
+    let mut wrong = old.clone();
+    wrong["slots"][15]["position"] = json!(16);
+    assert!(decode(&wrong).is_err());
+    let mut wrong = saved.clone();
+    wrong["grid_size"] = Value::Null;
+    assert!(decode(&wrong).is_err());
+    // An empty row is never saved.
+    let mut wrong = saved;
+    wrong["next_slot"] = json!(9);
+    wrong["slots"].as_array_mut().unwrap().push(json!({
+        "position": 8, "source": null, "destination": null,
+        "amount": 0.0, "enabled": true, "script": null
+    }));
+    assert!(decode(&wrong).is_err());
+    // Neither old nor new, or both.
+    old["next_slot"] = json!(16);
+    assert!(decode(&old).is_err());
+    let both = old.as_object_mut().unwrap();
+    both.remove("next_slot");
+    both.remove("grid_size");
+    assert!(decode(&old).is_err());
+}
+
+#[test]
+fn a_row_begins_with_its_first_value_and_its_number_is_never_used_again() {
+    use perty_project::authoring::parameter_fields::FieldChange;
+    let mut node = NodeDefinition::ModMatrix(Box::default());
+    let write = |node: &mut NodeDefinition, path: &str, value: &str| {
+        FieldChange::new(path, value).unwrap().apply(node)
+    };
+    let matrix = |node: &NodeDefinition| match node {
+        NodeDefinition::ModMatrix(matrix) => (**matrix).clone(),
+        _ => unreachable!(),
+    };
+    for row in 0..3 {
+        assert_eq!(matrix(&node).free_slot(), Some(ModMatrixPosition::new(row)));
+        write(&mut node, &format!("/slots/{row}/amount"), "0.5").unwrap();
+    }
+    write(&mut node, "/slots/2/amount", "0").unwrap();
+    let left = matrix(&node);
+    assert_eq!(left.slots().len(), 2);
+    assert_eq!(left.free_slot(), Some(ModMatrixPosition::new(3)));
+    // Row 2 is gone. Emptying it again is harmless.
+    assert!(write(&mut node, "/slots/2/amount", "0.5").is_err());
+    write(&mut node, "/slots/2/source", "null").unwrap();
+    assert_eq!(decode(&serde_json::to_value(&left).unwrap()).unwrap(), left);
+    for row in 3..3 + MAX_SLOTS - 2 {
+        write(&mut node, &format!("/slots/{row}/amount"), "0.5").unwrap();
+    }
+    assert_eq!(matrix(&node).free_slot(), None);
+    assert!(write(&mut node, "/slots/900/amount", "0.5").is_err());
+    assert!(write(&mut node, "/slots/70000/amount", "0.5").is_err());
+}
+
+#[test]
+fn the_amount_of_a_row_reads_back_with_the_digits_it_was_given() {
+    use perty_project::authoring::parameter_fields::{FieldChange, ParameterOwner};
+    let mut node = NodeDefinition::ModMatrix(Box::default());
+    let change = FieldChange::new("/slots/0/amount", "0.7").unwrap();
+    change.apply(&mut node).unwrap();
+    let field = ParameterOwner::Native(&node).descriptor("/slots/0/amount");
+    assert_eq!(field.unwrap().unwrap()["native_value"].to_string(), "0.7");
+}
+
+#[test]
+fn row_numbers_are_distinct_and_numeric_domains_never_clamp() {
+    for position in [json!(-1), json!(16), json!(65_536), json!(1.0), json!("1")] {
         let mut root = fixture();
         root["slots"][0]["position"] = position;
-        assert!(decode(&root).is_err());
-    }
-    for length in [15, 17] {
-        let mut root = fixture();
-        let slots = root["slots"].as_array_mut().unwrap();
-        if length == 15 {
-            slots.pop();
-        } else {
-            slots.push(slots[0].clone());
-        }
         assert!(decode(&root).is_err());
     }
     let mut root = fixture();
@@ -149,20 +220,6 @@ fn fixed_position_coverage_and_numeric_domains_never_clamp() {
     ] {
         let text = fixture().to_string().replacen("-0.75", amount, 1);
         assert!(serde_json::from_str::<ModMatrixDefinition>(&text).is_err());
-    }
-    for position in [0, 15] {
-        let position = ModMatrixPosition::try_from(position).unwrap();
-        for (role, suffix) in [
-            (ModMatrixParameter::Source, "source"),
-            (ModMatrixParameter::Destination, "dest"),
-            (ModMatrixParameter::Amount, "amount"),
-            (ModMatrixParameter::Enabled, "enabled"),
-        ] {
-            assert_eq!(
-                position.parameter_key(role).unwrap().as_str(),
-                format!("slot_{}_{suffix}", position.as_u8() + 1)
-            );
-        }
     }
 }
 

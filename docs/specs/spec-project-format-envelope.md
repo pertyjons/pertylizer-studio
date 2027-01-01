@@ -31,5 +31,12 @@ refused, never read in another way.
 - **FORMAT-INV-007 — Saving.** Save writes a temporary file beside the target and then replaces it.
   If this fails before the replacement, the old file is intact. If the file was replaced but it is
   not certain that it reached the disk, Studio says so, and the document still counts as unsaved.
+- **FORMAT-INV-008 — Mod Matrix.** A Mod Matrix has up to 64 rows, in `slots`, and the number of
+  the next row, in `next_slot`. A row keeps its `position`, and no later row gets it. Only rows in use
+  are saved. A matrix with `grid_size` and no `next_slot` is from before rows could be added; its
+  empty rows are left out. A program from that time refuses a matrix that is saved now.
+- **FORMAT-INV-009 — Names of settings.** A lane, a route or a script names a setting by its `key`
+  in the [parameter table](../../crates/project/src/authoring/parameter_domains/v2-parameter-domains.csv).
+  In a list it has the number of the entry, from 1: `input_1`, `segment_1_level`, `step_1_frequency`.
 
 Saving is tested on Linux. Windows and macOS are not tested.

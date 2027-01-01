@@ -11,7 +11,7 @@ fn table(parts: &[Part], table: &plan::Table) -> Result<Element, Error> {
     }
     for (number, row) in table.rows.iter().enumerate() {
         children.push(
-            Label::new((number + table.first).to_string())
+            Label::new((number + 1).to_string())
                 .style(pert_ui::TextStyle::Caption)
                 .key(format!("row-{number}")),
         );

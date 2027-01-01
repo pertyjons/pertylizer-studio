@@ -101,9 +101,6 @@ pub enum PlaybackClass {
     /// arithmetic yet; `stage` names the catalogue-completion stage that
     /// makes it play.
     DeclaredInert { stage: CatalogueStage },
-    /// Not audio-affecting by format contract (presentation only); must change
-    /// zero audio samples.
-    Presentation,
     /// Not audio-affecting by contract (ADR-0027 / SOUND-INV-022 observation
     /// setting); classified here and not probed until an observation path exists.
     Observation,
@@ -146,7 +143,6 @@ impl PlaybackClass {
             Self::DeclaredInert {
                 stage: CatalogueStage::Stage11,
             } => "Declared inert until Stage 11 (audio-affecting)",
-            Self::Presentation => "Presentation (not audio-affecting)",
             Self::Observation => "Observation (not audio-affecting)",
         }
     }
@@ -157,7 +153,11 @@ impl PlaybackClass {
 #[non_exhaustive]
 pub struct ParameterDomain {
     pub variant: &'static str,
+    /// Where a node keeps it. A `*` is the position of an entry in a list, from 0.
     pub path: &'static str,
+    /// What lanes, routes and scripts call it. A `*` is the number of an entry, from 1.
+    #[serde(skip)]
+    pub key: &'static str,
     pub authored_type: &'static str,
     pub authored_domain: &'static str,
     /// Native tokens refused in the 44.1 kHz reference graph sweep.
@@ -178,9 +178,10 @@ pub struct ParameterDomain {
     pub maximum: Option<i64>,
     pub upper_exclusive: bool,
     display_units_per_native_unit: f64,
-    /// Native JSON token a new node starts with. A required reference has none.
+    /// Native JSON tokens a new node starts with: one for each entry of a list, or one for
+    /// them all where their number can change. A required reference has none.
     #[serde(skip)]
-    pub default_value: Option<&'static str>,
+    defaults: &'static [&'static str],
 }
 
 /// How the values lie along the travel of a dial.
@@ -201,7 +202,48 @@ pub fn current_key<'a>(node: &NodeDefinition, key: &'a str) -> &'a str {
     }
 }
 
+/// The number that stands for the `*` of `pattern` in `text`.
+fn number_in(pattern: &str, text: &str) -> Option<usize> {
+    let (before, after) = pattern.split_once('*')?;
+    let digits = text.strip_prefix(before)?.strip_suffix(after)?;
+    let number: usize = digits.parse().ok()?;
+    (number.to_string() == digits).then_some(number)
+}
+
 impl ParameterDomain {
+    /// Whether this is one setting in each entry of a list.
+    #[must_use]
+    pub fn in_list(&self) -> bool {
+        self.path.contains('*')
+    }
+
+    /// The path in the entry at `position`, which only matters in a list.
+    #[must_use]
+    pub fn path_at(&self, position: usize) -> String {
+        self.path.replace('*', &position.to_string())
+    }
+
+    /// The key in the entry at `position`.
+    #[must_use]
+    pub fn key_at(&self, position: usize) -> String {
+        self.key.replace('*', &(position + 1).to_string())
+    }
+
+    /// How many entries a new node has, which is one for a setting that is not in a list.
+    #[must_use]
+    pub fn entries(&self) -> usize {
+        self.defaults.len().max(1)
+    }
+
+    /// Native JSON token that the entry at `position` starts with.
+    #[must_use]
+    pub fn default_at(&self, position: usize) -> Option<&'static str> {
+        self.defaults
+            .get(position)
+            .or(self.defaults.last())
+            .copied()
+    }
+
     #[must_use]
     pub fn curve(&self) -> DialCurve {
         match self.scale {
@@ -260,12 +302,13 @@ impl ParameterDomain {
 }
 
 macro_rules! domain {
-    ($variant:expr, $path:expr, $ty:expr, $domain:expr, $unit:expr, $scale:expr,
+    ($variant:expr, $path:expr, $key:expr, $ty:expr, $domain:expr, $unit:expr, $scale:expr,
      $low_reason:expr, $high_reason:expr, $core:expr, $adapter:expr, $route:expr, $behavior:expr, $precision:expr, $min:expr,
      $max:expr, $native_bounds:expr, $refusals:expr, $native_unit:expr, $factor:expr, $exclusive:expr, $default:expr, $class:expr) => {
         ParameterDomain {
             variant: $variant,
             path: $path,
+            key: $key,
             authored_type: $ty,
             authored_domain: $domain,
             native_bounds: $native_bounds,
@@ -285,7 +328,7 @@ macro_rules! domain {
             maximum: $max,
             display_units_per_native_unit: $factor,
             upper_exclusive: $exclusive,
-            default_value: $default,
+            defaults: $default,
         }
     };
 }
@@ -298,5 +341,27 @@ pub fn fields(variant: &str) -> impl Iterator<Item = &'static ParameterDomain> +
 }
 
 pub fn field(variant: &str, path: &str) -> Option<&'static ParameterDomain> {
-    fields(variant).find(|field| field.path == path)
+    Some(at(variant, path)?.0)
+}
+
+/// The setting at a path, and the position of its entry where it is in a list.
+#[must_use]
+pub fn at(variant: &str, path: &str) -> Option<(&'static ParameterDomain, usize)> {
+    fields(variant).find_map(|field| {
+        if field.path == path && !field.in_list() {
+            return Some((field, 0));
+        }
+        Some((field, number_in(field.path, path)?))
+    })
+}
+
+/// The setting that a lane, a route or a script calls `key`, and the position of its entry.
+#[must_use]
+pub fn named(variant: &str, key: &str) -> Option<(&'static ParameterDomain, usize)> {
+    fields(variant).find_map(|field| {
+        if field.key == key && !field.in_list() {
+            return Some((field, 0));
+        }
+        Some((field, number_in(field.key, key)?.checked_sub(1)?))
+    })
 }

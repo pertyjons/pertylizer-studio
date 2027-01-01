@@ -400,8 +400,10 @@ pub(super) fn resolve_mod_target(
                     .dsp_nodes()
                     .find(|node| node.id == *id)
                     .ok_or(ModGridRefusal::Destination)?;
-                let core = *authored.get(id).ok_or(ModGridRefusal::Destination)?;
                 let (param, unit, scale) = node_mod_spec(node, &abs.parameter)?;
+                let players = driven::Players::new(snapshot, authored, derived);
+                let core = players.of(node, &abs.parameter);
+                let core = core.ok_or(ModGridRefusal::Destination)?;
                 for core in [core]
                     .into_iter()
                     .chain(send_chains::inserts(snapshot, derived, *id)?)

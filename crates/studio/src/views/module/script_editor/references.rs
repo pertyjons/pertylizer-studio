@@ -1,5 +1,6 @@
 //! Module references in a script and their bindings.
 use super::*;
+use crate::views::module::addressable;
 
 /// A target the binding menus offer, under its module's heading.
 #[derive(Clone, PartialEq)]
@@ -44,7 +45,7 @@ impl Offer {
     }
 }
 
-/// Outputs and dials with readable physical base values, grouped by module.
+/// Outputs and settings with readable physical base values, grouped by module.
 /// Other Scripts have no lexical module name and are omitted.
 pub(super) fn offers(
     graph: &GraphDefinition,
@@ -68,14 +69,14 @@ pub(super) fn offers(
                 },
             });
         }
-        for field in kind.continuous()? {
-            let key = ParameterKey::try_from(field.key.to_owned())?;
+        for field in addressable(&node.definition)? {
+            let (heading, key) = (field.heading(&group), ParameterKey::try_from(field.key)?);
             let Some(target) = perty_render::owned_patch::script_parameter_binding(node, key)
             else {
                 continue;
             };
             offers.push(Offer {
-                group: group.clone(),
+                group: heading,
                 leaf: field.label,
                 target,
             });

@@ -38,6 +38,8 @@ pub(in crate::app) struct InstrumentEditor {
     pub id: InstrumentId,
     pub settings: crate::app::inspector::instrument::Settings,
     pub modules: Rc<RefCell<crate::views::outline::Modules>>,
+    /// What the cards were built for.
+    pub entries: RefCell<Entries>,
     pub memory: CanvasMemory<perty_project::authoring::operations::GraphConnection>,
     /// Opens one of the instrument's Scripts in the Script editor.
     pub edit: crate::views::module::EditScript,
@@ -71,6 +73,35 @@ pub(crate) struct Palette {
     pub panels: ToolWindowController,
     pub(in crate::app) editing: Signal<Option<Editing>>,
     pub(in crate::app) feedback: Signal<Feedback>,
+    /// Rebuilds the canvases whose cards were built for other entries than the project has.
+    pub(in crate::app) refresh: pert_ui::Mailbox<()>,
+    pub(in crate::app) queued: Rc<std::cell::Cell<bool>>,
+}
+
+/// The entries that edits add to and remove from lists: the rows of each Mod Matrix and the
+/// segments that each MSEG plays. With them, what the output hears through those rows. Cards
+/// and their menus are built for both.
+type Entries = (
+    Vec<(NodeId, Vec<usize>)>,
+    perty_render::owned_patch::Audible,
+);
+
+pub(in crate::app) fn entries(instrument: &InstrumentInstance) -> Entries {
+    let nodes = [&instrument.patch.graph, &instrument.channel.inserts];
+    let lists = (nodes.into_iter().flat_map(|graph| &graph.nodes))
+        .filter_map(|node| {
+            let entries = match &node.definition {
+                NodeDefinition::ModMatrix(matrix) => (matrix.slots().iter())
+                    .map(|slot| slot.position.index())
+                    .collect(),
+                NodeDefinition::Mseg(mseg) => vec![mseg.active_count().as_u8().into()],
+                _ => return None,
+            };
+            Some((node.id, entries))
+        })
+        .collect();
+    let audible = perty_render::owned_patch::Audible::new(&instrument.patch.graph);
+    (lists, audible)
 }
 
 impl Palette {

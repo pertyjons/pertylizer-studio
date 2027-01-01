@@ -78,14 +78,14 @@ Run the [isolated field tests](src/views/module/tests/sweep.rs) directly with
 `cargo test --locked -p pertylizer-studio tests::sweep:: -- --nocapture`.
 Set `STUDIO_UI_EVIDENCE` to an existing directory to keep the result JSON.
 Each test fixture mounts a module card and its outline rows. Each editable
-field gets a change through the row and through the card where available.
+field gets a change through the row and through the card.
 Both edits start at the initial value. The controls may choose different
 valid values, for example stepping a waveform versus choosing from a list.
 The test checks the native value, both presentations, sibling parameters
 and the project after undo, redo and a final undo. It explicitly refreshes
 the isolated controls after history changes.
 
-The Mod Matrix grid size has only an outline row. Script results cover two
+Script results cover two
 editable root declarations and one fixed declaration. Hosted scripts,
 exhaustive combinations, physical pointer reachability and application
 history shortcuts across every module remain outside this check. The

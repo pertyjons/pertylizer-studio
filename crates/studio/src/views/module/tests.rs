@@ -43,7 +43,7 @@ fn cases() -> Vec<(&'static str, Value)> {
         ("oscillator", serde_json::to_value(perty_project::authoring::presentation::oscillator_preset().unwrap()).unwrap()),
         ("amplifier", json!({"level":0.5,"pan":0.0,"cv_bipolar":false})),
         ("sampler", json!({"map":"1","pitch_tracking":true,"level":1.0,"play_mode":"Sustain","direction":"Forward","velocity_sensitivity":0.5,"fine_tune":0.0,"start_offset":0.0})),
-        ("mod_matrix", json!({"grid_size":"Grid1x1","slots":(0..16).map(|position| json!({"position":position,"source":null,"destination":null,"amount":0,"enabled":false,"script":null})).collect::<Vec<_>>()})),
+        ("mod_matrix", json!({"slots":[],"next_slot":0})),
     ]);
     cases
 }
@@ -296,12 +296,7 @@ fn matrix_document_with(
     nodes
         .push(json!({"id": "60", "description": "", "definition": {"lfo": configuration("lfo")?}}));
     nodes.push(
-        json!({"id": "61", "description": "", "definition": {"mod_matrix": {
-            "grid_size": "Grid2x2",
-            "slots": (0..16).map(|position| json!({"position": position, "source": null,
-                "destination": null, "amount": 0, "enabled": true, "script": null}))
-                .collect::<Vec<_>>()
-        }}}),
+        json!({"id": "61", "description": "", "definition": {"mod_matrix": {"slots": [], "next_slot": 0}}}),
     );
     edit(graph)?;
     project["allocation"]["high_water"] = json!("100");

@@ -79,6 +79,7 @@ pub(super) fn sections(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Vec<
         }
         Ok(Choice {
             key: key.to_owned(),
+            group: None,
             label: label.to_owned(),
             target: Target::Pattern(target),
             scale,
@@ -93,6 +94,7 @@ pub(super) fn sections(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Vec<
     let mut track = mix(RelativeTarget::ThisTrackPerformanceMix)?;
     track.push(Choice {
         key: "pitch".to_owned(),
+        group: None,
         label: "Pitch".to_owned(),
         target: Target::Pattern(RelativeTarget::ThisTrackPitch),
         scale: Scale::Pitch,
@@ -260,10 +262,7 @@ pub(super) fn standing(
         }
     }
     Ok(Standing {
-        scale: scale.unwrap_or(match unresolved {
-            Some(known) if known.switch => Scale::Switch,
-            _ => Scale::Percent,
-        }),
+        scale: scale.unwrap_or_else(|| unresolved.as_ref().map_or(Scale::Percent, Scale::of)),
         refusal: if placed {
             refused.map(|(refusal, _)| refusal)
         } else {
@@ -321,7 +320,7 @@ fn known(
             .flat_map(|graph| &graph.nodes)
             .filter_map(read);
         let first = all.next()?;
-        all.all(|other| (&other.label, other.switch) == (&first.label, first.switch))
+        all.all(|other| (other.name(), other.shape) == (first.name(), first.shape))
             .then_some(first)
     })
 }
@@ -340,7 +339,7 @@ pub(super) fn slot_name(
     let data = snapshot.document().data();
     let pattern = data.patterns.iter().find(|pattern| pattern.id == id)?;
     let entry = pattern.node_slots.iter().find(|entry| entry.id == *slot)?;
-    let label = known(data, id, *slot, parameter).map(|known| known.label);
+    let label = known(data, id, *slot, parameter).map(|known| known.name());
     let label = label.unwrap_or_else(|| match parameter {
         ParameterSelector::Native(key) => key.as_str().to_owned(),
         ParameterSelector::Script(id) => format!("Parameter {}", id.as_u16()),

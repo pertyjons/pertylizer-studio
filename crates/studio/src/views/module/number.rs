@@ -32,11 +32,11 @@ impl Number for f32 {
     }
 }
 impl Number for i64 {
-    fn exact(self, _: &Readout) -> String {
-        self.to_string()
+    fn exact(self, readout: &Readout) -> String {
+        readout.whole(self)
     }
-    fn compact(self, _: &Readout) -> String {
-        self.to_string()
+    fn compact(self, readout: &Readout) -> String {
+        readout.whole(self)
     }
     fn parse(token: &str) -> Option<Self> {
         token.parse().ok()

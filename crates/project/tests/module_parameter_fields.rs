@@ -6,7 +6,7 @@ use module_cases::{defaulted, serialized_cases, tagged_cases};
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use perty_project::graph::NodeDefinition;
+use perty_project::{authoring::parameter_domains::ParameterDomain, graph::NodeDefinition};
 use serde_json::{Value, json};
 
 fn mapping() -> Value {
@@ -98,6 +98,18 @@ fn check_fields(map: &Value, cases: &BTreeMap<String, Value>) -> Result<(), Stri
         }
     }
     Ok(())
+}
+
+/// The paths of a setting: one, or one for each entry of its list.
+fn addresses_of(
+    domain: &'static ParameterDomain,
+) -> impl Iterator<Item = (&'static ParameterDomain, String)> {
+    let entries = match domain.path {
+        "/input_levels/*" => 8,
+        _ if domain.in_list() => 16,
+        _ => 1,
+    };
+    (0..entries).map(move |entry| (domain, domain.path_at(entry)))
 }
 
 #[test]
@@ -210,10 +222,10 @@ fn registered_editor_values_survive_the_native_codec_for_every_static_field() {
     use perty_project::authoring::parameter_fields::FieldChange;
     let cases = tagged_cases();
     let mut addresses = BTreeSet::new();
-    for domain in REGISTER {
-        let path = domain.path;
+    for (domain, path) in REGISTER.iter().flat_map(addresses_of) {
+        let path = path.as_str();
         let variant = domain.variant;
-        assert!(addresses.insert((variant, path)));
+        assert!(addresses.insert((variant, path.to_owned())));
         let config = &cases[if variant == "wavetable_oscillator" {
             "wavetable_osc"
         } else {
@@ -317,7 +329,7 @@ fn registered_editor_values_survive_the_native_codec_for_every_static_field() {
             );
         }
     }
-    assert_eq!(addresses.len(), 558);
+    assert_eq!(addresses.len(), 557);
 }
 
 #[test]
@@ -358,6 +370,7 @@ fn every_static_native_leaf_has_a_registered_editor_address() {
         for slot in 0..16 {
             match variant.as_str() {
                 "mod_matrix" => {
+                    actual.remove("/next_slot");
                     assert!(actual.remove(&format!("/slots/{slot}/position")));
                     assert!(actual.remove(&format!("/slots/{slot}/script")));
                 }
@@ -366,7 +379,8 @@ fn every_static_native_leaf_has_a_registered_editor_address() {
             }
         }
         let registered = fields(variant)
-            .map(|f| f.path.to_owned())
+            .flat_map(addresses_of)
+            .map(|(_, path)| path)
             .collect::<BTreeSet<_>>();
         assert_eq!(registered, actual, "{variant}");
     }
@@ -412,7 +426,7 @@ fn registered_defaults_are_not_among_the_renderers_refused_probes() {
     assert!(same("0e-2", "0.0") && same("100e-2", "1") && !same("0e-2", "1.0"));
     let mut checked = 0;
     for field in REGISTER {
-        if let (Some(default), Some(refused)) = (field.default_value, field.probe_refusals) {
+        if let (Some(default), Some(refused)) = (field.default_at(0), field.probe_refusals) {
             assert!(
                 !refused.iter().any(|probe| same(probe, default)),
                 "{}{}",
@@ -464,16 +478,14 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
             PlaybackClass::Reference => "reference",
             PlaybackClass::Refused => "refused",
             PlaybackClass::DeclaredInert { .. } => "declared_inert",
-            PlaybackClass::Presentation => "presentation",
             PlaybackClass::Observation => "observation",
         };
         *counts.entry(key).or_insert(0_usize) += 1;
     }
-    assert_eq!(counts["played"], 514);
-    assert_eq!(counts["reference"], 33);
+    assert_eq!(counts["played"], 402);
+    assert_eq!(counts["reference"], 3);
     assert_eq!(counts.get("refused").copied().unwrap_or(0), 0);
     assert_eq!(counts.get("declared_inert").copied().unwrap_or(0), 0);
-    assert_eq!(counts["presentation"], 1);
     assert_eq!(counts["observation"], 10);
 
     assert_eq!(
@@ -516,10 +528,6 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         field("delay", "/sync_division").unwrap().playback_class,
         PlaybackClass::Played
     );
-    assert_eq!(
-        field("mod_matrix", "/grid_size").unwrap().playback_class,
-        PlaybackClass::Presentation
-    );
     for observer in [
         "oscilloscope",
         "signal_monitor",
@@ -540,7 +548,6 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         ("sampler", "/map", json!({"kind": "reference"})),
         ("delay", "/mode", json!({"kind": "played"})),
         ("compressor", "/sidechain_filter", json!({"kind": "played"})),
-        ("mod_matrix", "/grid_size", json!({"kind": "presentation"})),
         ("oscilloscope", "/gain", json!({"kind": "observation"})),
     ] {
         let domain = field(variant, path).unwrap();

@@ -42,7 +42,6 @@ fn the_saved_names_of_the_choices_stay() {
     saved(KineticLoopMode::ALL, "OneShot Loop PingPong");
     saved(TuringScale::ALL, "Chromatic Major Minor Pentatonic");
     saved(Polarity::ALL, "Normal Inverted");
-    saved(ModMatrixGridSize::ALL, "Grid1x1 Grid2x2 Grid3x3 Grid4x4");
     saved(GlideInterpolation::ALL, "continuous stepped");
     saved(VibratoShape::ALL, "sine triangle square saw");
     saved(Waveform::ALL, "Sine Triangle Sawtooth Square Pulse DsfSaw");

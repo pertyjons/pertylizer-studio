@@ -11,7 +11,7 @@ use super::super::{
     namespace,
 };
 use super::{JobError, JobStage};
-use crate::owned_patch::send_chains;
+use crate::owned_patch::{driven::Players, send_chains};
 pub use perty_engine::quantities::ParameterValue;
 use perty_engine::{
     host::{
@@ -152,27 +152,27 @@ impl LiveParameterTable {
     pub(super) fn for_program(snapshot: &ProjectSnapshot, program: &NativeProgram) -> Self {
         let mut table = Self::default();
         let plan = program.plan();
-        let authored = program.authored();
         let derived = program.derived();
+        let players = Players::new(snapshot, program.authored(), derived);
         let data = snapshot.document().data();
 
         // 1. Authored nodes across instruments, returns, and master.
         for inst in &data.instruments {
             for node in &inst.patch.graph.nodes {
-                table.collect_node(plan, authored, node, &[]);
+                table.collect_node(plan, players, node, &[]);
             }
             for node in &inst.channel.inserts.nodes {
                 let copies = send_chains::inserts(snapshot, derived, node.id).unwrap_or_default();
-                table.collect_node(plan, authored, node, &copies);
+                table.collect_node(plan, players, node, &copies);
             }
         }
         for bus in &data.returns {
             for node in &bus.effects.nodes {
-                table.collect_node(plan, authored, node, &[]);
+                table.collect_node(plan, players, node, &[]);
             }
         }
         for node in &data.master.effects.nodes {
-            table.collect_node(plan, authored, node, &[]);
+            table.collect_node(plan, players, node, &[]);
         }
 
         // 2. Derived mix, send, bus, and trim stages.
@@ -191,11 +191,12 @@ impl LiveParameterTable {
     ) -> Self {
         let mut table = Self::default();
         let plan = &graph.plan;
+        let players = Players::new(snapshot, &graph.authored, &graph.derived);
         let nodes = (instance.patch.graph.nodes.iter())
             .chain(&instance.channel.inserts.nodes)
             .chain(&snapshot.document().data().master.effects.nodes);
         for node in nodes {
-            table.collect_node(plan, &graph.authored, node, &[]);
+            table.collect_node(plan, players, node, &[]);
         }
         table.collect_derived_mix(snapshot, plan, &graph.derived, Some(instance.id));
         let share = host.limits().events().shares().session_event_share().get();

@@ -674,6 +674,11 @@ pub enum IrNodeKind {
     Mixer {
         settings: crate::voice::MixerSettings,
     },
+    /// A modulation times an amount, as a row of a Mod Matrix has it.
+    ModulationAmount {
+        /// What every source can move.
+        settings: crate::voice::ModulationAmountSettings,
+    },
     /// Native Mixer voice module operating on control-domain modulation signals.
     ControlMixer {
         settings: crate::voice::MixerSettings,
@@ -3089,6 +3094,7 @@ impl GraphIr {
             | IrNodeKind::Silence
             | IrNodeKind::Constant { .. }
             | IrNodeKind::ControlConstant { .. }
+            | IrNodeKind::ModulationAmount { .. }
             | IrNodeKind::TransportClock { .. }
             | IrNodeKind::Impulse { .. }
             | IrNodeKind::Controller { .. }

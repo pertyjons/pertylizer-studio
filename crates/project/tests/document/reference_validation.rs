@@ -205,9 +205,8 @@ fn add_script_bindings_and_matrix_targets(data: &mut ProjectCandidate, script: N
         node: script,
         parameter: selector(),
     });
-    graph.nodes[matrix_index].definition = NodeDefinition::ModMatrix(Box::new(
-        ModMatrixDefinition::new(matrix.grid_size(), slots).unwrap(),
-    ));
+    graph.nodes[matrix_index].definition =
+        NodeDefinition::ModMatrix(Box::new(ModMatrixDefinition::new(slots).unwrap()));
     let node = graph.nodes.iter_mut().find(|n| n.id == script).unwrap();
     let NodeDefinition::Script(definition) = &node.definition else {
         panic!("script")

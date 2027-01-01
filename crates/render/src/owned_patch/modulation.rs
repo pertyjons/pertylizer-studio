@@ -1,8 +1,10 @@
 //! Full matrix owner/role identity beside actual immutable Core modulation records.
+mod emit;
 mod identity;
 mod routes;
 mod targets;
 use super::*;
+pub(super) use emit::emit;
 pub use identity::{LoweredModulation, ModGridTargetIdentity, NativeModulationIdentity};
 use perty_core::modulation::MacroSource;
 use perty_engine::ir::{IrModulation, ModulationDepth, ModulationUnit, ParameterId, parameters};
@@ -11,7 +13,9 @@ use perty_project::mod_matrix::{ModMatrixPosition, ModulationParameterLayer, Mod
 use perty_project::parameter_reference::ParameterSelector;
 use perty_project::scripts::ScriptDefinition;
 pub(super) use perty_project::voice_signals::is_intrinsic_control_source as is_control_modulation_source;
-pub(super) use routes::{BrokenRows, Route, RouteSource, routes};
+pub use routes::Audible;
+pub(super) use routes::{BrokenRows, RouteSource, routes};
+use routes::{Place, Route};
 pub(super) use targets::resolve_parameter_target;
 
 /// How far a modulation of full depth moves the pitch.

@@ -140,9 +140,11 @@ pub struct SidOscillatorState {
     /// Evaluation distance of that residual, in generated samples ∈ [0, 1]:
     /// how long before the next generated sample the output step occurred.
     pending_sync_d: f32,
-    /// Oversampling factor of the previous block — a change invalidates the
-    /// half-band filter state.
-    last_factor: usize,
+    /// The oversampling factor of this note. It only goes up, so a source can switch
+    /// waveforms without a click.
+    factor: usize,
+    /// The last sample as the chip made it, before its level.
+    raw: f32,
     /// Previous sample's combined TEST state (param OR gate input), for the
     /// hard-restart rising edge that reloads the LFSR.
     prev_test_active: bool,
@@ -175,7 +177,7 @@ impl SidOscillatorState {
     pub(crate) fn initial(settings: SidOscillatorSettings) -> Self {
         Self {
             lfsr: settings.noise_seed.as_u32(),
-            last_factor: 1,
+            factor: 1,
             ..Self::default()
         }
     }
@@ -533,10 +535,11 @@ impl Chip<'_> {
             } else {
                 1
             };
-        if factor != self.s.last_factor {
-            self.s.filters = [[0.0; 11]; 2];
-            self.s.last_factor = factor;
+        if factor > self.s.factor {
+            self.s.filters = [[self.s.raw; 11]; 2];
+            self.s.factor = factor;
         }
+        let factor = self.s.factor;
         let inherited_freq_reg = f64::from(self.effective_freq_reg());
         let base_pw = self.settings.pw_reg.as_u32();
         let reg_to_inc = self.reg_to_inc(f64::from(rate.as_f32()) * factor as f64);
@@ -718,7 +721,7 @@ impl Chip<'_> {
             }
         }
 
-        let mut sample = if factor == 1 {
+        let raw = if factor == 1 {
             samples[0]
         } else {
             let mut half = [0.0; 2];
@@ -728,7 +731,9 @@ impl Chip<'_> {
             }
             fir(&mut self.s.filters[1], half[0]);
             fir(&mut self.s.filters[1], half[1])
-        } * self.settings.level.as_f32();
+        };
+        self.s.raw = raw;
+        let mut sample = raw * self.settings.level.as_f32();
         if self.settings.dc_block {
             let r = (1.0 - std::f32::consts::TAU * DC_BLOCK_HZ / rate.as_f32()).clamp(0.0, 1.0);
             let y = sample - self.s.dc_x1 + r * self.s.dc_y1;

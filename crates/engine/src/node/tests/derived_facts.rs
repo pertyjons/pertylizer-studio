@@ -173,6 +173,10 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
                     PreparedNode::ControlConstant { .. }
                 )
                 | (
+                    IrNodeKind::ModulationAmount { .. },
+                    PreparedNode::ModulationAmount { .. }
+                )
+                | (
                     IrNodeKind::TransportClock { .. },
                     PreparedNode::TransportClock { .. }
                 )
@@ -440,6 +444,7 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             IrNodeKind::Controller { .. }
             | IrNodeKind::Constant { .. }
             | IrNodeKind::ControlConstant { .. }
+            | IrNodeKind::ModulationAmount { .. }
             | IrNodeKind::TransportClock { .. }
             | IrNodeKind::Impulse { .. }
             | IrNodeKind::Trim { .. }
