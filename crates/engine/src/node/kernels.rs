@@ -6956,6 +6956,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             && loop_end > loop_start;
         let reflecting = looping && *direction == crate::sample::PlayDirection::PingPong;
         let loop_len = loop_end.saturating_sub(loop_start);
+        // A reflection does not jump, so it has no seam to fade.
         let crossfade = if looping && !reflecting {
             loop_region
                 .map_or(0, |region| region.crossfade().as_index())

@@ -149,7 +149,8 @@ are explained in the [glossary](../architecture/glossary.md). `Q` is the quantum
   - `OneShot` ignores the release, `Sustain` fades over 512 frames after it, and `Loop` repeats
     during the fade too. A loop plays forward, in reverse or back and forth. No read leaves the
     region.
-  - A loop can have a crossfade of at most half its length, but not back and forth.
+  - A loop can have a crossfade of at most half its length. A loop that plays back and forth
+    never jumps, so its crossfade has no effect.
   - `NoteSampler` is a sampler that is itself the note's address.
 
 ### Instrument notes

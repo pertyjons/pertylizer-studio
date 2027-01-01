@@ -539,7 +539,7 @@ scroll the controls below it horizontally or vertically.
 - **Loop** accepts start, exclusive end and crossfade in frames. **Find loop**
   suggests bounds. **Audition loop** previews the proposed loop
   at source pitch and unity gain. Crossfade may cover at most half the loop.
-  Use zero for ping-pong playback. Apply the root with or without a loop.
+  It has no effect on ping-pong playback. Apply the root with or without a loop.
 - **Defaults** shows format, duration, MIDI root and links to the zones using
   the sample. Applying defaults affects sample audition and new zones.
   Existing zones retain their playback settings.

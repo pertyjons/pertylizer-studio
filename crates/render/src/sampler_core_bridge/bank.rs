@@ -1,6 +1,5 @@
 //! Prepares sample data and maps shared by samplers.
 use super::*;
-use perty_core::sampler::{PlayDirection, SamplerPlayMode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct BankPcmKey {
@@ -171,16 +170,15 @@ impl SamplerResourceBank {
                     "loop region",
                 )?;
                 if looping.crossfade().as_u64() != 0 {
-                    if node.play_mode == SamplerPlayMode::Loop
-                        && node.direction == PlayDirection::PingPong
-                    {
-                        return Err(BridgeError::Unsupported("loop crossfade law"));
+                    let mut crossfade =
+                        derived_frame(geometry.project_length(looping.crossfade())?)?;
+                    // Rounding to another rate can take half a loop one frame past half.
+                    if looping.crossfade().as_u64() <= looping.region().length().as_u64() / 2 {
+                        let frames = loop_region.end().as_u32() - loop_region.start().as_u32();
+                        crossfade = crossfade.min(SampleFrame::new(frames / 2));
                     }
-                    let projected_crossfade = geometry.project_length(looping.crossfade())?;
-                    loop_region = checked(
-                        loop_region.with_crossfade(derived_frame(projected_crossfade)?),
-                        "loop crossfade law",
-                    )?;
+                    loop_region =
+                        checked(loop_region.with_crossfade(crossfade), "loop crossfade law")?;
                 }
                 zone = zone.looping(loop_region);
             }

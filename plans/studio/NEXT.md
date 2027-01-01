@@ -389,7 +389,7 @@ a format change and needs approval.
   `time_scale`, and Studio's ADSR graph draws and edits the power curves
   directly with hollow bend handles and shows the scaled duration. The remaining
   general task is marking fields whose values the owned-patch path still refuses
-  (such as `sampler/direction = PingPong`).
+  (such as `sampler/play_mode = Loop` on a zone without a loop).
 - **Optional dial work.** Other open-ended times (envelope and MSEG times,
   glide, delay) could join `PROGRESSIVE`.
 - **Structural live reload.** The arrangement plays on through every edit: settings
