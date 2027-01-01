@@ -1203,8 +1203,9 @@ nothing changes in what is heard.
 - Right-click it for **Go to**, **Rename…**, **Type** and **Remove section**. F2 also goes to the
   name, and Delete removes the chosen section.
 - **Sections** at the lower left edge lists them all, with color, first bar and length. Click one to
-  choose it and scroll there; what plays goes on. The button in the header removes the chosen
-  section. **Instruments** opens in the same place, so one of the two is open at a time.
+  choose it and scroll there; what plays goes on, and **Follow** is turned off. The button in the
+  header removes the chosen section. **Instruments** opens in the same place, so one of the two
+  is open at a time.
 
 Each change is one undo step.
 

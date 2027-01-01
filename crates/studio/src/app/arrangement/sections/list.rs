@@ -83,7 +83,7 @@ impl Sections {
         }
         .build("choose".to_owned(), move || {
             sections.inspector.section(id)?;
-            sections.reveal.set(Some(id))
+            sections.show()
         });
         Ok(pert_ui::Row::new([color, select.with_grow(1)])
             .align(pert_ui::Align::Center)

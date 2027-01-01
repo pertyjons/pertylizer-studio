@@ -265,9 +265,19 @@ fn a_list_chooses_shows_and_removes_sections() -> TestResult {
     let row = format!("section-{}", first.id.as_u64());
     let row = (lab.ui.find_descendant(&lab.root, &row)?).ok_or("row")?;
     let row = (lab.ui.find_descendant(&row, "choose")?).ok_or("choose")?;
+    lab.click("follow-song")?;
+    assert_eq!(following(&lab)?, Some(pert_ui::SemanticValue::Bool(true)));
     Driver::new(&mut lab.ui).click(&row)?;
     Driver::new(&mut lab.ui).settle()?;
     assert!(inspected(&lab, first)?);
+    // The playhead does not scroll away from it, and its keys work.
+    assert_eq!(following(&lab)?, Some(pert_ui::SemanticValue::Bool(false)));
+    key(&mut lab, KeyCode::F2)?;
+    let mut driver = Driver::new(&mut lab.ui);
+    driver.type_text("Opening")?;
+    driver.key(KeyCode::Enter)?;
+    driver.settle()?;
+    assert_eq!(sections(&lab.snapshot())[0].name, "Opening");
     // It is scrolled back into view, where its menu opens.
     click(&mut lab, 1.5, PointerButton::Secondary)?;
     assert!(menu_open(&mut lab)?);
@@ -277,6 +287,12 @@ fn a_list_chooses_shows_and_removes_sections() -> TestResult {
     lab.history(pert_ui::KeyChord::primary('z'))?;
     assert_eq!(spans(&lab), [(0, 4), (4, 8), (8, 12)]);
     Ok(())
+}
+
+fn following(lab: &Lab) -> Checked<Option<pert_ui::SemanticValue>> {
+    let toggle = (lab.ui.find_descendant(&lab.root, "follow-song")?).ok_or("follow")?;
+    let semantics = ui_pilot::inspect(&lab.ui, &toggle)?.details.semantics;
+    Ok(semantics.and_then(|semantics| semantics.value))
 }
 
 /// The button above that of Instruments, which is the last one.

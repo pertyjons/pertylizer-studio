@@ -20,6 +20,7 @@ struct Shared {
 pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
     let inspector = roll::inspector::Inspector::new(ui, ui.signal(false))?;
     let message = ui.signal(Message::default());
+    let follow = ui.signal(false);
     let shared = Shared {
         sections: sections::Sections {
             owner: session.owner.clone(),
@@ -27,6 +28,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
             audition: session.audition.clone(),
             message: message.clone(),
             root: session.nav.root.clone(),
+            follow: follow.clone(),
             reveal: ui.signal(None),
         },
         message,
@@ -34,7 +36,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         start: ui.signal(0),
         offset: ui.signal(0),
         reveal_track: session.nav.objects.reveal.clone(),
-        follow: ui.signal(false),
+        follow,
         patterns: inspector.follow_clips.clone(),
     };
     let grid = IntervalGrid::default();

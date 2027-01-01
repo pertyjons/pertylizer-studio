@@ -276,7 +276,7 @@ impl Component for Timeline {
         }
         Ok(())
     }
-    fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+    fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         if let Some(track) = self.reveal_track.get()? {
             // A link chose the track. The mini mixer only scrolls to it.
             if self.chosen == Some(track) {
@@ -292,6 +292,8 @@ impl Component for Timeline {
         }
         if self.sections.reveal.get()?.is_some() {
             self.sections.reveal.set(None)?;
+            // The keys of a section are the timeline's, also after a choice in the list.
+            cx.request_focus();
         }
         if self.lost_part() {
             self.inspector.leave_section()?;

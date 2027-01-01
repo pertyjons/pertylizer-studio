@@ -120,6 +120,8 @@ pub(super) struct Sections {
     pub message: Signal<Message>,
     /// Where the name field is looked up.
     pub root: Rc<RefCell<Option<WidgetId>>>,
+    /// Whether the timeline scrolls along with the playhead.
+    pub follow: Signal<bool>,
     /// The section that the timeline scrolls to.
     pub reveal: Signal<Option<SectionId>>,
 }
@@ -177,6 +179,12 @@ impl Sections {
         let start = end.unwrap_or(0).next_multiple_of(BAR.as_u64());
         let [start, end] = [start, start.saturating_add(4 * BAR.as_u64())].map(SongTick::new);
         self.create(start, end)?;
+        self.show()
+    }
+
+    /// Scrolls to the chosen section and stays there, also while the song plays.
+    fn show(&self) -> Result<(), RuntimeError> {
+        self.follow.set(false)?;
         self.reveal.set(self.chosen()?)
     }
 
