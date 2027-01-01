@@ -150,11 +150,10 @@ intended voice or modulation source. Test channel isolation, pedal release,
 bend centre, both extremes and reset on disconnect. Establish the bend range
 before enabling it. Check interactions with UI sustain and sequenced notes.
 
-Resolve the [pitch bend overflow issue](../ROADMAP.md#known-limits) before
-enabling bend. Try replacing a pending bend for the same source and channel
-only between note or pedal transitions. Test a flood across those boundaries.
-If ordering cannot be kept, use M1 input recovery. A full bend queue must
-never terminate playback or prevent release.
+The engine refuses a bend that cannot fit for the entire chord, preserving
+the previous value and release capacity. Replace adjacent pending bends
+for one source and channel before submission. Test a flood across key
+and pedal boundaries. Recover the connection on lost ordering.
 
 Handle channel modes separately from modulation. Test All Sound Off,
 Reset All Controllers and All Notes Off on their own channel. Verify

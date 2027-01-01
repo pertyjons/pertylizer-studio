@@ -69,6 +69,7 @@ const REGION: &[&str] = &[
     "src/ingress/release.rs",
     "src/stream/live.rs",
     "src/host/live/hot.rs",
+    "src/host/live/expression.rs",
     "src/host/live/parameter_hot.rs",
     "src/node/kernels.rs",
     "src/node/driven/hot.rs",
@@ -946,6 +947,8 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // Lazy Option/Iterator adapters over bounded slices; no collection or allocation.
         "ok_or_else",
         "filter_map",
+        // ControllerSlot::change checks a scalar sign and wraps a prepared slot and value.
+        "change",
         // Stack-only iterator adapters over the two admitted live owners' outcome cells.
         // The mapper is LiveInputStream::outcomes, a bounded Option/entry projection.
         "chain",

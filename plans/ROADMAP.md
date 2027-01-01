@@ -129,7 +129,7 @@ describe what is built. These questions remain:
 - A pattern loop has 128 places for events within 64 frames. When very many notes start and end
   together, one can be left out, with a message. An edit or a seek at such a moment can affect a
   note for about a millisecond.
-- Before MIDI pitch bend is enabled, decide what happens to a pitch bend that does not fit in the
-  queue. Today it ends playback with an error.
+- A MIDI expression message that cannot fit for the entire chord is refused. Playback continues
+  with the previous value and keeps room for key releases.
 - A knob that is held can lose one block of 256 frames when another edit arrives at the same time.
 - Nothing has been run on Windows or macOS.

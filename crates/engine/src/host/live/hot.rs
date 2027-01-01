@@ -323,7 +323,12 @@ impl LiveInputStream {
                         }
                     }
                 }
-                Midi1Event::Sustain { down: true } | Midi1Event::PitchBend { .. } => {}
+                Midi1Event::Sustain { down: true }
+                | Midi1Event::PitchBend { .. }
+                | Midi1Event::Control { .. }
+                | Midi1Event::ChannelPressure { .. }
+                | Midi1Event::PolyPressure { .. }
+                | Midi1Event::ResetControllers => {}
             }
             last = Some(order);
         }
@@ -829,26 +834,7 @@ impl LiveInputStream {
                 self.sources[port].pedal[channel_index] = down;
                 Ok(refused.map_or(executed, AuditionOutcome::Refused))
             }
-            Midi1Event::PitchBend { value } => {
-                let cents = Cents::new(value.as_f32() * 200.0)
-                    .map_err(|_| LiveInputError::Configuration)?;
-                // Failure silences and terminates the whole callback, never reports a
-                // partially applied channel bend as executed. Skip identities already
-                // retired by voice stealing while keeping them on `held` so physical key
-                // release still discharges their stolen-hold reservation (ADR-0058).
-                for held in self.held.iter().flatten() {
-                    if held.id.source == entry.id.source
-                        && held.channel == channel
-                        && let Some(identity) = held.identity
-                        && self.control.is_note_live(&self.ingress, identity)
-                    {
-                        self.control
-                            .offer_bend(&mut self.ingress, at, identity, cents)?;
-                    }
-                }
-                self.sources[port].bend[channel_index] = cents;
-                Ok(executed)
-            }
+            _ => self.expression(entry, at, port),
         }
     }
 

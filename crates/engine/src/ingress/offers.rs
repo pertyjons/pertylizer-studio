@@ -34,6 +34,16 @@ impl PerformanceIngress {
         self.room_for_entries(1, holds)
     }
 
+    pub(crate) fn check_expression_room(&mut self, count: usize) -> Result<(), IngressRefused> {
+        if self.room_for_entries(count, 0) {
+            return Ok(());
+        }
+        self.counters.dropped_slot = self.counters.dropped_slot.saturating_add(1);
+        Err(IngressRefused::Dropped {
+            resource: ExhaustedResource::Slot,
+        })
+    }
+
     /// Room for `entries` more ring entries, with `holds` more reservations.
     ///
     /// A deferred start counts as the two live-class entries it will publish — a reset and a

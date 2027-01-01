@@ -67,6 +67,20 @@ fn source_declaring(
             (OUT, PortId::FIRST),
             SignalDomain::Audio,
         );
+    if scope == ExecutionScope::Global && declarations.note_producers.iter().any(|p| !p.compiled) {
+        builder = builder.node(
+            GATE,
+            IrNodeKind::Envelope {
+                attack: Seconds::ZERO,
+                decay: Seconds::ZERO,
+                sustain: NormalizedValue::FULL,
+                release: Seconds::ZERO,
+                velocity_sensitivity: NormalizedValue::FULL,
+                shaping: perty_engine::voice::EnvelopeShaping::LINEAR,
+            },
+            ExecutionScope::Voice,
+        );
+    }
     if scope == ExecutionScope::Voice {
         builder = builder
             .node(
@@ -813,5 +827,88 @@ fn controller_discovery_uses_prepared_identity_after_polyphonic_nodes() {
                 .kind(),
             expected
         );
+    }
+}
+
+#[test]
+fn live_midi_reaches_controller_slots_and_pressure_only_reaches_its_key() {
+    use perty_engine::{
+        host::{
+            ConnectionGeneration,
+            live::{AuditionId, LiveInputStream},
+        },
+        ir::{NoteProducerDeclaration, PlanDeclarations},
+        midi_input::Midi1Input,
+        quantities::{EventCount, HeldNoteCount, PreparedBytes},
+        render::AudioBlockMut,
+    };
+    let controller = |kind| IrNodeKind::Controller { kind };
+    let pressure = IrNodeKind::NoteSource {
+        kind: NoteSource::Pressure,
+    };
+    for (kind, bytes, expected) in [
+        (controller(ControllerKind::ModWheel), [0xb0, 1, 127], 1.0),
+        (
+            controller(ControllerKind::MidiCc(MidiCcNumber::MOD_WHEEL)),
+            [0xb0, 1, 127],
+            1.0,
+        ),
+        (
+            controller(ControllerKind::MidiCc(MidiCcNumber::new(74).unwrap())),
+            [0xb0, 74, 127],
+            1.0,
+        ),
+        (controller(ControllerKind::Aftertouch), [0xd0, 127, 0], 1.0),
+        (controller(ControllerKind::PitchBend), [0xe0, 127, 127], 1.0),
+        (controller(ControllerKind::PitchBend), [0xe0, 0, 64], 0.0),
+        (pressure, [0xa0, 60, 127], 1.0),
+        (pressure, [0xa1, 60, 127], 0.0),
+        (pressure, [0xa0, 61, 127], 0.0),
+    ] {
+        let plan = source_declaring(
+            kind,
+            PlanDeclarations {
+                note_producers: vec![NoteProducerDeclaration {
+                    compiled: false,
+                    simultaneous_notes: HeldNoteCount::measured(1),
+                    simultaneous_holds: EventCount::measured(1),
+                }],
+                ..Default::default()
+            },
+        );
+        let source = ConnectionGeneration::issue().unwrap();
+        let note = plan.resolve_note(GATE).unwrap();
+        let mut live = LiveInputStream::prepare(
+            plan,
+            common::profile(FRAMES as u64, ChannelLayout::Mono),
+            note,
+            &[source],
+            EventCount::measured(8),
+            PreparedBytes::measured(2_000_000),
+        )
+        .unwrap();
+        for (serial, event) in [(1, [0x90, 60, 127]), (2, bytes)] {
+            live.queue(
+                AuditionId::new(source, serial).unwrap(),
+                SampleTime::ZERO,
+                Midi1Input::from_bytes(event).unwrap(),
+            )
+            .unwrap();
+        }
+        let mut out = [0.0; 4 * Q];
+        live.render(AudioBlockMut::new(&mut out, 4 * Q, ChannelLayout::Mono).unwrap())
+            .unwrap();
+        assert_frames(&out, 3 * Q, 4 * Q, expected);
+        for (serial, status, level) in [(3, 0xb1, expected), (4, 0xb0, 0.0)] {
+            live.queue(
+                AuditionId::new(source, serial).unwrap(),
+                live.clock(),
+                Midi1Input::from_bytes([status, 121, 0]).unwrap(),
+            )
+            .unwrap();
+            live.render(AudioBlockMut::new(&mut out, 4 * Q, ChannelLayout::Mono).unwrap())
+                .unwrap();
+            assert_frames(&out, 3 * Q, 4 * Q, level);
+        }
     }
 }

@@ -446,7 +446,7 @@ fn parameter_flood_coalesces_without_spending_release_custody_and_cancels_at_sto
     );
 }
 #[test]
-fn bend_overload_is_terminal_silent_and_never_reports_partial_execution() {
+fn bend_overload_refuses_whole_messages_and_preserves_release_capacity() {
     let source = source();
     let mut live = live(pitched(live_only(8, 8)), source, 128);
     render(&mut live, 64);
@@ -457,25 +457,26 @@ fn bend_overload_is_terminal_silent_and_never_reports_partial_execution() {
     for serial in 9..=72 {
         let _id = offer(&mut live, source, serial, 64, [0xe0, 127, 127]);
     }
-    let mut pcm = [1.0; 64];
-    assert!(
-        live.render(AudioBlockMut::new(&mut pcm, 64, ChannelLayout::Mono).unwrap())
-            .is_err()
-    );
-    assert_eq!(pcm, [0.0; 64]);
+    for serial in 73..=80 {
+        let _id = offer(&mut live, source, serial, 64, [0x80, 60, 0]);
+    }
+    render(&mut live, 64);
     assert!(
         live.outcomes()
-            .filter(|(id, _)| id.serial() >= 9)
-            .all(|(_, outcome)| outcome == AuditionOutcome::Cancelled)
+            .any(|(id, outcome)| (9..=72).contains(&id.serial())
+                && matches!(outcome, AuditionOutcome::Refused(_)))
     );
-    assert!(
-        live.render(AudioBlockMut::new(&mut pcm, 64, ChannelLayout::Mono).unwrap())
-            .is_err()
-    );
+    for serial in 73..=80 {
+        assert!(matches!(
+            live.take_outcome(AuditionId::new(source, serial).unwrap()),
+            Some(AuditionOutcome::Executed { .. })
+        ));
+    }
+    render(&mut live, 64);
 }
 
 #[test]
-fn outer_callback_failure_cancels_earlier_quantum_outcomes_and_parameter_versions() {
+fn bend_overload_preserves_earlier_quantum_outcomes_and_parameter_versions() {
     let source = source();
     let graph = gated_constant(live_only(8, 8));
     let plan = compile(
@@ -530,16 +531,14 @@ fn outer_callback_failure_cancels_earlier_quantum_outcomes_and_parameter_version
     let version = UpdateVersion::new(1).unwrap();
     live.update_parameter(slot, version, ParameterValue::new(0.5).unwrap())
         .unwrap();
-    let mut pcm = [1.0; 128];
-    assert!(
-        live.render(AudioBlockMut::new(&mut pcm, 128, ChannelLayout::Mono).unwrap())
-            .is_err()
-    );
-    assert_eq!(pcm, [0.0; 128]);
-    assert_eq!(live.take_outcome(on), Some(AuditionOutcome::Cancelled));
+    render(&mut live, 128);
+    assert!(matches!(
+        live.take_outcome(on),
+        Some(AuditionOutcome::Executed { .. })
+    ));
     assert_eq!(
         live.parameter_status(slot),
-        Some(UpdateStatus::Cancelled(version))
+        Some(UpdateStatus::Applied(version))
     );
     assert!(
         matches!(

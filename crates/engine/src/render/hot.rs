@@ -639,6 +639,7 @@ impl PreparedRenderer {
                             source,
                             crate::controller::NoteSource::Velocity
                                 | crate::controller::NoteSource::NoteNumber
+                                | crate::controller::NoteSource::Pressure
                         )
                     {
                         continue;

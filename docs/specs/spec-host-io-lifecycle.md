@@ -80,3 +80,11 @@ replaces one that still waits. Stop and panic always have room.
   Each connection owns its event and failure mailboxes. Loss ends its held
   notes and requires an explicit reconnect. Healthy output and a playing
   pattern continue. Neither MIDI traffic nor reconnect enables audio.
+
+Live channel bend spans two semitones each way. Bend and polyphonic pressure
+address sounding identities on the sending source and channel. Controller
+nodes are instrument-wide. CC1 feeds both Mod Wheel and CC1 nodes. Channel
+pressure feeds Aftertouch. The last writer owns each replacement until
+reset. The host reserves CC64 for sustain. It does not feed CC64 nodes. The live stream refuses an
+expression message as a whole if there is too little room for the affected
+voices and controller nodes. Existing values and release reservations survive.

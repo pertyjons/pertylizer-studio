@@ -1,5 +1,6 @@
 //! Live MIDI input through the real ingress, identity and voice path.
 //! This exclusive immutable-plan owner has no activation or voice-stealing authority.
+mod expression;
 mod hot;
 mod parameter;
 mod parameter_hot;
@@ -119,6 +120,7 @@ struct Source {
 
 #[must_use]
 pub struct LiveInputStream {
+    controllers: Box<[expression::Route]>,
     control: StreamControl,
     renderer: PreparedRenderer,
     parameters: Box<[parameter::ParameterCell]>,
@@ -210,6 +212,14 @@ impl LiveInputStream {
         });
         let quota = usize::try_from(quota.get()).map_err(|_| LiveInputError::Bytes)?;
         let table_bytes = plan.host_table_bytes().ok_or(LiveInputError::Bytes)?;
+        let addresses = plan.parameter_addresses().iter().filter_map(|a| {
+            plan.resolve_controller(a.node)
+                .filter(|slot| slot.parameter() == a.slot)
+        });
+        let count = addresses.clone().count();
+        let controller_bytes = count
+            .checked_mul(size_of::<expression::Route>())
+            .ok_or(LiveInputError::Bytes)?;
         let metadata = quota
             .checked_mul(
                 size_of::<Option<Entry>>()
@@ -222,6 +232,7 @@ impl LiveInputStream {
                     .checked_mul(size_of::<Source>())
                     .and_then(|more| bytes.checked_add(more))
             })
+            .and_then(|bytes| bytes.checked_add(controller_bytes))
             .and_then(|bytes| bytes.checked_add(size_of::<Self>()))
             .and_then(|bytes| u64::try_from(bytes).ok())
             .and_then(|bytes| bytes.checked_add(table_bytes))
@@ -229,6 +240,14 @@ impl LiveInputStream {
         if metadata > ceiling.get() {
             return Err(LiveInputError::Bytes);
         }
+        let mut controllers = Vec::new();
+        controllers
+            .try_reserve_exact(count)
+            .map_err(|_| LiveInputError::Allocation)?;
+        if controllers.capacity() != count {
+            return Err(LiveInputError::Bytes);
+        }
+        controllers.extend(addresses.map(expression::Route::new));
         let (mut control, renderer) = StreamControl::open(
             plan,
             crate::time::StreamAnchor::new(SampleTime::ZERO, crate::time::PlanPosition::ZERO),
@@ -253,6 +272,7 @@ impl LiveInputStream {
             return Err(LiveInputError::Bytes);
         }
         Ok(Self {
+            controllers: controllers.into_boxed_slice(),
             control,
             renderer,
             parameters: Box::default(),
