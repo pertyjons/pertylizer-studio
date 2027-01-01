@@ -6,6 +6,17 @@ The [Studio workflow order](../../plans/ROADMAP.md#view-priorities)
 defines the milestones and the product decision after the first exported song.
 See [NEXT.md](../../plans/studio/NEXT.md) for the keyboard and editing workflows and current implementation notes.
 
+## MIDI input
+
+On Linux, open **Settings → Audio → Connect MIDI…**. Opening the picker
+refreshes the ALSA ports. Choose one by address and name. Enable audio
+and play the keyboard target or the instrument of a running pattern loop.
+The input follows the instrument's channel selection. Check the activity
+line for filtering or disabled output. Use **Disconnect** to release MIDI
+keys. Connections last until disconnect, device loss or exit.
+MIDI currently monitors notes outside recording. Stop recording before
+changing ports.
+
 ## UI foundation
 
 The [UI foundation](../../plans/studio/ui-foundation.md) describes the shell, editor

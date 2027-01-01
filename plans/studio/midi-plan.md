@@ -1,6 +1,6 @@
 # MIDI in Studio
 
-Proposed sequence. No backend has been chosen. The first milestone is to select
+Linux input uses ALSA Sequencer (ADR-0120). The first milestone is to select
 one Linux MIDI 1.0 input, play the current instrument, record a phrase over a
 pattern loop and hear the notes again after reopening the project.
 
@@ -32,7 +32,7 @@ Keep offline renders independent of live input.
    backend version assumption. On exit or disconnect stop callbacks before
    freeing queues. If termination is uncertain retain their memory and
    block reopening until restart.
-3. **Connect explicitly.** Settings → MIDI starts Off. Offer Refresh, one
+3. **Connect explicitly.** MIDI under Settings → Audio starts Off. Offer Refresh, one
    input, Connect and Disconnect, connection status, first failure cause and an
    activity indicator independent of the instrument filter. Keep selection
    session-only. Refuse ambiguous ports, leave a working connection intact

@@ -242,6 +242,10 @@ impl Page {
             .center(draft.page(ui, prefs)?)
             .bottom(draft.actions(prefs)?)
             .key("appearance");
+        #[cfg(target_os = "linux")]
+        let midi = prefs.midi.controls(ui, session.clone())?;
+        #[cfg(not(target_os = "linux"))]
+        let midi = Label::new("MIDI input requires Linux").key("midi");
         let playback = Row::new([
             Label::new("Playback output").key("title"),
             Button::new("Stop playback", move |_| stop()?.audition.output_changed()).key("stop"),
@@ -250,7 +254,7 @@ impl Page {
         .gap(6)
         .align(pert_ui::Align::Center)
         .key("playback-controls");
-        let audio = self.fields(ui, prefs, playback)?;
+        let audio = self.fields(ui, prefs, playback, midi)?;
         let data = prefs.clone();
         let pages = Tabs::new([
             Tab::new(tab_key(false), "Appearance", appearance).fixed(),

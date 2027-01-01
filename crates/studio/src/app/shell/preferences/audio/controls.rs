@@ -221,6 +221,7 @@ impl Page {
         ui: &Runtime,
         prefs: &Rc<Preferences>,
         playback: Element,
+        midi: Element,
     ) -> Result<Element, RuntimeError> {
         let owner = &prefs.audio;
         let invoke = |action| {
@@ -261,6 +262,7 @@ impl Page {
         let performance =
             self.performance(prefs, invoke(Action::Calibrate), invoke(Action::Recommend))?;
         let form = Column::new([
+            midi,
             output,
             self.field(
                 ui,

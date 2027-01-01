@@ -115,7 +115,9 @@ impl Controller {
                     Err(message) => reason = message.to_owned(),
                 }
             }
-        } else if let Source::Pattern(instrument, ..) | Source::Key(instrument, _) = &press.source {
+        } else if let Source::Pattern(instrument, ..) | Source::Key(instrument, _, _) =
+            &press.source
+        {
             let scope = live_edit::Scope::Instrument(*instrument);
             let edits = live_edit::classify(&before, snapshot, scope).unwrap_or_default();
             let told = edits.last().map(live_edit::format_applied);

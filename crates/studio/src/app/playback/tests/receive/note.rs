@@ -3,7 +3,11 @@ use super::*;
 
 fn key(latch: bool) -> Result<(ProjectSnapshot, Rig), Error> {
     let snapshot = Song::connection_lab()?.core.snapshot();
-    let rig = Rig::new(&snapshot, Source::Key(instrument()?, MidiNote::A4), latch)?;
+    let rig = Rig::new(
+        &snapshot,
+        Source::Key(instrument()?, MidiNote::A4, None),
+        latch,
+    )?;
     rig.play(&snapshot)?;
     Ok((snapshot, rig))
 }

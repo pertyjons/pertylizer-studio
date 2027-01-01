@@ -33,7 +33,7 @@ in existing editors.
 | 5, first version | Sample Map Editor | Assign samples to key and velocity ranges and audition the mapping. |
 | 6, first version | [Analyze](studio-analyze.md) | Inspect a real render in an oscilloscope and spectrum view and compare A/B references. |
 | 7, first version | [Automation](studio/NEXT.md#automation) | Edit an automation curve in Arrangement and hear the result during playback. |
-| 8, first version | Settings | Inspect and change audio device, MIDI and application settings. [MIDI input](studio/midi-plan.md) is planned separately. |
+| 8, first version | Settings | Inspect and change audio device, MIDI and application settings. [MIDI input](studio/midi-plan.md) monitors notes on Linux. |
 | 9, first version | Activity Log | Inspect and filter actual events, warnings and errors. |
 
 [Tracker](studio/tracker-plan.md) is built (T1–T9): the shared editor and step entry, loop
@@ -129,7 +129,7 @@ describe what is built. These questions remain:
 - A pattern loop has 128 places for events within 64 frames. When very many notes start and end
   together, one can be left out, with a message. An edit or a seek at such a moment can affect a
   note for about a millisecond.
-- Before MIDI input is connected, decide what happens to a pitch bend that does not fit in the
+- Before MIDI pitch bend is enabled, decide what happens to a pitch bend that does not fit in the
   queue. Today it ends playback with an error.
 - A knob that is held can lose one block of 256 frames when another edit arrives at the same time.
 - Nothing has been run on Windows or macOS.

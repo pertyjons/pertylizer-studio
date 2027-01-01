@@ -119,14 +119,14 @@ impl Audition {
     }
 
     /// Reuse a released instrument without cutting tails or retargeting a held key.
-    pub fn press_key(&mut self, key: MidiNote) -> Result<(), JobError> {
+    pub fn press_key(&mut self, key: MidiNote, velocity: MidiVelocityByte) -> Result<(), JobError> {
         if !self.released() {
             return Err(rendering("Previous preview key is still active"));
         }
         let mapped = mapped_key(key, self.range, self.transpose)?;
         check_pitch(&self.tuning, mapped, self.rate)?;
         self.key = mapped;
-        self.press()
+        self.press_at(velocity)
     }
 
     /// Cold sequencer producer. A missing velocity releases the key.

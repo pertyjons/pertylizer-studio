@@ -119,13 +119,23 @@ fn rapid_tap_and_retrigger_do_not_leak_a_hold() -> Result<(), Error> {
     let mut preview = prepare(&snapshot(saw_project()?)?)?;
     let mut pcm = [0.; 512];
     preview.press()?;
-    assert!(preview.press_key(MidiNote::new(72)?).is_err());
+    assert!(
+        preview
+            .press_key(
+                MidiNote::new(72)?,
+                perty_render::owned_patch::jobs::MidiVelocityByte::MAX
+            )
+            .is_err()
+    );
     preview.release()?;
     assert!(preview.press().is_err());
     preview.render(&mut pcm)?;
     assert!(preview.released());
     for key in [69, 72, 69] {
-        preview.press_key(MidiNote::new(key)?)?;
+        preview.press_key(
+            MidiNote::new(key)?,
+            perty_render::owned_patch::jobs::MidiVelocityByte::MAX,
+        )?;
         preview.render(&mut pcm)?;
         assert!(pcm.iter().any(|v| v.abs() > 0.001));
         preview.release()?;

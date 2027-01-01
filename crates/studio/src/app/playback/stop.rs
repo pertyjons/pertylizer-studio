@@ -36,7 +36,7 @@ impl Controller {
 
     pub(super) fn release(&self) -> Result<(), RuntimeError> {
         if let Some(press) = self.state.current.borrow().as_ref()
-            && let Source::Key(instrument, note) = press.source
+            && let Source::Key(instrument, note, _) = press.source
             && !press.release.swap(true, Ordering::AcqRel)
         {
             self.state.physical.set(None);

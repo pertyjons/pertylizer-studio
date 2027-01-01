@@ -583,3 +583,31 @@ fn midi_chord_velocity_and_release_reach_preview_and_loop() -> Result<(), Error>
     assert!(preview.released());
     Ok(())
 }
+
+#[test]
+fn two_monitored_presses_of_the_same_key_need_two_releases() -> Result<(), Error> {
+    let song = crate::app::tracker_lab()?;
+    let snapshot = song.core.snapshot();
+    let data = snapshot.document().data();
+    let id = data.patterns[0].id;
+    let source = Sequence::new(
+        Bar::read(&snapshot, id)?,
+        snapshot.revision(),
+        None,
+        Default::default(),
+    );
+    let mut plan = PatternLoopPlayback::prepare_pattern(
+        &snapshot,
+        id,
+        data.instruments[0].id,
+        DeviceSampleRate::DVD_QUALITY,
+    )?;
+    let mut cursor = Cursor::new(&snapshot);
+    let press = Some(NoteVelocity::new(perty_project::sampling::UnitValue::MAX));
+    for (velocity, held) in [(press, 1), (press, 2), (None, 1), (None, 0)] {
+        source.monitor(MidiNote::C4, velocity, None);
+        cursor.block(&source, &mut plan, &mut [0.; 512])?;
+        assert_eq!(plan.active_monitored_notes(), held);
+    }
+    Ok(())
+}

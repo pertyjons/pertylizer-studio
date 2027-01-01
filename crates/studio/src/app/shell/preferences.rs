@@ -104,6 +104,8 @@ enum Saved {
 }
 
 pub(crate) struct Preferences {
+    #[cfg(target_os = "linux")]
+    midi: Rc<crate::app::playback::midi::Midi>,
     pub(crate) audio: Rc<crate::app::playback::Coordinator>,
     pub(in crate::app) recent: Recent,
     last_audio: std::cell::Cell<bool>,
@@ -120,6 +122,8 @@ pub(crate) struct Preferences {
 impl Preferences {
     pub(in crate::app) fn new(ui: &Runtime, console: Console) -> Result<Rc<Self>, RuntimeError> {
         Ok(Rc::new(Self {
+            #[cfg(target_os = "linux")]
+            midi: crate::app::playback::midi::Midi::new(ui),
             audio: crate::app::playback::Coordinator::new(ui, console.clone()),
             recent: Recent::new(ui, console.clone()),
             last_audio: Default::default(),

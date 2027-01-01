@@ -21,7 +21,7 @@ fn released_tail_with_a_temporary_cutoff_is_not_reused() -> Result<(), Box<dyn s
             missing_at_press: perty_engine::time::FrameCount::ZERO,
             keys: Default::default(),
             output: None,
-            source: Source::Key(instrument, note),
+            source: Source::Key(instrument, note, None),
             revision,
             controls: live_edit::Lane::default(),
             latch: false,
@@ -132,6 +132,7 @@ fn released_during_preload_reports_rendered_signal() -> Result<(), Box<dyn std::
         source: Source::Key(
             perty_project::identity::InstrumentId::try_from(23)?,
             MidiNote::new(69)?,
+            None,
         ),
         revision: snapshot.revision(),
         controls: live_edit::Lane::default(),
@@ -193,7 +194,7 @@ fn chord_keys_join_a_held_key_and_leave_with_it() -> Result<(), Box<dyn std::err
     let press = Arc::new(Press {
         missing_at_press: perty_engine::time::FrameCount::ZERO,
         output: None,
-        source: Source::Key(instrument, note(60)?),
+        source: Source::Key(instrument, note(60)?, None),
         keys: Default::default(),
         revision: snapshot.revision(),
         controls: live_edit::Lane::default(),

@@ -35,7 +35,7 @@ impl Controller {
         if self.play_along(instrument, note) {
             return Ok(true);
         }
-        let started = self.start(Source::Key(instrument, note))?;
+        let started = self.start(Source::Key(instrument, note, None))?;
         if started {
             self.remember(note)?;
         }
@@ -145,7 +145,7 @@ impl Controller {
                 .set("Wait for the audio test to finish".into())?;
             return Ok(false);
         }
-        let looping = !matches!(source, Source::Key(..));
+        let looping = !matches!(source, Source::Key(_, _, None));
         self.state.finish_cancel(false)?;
         if self.held().is_some() {
             if looping {
@@ -181,7 +181,18 @@ impl Controller {
                 Source::Sample(_) | Source::Capture(_) | Source::MapKey(..)
             )
         });
-        if !replacing_preview && state.current.borrow().is_some() && !state.settled.get() {
+        // The worker takes the next key only once the previous release has rendered.
+        let queued_midi = matches!(source, Source::Key(_, _, Some(_)))
+            && state
+                .current
+                .borrow()
+                .as_ref()
+                .is_some_and(|p| matches!(p.source, Source::Key(..)) && p.released());
+        if !replacing_preview
+            && !queued_midi
+            && state.current.borrow().is_some()
+            && !state.settled.get()
+        {
             state
                 .status
                 .set("Waiting for the previous release".into())?;

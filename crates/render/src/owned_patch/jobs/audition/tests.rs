@@ -79,13 +79,13 @@ fn chord_keys_sound_together_and_end_on_their_own() {
     blocks(&mut chord, 2);
     assert!(chord.released());
     // The same plan plays the next key.
-    chord.press_key(first).unwrap();
+    chord.press_key(first, MidiVelocityByte::MAX).unwrap();
     blocks(&mut chord, 1);
     chord.release().unwrap();
     blocks(&mut chord, 1);
     assert!(chord.released());
     // A sequencer that reuses the plan after a chord still learns of a lost note.
-    chord.press_key(first).unwrap();
+    chord.press_key(first, MidiVelocityByte::MAX).unwrap();
     chord
         .add_key(MidiNote::new(64).unwrap(), MidiVelocityByte::MAX)
         .unwrap();

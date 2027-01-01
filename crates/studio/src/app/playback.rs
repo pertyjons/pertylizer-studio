@@ -12,6 +12,8 @@ mod changes;
 mod levels;
 mod load;
 mod metronome;
+#[cfg(target_os = "linux")]
+pub(in crate::app) mod midi;
 mod press;
 mod preview;
 mod receive;

@@ -5,7 +5,7 @@ The choices that shape Pertylizer Studio, and why they were made. What the progr
 
 Write a decision here when a choice is hard to change later or when a reader would ask why: the
 file format, a protocol, a new dependency, `unsafe`, or something the user has decided. A few
-sentences are enough. Take the next number, **0120**. If a decision changes, change the text;
+sentences are enough. Take the next number, **0121**. If a decision changes, change the text;
 git keeps the old one. Other choices need no entry.
 
 Until December 2026 each decision was a long document. They can be read with
@@ -125,6 +125,14 @@ and its older decisions are in `pertylizer@3363410e`.
 
 One common interface for all of this is proposed in
 [the MCP plan](../../plans/mcp/single-interface.md). The user postponed the decision.
+
+## MIDI input
+
+- **ADR-0120 — ALSA Sequencer on Linux.** Studio directly uses the same alsa 0.11.0
+  already shipped with CPAL. Sequencer supplies framed events and reports a lost
+  subscription even while idle. One worker owns a nonblocking handle and joins
+  on disconnect. No foreign callback retains Studio memory. Port addresses are
+  transient, so connections last only for the session.
 
 ## Numbers without a decision here
 

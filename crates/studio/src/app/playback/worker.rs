@@ -106,7 +106,13 @@ pub(super) fn run(
                     let Tail {
                         mut plan, device, ..
                     } = old;
-                    plan.press_key(press.source.patch().ok_or(JobError::State)?.1)?;
+                    let Source::Key(_, key, velocity) = press.source else {
+                        return Err(JobError::State);
+                    };
+                    plan.press_key(
+                        key,
+                        velocity.unwrap_or(perty_render::owned_patch::jobs::MidiVelocityByte::MAX),
+                    )?;
                     (plan, device, false)
                 }
                 incompatible => {
@@ -232,7 +238,9 @@ pub(super) fn run(
                     if press.stopped() {
                         return Ok(None);
                     }
-                    if let Source::MapKey(_, _, velocity) = press.source {
+                    if let Source::MapKey(_, _, velocity) | Source::Key(_, _, Some(velocity)) =
+                        press.source
+                    {
                         plan.press_at(velocity)?;
                     } else {
                         plan.press()?;

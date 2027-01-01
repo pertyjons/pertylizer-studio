@@ -170,7 +170,11 @@ impl Rig {
 #[test]
 fn a_stopped_gesture_changes_nothing() -> TestResult {
     let snapshot = Song::connection_lab()?.core.snapshot();
-    let rig = Rig::new(&snapshot, Source::Key(instrument()?, MidiNote::A4), false)?;
+    let rig = Rig::new(
+        &snapshot,
+        Source::Key(instrument()?, MidiNote::A4, None),
+        false,
+    )?;
     rig.play(&snapshot)?;
     rig.press.stop.store(true, Ordering::Release);
     rig.send(Event::Position(SongTick::new(960)))?;
@@ -240,7 +244,7 @@ fn samples_report_position_and_both_preview_sources_report_their_end() -> TestRe
 #[test]
 fn an_audio_output_shows_its_route_and_lost_frames() -> TestResult {
     let snapshot = Song::connection_lab()?.core.snapshot();
-    let key = Source::Key(instrument()?, MidiNote::A4);
+    let key = Source::Key(instrument()?, MidiNote::A4, None);
     let rig = Rig::audible(&snapshot, key)?;
     let state = rig.state();
     rig.send(Event::Rendering(VoiceCount::measured(1), None))?;
@@ -269,7 +273,11 @@ fn an_audio_output_shows_its_route_and_lost_frames() -> TestResult {
 #[test]
 fn positions_reach_the_playhead_of_their_view() -> TestResult {
     let snapshot = Song::connection_lab()?.core.snapshot();
-    let rig = Rig::new(&snapshot, Source::Key(instrument()?, MidiNote::A4), false)?;
+    let rig = Rig::new(
+        &snapshot,
+        Source::Key(instrument()?, MidiNote::A4, None),
+        false,
+    )?;
     rig.send(Event::Position(SongTick::new(960)))?;
     assert_eq!(rig.state().position.get()?, Some(SongTick::new(960)));
     assert_eq!(rig.state().loop_at.get()?, None);
@@ -293,7 +301,11 @@ fn confirmed_edits_advance_the_running_project() -> TestResult {
         write(&mut song, "/cutoff", "800")?,
         write(&mut song, "/cutoff", "900")?,
     ];
-    let rig = Rig::new(&before, Source::Key(instrument()?, MidiNote::A4), false)?;
+    let rig = Rig::new(
+        &before,
+        Source::Key(instrument()?, MidiNote::A4, None),
+        false,
+    )?;
     rig.play(&before)?;
     let state = rig.state();
     let mut published = Vec::new();
@@ -328,7 +340,11 @@ fn confirmed_edits_advance_the_running_project() -> TestResult {
 #[test]
 fn a_dismissed_preview_stops_waiting_but_a_commit_does_not() -> TestResult {
     let snapshot = Song::connection_lab()?.core.snapshot();
-    let rig = Rig::new(&snapshot, Source::Key(instrument()?, MidiNote::A4), false)?;
+    let rig = Rig::new(
+        &snapshot,
+        Source::Key(instrument()?, MidiNote::A4, None),
+        false,
+    )?;
     let state = rig.state();
     let first = rig.publish(Phase::Preview, 700.)?;
     let second = rig.publish(Phase::Preview, 800.)?;

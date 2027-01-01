@@ -14,7 +14,7 @@ edits. The code is in `crates/studio/src/app/playback/` and `crates/engine/src/h
   as they were.
 - **IO-INV-003** — A chosen device, rate or period is never replaced by another one. A device that
   does not report its block size, or a name that fits several devices, is refused.
-- **IO-INV-004** — A lost device ends playback and shows the first cause. A recording keeps its
+- **IO-INV-004** — A lost output device ends playback and shows the first cause. A recording keeps its
   notes. Nothing starts again by itself.
 - **IO-INV-006** — The output shows its rate, its period, missing frames and the cause of a
   failure. The callback only writes to memory prepared for it.
@@ -37,7 +37,7 @@ copies finished frames. It never renders, allocates, locks or logs.
   CPAL and ringbuf versions that this relies on. If the callback cannot be shown to have ended,
   its memory is kept and the output stays closed until Studio restarts.
 
-Studio opens no audio input and no MIDI input. It does not measure physical latency and claims no
+Studio opens no audio input. It does not measure physical latency and claims no
 placement against hardware time.
 
 ## Playing an arrangement
@@ -75,3 +75,8 @@ mixer meters get new readers when the fade is over; during the fade only the mas
 `LiveInputStream` plays the keys of the user interface in previews and pattern loops. It owns one
 plan and one live producer, and keeps track of held keys and the pedal. A newer parameter value
 replaces one that still waits. Stop and panic always have room.
+
+- **IO-INV-007** — On Linux a user can connect one ALSA Sequencer input.
+  Each connection owns its event and failure mailboxes. Loss ends its held
+  notes and requires an explicit reconnect. Healthy output and a playing
+  pattern continue. Neither MIDI traffic nor reconnect enables audio.
