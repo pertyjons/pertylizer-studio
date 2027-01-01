@@ -117,7 +117,9 @@ pub(in super::super) fn validate_script_input_port(
 pub(in super::super) fn takes_stereo(def: &NodeDefinition, port: &str) -> bool {
     match def {
         NodeDefinition::StereoOutput(_) => port == "in",
-        NodeDefinition::Script(script) => script.domain() == ScriptDomain::AudioStereo,
+        NodeDefinition::Script(script) => {
+            script.domain() == ScriptDomain::AudioStereo && port == "in"
+        }
         _ => false,
     }
 }

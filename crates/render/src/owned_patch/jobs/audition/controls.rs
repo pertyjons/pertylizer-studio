@@ -35,7 +35,7 @@ impl Audition {
             next.press_at(self.channel, self.velocity)?;
             next.chorded = self.chorded;
         }
-        for (&(channel, key), &velocity) in &self.chord {
+        for &(channel, key, velocity) in &self.chord {
             next.waiting.push_back(note_on(channel, key, velocity));
         }
         next.handover = Some(Handover::between(&mut self.stream, &mut next.stream)?);

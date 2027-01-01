@@ -170,29 +170,23 @@ fn validate_script_binding_targets_in_graph(
 }
 
 fn is_valid_script_output_port(definition: &NodeDefinition, port: &str, audio_only: bool) -> bool {
-    use crate::authoring::{
-        parameter_fields::ParameterOwner,
-        presentation::{self, PortDirection, PortType},
-    };
-    if let NodeDefinition::Script(script) = definition {
-        return match script.domain() {
-            crate::scripts::ScriptDomain::AudioMono => matches!(port, "out"),
-            crate::scripts::ScriptDomain::AudioStereo => matches!(port, "out" | "out_l" | "out_r"),
-            crate::scripts::ScriptDomain::Control => {
-                !audio_only && matches!(port, "out" | "out1" | "out2" | "out3" | "out4")
-            }
-        };
-    }
+    use crate::authoring::presentation::{self, PortDirection, PortType};
     if !audio_only
         && matches!(definition, NodeDefinition::KineticModulator(_))
         && matches!(port, "vel" | "acc")
     {
         return true;
     }
-    let Ok(variant) = ParameterOwner::Native(definition).variant() else {
+    let Ok(ports) = presentation::node_ports(definition) else {
         return false;
     };
-    presentation::ports(&variant).iter().any(|entry| {
+    let port = match definition {
+        NodeDefinition::Script(script) if script.domain() == ScriptDomain::Control => {
+            presentation::socket_key(port)
+        }
+        _ => port,
+    };
+    ports.iter().any(|entry| {
         entry.direction == PortDirection::Output
             && entry.key == port
             && (!audio_only || entry.signal == PortType::Audio)

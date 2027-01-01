@@ -172,8 +172,8 @@ pub struct PatternLoopPlayback {
     /// events of earlier frames are before it.
     next_frame_at: SampleTime,
     sounding_seq: Vec<SoundingSeqNote>,
-    /// How hard each held key was pressed, once for each press.
-    active_monitor: BTreeMap<MonitoredKey, Vec<MidiVelocityByte>>,
+    /// The held keys in the order they were pressed, and how hard.
+    active_monitor: Vec<(MonitoredKey, MidiVelocityByte)>,
     handover: Option<Handover>,
     playing: bool,
     faulted: bool,
@@ -233,7 +233,7 @@ impl PatternLoopPlayback {
     }
 
     pub fn active_monitored_notes(&self) -> usize {
-        self.active_monitor.values().map(Vec::len).sum()
+        self.active_monitor.len()
     }
 
     /// Arm lock-free cross-thread telemetry streaming over this session's declared taps.

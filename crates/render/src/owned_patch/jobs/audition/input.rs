@@ -85,7 +85,7 @@ impl Audition {
         let mapped = mapped_key(key, self.range, self.transpose)?;
         check_pitch(&self.tuning, mapped, self.rate)?;
         if (self.held && channel == self.channel && mapped == self.key)
-            || self.chord.contains_key(&(channel, mapped))
+            || self.chord_key(channel, mapped).is_some()
         {
             return Ok(());
         }
@@ -97,7 +97,7 @@ impl Audition {
             return Err(JobError::Limit("keys waiting to sound"));
         }
         self.chorded = true;
-        self.chord.insert((channel, mapped), velocity);
+        self.chord.push((channel, mapped, velocity));
         self.waiting.push_back(note_on(channel, mapped, velocity));
         Ok(())
     }
@@ -111,15 +111,21 @@ impl Audition {
         if self.held && channel == self.channel && mapped == self.key {
             return self.release();
         }
-        if self.chord.remove(&(channel, mapped)).is_some() {
+        if let Some(held) = self.chord_key(channel, mapped) {
+            let _press = self.chord.remove(held);
             self.waiting.push_back(note_off(channel, mapped));
         }
         Ok(())
     }
 
+    fn chord_key(&self, channel: MidiChannel, key: MidiNote) -> Option<usize> {
+        let mut chord = self.chord.iter();
+        chord.position(|&(on, held, _)| (on, held) == (channel, key))
+    }
+
     /// Releases every key that is still held.
     pub fn release_keys(&mut self) -> Result<(), JobError> {
-        for ((channel, key), _) in std::mem::take(&mut self.chord) {
+        for (channel, key, _) in std::mem::take(&mut self.chord) {
             self.waiting.push_back(note_off(channel, key));
         }
         if self.held { self.release() } else { Ok(()) }

@@ -160,7 +160,7 @@ impl Audition {
             held: false,
             channel: MidiChannel::CH1,
             velocity: MidiVelocityByte::MAX,
-            chord: BTreeMap::new(),
+            chord: Vec::new(),
             waiting: VecDeque::new(),
             extras: Vec::new(),
             chorded: false,

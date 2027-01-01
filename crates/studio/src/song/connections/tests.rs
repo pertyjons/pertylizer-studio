@@ -173,11 +173,12 @@ fn the_sockets_of_a_script_take_cables() -> Result<(), Error> {
             vec![
                 (553, "out", 999, "in"),
                 (553, "out", 999, "in_l"),
-                (999, "out", 999, "in_r"),
+                (999, "out", 999, "in"),
+                (999, "out_r", 999, "in_r"),
                 (999, "out_l", 557, "in"),
             ],
             // Nothing loses a channel by accident.
-            vec![(999, "out", 557, "in")],
+            vec![(999, "out", 557, "in"), (999, "out", 999, "in_r")],
         ),
     ] {
         let mut graph = hybrid(&song()?)?;

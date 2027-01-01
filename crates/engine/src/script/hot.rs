@@ -1,7 +1,7 @@
 //! Allocation-free VM invocation over numeric bindings.
 use super::{ParameterRead, PreparedInput, ScriptVoiceId};
 use crate::node::kernels::{ControlIndex, InputBuffer, NodeIo, NodeState, PreparedNode};
-use crate::time::FrameCount;
+use crate::time::{AssignmentOffsets, FrameCount};
 
 pub(crate) fn run(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let PreparedNode::Script {
@@ -17,6 +17,7 @@ pub(crate) fn run(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
         registers,
         seed,
         reset_pending,
+        start_pending,
         voice,
         age,
         ..
@@ -28,22 +29,10 @@ pub(crate) fn run(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
         io.out.fill(0.0);
         return;
     };
-    let reset_now = io.controls.iter().any(|control| {
-        control
-            .scalar()
-            .is_some_and(|scalar| scalar.control == ControlIndex::RESET)
-            && control.offset == crate::time::QuantumOffset::ZERO
-    });
-    if *reset_pending || reset_now {
+    if at_next_quantum(resets(io), reset_pending) {
         registers.reset_for(&program.code, 0, seed.as_u64());
     }
-    *reset_pending = io.controls.iter().any(|control| {
-        control
-            .scalar()
-            .is_some_and(|scalar| scalar.control == ControlIndex::RESET)
-            && control.offset != crate::time::QuantumOffset::ZERO
-    });
-    let gate_on = io.assignments.for_scope(*scope).any();
+    let gate_on = at_next_quantum(io.assignments.for_scope(*scope), start_pending);
     if gate_on {
         *age = FrameCount::ZERO;
     }
@@ -84,6 +73,7 @@ pub(crate) fn audio(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
     let NodeState::Script {
         registers,
         seed,
+        start_pending,
         voice,
         first_sample,
         age,
@@ -118,37 +108,25 @@ pub(crate) fn audio(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
             }
         }
     }
-    let has_reset = io.controls.iter().any(|control| {
-        control
-            .scalar()
-            .is_some_and(|scalar| scalar.control == ControlIndex::RESET)
-    });
     let mut ws = perty_script::EvalWorkspace::new();
     ws.prepare_for(&program.code);
     let channels = io.channels.channels();
     let frames = io.out.len() / channels;
     let mono_output = program.mono_output;
-    let assignments = io.assignments.for_scope(*scope);
     let factor = io.timeline.rate.factor();
+    let resets = resets(io);
+    let gate_on = at_next_quantum(io.assignments.for_scope(*scope), start_pending);
+    if gate_on {
+        *first_sample = true;
+        *age = FrameCount::ZERO;
+    }
     for frame in 0..frames {
-        if has_reset
-            && io.controls.iter().any(|control| {
-                control
-                    .scalar()
-                    .is_some_and(|scalar| scalar.control == ControlIndex::RESET)
-                    && control.frame() == frame
-            })
-        {
+        if frame.is_multiple_of(factor) && resets.contains(frame / factor) {
             registers.reset_for(&program.code, 0, seed.as_u64());
-            *first_sample = true;
-        }
-        let gate_on = frame.is_multiple_of(factor) && assignments.contains(frame / factor);
-        if gate_on {
-            *age = FrameCount::ZERO;
         }
         let note = NoteStart {
             first: *first_sample,
-            gate_on,
+            gate_on: gate_on && frame == 0,
             age: seconds(*age, *rate),
         };
         *age = age.saturating_add(FrameCount::new(1));
@@ -175,6 +153,26 @@ pub(crate) fn audio(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
         }
         *first_sample = false;
     }
+}
+
+/// Where the voice was taken over.
+fn resets(io: &NodeIo<'_>) -> AssignmentOffsets {
+    let mut resets = AssignmentOffsets::default();
+    for control in io.controls {
+        let scalar = control.scalar();
+        if scalar.is_some_and(|scalar| scalar.control == ControlIndex::RESET) {
+            resets.mark_assignment(control.offset);
+        }
+    }
+    resets
+}
+
+/// Whether one of `marks` is due. Inside a quantum it waits for the next one, which is when
+/// the values of a note that starts there are read.
+fn at_next_quantum(marks: AssignmentOffsets, pending: &mut bool) -> bool {
+    let due = marks.contains(0) || *pending;
+    *pending = marks.any_later();
+    due
 }
 
 /// What a Script knows of the start of its note at one evaluation.

@@ -16,8 +16,7 @@ use perty_project::{
     graph::{GraphDefinition, NodeDefinition},
     identity::NodeId,
     script_bindings::{
-        ScriptAudioChannel, ScriptAudioLayout, ScriptBindingTarget, ScriptModuleInstance,
-        ScriptModuleSelector, ScriptParameterRepresentation,
+        ScriptAudioChannel, ScriptAudioLayout, ScriptBindingTarget, ScriptParameterRepresentation,
     },
     scripts::{ScriptDefinition, ScriptDomain, ScriptParameterId},
     values::{ParameterKey, PortKey},
@@ -151,6 +150,32 @@ pub(super) struct ScriptInput {
 /// The connected inputs of the Scripts in a patch, by module and port.
 pub(super) type ScriptInputs<'a> = BTreeMap<(NodeId, &'a str), ScriptInput>;
 
+/// A Script that plays: its module or row, its address, and what it was compiled to.
+pub(super) type PreparedScript<'a> = (NodeId, CoreNode, &'a ScriptDefinition, PreparedScriptSource);
+
+/// What a Script reads where its source names another module.
+pub(super) fn target<'a>(
+    script: &'a ScriptDefinition,
+    input: &SourceInput,
+) -> Option<&'a ScriptBindingTarget> {
+    let SourceInput::Module {
+        module,
+        instance,
+        member,
+    } = input
+    else {
+        return None;
+    };
+    let mut rows = script.bindings().rows().iter();
+    let found = rows.find(|row| {
+        let selector = &row.selector;
+        selector.module().as_str() == module
+            && selector.instance().as_u32() == *instance
+            && selector.member().as_str() == member
+    });
+    found.map(|row| &row.target)
+}
+
 pub(super) struct ScriptGraph<'a> {
     pub snapshot: &'a ProjectSnapshot,
     pub graph: &'a GraphDefinition,
@@ -281,26 +306,9 @@ pub(super) fn compile_script(
                     None => ScriptSource::Constant(ParameterValue::ZERO),
                 }
             }
-            SourceInput::Module {
-                module,
-                instance,
-                member,
-            } => {
-                let selector = ScriptModuleSelector::new(
-                    ParameterKey::try_from(module.clone())
-                        .map_err(|_| unsupported(script_id, "script binding selector"))?,
-                    ScriptModuleInstance::new(*instance),
-                    ParameterKey::try_from(member.clone())
-                        .map_err(|_| unsupported(script_id, "script binding selector"))?,
-                )
-                .map_err(|_| unsupported(script_id, "script binding selector"))?;
-                let target = def
-                    .bindings()
-                    .rows()
-                    .iter()
-                    .find(|row| row.selector == selector)
-                    .map(|row| &row.target)
-                    .ok_or_else(|| unsupported(script_id, "script binding"))?;
+            SourceInput::Module { .. } => {
+                let target =
+                    target(def, input).ok_or_else(|| unsupported(script_id, "script binding"))?;
                 match target {
                     ScriptBindingTarget::Signal { node, port } => {
                         let outlet = modulation_outlet(definition(*node)?, port.as_str())
@@ -318,21 +326,30 @@ pub(super) fn compile_script(
                         channel,
                     } => {
                         reads_only_prepass = false;
-                        let outlet = authored_outlet(definition(*node)?, port.as_str())
-                            .ok_or_else(|| unsupported(script_id, "script binding port"))?;
+                        let source = definition(*node)?;
+                        let channel = match channel {
+                            ScriptAudioChannel::Mono | ScriptAudioChannel::Left => {
+                                ScriptChannel::Left
+                            }
+                            ScriptAudioChannel::Right => ScriptChannel::Right,
+                        };
+                        let layout = match layout {
+                            ScriptAudioLayout::Mono => ChannelLayout::Mono,
+                            ScriptAudioLayout::Stereo => ChannelLayout::Stereo,
+                        };
+                        let (port, layout, channel) = match output_side(source, port.as_str()) {
+                            Some(side) => (PortId::FIRST, ChannelLayout::Stereo, side),
+                            None => {
+                                let outlet = authored_outlet(source, port.as_str())
+                                    .ok_or_else(|| unsupported(script_id, "script binding port"))?;
+                                (outlet, layout, channel)
+                            }
+                        };
                         ScriptSource::AudioSignal {
                             node: core(*node)?,
-                            port: outlet,
-                            layout: match layout {
-                                ScriptAudioLayout::Mono => ChannelLayout::Mono,
-                                ScriptAudioLayout::Stereo => ChannelLayout::Stereo,
-                            },
-                            channel: match channel {
-                                ScriptAudioChannel::Mono | ScriptAudioChannel::Left => {
-                                    ScriptChannel::Left
-                                }
-                                ScriptAudioChannel::Right => ScriptChannel::Right,
-                            },
+                            port,
+                            layout,
+                            channel,
                         }
                     }
                     ScriptBindingTarget::Parameter {

@@ -1,5 +1,5 @@
 //! Which connections read what their source gave one quantum ago.
-use super::*;
+use super::{scripts::PreparedScript, *};
 use perty_project::{
     graph::GraphEdge, identity::EdgeId, script_bindings::ScriptBindingTarget as Target,
 };
@@ -42,19 +42,19 @@ impl<N: Copy + Ord> SameQuantum<N> {
 
 /// The cables that close a circle. They are taken in the order they were drawn, so a new
 /// cable never changes when the older ones are heard.
-pub(super) fn late_cables(graph: &GraphDefinition, active: &BTreeSet<NodeId>) -> BTreeSet<EdgeId> {
+pub(super) fn late_cables(
+    graph: &GraphDefinition,
+    active: &BTreeSet<NodeId>,
+    scripts: &[PreparedScript<'_>],
+) -> BTreeSet<EdgeId> {
     let mut order = SameQuantum::default();
     // What a Script reads by name cannot wait, so a cable has to.
-    for node in &graph.nodes {
-        if let NodeDefinition::Script(script) = &node.definition
-            && active.contains(&node.id)
-        {
-            for row in script.bindings().rows() {
-                if let Target::Signal { node: source, .. }
-                | Target::AudioSignal { node: source, .. } = &row.target
-                {
-                    let _circle_of_names = order.reads_late(*source, node.id);
-                }
+    for (script, _, definition, prepared) in scripts {
+        for input in prepared.inputs() {
+            if let Some(Target::Signal { node, .. } | Target::AudioSignal { node, .. }) =
+                scripts::target(definition, input)
+            {
+                let _circle_of_names = order.reads_late(*node, *script);
             }
         }
     }

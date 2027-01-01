@@ -3694,7 +3694,7 @@ fn prepass(edges: &[IrEdge], modulations: &[IrModulation]) -> Vec<(NodeId, Modul
         return Vec::new();
     }
     let mut incoming: BTreeMap<NodeId, Vec<NodeId>> = BTreeMap::new();
-    for edge in edges {
+    for edge in edges.iter().filter(|edge| !edge.is_delayed()) {
         incoming.entry(edge.to().0).or_default().push(edge.from().0);
     }
     let mut visited = BTreeMap::new();

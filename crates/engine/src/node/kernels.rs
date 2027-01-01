@@ -1387,6 +1387,7 @@ pub enum NodeState {
         registers: perty_script::RegisterFile,
         seed: crate::script::ScriptSeed,
         reset_pending: bool,
+        start_pending: bool,
         voice: crate::script::ScriptVoiceId,
         first_sample: bool,
         /// Evaluated frames since the note began.
@@ -1876,6 +1877,7 @@ impl NodeState {
                 ),
                 seed: seed.for_voice(crate::script::ScriptVoiceId::ZERO),
                 reset_pending: false,
+                start_pending: false,
                 voice: crate::script::ScriptVoiceId::ZERO,
                 first_sample: true,
                 age: crate::time::FrameCount::ZERO,
@@ -6689,14 +6691,15 @@ pub fn feedback(_prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
     };
     let channels = io.channels.channels().max(1);
     let frames = io.out.len() / channels;
-    let mut reset = None;
+    let (mut first, mut last) = (None, None);
     for control in io.controls {
         let scalar = control.scalar();
         if scalar.is_some_and(|scalar| matches!(scalar.control, ControlIndex::RESET)) {
-            reset = Some(control.frame());
+            last = Some(control.frame());
+            first = first.or(last);
         }
     }
-    let heard = *stale..reset.unwrap_or(frames);
+    let heard = *stale..first.unwrap_or(frames);
     // A mono source reaches both channels of a stereo input.
     let width = if source.len() < io.out.len() {
         1
@@ -6715,7 +6718,7 @@ pub fn feedback(_prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
             _ => 0.0,
         };
     }
-    *stale = reset.unwrap_or(0);
+    *stale = last.unwrap_or(0);
 }
 
 /// One buffer copied into another.

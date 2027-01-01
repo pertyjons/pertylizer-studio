@@ -737,13 +737,13 @@ With A4 held, drag **Cutoff** on filter 43. Listen while moving the dial.
 The footer shows the frequency confirmed by the renderer. Press **Escape**
 during the drag to restore the current project value, or release to commit
 the entire gesture as one undo step. Undo and redo follow the held voice too. Cutoff must
-stay below half the output sample rate (24 kHz at 48 kHz). A valid project edit
-outside that preview range is retained and preview stops with a diagnostic.
-**Panic** stops preview immediately. Hiding or detaching the keyboard, replacing
-the project or changing its modules, cables or notes also cancels the gesture. Press
-again to prepare the updated patch. Other settings of the instrument change under the
-held note, also a choice such as the waveform. The few that need new memory, such as
-the table of a wavetable, stop it.
+stay below half the output sample rate (24 kHz at 48 kHz). If an edit cannot be played,
+the project keeps it, the held note goes on as before it, and the status bar tells why.
+**Panic** stops preview immediately. Hiding or detaching the keyboard or replacing
+the project also cancels the gesture. Settings of the instrument change under the held
+note, also a choice such as the waveform. A change of modules or cables, and the few
+settings that need new memory, such as the table of a wavetable, start it again while
+the effects ring on.
 
 From the repository root, render a single MIDI key from a native archive
 without an audio device. For example, for instrument ID 23 and A4 run

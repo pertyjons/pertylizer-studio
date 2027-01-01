@@ -188,11 +188,18 @@ fn a_row_gets_a_script_that_the_editor_edits() -> TestResult {
     let remove = ["node-61", "route-0", "remove", "button"];
     press(&mut ui, &remove)?;
     assert_eq!(rows(&mut ui, &root)?.len(), 2, "the text is not applied");
+    press(&mut ui, &["node-61", "route-1", "compute", "button"])?;
+    assert_eq!(rows(&mut ui, &root)?.len(), 3);
+    assert!(said(&mut ui, &["session", "heading"])?.contains("· Slot 1 ·"));
+    assert!(said(&mut ui, &["feedback"])?.starts_with("Apply or revert"));
     press(&mut ui, &["session", "apply"])?;
     assert_eq!(said(&mut ui, &["feedback"])?, "Applied.");
 
     press(&mut ui, &remove)?;
-    assert_eq!(rows(&mut ui, &root)?, [row(1, "New route")]);
+    assert_eq!(
+        rows(&mut ui, &root)?,
+        [row(1, "Slot 2"), row(2, "New route")]
+    );
     assert!(part(&ui, &root, &["session", "source"]).is_err());
     Ok(())
 }

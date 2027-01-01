@@ -131,7 +131,7 @@ impl Editing {
 }
 
 /// Apply's outcome, with the Script it was for.
-type Feedback = Option<(Editing, String)>;
+pub(super) type Feedback = Option<(Editing, String)>;
 
 pub(in crate::app) mod creation;
 

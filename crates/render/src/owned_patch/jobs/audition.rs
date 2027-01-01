@@ -36,7 +36,7 @@ use perty_project::{
     sampling::KeyRange,
 };
 use prepare::{check_pitch, mapped_key};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 
 const HOST_BYTES: PreparedBytes = PreparedBytes::measured(128 << 20);
 /// Keys that can be held at once, and events that can wait for one block.
@@ -72,8 +72,8 @@ pub struct Audition {
     /// The channel of the first key, and how hard it was pressed.
     channel: MidiChannel,
     velocity: MidiVelocityByte,
-    /// Mapped keys held besides the first one.
-    chord: BTreeMap<(MidiChannel, MidiNote), MidiVelocityByte>,
+    /// Mapped keys held besides the first one, in the order they were pressed.
+    chord: Vec<(MidiChannel, MidiNote, MidiVelocityByte)>,
     /// Chord edges that no block has taken yet, in order.
     waiting: VecDeque<[u8; 3]>,
     /// Chord edges in the stream.

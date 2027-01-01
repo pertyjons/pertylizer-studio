@@ -9,7 +9,9 @@ use perty_core::{
     units::DeviceSampleRate,
 };
 use perty_project::{
-    authoring::operations::{AtomicEdit, GraphConnection, GraphEdit, ProjectOperation},
+    authoring::operations::{
+        ApplicationCore, AtomicEdit, GraphConnection, GraphEdit, ProjectOperation,
+    },
     document::ProjectCandidate,
     graph::NodeDefinition,
     identity::NodeId,
@@ -104,13 +106,10 @@ fn the_echoes_of_a_song_go_on_through_a_cable_edit_and_those_of_another_effect_d
     Ok(())
 }
 
-/// The keys start again in the new program, and can be let go there.
-#[test]
-fn a_held_chord_goes_on_through_a_cable_edit() -> Test {
-    let mut service = editable(song(delay()?)?, Default::default())?;
+/// The same as an edit of the open project.
+fn bypass_filter(service: &mut ApplicationCore) -> Test {
     let before = service.snapshot();
-    let data = before.document().data();
-    let (instrument, graph) = (data.instruments[0].id, &data.instruments[0].patch.graph);
+    let graph = &before.document().data().instruments[0].patch.graph;
     let _edited = service.execute(
         before.revision().expected(),
         AtomicEdit::new(vec![
@@ -125,6 +124,17 @@ fn a_held_chord_goes_on_through_a_cable_edit() -> Test {
             })),
         ]),
     )?;
+    Ok(())
+}
+
+/// The keys start again in the new program, and can be let go there.
+#[test]
+fn a_held_chord_goes_on_through_a_cable_edit() -> Test {
+    let mut service = editable(song(delay()?)?, Default::default())?;
+    let before = service.snapshot();
+    let data = before.document().data();
+    let instrument = data.instruments[0].id;
+    bypass_filter(&mut service)?;
     let after = service.snapshot();
 
     let (first, second) = (MidiNote::new(57)?, MidiNote::new(64)?);
@@ -154,5 +164,60 @@ fn a_held_chord_goes_on_through_a_cable_edit() -> Test {
     let echoes = play(&mut keys, 200)?;
     assert!(keys.released());
     assert!(echoes[199 * 512..].iter().any(|sample| sample.abs() > 0.01));
+    Ok(())
+}
+
+/// A Script of the held key reads on where the clock was.
+#[test]
+fn the_clock_of_a_held_key_goes_on_through_a_cable_edit() -> Test {
+    let mut song = serde_json::to_value(song(delay()?)?)?;
+    song["allocation"]["high_water"] = json!("100");
+    song["master"]["effects"]["nodes"][0]["definition"]["delay"]["mix"] = json!(0.0);
+    let nodes = &mut song["instruments"][0]["patch"]["graph"]["nodes"];
+    let nodes = nodes.as_array_mut().ok_or("nodes")?;
+    let amplifier = nodes
+        .iter()
+        .find(|node| node["definition"].get("amplifier").is_some())
+        .ok_or("amplifier")?["id"]
+        .clone();
+    nodes.push(
+        json!({"id": "90", "description": "", "definition": {"mod_matrix": {
+            "next_slot": 1, "slots": [{
+                "position": 0, "enabled": true, "amount": 1.0, "source": null,
+                "destination": {"node": amplifier, "parameter": {"native": "level"}},
+                "script": {"id": "91", "description": "", "definition": {
+                    "version": 2, "domain": "control", "state": "92",
+                    "source": "out = beat > 1 ? 0 : -1",
+                    "parameter_state": {"history": {"next": "0", "entries": []}, "values": []},
+                    "bindings": {"rows": []},
+                }},
+            }],
+        }}}),
+    );
+    let song: ProjectCandidate = serde_json::from_value(song)?;
+    let mut service = editable(song, Default::default())?;
+    let before = service.snapshot();
+    let instrument = before.document().data().instruments[0].id;
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let key = MidiNote::new(57)?;
+    let mut keys = Audition::prepare(&before, instrument, key, rate, LiveControls::On)?;
+    keys.press()?;
+    let mut pcm = vec![0.0; 300 * 512];
+    for (index, block) in pcm.chunks_mut(512).enumerate() {
+        if index == 200 {
+            bypass_filter(&mut service)?;
+            keys.change_settings(&service.snapshot())?;
+        }
+        keys.render(block)?;
+    }
+    let loud = |blocks: std::ops::Range<usize>| {
+        let mut heard = pcm[blocks.start * 512..blocks.end * 512].iter();
+        heard.any(|sample| sample.abs() > 0.05)
+    };
+    assert!(
+        !loud(10..40) && loud(100..110),
+        "the key sounds from the second beat"
+    );
+    assert!(loud(204..210), "and still does after the edit");
     Ok(())
 }

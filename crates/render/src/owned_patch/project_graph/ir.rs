@@ -150,7 +150,11 @@ pub(crate) fn prepare(
             builder = builder.sample_map(relocated_map(map, &sample_remap)?);
         }
         for node in part.ir.nodes() {
-            if ordinal > 0 && node.scope() == ExecutionScope::Global {
+            // The parts share the master, but each has its own clocks.
+            let own = node.derived_identity().is_some_and(|identity| {
+                matches!(identity.role(), DerivedNodeRole::InstrumentTransport { .. })
+            });
+            if ordinal > 0 && node.scope() == ExecutionScope::Global && !own {
                 continue;
             }
             let id = CoreNode::new(next);

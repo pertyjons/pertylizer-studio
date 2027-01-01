@@ -8,10 +8,8 @@ impl PatternLoopPlayback {
     pub(super) fn rebuild(&mut self, after: &ProjectSnapshot) -> Result<(), JobError> {
         let mut next =
             Self::prepare_pattern(after, self.pattern, self.instrument, self.clock.rate())?;
-        for (&(channel, key), pressed) in &self.active_monitor {
-            for &velocity in pressed {
-                next.press_monitored(SampleTime::ZERO, (channel, key), velocity)?;
-            }
+        for &(key, velocity) in &self.active_monitor {
+            next.press_monitored(SampleTime::ZERO, key, velocity)?;
         }
         next.handover = Some(Handover::between(&mut self.stream, &mut next.stream)?);
         next.chase_after_seek = self.playing || self.chase_after_seek;

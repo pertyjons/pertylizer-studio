@@ -101,7 +101,7 @@ pub struct Audible {
     /// The rows with an amount that something uses: the row itself, another row or a Script.
     pub(in super::super) rows: BTreeSet<(NodeId, ModMatrixPosition)>,
     /// The Scripts in the Mod Matrices.
-    scripts: BTreeSet<NodeId>,
+    pub(in super::super) scripts: BTreeSet<NodeId>,
 }
 
 impl Audible {
@@ -125,14 +125,18 @@ impl Audible {
         }
     }
 
-    /// The rows of a Mod Matrix play one by one, and the module itself not at all.
+    /// The rows of a Mod Matrix play one by one, and the module itself not at all. A Script
+    /// in a row is no module, and plays when something reads it, also without its row.
     fn listen(&mut self, graph: &GraphDefinition, place: Place) {
         let Place { node, row } = place;
         match (row, graph.node(node).map(|node| &node.definition)) {
             (Some(row), _) => {
                 self.rows.insert((node, row));
             }
-            (None, None | Some(NodeDefinition::ModMatrix(_))) => {}
+            (None, Some(NodeDefinition::ModMatrix(_))) => {}
+            (None, None) => {
+                self.scripts.insert(node);
+            }
             (None, Some(_)) => {
                 self.nodes.insert(node);
             }
@@ -187,7 +191,6 @@ fn audible_nodes(
             }
             if let Some(hosted) = &slot.script {
                 audible.scripts.insert(hosted.id());
-                audible.listen_to_bindings(graph, hosted.definition().bindings());
                 continue;
             }
             match &slot.source {
@@ -204,12 +207,9 @@ fn audible_nodes(
                 Some(ModulationSource::Macro(_)) | None => {}
             }
         }
-        for node in &graph.nodes {
-            if let NodeDefinition::Script(script) = &node.definition
-                && audible.nodes.contains(&node.id)
-            {
-                audible.listen_to_bindings(graph, script.bindings());
-            }
+        let players: Vec<_> = audible.nodes.union(&audible.scripts).copied().collect();
+        for script in players.into_iter().filter_map(|id| graph.script(id)) {
+            audible.listen_to_bindings(graph, script.bindings());
         }
         for edge in &graph.edges {
             if audible.nodes.contains(&edge.to.node) {

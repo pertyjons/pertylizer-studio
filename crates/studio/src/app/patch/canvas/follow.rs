@@ -208,6 +208,7 @@ impl Palette {
                 owner,
                 navigation: &self.navigation,
                 editing: &self.editing,
+                feedback: &self.feedback,
                 action_status: &self.action_status,
                 monitor: &self.monitor,
             };

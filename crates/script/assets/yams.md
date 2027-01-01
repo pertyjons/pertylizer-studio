@@ -259,9 +259,12 @@ the dialects that use them.
 | `tempo`     | transport tempo in BPM (`tempo / 60` is beats per second)                                                                                                                                                                                                         |
 | `playing`   | `1` while the transport is running, else `0`                                                                                                                                                                                                                      |
 
-In an AudioScript, `gate_on` and `age` are exact to the sample, and the others hold for a block
-of 64 samples. `beat` is where the song is. When a key or a pattern plays on its own it counts
-from the start, and `playing` is `0`. `bar_phase` needs a song that keeps one meter.
+All of these hold for a block of 64 samples. A note is there for a Script from the first block
+after it starts, with all its values at once: `gate_on`, `age`, `gate`, `note_hz` and the macros.
+In an AudioScript `age` counts every sample, and `gate_on` is `1` for one sample.
+
+`beat` is where the song is. When a key or a pattern plays on its own it counts from the start,
+and `playing` is `0`. `bar_phase` needs a song that keeps one meter.
 
 The transport vars (`beat`, `bar_phase`, `tempo`, `playing`) are global —
 every voice sees the same value each block — and are meant for tempo-synced
@@ -333,8 +336,10 @@ declared in the header — see [Arrays](#arrays--const-lookup-tables).
 | `delay_read(d, tap)` | causal linear-interpolated read from declared delay line `d` at `tap` samples in `[1, N]` (pre-write history; unwritten taps return `0`). **AudioScript only** |
 | `delay_write(d, x)`  | statement staging sanitized `x` into declared delay line `d` at end-of-sample commit (exactly one `delay_write` per declared line). **AudioScript only** |
 
-**Per-voice state.** Each voice gets its own register file. State resets on
-note-on so a reused/stolen voice never leaks the previous note. **Exception:**
+**Per-voice state.** Each voice gets its own register file. A voice that is taken
+from a sounding note starts with new state. One that was free goes on with its
+own, so a slow `phasor` runs on between notes; start what belongs to a note with
+`gate_on` or `first_sample`. **Exception:**
 `rand`/`white`/`rand_smooth` *re-seed* (not zero) from
 `hash(global_seed, voice_index)`, so simultaneous voices stay decorrelated
 (stereo width) yet retriggers are deterministic.
@@ -638,7 +643,7 @@ control-rate script):
   (Mono `in` aliases the left channel; underscores because `-` is the subtract
   operator.) These tick **every sample**; all other sources (macros, context
   vars, module addresses) are resolved **once per block** and held constant.
-- **`first_sample`** — `1.0` only at sample 0 of the note, `0.0` after. The
+- **`first_sample`** — `1.0` only at the first sample of the note, with `gate_on`, `0.0` after. The
   audio-rate one-shot: use it to seed feedback state once.
 - **`out.left` / `out.right`** — write the two output channels independently. A
   bare `out = expr` is mono (duplicated to both). Use one form or the other, not

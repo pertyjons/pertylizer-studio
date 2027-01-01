@@ -2393,6 +2393,13 @@ impl PreparedRenderer {
         }
     }
 
+    /// Both streams render their next quantum at the same place in the music.
+    pub(crate) fn inherit_position(&mut self, old: &Self) {
+        if let Some(position) = old.plan_position_of(old.clock) {
+            self.anchor = crate::time::StreamAnchor::new(self.clock, position);
+        }
+    }
+
     /// Copies the states that go on through a replacement. Both renderers then advance their
     /// own, as the old one still renders the fade. `pairs` was checked against both plans when
     /// the replacement was prepared.

@@ -157,3 +157,96 @@ fn an_audio_script_reads_the_sound_of_a_module_it_is_bound_to() -> Test {
     assert!(direct == scripted);
     Ok(())
 }
+
+/// A copy of `value` with other numbers for everything in it.
+fn renumbered(value: &Value) -> Value {
+    match value {
+        Value::String(text) => match text.parse::<u32>() {
+            Ok(id) => json!((id + 100).to_string()),
+            Err(_) => value.clone(),
+        },
+        Value::Array(list) => list.iter().map(renumbered).collect(),
+        Value::Object(fields) => (fields.iter())
+            .map(|(name, value)| match name.as_str() {
+                // The numbers of a Script's own parameters.
+                "history" => (name.clone(), value.clone()),
+                _ => (name.clone(), renumbered(value)),
+            })
+            .collect(),
+        _ => value.clone(),
+    }
+}
+
+/// Each instrument has the clocks that its own Scripts read.
+#[test]
+fn the_scripts_of_every_instrument_read_the_song() -> Test {
+    let mut song = hosted("out = beat >= 0 ? 0 : -1", 1.0)?;
+    let one = play(&song)?;
+    song["allocation"]["high_water"] = json!("200");
+    for list in ["instruments", "tracks", "placements"] {
+        let mut copy = renumbered(&song[list][0]);
+        if list == "placements" {
+            copy["pattern"]["pattern"] = song[list][0]["pattern"]["pattern"].clone();
+        }
+        song[list].as_array_mut().ok_or("list")?.push(copy);
+    }
+    let two = play(&song)?;
+    for (one, two) in one.iter().zip(&two) {
+        assert!((two - 2.0 * one).abs() < 1e-4, "{one} {two}");
+    }
+    Ok(())
+}
+
+/// A note that starts within a block of 64 samples is there with all its values at once.
+#[test]
+fn a_script_can_keep_the_values_of_the_note_that_starts() -> Test {
+    let with = |source: &str| -> Result<Vec<f32>, Failure> {
+        let mut song = hosted(source, 1.0)?;
+        song["transport"]["default_tempo"] = json!(123.0);
+        song["instruments"][0]["performance"]["max_voices"] = json!(1);
+        play(&song)
+    };
+    let held = with("out = 0")?;
+    for check in [
+        "gate_on == 1 ? gate : 1",
+        "gate_on == 1 ? (age == 0 ? 1 : 0) : 1",
+        "gate_on == 1 ? (abs(note_hz - mtof(note * 127)) < 1 ? 1 : 0) : 1",
+        "abs(sah(note, gate_on) - note) < 0.001",
+    ] {
+        let heard = with(&format!("out = ({check}) - 1"))?;
+        assert!(heard == held, "{check}");
+    }
+    Ok(())
+}
+
+/// A Script in a row that is off still gives its parameter to another Script.
+#[test]
+fn a_script_reads_the_parameter_of_a_script_in_a_row_that_is_off() -> Test {
+    let mut song = hosted("src deep = scr-1.deep\nout = deep", 1.0)?;
+    let matrix =
+        &mut song["instruments"][0]["patch"]["graph"]["nodes"][6]["definition"]["mod_matrix"];
+    matrix["next_slot"] = json!(16);
+    let matrix = &mut matrix["slots"];
+    matrix[0]["script"]["definition"]["bindings"]["rows"] = json!([{
+        "selector": {"module": "scr", "instance": 1, "member": "deep"},
+        "target": {"parameter": {
+            "address": {"script": {"node": "52", "parameter": "0"}},
+            "layer": "base", "representation": "physical",
+        }},
+    }]);
+    let mut other = matrix[0].clone();
+    other["position"] = json!(1);
+    other["enabled"] = json!(false);
+    other["script"]["id"] = json!("52");
+    other["script"]["definition"] = definition("param deep = -1 [-1, 0]\nout = deep");
+    other["script"]["definition"]["state"] = json!("53");
+    other["script"]["definition"]["parameter_state"] = json!({
+        "history": {"next": "1", "entries": [{"id": "0", "name": "deep"}]},
+        "values": [],
+    });
+    let slots = matrix.as_array_mut().ok_or("slots")?;
+    slots.retain(|slot| slot["position"] != 1);
+    slots.insert(1, other);
+    assert!(play(&song)? == play(&hosted("out = -1", 1.0)?)?);
+    Ok(())
+}

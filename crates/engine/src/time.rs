@@ -14,6 +14,7 @@
 
 mod assignments;
 mod timeline;
+pub(crate) use assignments::AssignmentOffsets;
 pub use assignments::VoiceAssignments;
 pub use timeline::QuantumTimeline;
 

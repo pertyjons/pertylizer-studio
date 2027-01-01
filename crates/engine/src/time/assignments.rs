@@ -10,8 +10,9 @@ impl AssignmentOffsets {
         self.0 |= 1_u64 << offset.as_usize();
     }
 
-    pub(crate) const fn any(self) -> bool {
-        self.0 != 0
+    /// Whether there is one after the first sample.
+    pub(crate) const fn any_later(self) -> bool {
+        self.0 & !1 != 0
     }
 
     pub(crate) fn contains(self, frame: usize) -> bool {

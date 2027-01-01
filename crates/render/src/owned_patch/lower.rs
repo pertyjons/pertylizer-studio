@@ -533,17 +533,10 @@ fn lower_rows(
     for sample in bank.samples() {
         builder = builder.sample(sample.clone());
     }
-    // The modules have their addresses, so a source without one is a Script in a row.
-    for route in &routes {
-        let modulation::RouteSource::Signal { node: script, .. } = route.source else {
-            continue;
-        };
-        if authored.contains_key(&script) {
-            continue;
-        }
+    for &script in &audible.scripts {
         let script_def = graph
             .script(script)
-            .ok_or_else(|| unsupported(route.matrix, "modulation script binding"))?;
+            .ok_or_else(|| unsupported(script, "modulation script binding"))?;
         let id = take_address(&mut next, "execution node address")?;
         if authored.insert(script, id).is_some() {
             return Err(unsupported(script, "duplicate executable identity"));
@@ -614,7 +607,7 @@ fn lower_rows(
             .copied()
             .ok_or_else(|| unsupported(id, "execution address"))
     };
-    let late = order::late_cables(graph, &active);
+    let late = order::late_cables(graph, &active, &prepared_scripts);
     let is_stereo = |cable: &GraphEdge| {
         let source = graph.node(cable.from.node);
         source.is_some_and(|source| {
