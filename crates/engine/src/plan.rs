@@ -660,6 +660,12 @@ impl NodeStep {
         &self.io[0].inputs
     }
 
+    /// Name the buffer of the first input, for a step scheduled before the buffer existed.
+    pub(crate) fn read(&mut self, source: BufferSlot) {
+        self.io[0].inputs[0] = Some(source);
+        self.resolve(&[]);
+    }
+
     /// Whether the arena may give it its first input's slot.
     pub const fn in_place_safe(&self) -> bool {
         self.in_place_safe

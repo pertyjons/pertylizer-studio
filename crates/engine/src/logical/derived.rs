@@ -72,6 +72,10 @@ pub enum DerivedNodeRole {
     InstrumentVelocity {
         owner: LogicalInstrumentIdentity,
     },
+    /// What the Stereo Outputs of one voice give together, when there are several.
+    InstrumentVoiceSum {
+        owner: LogicalInstrumentIdentity,
+    },
     /// Derived voice-scope note-expression source owned by this instance (`ADR-0104` Stage 8).
     InstrumentNoteSource {
         owner: LogicalInstrumentIdentity,
@@ -158,6 +162,7 @@ impl DerivedNodeRole {
             Self::PatchOutputTrim { owner } => owner.namespace(),
             Self::InstanceTrim { owner }
             | Self::InstrumentVelocity { owner }
+            | Self::InstrumentVoiceSum { owner }
             | Self::InstrumentNoteSource { owner, .. }
             | Self::InstrumentTransport { owner, .. }
             | Self::InstrumentController { owner, .. } => owner.namespace(),

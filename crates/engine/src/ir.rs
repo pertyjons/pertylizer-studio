@@ -385,8 +385,11 @@ pub enum IrNodeKind {
     },
     /// Stereo pass-through with one declared audio observation tap.
     StereoMonitor,
-    /// Explicit stereo-to-mono half-sum; no narrowing is inserted implicitly.
-    StereoToMono,
+    /// One side of a stereo signal, or half the sum of both; no narrowing is inserted
+    /// implicitly.
+    StereoToMono {
+        side: Option<crate::script::ScriptChannel>,
+    },
     /// ADR-0059's velocity law on a stereo voice output, with frame-positioned controls.
     StereoVelocityScaler {
         /// Independent voice-output sensitivity.
@@ -1393,6 +1396,7 @@ pub struct IrEdge {
     from: (NodeId, PortId),
     to: (NodeId, PortId),
     domain: SignalDomain,
+    delayed: bool,
 }
 
 impl IrEdge {
@@ -1408,7 +1412,14 @@ impl IrEdge {
             from,
             to,
             domain,
+            delayed: false,
         }
+    }
+
+    /// Whether the destination reads what the source gave one quantum ago.
+    #[must_use]
+    pub const fn is_delayed(&self) -> bool {
+        self.delayed
     }
 
     /// This edge's stable identity.
@@ -3088,7 +3099,7 @@ impl GraphIr {
             | IrNodeKind::Mix
             | IrNodeKind::MonoSum
             | IrNodeKind::ControlSum
-            | IrNodeKind::StereoToMono
+            | IrNodeKind::StereoToMono { .. }
             | IrNodeKind::Latency { .. }
             | IrNodeKind::Monitor
             | IrNodeKind::StereoMonitor
@@ -3318,6 +3329,22 @@ impl GraphIrBuilder {
         self.edges
             .push(IrEdge::new(EdgeId::new(self.next_edge), from, to, domain));
         self.next_edge = self.next_edge.saturating_add(1);
+        self
+    }
+
+    /// Connect two ports with the cable that closes a circle: its destination runs first and
+    /// reads what the source gave one quantum ago (`SOUND-INV-036`). Outside a circle the
+    /// source may run first, and then nothing is late.
+    pub fn connect_delayed(
+        mut self,
+        from: (NodeId, PortId),
+        to: (NodeId, PortId),
+        domain: SignalDomain,
+    ) -> Self {
+        self = self.connect(from, to, domain);
+        if let Some(edge) = self.edges.last_mut() {
+            edge.delayed = true;
+        }
         self
     }
 

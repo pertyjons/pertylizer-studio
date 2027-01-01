@@ -202,11 +202,14 @@ const fn in_place_safe(op: &PlanOp) -> bool {
 /// channels, per ADR-0041. A missing or zero width is treated as one quantum's
 /// worth of nothing to assign, which cannot arise from lowering — every virtual buffer it
 /// emits has a layout — and is a compiler defect rather than a render-time condition.
+///
+/// A `kept` value is read in the next quantum too, so its region holds nothing else.
 pub(crate) fn assign(
     ops: &[PlanOp],
     widths: &[usize],
     policy: ArenaPolicy,
     tapped: &[usize],
+    kept: &[usize],
 ) -> Assignment {
     let virtual_count = widths.len();
     if policy == ArenaPolicy::NoReuse {
@@ -251,6 +254,11 @@ pub(crate) fn assign(
             range.1 = ops.len();
         }
     }
+    for slot in kept {
+        if let Some(range) = ranges.get_mut(*slot) {
+            *range = (0, ops.len());
+        }
+    }
 
     // The merge: an in-place operation produces one value chain rather than two
     // values that happen to overlap. `chain_of[v]` is the chain a virtual buffer belongs
@@ -266,12 +274,15 @@ pub(crate) fn assign(
         // that declares itself safe does not get in-place treatment where its input is
         // read again later.
         let input_ends_here = ranges.get(source).is_some_and(|(_, last)| *last == index);
+        // A kept output still holds the last quantum until this step writes it, so it
+        // cannot be the buffer that an earlier step wrote the input to.
+        let output_is_free = !kept.contains(&out);
         // ADR-0041's third condition: in-place processing now also requires the
         // two layouts to be identical, which here is the one thing the widths say. A node
         // cannot write a stereo output over a mono input's region, and the compiler
         // allocates separately where the widths differ.
         let same_width = widths.get(source).copied() == widths.get(out).copied();
-        if in_place_safe(op) && input_ends_here && same_width {
+        if in_place_safe(op) && input_ends_here && output_is_free && same_width {
             let target = chain_of.get(source).copied().unwrap_or(source);
             if let Some(entry) = chain_of.get_mut(out) {
                 *entry = target;

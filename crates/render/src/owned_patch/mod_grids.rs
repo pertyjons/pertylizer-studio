@@ -251,7 +251,11 @@ pub(super) fn emit(
                         .ok_or(Fault::Overflow("mod grid downmix node address"))?;
                     heard = Some(downmix_id);
                     builder = builder
-                        .node(downmix_id, IrNodeKind::StereoToMono, ExecutionScope::Global)
+                        .node(
+                            downmix_id,
+                            IrNodeKind::StereoToMono { side: None },
+                            ExecutionScope::Global,
+                        )
                         .node(core_id, kind, ExecutionScope::Global)
                         .connect(
                             (tapped, PortId::FIRST),
