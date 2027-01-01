@@ -1200,7 +1200,8 @@ nothing changes in what is heard.
   Without a name it shows its type. Another type brings its own color, unless you chose one.
 - Double-click a section, or press Enter, to scroll to its start. A playing arrangement goes on
   from there.
-- Right-click it for **Go to**, **Type** and **Remove section**. Delete removes the chosen section.
+- Right-click it for **Go to**, **Rename…**, **Type** and **Remove section**. F2 also goes to the
+  name, and Delete removes the chosen section.
 
 Each change is one undo step.
 

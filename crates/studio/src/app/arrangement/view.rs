@@ -26,6 +26,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
             inspector: inspector.clone(),
             audition: session.audition.clone(),
             message: message.clone(),
+            root: session.nav.root.clone(),
             reveal: ui.signal(None),
         },
         message,

@@ -163,7 +163,7 @@ fn a_section_has_a_menu_and_the_toolbar_adds_one() -> TestResult {
     let menu = (lab.ui.find_descendant(&lab.root, "timeline-menu")?).ok_or("menu")?;
     let mut driver = Driver::new(&mut lab.ui);
     let items = driver.exposed_part(&menu, "items")?;
-    driver.click_item(&items, 1)?;
+    driver.click_item(&items, 2)?;
     let types = driver.exposed_part(&menu, "submenu/section-type")?;
     let choices = driver.exposed_part(&types, "items")?;
     driver.click_item(&choices, 3)?;
@@ -216,5 +216,33 @@ fn a_song_without_a_timeline_gets_no_hidden_sections() -> TestResult {
         click(&mut lab, 1.5, PointerButton::Secondary)?;
         assert!(!menu_open(&mut lab)?, "No section to have a menu");
     }
+    Ok(())
+}
+
+#[test]
+fn a_section_is_renamed_from_its_menu_and_with_f2() -> TestResult {
+    let mut lab = arranged()?;
+    drag(&mut lab, 0.5, 1.5)?;
+    // Inspector is closed, and opens at the name.
+    toggle_inspector(&mut lab)?;
+    click(&mut lab, 0.5, PointerButton::Secondary)?;
+    let menu = (lab.ui.find_descendant(&lab.root, "timeline-menu")?).ok_or("menu")?;
+    let mut driver = Driver::new(&mut lab.ui);
+    let items = driver.exposed_part(&menu, "items")?;
+    driver.click_item(&items, 1)?;
+    driver.settle()?;
+    driver.type_text("Opening")?;
+    driver.key(KeyCode::Enter)?;
+    driver.settle()?;
+    assert_eq!(sections(&lab.snapshot())[0].name, "Opening");
+
+    click(&mut lab, 0.5, PointerButton::Primary)?;
+    key(&mut lab, KeyCode::F2)?;
+    let mut driver = Driver::new(&mut lab.ui);
+    driver.chord(pert_ui::KeyChord::primary('a'), KeyCode::KeyA)?;
+    driver.type_text("Start")?;
+    driver.key(KeyCode::Enter)?;
+    driver.settle()?;
+    assert_eq!(sections(&lab.snapshot())[0].name, "Start");
     Ok(())
 }

@@ -233,6 +233,7 @@ impl Timeline {
                     KeyCode::Escape => self.inspector.leave_section()?,
                     KeyCode::Delete => self.sections.remove()?,
                     KeyCode::Enter => self.sections.go_to()?,
+                    KeyCode::F2 => self.sections.rename(cx)?,
                     _ => return self.grid.key(cx, key),
                 }
                 return Ok(InputOutcome::Handled);

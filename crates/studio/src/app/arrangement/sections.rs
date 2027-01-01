@@ -6,18 +6,21 @@ use crate::{
     app::{playback::Controller, roll::inspector::Inspector},
     document::Error,
 };
-use pert_ui::MenuItem;
+use pert_ui::{MenuItem, WidgetId};
 use perty_project::{
     authoring::operations::SectionDraft,
     transport::{SectionKind, SectionLength},
     values::ProjectColor,
 };
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 
 pub(super) use gesture::Drag;
 
 /// Inspector takes a number, and the timeline draws every bar up to it.
 pub(in crate::app) const SONG_BARS: u32 = 4096;
+
+/// The key of the name in Inspector.
+const NAME_FIELD: &str = "music-section-name";
 
 const NEEDS: &str = "Sections need a track and a constant 4/4 meter";
 
@@ -114,6 +117,8 @@ pub(super) struct Sections {
     pub inspector: Inspector,
     pub audition: Rc<Controller>,
     pub message: Signal<Message>,
+    /// Where the name field is looked up.
+    pub root: Rc<RefCell<Option<WidgetId>>>,
     /// The section that the timeline scrolls to.
     pub reveal: Signal<Option<SectionId>>,
 }
@@ -206,12 +211,35 @@ impl Sections {
         Ok(())
     }
 
+    /// Opens Inspector at the name of the chosen section.
+    pub fn rename(&self, cx: &EventContext) -> Result<(), RuntimeError> {
+        let Some(id) = self.chosen()? else {
+            return Ok(());
+        };
+        self.inspector.controller.expand("inspector")?;
+        let (root, message) = (self.root.borrow().clone(), self.message.clone());
+        // The menu takes the keyboard back when it closes, so this waits until then.
+        cx.defer(move |ui| {
+            // Inspector builds its page first.
+            ui.flush(ui.now())?;
+            let page = format!("section-inspector-{}", id.as_u64());
+            let page = root.map_or(Ok(None), |root| ui.find_descendant(&root, &page))?;
+            let name = page.map_or(Ok(None), |page| ui.find_descendant(&page, NAME_FIELD))?;
+            match name {
+                Some(name) => ui.reveal_and_focus(&name).map(|_| ()),
+                None => message.set("Unpin Inspector to rename the section".into()),
+            }
+        })?;
+        Ok(())
+    }
+
     /// The menu of the chosen section.
     pub fn menu(&self) -> Vec<MenuItem> {
         let of = |run: fn(&Self) -> Result<(), RuntimeError>| {
             let sections = self.clone();
             move |_: &mut EventContext| run(&sections)
         };
+        let named = self.clone();
         let types = kinds().map(|(kind, name)| {
             let sections = self.clone();
             MenuItem::new(name, name, move |_| {
@@ -226,6 +254,7 @@ impl Sections {
         });
         vec![
             MenuItem::new("go-to-section", "Go to", of(Self::go_to)),
+            MenuItem::new("rename-section", "Rename…", move |cx| named.rename(cx)),
             MenuItem::submenu("section-type", "Type", types.collect()),
             MenuItem::separator(),
             MenuItem::new("remove-section", "Remove section", of(Self::remove)),
