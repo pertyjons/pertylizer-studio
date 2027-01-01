@@ -9,7 +9,7 @@ See [NEXT.md](../../plans/studio/NEXT.md) for the keyboard and editing workflows
 ## MIDI input
 
 On Linux, open **Settings → Audio** and choose an input under **MIDI input**.
-The list shows the ALSA ports by address and name. It is read when Settings opens
+The list shows the ALSA ports by address and name. It is read when the tab opens
 and by **Refresh inputs**. The choice applies at once. Enable audio
 and play the keyboard target or the instrument of a running pattern loop.
 The input follows the instrument's channel selection. Check the activity
@@ -631,7 +631,7 @@ Review the choice and click **Apply** to validate and save it.
 
 An unreadable or malformed audio file blocks device playback until you recover it or
 choose session settings. **Problem** then appears first on the tab, as it does when a
-save fails. **Use for session** validates without writing. **Retry reading** after
+save fails. **Use for session** validates without writing, and **Apply** can still save that choice. **Retry reading** after
 repair. Replacing readable invalid preferences
 requires confirmation and creates a separate backup. Stop or Panic cancels
 a test. A driver that has not released output can delay quit or project open.

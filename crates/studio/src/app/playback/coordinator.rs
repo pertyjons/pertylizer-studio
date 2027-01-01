@@ -284,7 +284,7 @@ impl Controller {
                     }
                     let mut list = Vec::new();
                     let mut errors = Vec::new();
-                    for endpoint in [Endpoint::System, Endpoint::PipeWire] {
+                    for endpoint in Endpoint::ALL {
                         if worker.cancelled() {
                             break;
                         }

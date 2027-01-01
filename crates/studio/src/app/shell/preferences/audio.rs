@@ -61,8 +61,11 @@ pub(super) struct Page {
     applied: Signal<Option<Output>>,
     /// The file cannot be read.
     invalid: Signal<bool>,
+    replaceable: Signal<bool>,
+    /// What is applied is not in the file.
+    session: Signal<bool>,
     /// The last Apply could not write the file.
-    unsaved: Signal<bool>,
+    failed: Signal<bool>,
     active: Signal<String>,
 }
 
@@ -112,6 +115,10 @@ impl Preferences {
         page.pending.set(None)?;
         page.confirm.set(false)?;
         self.last_audio.set(audio);
+        #[cfg(target_os = "linux")]
+        if switching && audio {
+            self.midi.refresh()?;
+        }
         Ok(())
     }
     pub(super) fn advance(&self, ui: &mut Runtime) -> Result<(), RuntimeError> {
@@ -143,7 +150,9 @@ impl Page {
             scanned: Default::default(),
             applied: ui.signal(state.applied),
             invalid: ui.signal(state.invalid),
-            unsaved: ui.signal(false),
+            replaceable: ui.signal(state.replaceable()),
+            session: ui.signal(state.session),
+            failed: ui.signal(false),
             active: ui.signal(String::new()),
         })
     }
@@ -154,6 +163,8 @@ impl Page {
     fn follow(&self, prefs: &Preferences) -> Result<(), RuntimeError> {
         let state = prefs.audio.storage.borrow();
         self.applied.set(state.applied)?;
+        self.replaceable.set(state.replaceable())?;
+        self.session.set(state.session)?;
         self.invalid.set(state.invalid)
     }
     pub(super) fn update(

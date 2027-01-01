@@ -53,7 +53,7 @@ impl Page {
                 if let Some(message) = warning {
                     return owner.message.set(message);
                 }
-                self.unsaved.set(false)?;
+                self.failed.set(false)?;
                 if !dirty {
                     self.request
                         .set(owner.storage.borrow().applied.unwrap_or_default())?;
@@ -96,7 +96,7 @@ impl Page {
                 return Ok(());
             }
             Action::Replace => {
-                if !state.invalid || !state.can_save() {
+                if !state.replaceable() {
                     return owner
                         .message
                         .set("Only readable invalid settings can be replaced.".into());
@@ -128,7 +128,7 @@ impl Page {
             let owner = &data.audio;
             let session = action == Action::Session || state.path.is_none();
             if session {
-                owner.storage.borrow_mut().applied = Some(request);
+                owner.storage.borrow_mut().use_for_session(request);
             } else if let Err(error) = owner
                 .storage
                 .borrow_mut()
@@ -136,10 +136,10 @@ impl Page {
             {
                 let message = format!("Audio settings not saved: {error}");
                 data.warning(&message);
-                page.unsaved.set(true)?;
+                page.failed.set(true)?;
                 return owner.message.set(message);
             }
-            page.unsaved.set(false)?;
+            page.failed.set(false)?;
             page.follow(&data)?;
             let outcome = if session {
                 "Applied for this session"
@@ -245,7 +245,7 @@ impl Page {
                 prefs,
                 ("device", "Output device"),
                 &self.request.endpoint,
-                &[Endpoint::System, Endpoint::PipeWire],
+                &Endpoint::ALL,
                 |now, endpoint| (Output { endpoint, ..now }, endpoint.label().into()),
             )?,
             self.choice(
@@ -271,11 +271,11 @@ impl Page {
         );
         let path = prefs.audio.storage.borrow().path.clone();
         let saved = ReadSignal::combine(
-            (&self.applied, &self.invalid, &self.unsaved),
-            move |(applied, invalid, unsaved)| {
+            (&self.applied, &self.invalid, &self.session),
+            move |(applied, invalid, session)| {
                 let choice = applied.map_or_else(|| "nothing chosen".into(), Output::label);
                 match &path {
-                    Some(path) if !invalid && !unsaved => {
+                    Some(path) if !invalid && !session => {
                         format!("Saved: {choice}\n{}", path.display())
                     }
                     _ => format!("For this session: {choice}"),
@@ -301,8 +301,8 @@ impl Page {
     /// What to do about settings that could not be read or written.
     fn recovery(&self, [session, reload, replace]: [Element; 3]) -> Result<Element, RuntimeError> {
         let problem = ReadSignal::combine(
-            (&self.invalid, &self.applied, &self.unsaved),
-            |(invalid, applied, unsaved)| {
+            (&self.invalid, &self.applied, &self.session, &self.failed),
+            |(invalid, applied, session, failed)| {
                 match (invalid, applied) {
                     (true, None) => {
                         "The saved audio settings cannot be read. Playback waits until you choose what to do."
@@ -310,14 +310,17 @@ impl Page {
                     (true, Some(_)) => {
                         "The saved audio settings cannot be read. Your choice lasts for this session."
                     }
-                    _ if *unsaved => "The audio settings could not be saved.",
+                    _ if *failed => "The audio settings could not be saved.",
+                    _ if *session => {
+                        "Your audio choice lasts for this session. Click Apply to save it."
+                    }
                     _ => "",
                 }
                 .to_owned()
             },
         )?;
         let replace = View::new(replace)
-            .visible_signal(self.invalid.read_only())
+            .visible_signal(self.replaceable.read_only())
             .key("replace-invalid");
         let shown = problem.map(|text| !text.is_empty())?;
         Ok(View::new(panels::titled(
@@ -360,12 +363,12 @@ impl Page {
                 &enabled,
                 &self.request.read()?,
                 &self.applied,
-                &self.unsaved,
+                &self.session,
                 &self.invalid,
             ),
-            |(enabled, request, applied, unsaved, invalid)| {
+            |(enabled, request, applied, session, invalid)| {
                 let changed = *request != applied.unwrap_or_default();
-                *enabled && !*invalid && (changed || *unsaved)
+                *enabled && !*invalid && (changed || *session)
             },
         )?;
         let confirm = self.confirm.map(|yes| {

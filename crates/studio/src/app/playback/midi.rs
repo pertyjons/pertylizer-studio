@@ -283,7 +283,7 @@ impl Midi {
     }
 
     /// Lists the inputs that can be chosen now.
-    fn refresh(&self) -> Result<(), RuntimeError> {
+    pub(in crate::app) fn refresh(&self) -> Result<(), RuntimeError> {
         match linux::ports() {
             Ok(list) => self.ports.set(list),
             Err(error) => self

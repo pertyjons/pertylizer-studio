@@ -38,10 +38,16 @@ fn calibration_only_edits_the_draft_on_explicit_selection() -> Result<(), Box<dy
 type Fixture = (Runtime, Rc<Preferences>, Rc<Page>, WidgetId);
 
 fn setup() -> Result<Fixture, Box<dyn std::error::Error>> {
+    setup_with(None)
+}
+
+fn setup_with(file: Option<PathBuf>) -> Result<Fixture, Box<dyn std::error::Error>> {
     let mut ui = crate::test_runtime();
     ui.set_viewport(pert_ui::Viewport::new(900., 600., 1.)?)?;
     let commands = Commands::new(&mut ui)?;
     let prefs = commands.preferences.clone();
+    let (storage, _) = crate::app::playback::settings::Storage::load(file);
+    prefs.audio.storage.replace(storage);
     let song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
     let _root = mount_with_commands(
         &mut ui,
@@ -195,10 +201,38 @@ fn recovery_shows_only_while_the_settings_need_it() -> Result<(), Box<dyn std::e
     for key in keys {
         assert!(shown(&ui, &root, key)?, "{key}");
     }
-    page.invalid.set(false)?;
-    page.unsaved.set(true)?;
-    Driver::new(&mut ui).settle()?;
+    Ok(())
+}
+
+#[test]
+fn a_choice_for_the_session_is_not_called_saved_and_can_still_be_applied()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let (mut ui, prefs, page, root) = setup_with(Some(dir.path().join("audio.json")))?;
+    let output = Output {
+        rate: Rate::Hz48000,
+        ..Output::default()
+    };
+    let look = |ui: &mut Runtime| -> Result<_, Box<dyn std::error::Error>> {
+        page.follow(&prefs)?;
+        Driver::new(ui).settle()?;
+        let text = ui.find_descendant(&root, "applied")?.ok_or("applied")?;
+        let apply = ui.find_descendant(&root, "apply-audio")?.ok_or("apply")?;
+        let driver = Driver::new(ui);
+        let text = driver.semantics(&text)?;
+        Ok((
+            format!("{:?} {:?}", text.name, text.value).contains("Saved: "),
+            !driver.semantics(&apply)?.disabled,
+        ))
+    };
+    assert_eq!(look(&mut ui)?, (true, false));
+    prefs.audio.storage.borrow_mut().use_for_session(output);
+    page.request.set(output)?;
+    assert_eq!(look(&mut ui)?, (false, true));
     assert!(shown(&ui, &root, "session")?);
     assert!(!shown(&ui, &root, "replace")?);
+    prefs.audio.storage.borrow_mut().save(output, false)?;
+    assert_eq!(look(&mut ui)?, (true, false));
+    assert!(!shown(&ui, &root, "session")?);
     Ok(())
 }
