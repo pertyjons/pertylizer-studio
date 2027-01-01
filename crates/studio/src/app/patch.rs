@@ -106,6 +106,7 @@ pub(super) fn build(
     })?;
     let projection = Rc::new(canvas::Palette {
         song: owner.clone(),
+        grids: nav.grids.clone(),
         monitor,
         icons: nav.icons.clone(),
         navigation: navigation.clone(),

@@ -51,7 +51,7 @@ pub(super) fn patch_toolbar(
             icons.piano.clone(),
             "Add instrument",
             ADD_INSTRUMENT,
-            add_instrument(palette, &palette.action_status),
+            add_instrument(palette, &palette.action_status, || Ok(())),
         )])
         .group(view_tools(icons, "patch", shown, arrange, send))
         .build(ui, "patch-tools")
@@ -60,20 +60,29 @@ pub(super) fn patch_toolbar(
 pub(in crate::app) const ADD_INSTRUMENT: &str =
     "Add an instrument that plays a saw wave, with a track of its own";
 
-/// What Add instrument does in each toolbar that has it.
+/// What Add instrument does in each toolbar that has it. `reveal` shows the new track.
 pub(in crate::app) fn add_instrument(
     palette: &Rc<canvas::Palette>,
     status: &Signal<Message>,
+    reveal: impl Fn() -> Result<(), RuntimeError> + Clone + 'static,
 ) -> impl FnMut(&mut EventContext) -> Result<(), RuntimeError> + 'static {
     let (palette, status) = (palette.clone(), status.clone());
     move |cx| {
-        let (palette, status) = (palette.clone(), status.clone());
+        let (palette, status, reveal) = (palette.clone(), status.clone(), reveal.clone());
         cx.defer(move |ui| {
-            let result = palette.add_instrument(ui);
-            status.set(match result {
-                Ok(name) => Message::info(format!("Added {name} and its track")),
-                Err(error) => Message::error(error),
-            })
+            let name = match palette.add_instrument(ui) {
+                Ok(name) => name,
+                Err(error) => return status.set(Message::error(error)),
+            };
+            reveal()?;
+            let pinned = palette.roster.context.pinned().get()?;
+            status.set(Message::info(if pinned {
+                format!(
+                    "Added {name} and its track · Another instrument is pinned. Unpin to play it"
+                )
+            } else {
+                format!("Added {name} and its track")
+            }))
         })?;
         Ok(())
     }

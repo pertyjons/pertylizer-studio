@@ -55,6 +55,7 @@ pub(in crate::app) type MapChoices = Rc<[(perty_project::identity::SampleMapId, 
 
 pub(crate) struct Palette {
     pub(in crate::app) song: SongOwner,
+    pub(in crate::app) grids: Rc<crate::app::grids::Editors>,
     pub(in crate::app) monitor: patch::MonitorCard,
     pub(in crate::app) icons: Rc<crate::icons::Icons>,
     pub navigation: crate::views::outline::ModuleNavigation,

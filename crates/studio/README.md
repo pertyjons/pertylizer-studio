@@ -1191,7 +1191,7 @@ does not add project history.
 
 **Add instrument** in the toolbar of Patch Editor and beside **Add track** in Arrangement
 adds one that plays a saw wave, as in a new project, with a track of its own. It becomes
-the active instrument, and one undo removes both. Change its name in Inspector and its
+the active instrument unless another is pinned, and one undo removes both. Change its name in Inspector and its
 modules in Patch Editor.
 
 ### Remove parts of a project

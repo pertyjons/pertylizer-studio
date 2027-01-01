@@ -346,6 +346,23 @@ fn an_added_instrument_is_edited_played_and_taken_back() -> TestResult {
     let data = lab.snapshot().document().candidate();
     assert_eq!(data.instruments[2].name, "Saw 3");
     assert_eq!(cards(&lab, data.instruments[2].id)?, 5);
+
+    // It turns to the new track, and says when a pin keeps the keys on another one.
+    lab.click("arrangement-add-instrument")?;
+    lab.click("pin-instrument")?;
+    lab.click("arrangement-add-instrument")?;
+    assert!(said(&lab, "placement-status")?.contains("Added Saw 5 and its track · Another"));
+    let timeline = (lab.ui.find_descendant(&lab.root, "timeline")?).ok_or("timeline")?;
+    let rect = lab.ui.bounds(&timeline)?.ok_or("bounds")?;
+    let first_row = Point::new(
+        rect.x() + arrangement::LEFT + 10.,
+        rect.y() + arrangement::TOP + 10.,
+    )?;
+    Driver::new(&mut lab.ui).click_at(first_row)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let data = lab.snapshot().document().candidate();
+    assert_eq!((data.tracks.len(), data.placements.len()), (5, 1));
+    assert_ne!(data.placements[0].track(), data.tracks[0].id());
     Ok(())
 }
 

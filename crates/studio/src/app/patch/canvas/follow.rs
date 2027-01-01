@@ -277,12 +277,17 @@ impl Palette {
         edits: Vec<perty_project::authoring::operations::ProjectOperation>,
     ) -> Result<(), Error> {
         owner.borrow_mut().apply_all(AtomicEdit::new(edits))?;
-        let Err(error) = self.project_history(ui, owner, old) else {
+        let show = |ui: &mut Runtime, old: &ProjectSnapshot| {
+            self.project_history(ui, owner, old)?;
+            // The Scope menu of Mod Grid lists the tracks.
+            self.grids.history(ui, old)
+        };
+        let Err(error) = show(ui, old) else {
             return Ok(());
         };
         let new = owner.borrow().core.snapshot();
         let restored = crate::song::restore(&mut owner.borrow_mut(), new.revision());
-        restored.and_then(|()| self.project_history(ui, owner, &new))?;
+        restored.and_then(|()| show(ui, &new))?;
         Err(error)
     }
 

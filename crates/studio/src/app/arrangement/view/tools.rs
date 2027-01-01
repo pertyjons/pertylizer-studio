@@ -27,7 +27,11 @@ pub(super) fn header(
                 "Add instrument",
                 crate::app::patch::ADD_INSTRUMENT,
                 true,
-                crate::app::patch::add_instrument(&session.projection, &shared.message),
+                crate::app::patch::add_instrument(
+                    &session.projection,
+                    &shared.message,
+                    last_track(session, shared),
+                ),
             ),
             remove_track(session, shared, inspector)?,
             remove_placement(session, shared, observed)?,
@@ -99,11 +103,28 @@ fn more_tracks(session: &Session, shared: &Shared) -> Element {
     )
 }
 
+/// Shows the last track, which is where a new one is.
+fn last_track(
+    session: &Session,
+    shared: &Shared,
+) -> impl Fn() -> Result<(), RuntimeError> + Clone + 'static {
+    let (owner, page) = (session.owner.clone(), shared.offset.clone());
+    let reveal = shared.reveal_track.clone();
+    move || {
+        let snapshot = owner.borrow().core.snapshot();
+        let Some((row, track)) = edit::tracks(&snapshot).enumerate().last() else {
+            return Ok(());
+        };
+        // The page is where More tracks goes on from.
+        page.set(row / usize::from(ROWS) * usize::from(ROWS))?;
+        reveal.set(Some(track.id))
+    }
+}
+
 fn add_track(session: &Session, shared: &Shared) -> Result<Element, RuntimeError> {
-    let owner = session.owner.clone();
+    let (views, reveal) = (session.views(), last_track(session, shared));
     let target = session.instruments.target();
     let feedback = shared.message.clone();
-    let page = shared.offset.clone();
     let icon = session.nav.icons.tools.track_add.clone();
     let help = "Add a track that plays the active instrument";
     Ok(toolbar::primary(
@@ -111,24 +132,26 @@ fn add_track(session: &Session, shared: &Shared) -> Result<Element, RuntimeError
         icon,
         "Add track",
         help,
-        move |_| {
+        move |cx| {
             let Some(id) = target.get()? else {
                 return feedback.set("Choose an instrument in the transport".into());
             };
-            let snapshot = owner.borrow().core.snapshot();
-            if let Err(e) =
-                edit::add_track(&snapshot, id).and_then(|op| owner.borrow_mut().apply(op))
-            {
-                return feedback.set(Message::error(e));
-            }
-            let count = edit::tracks(&snapshot).count();
-            page.set(count / usize::from(ROWS) * usize::from(ROWS))?;
-            let data = snapshot.document().data();
-            let name = data.instruments.iter().find(|i| i.id == id);
-            feedback.set(Message::info(name.map_or_else(
-                || "Added track".to_owned(),
-                |i| format!("Added track for {}", i.name),
-            )))
+            let (views, reveal, feedback) = (views.clone(), reveal.clone(), feedback.clone());
+            cx.defer(move |ui| {
+                let snapshot = views.snapshot();
+                let added = edit::add_track(&snapshot, id).and_then(|op| views.apply(ui, vec![op]));
+                if let Err(e) = added {
+                    return feedback.set(Message::error(e));
+                }
+                reveal()?;
+                let data = snapshot.document().data();
+                let name = data.instruments.iter().find(|i| i.id == id);
+                feedback.set(Message::info(name.map_or_else(
+                    || "Added track".to_owned(),
+                    |i| format!("Added track for {}", i.name),
+                )))
+            })?;
+            Ok(())
         },
     ))
 }
