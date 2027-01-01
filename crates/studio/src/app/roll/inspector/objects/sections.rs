@@ -1,7 +1,12 @@
 //! Properties of a named part of the song.
 use super::*;
-use crate::{app::arrangement::sections, components::toolbar};
-use perty_project::{authoring::operations::SectionDraft, identity::SectionId};
+use crate::{
+    app::arrangement::{bars, sections},
+    components::toolbar,
+};
+use perty_project::{
+    authoring::operations::SectionDraft, automation::SongTick, identity::SectionId,
+};
 
 fn change(s: &ProjectSnapshot, section: SectionId, edit: impl FnOnce(&mut SectionDraft)) -> Edits {
     let mut draft = sections::find(s, section)?.into();
@@ -12,15 +17,15 @@ fn change(s: &ProjectSnapshot, section: SectionId, edit: impl FnOnce(&mut Sectio
 /// Bars as they are typed, in ticks. Part of a bar is a decimal.
 fn ticks(text: &str) -> Result<u64, Error> {
     let bars: f64 = text.trim().parse()?;
-    if !(0. ..=4096.).contains(&bars) {
-        return Err("Use bars from 1 to 4096".into());
+    if !(0. ..=f64::from(sections::SONG_BARS)).contains(&bars) {
+        return Err(out_of_range());
     }
-    // At most 4096 bars, and never negative.
+    // At most the bars of a song, and never negative.
     Ok((bars * phrase::BAR.as_u64() as f64).round() as u64)
 }
 
-fn bars(ticks: u64) -> f64 {
-    ticks as f64 / phrase::BAR.as_u64() as f64
+fn out_of_range() -> Error {
+    format!("Use bars from 1 to {}", sections::SONG_BARS).into()
 }
 
 impl Form {
@@ -85,11 +90,10 @@ impl Form {
                 (bars(start) + 1.).to_string(),
                 move |s, v| {
                     let first = phrase::BAR.as_u64();
-                    let start = ticks(v)?
-                        .checked_sub(first)
-                        .ok_or("Use bars from 1 to 4096")?;
-                    let length = sections::find(s, id)?.length.as_u64();
-                    Ok(vec![sections::placed(s, id, start, length)?])
+                    let start = ticks(v)?.checked_sub(first).ok_or_else(out_of_range)?;
+                    let end = start.saturating_add(sections::find(s, id)?.length.as_u64());
+                    let [start, end] = [start, end].map(SongTick::new);
+                    Ok(vec![sections::placed(s, id, start, end)?])
                 },
             ),
             self.text(
@@ -98,8 +102,9 @@ impl Form {
                 "Length (bars)",
                 bars(length).to_string(),
                 move |s, v| {
-                    let start = sections::find(s, id)?.start.as_u64();
-                    Ok(vec![sections::placed(s, id, start, ticks(v)?)?])
+                    let start = sections::find(s, id)?.start;
+                    let end = SongTick::new(start.as_u64().saturating_add(ticks(v)?));
+                    Ok(vec![sections::placed(s, id, start, end)?])
                 },
             ),
         ]);

@@ -4,15 +4,15 @@ use crate::components::interval::{Geometry, HEADER, Zone};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Gesture {
-    /// From a free place, as a tick.
-    Create(u64),
+    /// From a free place.
+    Create(SongTick),
     Move(SectionId),
     Start(SectionId),
     End(SectionId),
 }
 
-/// First and last tick, where the last is outside.
-pub(super) type Span = (u64, u64);
+/// Start and end, where the end is outside.
+pub(super) type Span = (SongTick, SongTick);
 
 pub(in crate::app::arrangement) struct Drag {
     gesture: Gesture,
@@ -24,10 +24,15 @@ pub(in crate::app::arrangement) struct Drag {
 }
 
 /// Whether another section than `except` has a part of this time.
-pub(super) fn taken(sections: &[Section], except: Option<SectionId>, start: u64, end: u64) -> bool {
+pub(super) fn taken(
+    sections: &[Section],
+    except: Option<SectionId>,
+    start: SongTick,
+    end: SongTick,
+) -> bool {
     (sections.iter())
         .filter(|section| Some(section.id) != except)
-        .any(|section| section.start.as_u64() < end && start < section.end().as_u64())
+        .any(|section| section.start < end && start < section.end())
 }
 
 /// What a drag from one bar to another makes. Drawing and resizing stop at the next
@@ -52,13 +57,14 @@ pub(super) fn proposal(
             .min()
             .unwrap_or(u64::MAX)
     };
-    let own = |id| -> Result<Span, &'static str> {
+    let own = |id| -> Result<(u64, u64), &'static str> {
         let found = sections.iter().find(|section| section.id == id);
         let found = found.ok_or("Section removed")?;
         Ok((found.start.as_u64(), found.end().as_u64()))
     };
-    Ok(match gesture {
+    let (start, end) = match gesture {
         Gesture::Create(at) => {
+            let at = at.as_u64();
             let (first, last) = (anchor.min(target), anchor.max(target));
             let start = (first * bar).max(before(at));
             (start, ((last + 1) * bar).min(after(at)))
@@ -71,7 +77,7 @@ pub(super) fn proposal(
                 start.saturating_sub((anchor - target) * bar)
             };
             let end = to.saturating_add(end - start);
-            if taken(sections, Some(id), to, end) {
+            if taken(sections, Some(id), SongTick::new(to), SongTick::new(end)) {
                 return Err("Another section is there");
             }
             (to, end)
@@ -86,7 +92,8 @@ pub(super) fn proposal(
             let to = (target.max(start / bar) + 1) * bar;
             (start, to.min(after(end)))
         }
-    })
+    };
+    Ok((SongTick::new(start), SongTick::new(end)))
 }
 
 /// The bar at `x`, or the nearest one in view.
@@ -160,9 +167,9 @@ impl Timeline {
         cx.request_focus();
         let gesture = match found {
             Some((id, zone)) => {
-                self.sections.inspector.section(id)?;
                 if self.clicks.press_event(cx, event) == Some(2) {
                     self.clicks.reset();
+                    self.sections.inspector.section(id)?;
                     self.sections.go_to()?;
                     return Ok(Some(InputOutcome::Handled));
                 }
@@ -175,7 +182,8 @@ impl Timeline {
             None => {
                 self.clicks.reset();
                 self.sections.inspector.leave_section()?;
-                Gesture::Create((g.column(at.x()) * BAR.as_u64() as f64).floor() as u64)
+                let tick = (g.column(at.x()) * BAR.as_u64() as f64).floor() as u64;
+                Gesture::Create(SongTick::new(tick))
             }
         };
         cx.capture_pointer()?;
@@ -236,12 +244,17 @@ impl Timeline {
             Gesture::Move(_) => "Move",
             Gesture::Start(_) | Gesture::End(_) => "Resize",
         };
-        let [start, length] = [start, end - start].map(TickSpan::new);
+        let length = end.as_u64().saturating_sub(start.as_u64());
+        let [start, length] = [start.as_u64(), length].map(TickSpan::new);
         let time = crate::app::phrase::interval_label(start, length);
         format!("{action}\n{time}")
     }
 
     fn finish_section(&self, drag: &Drag) -> Result<(), RuntimeError> {
+        // Not at the press, since Inspector can open then and move the timeline.
+        if let Gesture::Move(id) | Gesture::Start(id) | Gesture::End(id) = drag.gesture {
+            self.sections.inspector.section(id)?;
+        }
         if drag.target == drag.anchor {
             // A click only chooses.
             return match drag.gesture {
@@ -262,10 +275,10 @@ impl Timeline {
             Err(reason) => return self.message.set(Message::error(reason)),
         };
         match drag.gesture {
-            Gesture::Create(_) => self.sections.create(start, end - start),
+            Gesture::Create(_) => self.sections.create(start, end),
             Gesture::Move(id) | Gesture::Start(id) | Gesture::End(id) => {
                 let sections = &self.sections;
-                sections.apply(|snapshot| placed(snapshot, id, start, end - start))?;
+                sections.apply(|snapshot| placed(snapshot, id, start, end))?;
                 Ok(())
             }
         }

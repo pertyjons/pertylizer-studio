@@ -50,7 +50,7 @@ pub(super) const TIMELINE_WIDTH: f32 = LEFT + 240.;
 pub(super) const LEFT: f32 = 145.;
 pub(super) const TOP: f32 = crate::components::interval::HEADER + sections::STRIP;
 
-fn bars(ticks: u64) -> f64 {
+pub(in crate::app) fn bars(ticks: u64) -> f64 {
     ticks as f64 / BAR.as_u64() as f64
 }
 

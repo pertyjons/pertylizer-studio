@@ -23,14 +23,18 @@ fn a_drag_keeps_sections_apart() -> Result<(), Error> {
     let (a, b) = (first.id, second.id);
     let all = [first, second];
     let span = |gesture, from, to| {
-        proposal(&all, gesture, from, to).map(|(start, end)| (start / BARS, end / BARS))
+        proposal(&all, gesture, from, to)
+            .map(|(start, end)| (start.as_u64() / BARS, end.as_u64() / BARS))
     };
-    let free = Gesture::Create(3 * BARS + 100);
+    let free = Gesture::Create(SongTick::new(3 * BARS + 100));
     assert_eq!(span(free, 3, 2), Ok((2, 4)));
     // Drawing stops at the neighbours.
     assert_eq!(span(free, 3, 9), Ok((3, 4)));
     assert_eq!(span(free, 3, 0), Ok((2, 4)));
-    assert_eq!(span(Gesture::Create(9 * BARS), 9, 11), Ok((9, 12)));
+    assert_eq!(
+        span(Gesture::Create(SongTick::new(9 * BARS)), 9, 11),
+        Ok((9, 12))
+    );
 
     assert_eq!(span(Gesture::Move(b), 5, 4), Ok((3, 7)));
     assert_eq!(

@@ -20,13 +20,18 @@ fn arranged() -> Checked<Lab> {
     let editor = Editor::Preview(Workspace::Arrangement);
     lab.session.nav.show(&mut lab.ui, editor, Visit::Open)?;
     Driver::new(&mut lab.ui).settle()?;
-    // Inspector is the first panel of the right edge.
+    toggle_inspector(&mut lab)?;
+    Ok(lab)
+}
+
+/// Inspector is the first panel of the right edge.
+fn toggle_inspector(lab: &mut Lab) -> TestResult {
     let panels = (lab.ui.find_descendant(&lab.root, "arrangement-panels")?).ok_or("panels")?;
     let edge = (lab.ui.find_descendant(&panels, "stripe-right")?).ok_or("stripe")?;
     let r = lab.ui.bounds(&edge)?.ok_or("bounds")?;
     Driver::new(&mut lab.ui).click_at(Point::new(r.x() + 12., r.y() + 12.)?)?;
     Driver::new(&mut lab.ui).settle()?;
-    Ok(lab)
+    Ok(())
 }
 
 /// A place in the strip, in bars from the start of the song. Four bars are in view.
@@ -159,5 +164,40 @@ fn a_section_has_a_menu_and_the_toolbar_adds_one() -> TestResult {
     lab.history(pert_ui::KeyChord::primary('z'))?;
     assert_eq!(spans(&lab), [(0, 4)]);
     assert!(!inspected(&lab, &second)?);
+    Ok(())
+}
+
+#[test]
+fn a_drag_survives_an_inspector_that_opens_by_itself() -> TestResult {
+    let mut lab = arranged()?;
+    drag(&mut lab, 0.5, 1.5)?;
+    let menu = (lab.ui.find_descendant(&lab.root, "arrangement-panels")?).ok_or("panels")?;
+    let menu = (lab.ui.find_descendant(&menu, "inspector-mode")?).ok_or("mode")?;
+    let mut driver = Driver::new(&mut lab.ui);
+    let trigger = driver.exposed_part(&menu, "trigger")?;
+    let items = driver.exposed_part(&menu, "items")?;
+    driver.click(&trigger)?;
+    driver.click_item(&items, 1)?;
+    driver.settle()?;
+    toggle_inspector(&mut lab)?;
+    let wide = place(&lab, 4.)?;
+    drag(&mut lab, 1., 2.)?;
+    assert_eq!(spans(&lab), [(1, 3)]);
+    assert!(place(&lab, 4.)?.x() < wide.x(), "Inspector opened");
+    Ok(())
+}
+
+#[test]
+fn a_song_without_tracks_gets_no_hidden_sections() -> TestResult {
+    let song = arrangement::lab().map_err(app_error)?;
+    let mut data = song.core.snapshot().document().candidate();
+    data.tracks.clear();
+    let mut lab = Lab::mount(crate::song::Song::of(data).map_err(app_error)?)?;
+    lab.ui.set_viewport(Viewport::new(1920., 1000., 1.)?)?;
+    let editor = Editor::Preview(Workspace::Arrangement);
+    lab.session.nav.show(&mut lab.ui, editor, Visit::Open)?;
+    Driver::new(&mut lab.ui).settle()?;
+    lab.click("add-section")?;
+    assert_eq!(spans(&lab), []);
     Ok(())
 }
