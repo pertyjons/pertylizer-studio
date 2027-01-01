@@ -36,7 +36,7 @@ fn held(snapshot: &ProjectSnapshot) -> Audition {
         snapshot.document().data().instruments[0].id,
         MidiNote::new(60).unwrap(),
         DeviceSampleRate::DVD_QUALITY,
-        CutoffControls::Available,
+        LiveControls::On,
     )
     .unwrap();
     plan.press().unwrap();
@@ -161,13 +161,11 @@ fn interrupting_a_chord_accounts_for_every_key() {
 }
 
 #[test]
-fn unavailable_control_budget_preserves_optional_notes_but_refuses_required_cutoff() {
+fn without_memory_for_live_controls_the_notes_still_play() {
     let snapshot = snapshot(None);
     let instrument = snapshot.document().data().instruments[0].id;
     let key = MidiNote::new(69).unwrap();
     let rate = DeviceSampleRate::DVD_QUALITY;
-    let filter = NodeId::try_from(21).unwrap();
-    let required = CutoffControls::Required(filter);
     // Exhaust the parameter memory grant without changing note admission.
     let prepare = |controls| {
         Audition::prepare_with_control_budget(
@@ -179,13 +177,12 @@ fn unavailable_control_budget_preserves_optional_notes_but_refuses_required_cuto
             PreparedBytes::measured(0),
         )
     };
-    assert!(prepare(required).is_err());
-    let mut plan = prepare(CutoffControls::Available).unwrap();
+    let mut plan = prepare(LiveControls::On).unwrap();
     assert_eq!(plan.live_targets().count(), 0);
     assert!(
-        plan.cutoff_warning()
+        plan.live_warning()
             .unwrap()
-            .starts_with("All live cutoffs unavailable:")
+            .starts_with("Live controls unavailable:")
     );
     plan.press().unwrap();
     let mut pcm = [0.; 512];
@@ -207,7 +204,7 @@ fn sampler_position_reports_the_selected_source_while_playing() {
         data.instruments[0].id,
         MidiNote::A4,
         DeviceSampleRate::DVD_QUALITY,
-        CutoffControls::Available,
+        LiveControls::On,
     )
     .unwrap();
     assert!(plan.sample_positions().next().is_none());
@@ -255,7 +252,7 @@ fn map_velocity_selects_the_same_layer_as_the_audition_key() {
             snapshot.document().data().instruments[0].id,
             MidiNote::A4,
             DeviceSampleRate::DVD_QUALITY,
-            CutoffControls::Available,
+            LiveControls::On,
         )
         .unwrap();
         plan.press_at(velocity).unwrap();

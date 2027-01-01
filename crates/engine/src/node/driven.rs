@@ -7,17 +7,16 @@
 //! the project, where the column `moved_range` puts a setting here.
 pub(crate) mod hot;
 
-use super::{
-    ControlRate, ControlSpec, ModulationLaw, NodeKindId, ParameterDefault, ParameterUnit, Smoothing,
-};
+use super::{ControlRate, ControlSpec, ModulationLaw, NodeKindId, ParameterDefault, ParameterUnit};
 use crate::{
     controller::BipolarValue,
     ir::ParameterId,
     node::kernels::ControlIndex,
     quantities::{
-        Decibels, Hertz, Milliseconds, NormalizedValue, ParameterValue, Resonance, SampleRate,
-        Seconds,
+        Amplitude, Decibels, Gain, Hertz, Milliseconds, NormalizedValue, ParameterValue,
+        PitchCents, Resonance, Seconds,
     },
+    voice::SidPulseWidthRegister,
 };
 
 /// What a setting is, which decides how a source moves it.
@@ -27,11 +26,6 @@ pub(crate) trait Quantity: Copy {
 
     fn held(value: f32) -> Option<Self>;
     fn parameter(self) -> ParameterValue;
-
-    /// The highest value at this sample rate.
-    fn highest(_rate: SampleRate) -> f32 {
-        f32::MAX
-    }
 }
 
 impl Quantity for Hertz {
@@ -43,9 +37,6 @@ impl Quantity for Hertz {
     }
     fn parameter(self) -> ParameterValue {
         ParameterValue::from_frequency(self)
-    }
-    fn highest(rate: SampleRate) -> f32 {
-        rate.as_f32() * 0.499
     }
 }
 
@@ -121,6 +112,44 @@ impl Quantity for Seconds {
     }
 }
 
+impl Quantity for Gain {
+    const DEFAULT: ParameterDefault = ParameterDefault::LinearAmplitude(Amplitude::UNITY);
+    const LAW: ModulationLaw = ModulationLaw::DecibelAdditive;
+
+    fn held(value: f32) -> Option<Self> {
+        Self::new(value).ok()
+    }
+    fn parameter(self) -> ParameterValue {
+        ParameterValue::from_gain(self)
+    }
+}
+
+impl Quantity for PitchCents {
+    const DEFAULT: ParameterDefault = ParameterDefault::Cents(Self::ZERO);
+    const LAW: ModulationLaw = ModulationLaw::PhysicalLinearAdditive;
+
+    fn held(value: f32) -> Option<Self> {
+        Self::new(value).ok()
+    }
+    fn parameter(self) -> ParameterValue {
+        ParameterValue::from_cents(self)
+    }
+}
+
+impl Quantity for SidPulseWidthRegister {
+    const DEFAULT: ParameterDefault = ParameterDefault::Count(ParameterValue::ZERO);
+    const LAW: ModulationLaw = ModulationLaw::PhysicalLinearAdditive;
+
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    fn held(value: f32) -> Option<Self> {
+        Self::try_from(value.round() as u32).ok()
+    }
+    #[allow(clippy::cast_precision_loss)]
+    fn parameter(self) -> ParameterValue {
+        ParameterValue::saturating(self.as_u32() as f32)
+    }
+}
+
 impl Quantity for bool {
     const DEFAULT: ParameterDefault = ParameterDefault::Gate(ParameterValue::ZERO);
     const LAW: ModulationLaw = ModulationLaw::ThresholdedBoolean;
@@ -149,10 +178,37 @@ const fn control<Q: Quantity>(index: u8, name: &'static str) -> ControlSpec<'sta
         default: Q::DEFAULT,
         law: Q::LAW,
         // The record is built once a quantum, from one value of each slot.
-        smoothing: Smoothing::None,
         rate: ControlRate::Quantum,
         magnitude: None,
     }
+}
+
+/// The controls that a kind has of its own, and then the settings that every source can move.
+macro_rules! controls {
+    ($kind:ident: $($own:expr),+ $(,)?) => {{
+        const OWN: &[ControlSpec<'static>] = &[$($own),+];
+        const MOVED: &[ControlSpec<'static>] = driven::hot::controls(NodeKindId::$kind);
+        const JOINED: [ControlSpec<'static>; OWN.len() + MOVED.len()] = driven::joined(OWN, MOVED);
+        &JOINED
+    }};
+}
+pub(super) use controls;
+
+pub(super) const fn joined<const N: usize>(
+    own: &[ControlSpec<'static>],
+    moved: &[ControlSpec<'static>],
+) -> [ControlSpec<'static>; N] {
+    let mut all = [own[0]; N];
+    let mut index = 0;
+    while index < N {
+        all[index] = if index < own.len() {
+            own[index]
+        } else {
+            moved[index - own.len()]
+        };
+        index += 1;
+    }
+    all
 }
 
 /// The control behind a parameter that [`fields`] named.

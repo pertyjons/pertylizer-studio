@@ -20,7 +20,10 @@ fn instrument() -> Result<InstrumentId, Error> {
 }
 
 fn cutoff() -> Result<LiveParameterTarget, Error> {
-    Ok(LiveParameterTarget::filter_cutoff(NodeId::try_from(43)?))
+    Ok(LiveParameterTarget::node_field(
+        NodeId::try_from(43)?,
+        "/cutoff",
+    ))
 }
 
 fn field(path: &str) -> Result<LiveParameterTarget, Error> {
@@ -320,7 +323,7 @@ fn confirmed_edits_advance_the_running_project() -> TestResult {
     assert_eq!(rig.running(), Some(edits[2].revision()));
     assert!(state.pending_committed.borrow().is_empty());
     assert_eq!(state.waiting.get(), None);
-    assert_eq!(state.live.get()?, "Cutoff 900 Hz applied · Filter 43");
+    assert_eq!(state.live.get()?, "cutoff 900 applied · Node 43");
     assert_eq!(state.status.get()?, "Before");
     Ok(())
 }

@@ -48,21 +48,15 @@ impl Controller {
                     && let Some(edits) =
                         live_edit::classify(&before, snapshot, live_edit::Scope::Arrangement)
                 {
-                    let nyquist = self.state.rate.get().as_f32() / 2.0;
                     let can_live = self
                         .state
                         .available
                         .borrow()
                         .as_ref()
                         .is_some_and(|targets| {
-                            edits.iter().all(|edit| {
-                                targets.contains(&edit.target)
-                                    && (edit.target.cutoff_node().is_none()
-                                        || edit.value.as_f32() < nyquist)
-                            })
+                            edits.iter().all(|edit| targets.contains(&edit.target))
                         });
                     if can_live {
-                        let any_cutoff = edits.iter().any(|e| e.target.cutoff_node().is_some());
                         let mut cleared_rejection = false;
                         for edit in &edits {
                             if self
@@ -102,11 +96,7 @@ impl Controller {
                             self.state
                                 .waiting
                                 .set(Some((pub_id, live_edit::Phase::Committed)));
-                            return self.state.live.set(if any_cutoff {
-                                "Applying cutoff".into()
-                            } else {
-                                "Applying live edit".into()
-                            });
+                            return self.state.live.set("Applying live edit".into());
                         }
                     }
                 }

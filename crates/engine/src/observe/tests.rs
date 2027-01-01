@@ -543,7 +543,7 @@ fn channel_return_and_master_taps_are_stereo_lossy_and_audio_invariant() {
         (
             2,
             IrNodeKind::VoiceAmplifier {
-                level: Amplitude::UNITY,
+                level: crate::quantities::Gain::UNITY,
                 pan: BipolarValue::ZERO,
                 cv_bipolar: false,
             },

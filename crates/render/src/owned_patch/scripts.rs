@@ -39,7 +39,7 @@ pub fn script_parameter_binding(
     use perty_project::{
         mod_matrix::ModulationParameterLayer, script_bindings::ScriptParameterAddress,
     };
-    let _field = modulation::physical_field(&node.definition, parameter.as_str())?;
+    let _field = driven::field(&node.definition, parameter.as_str())?;
     Some(ScriptBindingTarget::Parameter {
         address: ScriptParameterAddress::Native {
             node: node.id,

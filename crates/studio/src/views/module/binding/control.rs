@@ -53,29 +53,10 @@ pub(in crate::views::module) fn control(
                 .owner
                 .borrow()
                 .patch_preview(target.node, &target.path);
-            let convert: fn(&f32) -> song::LiveGesture = if sink
-                .as_ref()
-                .is_some_and(|(_, target)| target.cutoff_node().is_some())
-            {
-                |value| {
-                    perty_core::units::Hertz::new(*value)
-                        .ok()
-                        .and_then(|hz| perty_project::values::Frequency::try_from(hz).ok())
-                        .and_then(|freq| {
-                            perty_render::owned_patch::jobs::ParameterValue::new(
-                                freq.as_hertz().as_f32(),
-                            )
-                            .ok()
-                        })
-                        .map_or(song::LiveGesture::Invalid, song::LiveGesture::Preview)
-                }
-            } else {
-                |value| {
-                    perty_render::owned_patch::jobs::ParameterValue::new(*value)
-                        .map_or(song::LiveGesture::Invalid, song::LiveGesture::Preview)
-                }
-            };
-            Some(Preview { sink, convert })
+            Some(Preview {
+                sink,
+                convert: |value: &f32| song::LiveGesture::preview(*value),
+            })
         } else {
             None
         };
@@ -102,11 +83,7 @@ pub(in crate::views::module) fn control(
                     .owner
                     .borrow()
                     .patch_preview(target.node, &target.path),
-                convert: |value: &bool| {
-                    let gate = if *value { 1.0 } else { 0.0 };
-                    perty_render::owned_patch::jobs::ParameterValue::new(gate)
-                        .map_or(song::LiveGesture::Invalid, song::LiveGesture::Preview)
-                },
+                convert: |value: &bool| song::LiveGesture::preview(f32::from(*value)),
             });
             Control::Switch(bind_with_preview(
                 ui, target, "", spec, initial, live, preview,

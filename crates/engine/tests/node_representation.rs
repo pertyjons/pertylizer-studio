@@ -496,6 +496,7 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
             // Kinds that differ in their kernel only have one entry together.
             let entry = match name {
                 "NoteSampler" => "Sampler",
+                "AuxEnvelope" => "Envelope",
                 _ if name.ends_with("Distortion") => "Distortion",
                 _ => name,
             };
@@ -1290,7 +1291,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                 pitch_tracking: perty_engine::sample::PitchTracking::Follow,
                 fine_tune: perty_engine::quantities::Cents::ZERO,
                 map: perty_engine::sample::SampleMapRef::new(0),
-                level: Amplitude::UNITY,
+                level: perty_engine::quantities::Gain::UNITY,
                 velocity_sensitivity: perty_engine::quantities::NormalizedValue::FULL,
                 start_offset: perty_engine::quantities::NormalizedValue::ZERO,
                 play_mode: perty_engine::sample::SamplerPlayMode::Sustain,
@@ -1300,7 +1301,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                 pitch_tracking: perty_engine::sample::PitchTracking::Follow,
                 fine_tune: perty_engine::quantities::Cents::ZERO,
                 map: perty_engine::sample::SampleMapRef::new(0),
-                level: Amplitude::UNITY,
+                level: perty_engine::quantities::Gain::UNITY,
                 velocity_sensitivity: perty_engine::quantities::NormalizedValue::FULL,
                 start_offset: perty_engine::quantities::NormalizedValue::ZERO,
                 play_mode: perty_engine::sample::SamplerPlayMode::Sustain,
@@ -1311,7 +1312,7 @@ fn discovery_and_validation_describe_the_same_ports() {
             },
             NodeKindId::Monitor => IrNodeKind::Monitor,
             NodeKindId::VoiceAmplifier => IrNodeKind::VoiceAmplifier {
-                level: perty_engine::quantities::Amplitude::UNITY,
+                level: perty_engine::quantities::Gain::UNITY,
                 pan: perty_engine::controller::BipolarValue::ZERO,
                 cv_bipolar: false,
             },
@@ -1521,7 +1522,7 @@ fn voice_amplifier_stereo_inlets_preserve_channels_with_unpatched_mono_in() {
         .node(
             amp,
             IrNodeKind::VoiceAmplifier {
-                level: Amplitude::UNITY,
+                level: perty_engine::quantities::Gain::UNITY,
                 pan: BipolarValue::ZERO,
                 cv_bipolar: false,
             },

@@ -147,10 +147,10 @@ fn a_parameter_write_to_a_voice_scope_control_reaches_every_instance() {
 
 #[test]
 fn a_quantum_rate_write_to_a_voice_scope_control_reaches_every_instance() {
-    // The same fan-out on the quantum-rate path: the sine's amplitude is a smoothed,
-    // quantum-rate control, and doubling it on a four-voice plan doubles every instance,
-    // so the sum is four times the one-voice render of the same two writes. A write that
-    // reached instance 0 alone would leave three instances at the prepared amplitude.
+    // The same fan-out on the quantum-rate path: the sine's amplitude is a quantum-rate
+    // control, and doubling it on a four-voice plan doubles every instance, so the sum is four
+    // times the one-voice render of the same two writes. A write that reached instance 0 alone
+    // would leave three instances at the prepared amplitude.
     let one = admit(&voice(1));
     let four = admit(&voice(4));
     let writes = |plan: &CompiledPlan| {

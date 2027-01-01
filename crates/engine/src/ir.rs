@@ -362,11 +362,11 @@ pub enum IrNodeKind {
     /// in this crate — an unpatched input is silence — and the alternative would be to
     /// invent a level nobody asked for.
     Amplifier,
-    /// Native voice amplifier with quantum-smoothed level (`P05-R001`), pan, and
+    /// Native voice amplifier with a level that moves in a straight line, pan, and
     /// unipolar or bipolar CV (`cv_bipolar`). Unpatched CV is unity.
     VoiceAmplifier {
-        /// Authored linear gain (`>= 0.0`), declared with `Smoothing::Quantum`.
-        level: Amplitude,
+        /// Authored linear gain (`>= 0.0`).
+        level: crate::quantities::Gain,
         /// Constant-power pan, averaged back to the mono output V1 exposes.
         pan: crate::controller::BipolarValue,
         /// When `true`, negative CV passes through (ring modulation); when `false`,
@@ -936,7 +936,7 @@ pub enum IrNodeKind {
         /// Which of the plan's sample maps it plays.
         map: SampleMapRef,
         /// The level it emits at, V1's `level`; quantum-rate and authored.
-        level: Amplitude,
+        level: crate::quantities::Gain,
         /// How much the velocity scales the output: `(1 − s) + s × v`, V1's own.
         velocity_sensitivity: NormalizedValue,
         /// Where in the zone's region a note starts, as a fraction of it; V1's
@@ -955,7 +955,7 @@ pub enum IrNodeKind {
         /// Which of the plan's sample maps it plays.
         map: SampleMapRef,
         /// The level it emits at, V1's `level`; quantum-rate and authored.
-        level: Amplitude,
+        level: crate::quantities::Gain,
         /// How much the velocity scales the output: `(1 − s) + s × v`, V1's own.
         velocity_sensitivity: NormalizedValue,
         /// Where in the zone's region a note starts, as a fraction of it; V1's
@@ -1304,16 +1304,6 @@ pub mod parameters {
     /// parameter for the reason the gate is: one destination, one timing, whichever payload
     /// moved it.
     pub const ENVELOPE_VELOCITY: ParameterId = ParameterId::new(3);
-    /// The envelope's velocity sensitivity (ADR-0059).
-    pub const ENVELOPE_VELOCITY_SENSITIVITY: ParameterId = ParameterId::new(4);
-    /// The envelope's attack in seconds; quantum-rate (`P07-S002`).
-    pub const ENVELOPE_ATTACK: ParameterId = ParameterId::new(5);
-    /// The envelope's decay in seconds.
-    pub const ENVELOPE_DECAY: ParameterId = ParameterId::new(6);
-    /// The envelope's sustain level.
-    pub const ENVELOPE_SUSTAIN: ParameterId = ParameterId::new(7);
-    /// The envelope's release in seconds.
-    pub const ENVELOPE_RELEASE: ParameterId = ParameterId::new(8);
     /// The low-pass filter's corner frequency in hertz; quantum-rate (`P07-S002`).
     pub const FILTER_CUTOFF: ParameterId = ParameterId::new(0);
     /// The low-pass filter's quality factor.
@@ -1332,10 +1322,6 @@ pub mod parameters {
     pub const KEYBOARD_KEY: ParameterId = ParameterId::new(3);
     /// The sampler's velocity destination (ADR-0026).
     pub const SAMPLER_VELOCITY: ParameterId = ParameterId::new(2);
-    /// The sampler's level, V1's `level` (ADR-0026).
-    pub const SAMPLER_LEVEL: ParameterId = ParameterId::new(3);
-    /// The sampler's velocity sensitivity (ADR-0026).
-    pub const SAMPLER_VELOCITY_SENSITIVITY: ParameterId = ParameterId::new(4);
     /// A mix channel's fader, a linear amplitude under the decibel law (`SOUND-INV-031`).
     /// Quantum-rate.
     pub const CHANNEL_FADER: ParameterId = ParameterId::new(0);
@@ -1353,17 +1339,6 @@ pub mod parameters {
     /// A trim's level, a linear amplitude under the decibel law (`SOUND-INV-032`).
     /// Quantum-rate.
     pub const TRIM_LEVEL: ParameterId = ParameterId::new(0);
-    /// A voice amplifier's level, a linear amplitude under the decibel law with
-    /// `Smoothing::Quantum` (`P05-R001`). Quantum-rate.
-    pub const VOICE_AMPLIFIER_LEVEL: ParameterId = ParameterId::new(0);
-    /// A voice amplifier's stereo pan, bipolar in `[-1, 1]`. Quantum-rate.
-    pub const VOICE_AMPLIFIER_PAN: ParameterId = ParameterId::new(1);
-    /// An oscillator's signed linear output gain under `PhysicalLinearAdditive`. Quantum-rate.
-    pub const OSCILLATOR_LEVEL: ParameterId = ParameterId::new(2);
-    /// The cents between an oscillator's lowest and highest unison voice. Quantum-rate.
-    pub const OSCILLATOR_UNISON_DETUNE: ParameterId = ParameterId::new(3);
-    /// A SID oscillator's pulse width as a part of its 12-bit register. Quantum-rate.
-    pub const SID_OSCILLATOR_PULSE_WIDTH: ParameterId = ParameterId::new(2);
     /// A send's level, a linear amplitude under the decibel law (`SOUND-INV-034`).
     /// Quantum-rate.
     pub const SEND_LEVEL: ParameterId = ParameterId::new(0);
@@ -2150,7 +2125,7 @@ impl GraphIr {
         named
     }
 
-    fn slot_bytes(&self, node: &IrNode) -> u64 {
+    pub(crate) fn slot_bytes(&self, node: &IrNode) -> u64 {
         // As `CompiledPlan::needs_parameter_layers`, before there is a plan.
         let previous = |edge: &IrModulation| {
             matches!(
@@ -2645,11 +2620,10 @@ impl GraphIr {
     /// The mutable state bytes this plan's nodes occupy, with the node responsible.
     ///
     /// One state record per scheduled record, plus the parameter slots (`SOUND-INV-023`)
-    /// each node's writable controls need — slot, buffer offset and per-frame buffer — and
-    /// the per-node run table of those buffers (`SOUND-INV-024`): `HOST` admits slots
-    /// through this row rather than as a count of their own, and the renderer allocates
-    /// exactly this much. The attribution stays the node whose state payload is widest; a
-    /// slot belongs to its node and is charged with it.
+    /// each node's writable controls need: `HOST` admits
+    /// slots through this row rather than as a count of their own, and the renderer
+    /// allocates exactly this much. The attribution stays the node whose state payload is
+    /// widest; a slot belongs to its node and is charged with it.
     pub fn mutable_bytes(&self, inserted: u64, rate: SampleRate) -> (PreparedBytes, IrObject) {
         // The attribution walks the payloads; the total is over **state** records, which is
         // what the renderer allocates one of per voice instance (`P06-S001`).
@@ -2662,27 +2636,17 @@ impl GraphIr {
         );
         let records = u64::from(self.state_records(inserted).get());
         let voices = u64::from(self.voice_instances().get());
-        // The slots and buffers of a voice-scope node exist once per instance: voice-local
+        // The slots of a voice-scope node exist once per instance: voice-local
         // parameter state, one row per instance of each control.
         let slots = self.nodes.iter().fold(0_u64, |total, node| {
-            let rate = self.scope_rate(node.scope());
-            let extra = (u64::from(rate.multiplier()) - 1) * crate::render::slot::RAMP_BUFFER_BYTES;
-            let ramped = |control: &crate::node::ControlSpec<'_>| {
-                control.control.as_driven().is_none()
-                    && matches!(control.rate, crate::plan::ControlRate::Quantum)
-            };
-            let quantum_rows = self.controls(node).filter(ramped).count() as u64;
-            let per_instance = self
-                .slot_bytes(node)
-                .saturating_add(quantum_rows.saturating_mul(extra));
             let instances = u64::from(self.scope_voice_instances(node.scope()).get());
-            total.saturating_add(per_instance.saturating_mul(instances))
+            total.saturating_add(self.slot_bytes(node).saturating_mul(instances))
         });
-        // The per-node run table of `SOUND-INV-024`'s buffers: one entry per state record
-        // and a terminator, sized exactly as preparation sizes it.
+        // The per-node run table of the slots: one entry per state record and a
+        // terminator, sized exactly as preparation sizes it.
         let table = records
             .saturating_add(1)
-            .saturating_mul(crate::node::ramp_table_bytes_per_record())
+            .saturating_mul(crate::node::slot_table_bytes_per_record())
             .saturating_add(records.saturating_mul(crate::node::history_table_bytes_per_record()))
             .saturating_add(
                 u64::from(self.scheduled_records(inserted).get())

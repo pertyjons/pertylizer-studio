@@ -801,9 +801,7 @@ impl ParameterValue {
     ///
     /// The one place a parameter value is built from arithmetic rather than from a typed
     /// quantity: `SOUND-INV-023`'s composition runs on the audio thread, where nothing can
-    /// refuse, and a law's exponential can overflow for a modulation sum nothing bounds
-    /// yet. `SOUND-INV-024`'s segment then only ever interpolates between two of these,
-    /// which cannot leave the domain.
+    /// refuse, and a law's exponential can overflow for a modulation sum nothing bounds.
     pub fn saturating(value: f32) -> Self {
         if value.is_nan() {
             Self(0.0)

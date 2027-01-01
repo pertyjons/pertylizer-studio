@@ -495,10 +495,11 @@ fn unison_ratios(voices: OscillatorUnisonCount, cents: f32) -> [f32; MAX_UNISON]
 }
 
 impl PreparedOscillator {
-    /// The unison voices' frequencies relative to the note, spread over `cents`.
-    #[must_use]
-    pub(crate) fn detuned_ratios(&self, cents: f32) -> [f32; MAX_UNISON] {
-        unison_ratios(self.settings.unison_voices, cents)
+    /// What follows from the settings that a source can move.
+    pub(crate) fn derive(&mut self) {
+        let settings = &self.settings;
+        self.unison_detune_ratios =
+            unison_ratios(settings.unison_voices, settings.unison_detune.as_f32());
     }
 
     /// Prepare oscillator tables from validated authored settings and sample rate.
@@ -670,7 +671,7 @@ pub struct OscillatorState {
 
 /// Per-frame modulation and sync inputs for [`OscillatorState::frame`].
 #[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct OscillatorFrameInputs<'a> {
+pub(crate) struct OscillatorFrameInputs {
     /// Combined control + audio FM input sample.
     pub(crate) fm: f32,
     /// Combined control + audio phase-modulation input sample.
@@ -685,10 +686,6 @@ pub(crate) struct OscillatorFrameInputs<'a> {
     pub(crate) sync: f32,
     /// Whether the hard-sync input port is patched.
     pub(crate) sync_connected: bool,
-    /// Resolved quantum-rate linear output gain, or `None` to use `prepared.settings.level`.
-    pub(crate) level: Option<f32>,
-    /// The unison detune now, or `None` to use the authored one.
-    pub(crate) unison_ratios: Option<&'a [f32; MAX_UNISON]>,
     /// Optional per-note pitch articulation (explicit glide override and post-glide vibrato).
     pub(crate) pitch_articulation: Option<crate::articulation::VoicePitchSample>,
 }
@@ -746,9 +743,9 @@ impl OscillatorState {
     pub(crate) fn frame(
         &mut self,
         prepared: &PreparedOscillator,
-        inputs: OscillatorFrameInputs<'_>,
+        inputs: OscillatorFrameInputs,
     ) -> [f32; 4] {
-        let unison_ratios = (inputs.unison_ratios).unwrap_or(&prepared.unison_detune_ratios);
+        let unison_ratios = &prepared.unison_detune_ratios;
         let settings = &prepared.settings;
         let glided_pitch = self.glide.next_sample_articulated(
             self.pitch,
@@ -812,12 +809,7 @@ impl OscillatorState {
 
         // Unison voice 0 phase (`-unison_detune / 2` when `unison_voices > 1`).
         let raw_phase = self.phases[0].as_f32();
-        let raw_level = inputs.level.unwrap_or(prepared.settings.level.as_f32());
-        let level = if raw_level.is_finite() {
-            raw_level
-        } else {
-            0.0
-        };
+        let level = prepared.settings.level.as_f32();
 
         if n == 1 {
             let (sample, next_phase) =
@@ -849,8 +841,6 @@ impl OscillatorState {
     pub(crate) fn render_static_block(
         &mut self,
         prepared: &PreparedOscillator,
-        unison_ratios: &[f32; MAX_UNISON],
-        levels: &[f32],
         mut outputs: OscillatorBlockOutputs<'_>,
     ) {
         let out = &mut *outputs.mono;
@@ -858,7 +848,8 @@ impl OscillatorState {
         let aux_r = &mut outputs.right;
         let aux_phase = &mut outputs.phase;
         let settings = &prepared.settings;
-        let authored_level = settings.level.as_f32();
+        let level = settings.level.as_f32();
+        let unison_ratios = &prepared.unison_detune_ratios;
         let glided_pitch = self.glide.current_hz(self.pitch, prepared.glide);
         let base_hz = (glided_pitch.as_f32() * prepared.pitch_scale).clamp(0.01, 100_000.0);
         let freq_hz = match settings.fm_mode {
@@ -874,16 +865,6 @@ impl OscillatorState {
             let mut phase = self.phases[0];
             for (i, mono_slot) in out.iter_mut().enumerate() {
                 let raw_phase = phase.as_f32();
-                let raw_level = levels
-                    .get(i)
-                    .or(levels.last())
-                    .copied()
-                    .unwrap_or(authored_level);
-                let level = if raw_level.is_finite() {
-                    raw_level
-                } else {
-                    0.0
-                };
                 let sample = prepared.sample_at_dt(freq_hz, dt, phase, 0.0, effective_pw);
                 phase = phase.advance(dt);
                 let val = sample * level;
@@ -916,16 +897,6 @@ impl OscillatorState {
             let gain = prepared.unison_norm_gain;
             for (i, mono_slot) in out.iter_mut().enumerate() {
                 let raw_phase = self.phases[0].as_f32();
-                let raw_level = levels
-                    .get(i)
-                    .or(levels.last())
-                    .copied()
-                    .unwrap_or(authored_level);
-                let level = if raw_level.is_finite() {
-                    raw_level
-                } else {
-                    0.0
-                };
                 let mut left = 0.0_f32;
                 let mut right = 0.0_f32;
                 for j in 0..n {

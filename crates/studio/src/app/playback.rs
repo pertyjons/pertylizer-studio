@@ -197,9 +197,9 @@ impl Controller {
             },
         )?;
         let receiver = state.clone();
-        // Per press: preparation, one cutoff wake, silence, signal, release and end.
+        // Per press: preparation, one live edit, silence, signal, release and end.
         // Wait for the UI's release receipt before retriggering. A previous tail
-        // may still have queued its last cutoff wake and terminal report.
+        // may still have queued its last live edit and terminal report.
         let reports = ui.mailbox(Capacity::new(8)?, move |_, report| receiver.receive(report))?;
         let reset = state.clone();
         let resets = ui.mailbox(Capacity::new(1)?, move |_, ()| {
@@ -241,12 +241,7 @@ impl Controller {
     }
 
     #[cfg(test)]
-    pub(super) fn simulate_preview_rate(&self, rate: perty_core::units::DeviceSampleRate) {
-        self.state.rate.set(rate);
-    }
-
-    #[cfg(test)]
-    pub(super) fn awaiting_cutoff(&self) -> bool {
+    pub(super) fn awaiting_edit(&self) -> bool {
         self.state.waiting.get().is_some()
     }
 

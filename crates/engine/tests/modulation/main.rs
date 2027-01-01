@@ -185,11 +185,10 @@ fn an_override_written_under_an_edge_keeps_the_modulation_in_force() {
 }
 
 #[test]
-fn an_edge_into_a_quantum_rate_parameter_retargets_its_segment_at_the_boundary() {
+fn an_edge_into_a_quantum_rate_parameter_takes_effect_at_the_boundary() {
     // The amplitude is quantum-rate and decibel-additive. Its oracle is the sine alone with
     // a quantum-rate write at every boundary carrying `peak × 10^(6 × v / 20)`, applied at
-    // the boundary as `apply` applies it — so the segment the kernel reads per frame is the
-    // same buffer under both.
+    // the boundary as `apply` applies it — so the kernel reads the same buffer under both.
     let modulator = lfo(LfoWaveform::Sine, 4.0);
     let plan = admit(&modulated(
         ExecutionScope::Global,

@@ -84,7 +84,7 @@ fn native_stereo_reaches_variable_buffers_and_stops_with_a_full_queue()
 -> Result<(), crate::document::Error> {
     use perty_core::{midi::MidiNote, units::DeviceSampleRate};
     use perty_project::identity::InstrumentId;
-    use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+    use perty_render::owned_patch::jobs::audition::{Audition, LiveControls};
 
     let mut song = crate::song::Song::connection_lab()?;
     let cable = song.case.take().ok_or("cable")?.cable;
@@ -102,7 +102,7 @@ fn native_stereo_reaches_variable_buffers_and_stops_with_a_full_queue()
             InstrumentId::try_from(23)?,
             MidiNote::new(69)?,
             rate,
-            CutoffControls::Available,
+            LiveControls::On,
         )?;
         plan.press()?;
         let mut pcm = [0.; 512];

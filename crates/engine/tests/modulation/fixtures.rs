@@ -255,12 +255,18 @@ pub(super) fn driven_filter(
 
 /// A played voice — sine, envelope, amplifier — with an LFO and the edges given into the
 /// envelope, one compiled voice, twelve-tone tuning.
+pub(super) fn envelope_setting(name: &str) -> perty_engine::ir::ParameterId {
+    common::setting(perty_engine::node::NodeKindId::Envelope, name)
+}
+
 pub(super) fn played_envelope(
     attack: f32,
     lfos: &[(NodeId, IrNodeKind)],
     edges: &[(NodeId, perty_engine::ir::ParameterId, ModulationDepth)],
 ) -> CompiledPlan {
     let mut builder = GraphIr::builder()
+        .moves(ENVELOPE, envelope_setting("attack"))
+        .moves(ENVELOPE, envelope_setting("sustain"))
         .node(SOURCE, sine(), ExecutionScope::Voice)
         .node(
             ENVELOPE,

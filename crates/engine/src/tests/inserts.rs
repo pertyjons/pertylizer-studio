@@ -84,7 +84,7 @@ fn a_delays_history_is_charged_as_the_renderer_allocates_it() {
     .expect("stream");
     assert_eq!(
         renderer.slot_bytes_held() as u64
-            + renderer.ramp_table_bytes_held() as u64
+            + renderer.slot_table_bytes_held() as u64
             + renderer.history_bytes_held() as u64
             + u64::from(renderer.prepared_record_count().get())
                 * crate::node::state_bytes_per_node(),
@@ -170,7 +170,7 @@ fn a_voice_scope_delay_keeps_one_line_per_instance() {
     );
     assert_eq!(
         renderer.slot_bytes_held() as u64
-            + renderer.ramp_table_bytes_held() as u64
+            + renderer.slot_table_bytes_held() as u64
             + renderer.history_bytes_held() as u64
             + u64::from(renderer.prepared_record_count().get())
                 * crate::node::state_bytes_per_node(),
@@ -214,7 +214,7 @@ fn delay_impulses_reach_the_authored_frame_and_channel() {
                 inputs,
                 timeline: crate::time::QuantumTimeline::linear(Some(PlanPosition::ZERO)),
                 controls: &[],
-                ramps: &[],
+                slots: &[],
                 history: &mut history,
                 samples: &[],
                 sampler_maps: Default::default(),
@@ -306,7 +306,7 @@ fn limiter_aligns_dry_and_wet_and_preserves_the_stereo_peak_ratio() {
                 inputs,
                 timeline: crate::time::QuantumTimeline::linear(Some(PlanPosition::ZERO)),
                 controls: &[],
-                ramps: &[],
+                slots: &[],
                 history: &mut history,
                 samples: &[],
                 sampler_maps: Default::default(),
@@ -366,7 +366,7 @@ fn render_insert(
                 channels: ChannelLayout::Stereo,
                 timeline: crate::time::QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: &[],
+                slots: &[],
                 history: &mut history,
                 samples: &[],
                 sampler_maps: Default::default(),

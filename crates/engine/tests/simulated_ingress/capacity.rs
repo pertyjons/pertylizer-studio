@@ -159,9 +159,7 @@ impl Fixture {
         )
         .into_plan()
         .unwrap();
-        let slot = plan
-            .resolve_parameter(ENVELOPE, parameters::ENVELOPE_SUSTAIN)
-            .unwrap();
+        let slot = plan.resolve_parameter(ENVELOPE, sustain()).unwrap();
         let block = profile.capabilities().maximum_block_size().as_u64();
         let compiled = ProducerClass::Compiled.share_of(&profile).get();
         let event = |at| {
@@ -278,10 +276,7 @@ fn loaded(profile: HostProfile, releases: bool) {
     // Consume only the initial Q-frame output carry before offering anything.
     // This makes even a 64-frame setup callback actually render its eight notes.
     fixture.render_frames(QUANTUM_FRAMES as usize);
-    let slot = fixture
-        .plan
-        .resolve_parameter(ENVELOPE, parameters::ENVELOPE_SUSTAIN)
-        .unwrap();
+    let slot = fixture.plan.resolve_parameter(ENVELOPE, sustain()).unwrap();
     let note = fixture.plan.resolve_note(ENVELOPE).unwrap();
     let depth = profile
         .limits()

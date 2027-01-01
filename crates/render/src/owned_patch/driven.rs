@@ -7,11 +7,11 @@ use perty_engine::{
 use perty_project::authoring::parameter_domains::{self, DialCurve, current_key};
 
 macro_rules! modules {
-    ($($kind:ident $name:literal)+) => {
+    ($($kind:ident $name:literal $played:ident)+) => {
         /// The module as the parameter table and the engine name it.
         fn kind(node: &NodeDefinition) -> Option<(&'static str, NodeKindId)> {
             Some(match node {
-                $(NodeDefinition::$kind(_) => ($name, NodeKindId::$kind),)+
+                $(NodeDefinition::$kind(_) => ($name, NodeKindId::$played),)+
                 _ => return None,
             })
         }
@@ -69,6 +69,7 @@ pub(super) fn modulation(
         ParameterUnit::NormalizedValue => (ModulationUnit::Normalized, 1.0),
         ParameterUnit::BipolarValue => (ModulationUnit::Bipolar, 1.0),
         ParameterUnit::Gate => (ModulationUnit::Boolean, 1.0),
+        ParameterUnit::LinearAmplitude => (ModulationUnit::Decibels, 24.0),
         // The whole travel of the dial.
         _ => {
             let travel = travel(node, key)?;

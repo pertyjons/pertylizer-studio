@@ -11,7 +11,7 @@ use perty_project::authoring::revision::ProjectRevision;
 use perty_render::owned_patch::jobs::JobError;
 use perty_render::owned_patch::jobs::{
     PatternLoopPlayback,
-    audition::{Audition, CutoffControls},
+    audition::{Audition, LiveControls},
 };
 use std::{
     sync::{
@@ -204,7 +204,7 @@ pub(super) fn run(
                         instrument,
                         note,
                         rate,
-                        CutoffControls::Available,
+                        LiveControls::On,
                     )?;
                     if press.stopped() {
                         return Ok(None);
@@ -311,7 +311,7 @@ fn render(
     if !report(Event::Prepared(
         rate,
         plan.live_targets().cloned().collect(),
-        plan.cutoff_warning().map(str::to_owned),
+        plan.live_warning().map(str::to_owned),
     )) {
         drop(device);
         retire(plan);

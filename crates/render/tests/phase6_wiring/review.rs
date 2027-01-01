@@ -422,7 +422,7 @@ fn round3_review_regressions() {
     // 7. Audition::prepare refuses non-foldable Mod Grids (e.g. two Macro->Master grids) instead
     //    of silently omitting them.
     {
-        use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+        use perty_render::owned_patch::jobs::audition::{Audition, LiveControls};
         let (mut cand, aud_assets) = decode_subtractive();
         let auth = AllocationAuthority::open(cand.allocation.clone());
         let mut batch = auth.begin();
@@ -488,7 +488,7 @@ fn round3_review_regressions() {
                 inst_id,
                 MidiNote::new(60).unwrap(),
                 DeviceSampleRate::DVD_QUALITY,
-                CutoffControls::Disabled,
+                LiveControls::Off,
             )
             .is_ok(),
             "an instrument plays on its own without the grids of the song"

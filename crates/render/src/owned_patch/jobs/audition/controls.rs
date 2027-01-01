@@ -1,15 +1,11 @@
-//! Live parameters and filter cutoff.
+//! Live parameters.
 use super::*;
 
-/// Which filter controls to resolve before the first input.
+/// Whether dials can move the sound while it plays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CutoffControls {
-    /// Render without a live parameter lane.
-    Disabled,
-    /// Play even if some or all filter controls are unavailable.
-    Available,
-    /// Fail preparation unless this exact filter is controllable.
-    Required(NodeId),
+pub enum LiveControls {
+    Off,
+    On,
 }
 
 impl Audition {
@@ -25,7 +21,7 @@ impl Audition {
         self.settings.play(&mut self.stream, prepared)
     }
 
-    pub fn cutoff_warning(&self) -> Option<&str> {
+    pub fn live_warning(&self) -> Option<&str> {
         self.unavailable.as_deref()
     }
 

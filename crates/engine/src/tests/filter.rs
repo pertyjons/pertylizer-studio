@@ -1,9 +1,8 @@
 use crate::compile::{RenderConfig, compile};
 use crate::controller::BipolarValue;
-use crate::diagnostics::{CompileError, PreparationFault};
 use crate::ir::{
     ExecutionScope, GraphIr, IrNodeKind, LfoPolarity, LfoWaveform, ModulationDepth, ModulationUnit,
-    NodeId, NoteProducerDeclaration, PlanDeclarations, PortId, SignalDomain, parameters,
+    NodeId, NoteProducerDeclaration, PlanDeclarations, PortId, SignalDomain,
 };
 use crate::node::kernels::{
     self, ControlIndex, InputBuffer, KEYBOARD_KEY, MAX_INPUTS, NodeIo, NodeState, PreparedNode,
@@ -44,6 +43,7 @@ fn default_settings() -> MultimodeFilterSettings {
 #[test]
 fn filter_overload_preserves_the_held_notes_velocity() {
     let settings = MultimodeFilterSettings {
+        cutoff: Hertz::new(20_000.0).unwrap(),
         resonance: NormalizedValue::FULL,
         velocity_sensitivity: NormalizedValue::FULL,
         ..default_settings()
@@ -55,8 +55,6 @@ fn filter_overload_preserves_the_held_notes_velocity() {
     let mut fresh = state;
     let input = |sample| MultimodeFilterFrameInputs {
         input: sample,
-        cutoff_hz: 20_000.0,
-        resonance: 1.0,
         ..MultimodeFilterFrameInputs::default()
     };
     let mut recovered = false;
@@ -91,8 +89,6 @@ fn sine_gain(settings: MultimodeFilterSettings, freq_hz: f32, amp: f32) -> f32 {
             &prepared,
             MultimodeFilterFrameInputs {
                 input: x,
-                cutoff_hz: settings.cutoff.as_f32(),
-                resonance: settings.resonance.as_f32(),
                 ..MultimodeFilterFrameInputs::default()
             },
         );
@@ -224,8 +220,6 @@ fn all_five_models_are_distinct_fluid_morphs_and_karlsen_screamer_corners_track_
                 &p,
                 MultimodeFilterFrameInputs {
                     input: x,
-                    cutoff_hz: s.cutoff.as_f32(),
-                    resonance: s.resonance.as_f32(),
                     ..MultimodeFilterFrameInputs::default()
                 },
             );
@@ -328,8 +322,6 @@ fn resonance_above_point_ninety_nine_is_accepted_stable_and_sharper_than_point_n
                 &p,
                 MultimodeFilterFrameInputs {
                     input: x,
-                    cutoff_hz: s.cutoff.as_f32(),
-                    resonance: 1.0,
                     ..MultimodeFilterFrameInputs::default()
                 },
             );
@@ -405,8 +397,6 @@ fn key_tracking_drive_cutoff_cv_and_res_cv_affect_response_accurately() {
                 &p,
                 MultimodeFilterFrameInputs {
                     input: x,
-                    cutoff_hz: settings.cutoff.as_f32(),
-                    resonance: settings.resonance.as_f32(),
                     ..MultimodeFilterFrameInputs::default()
                 },
             );
@@ -456,8 +446,6 @@ fn key_tracking_drive_cutoff_cv_and_res_cv_affect_response_accurately() {
                 &p_cv,
                 MultimodeFilterFrameInputs {
                     input: x,
-                    cutoff_hz: cv_s.cutoff.as_f32(),
-                    resonance: cv_s.resonance.as_f32(),
                     cutoff_cv,
                     res_cv,
                     glide_semitones: 0.0,
@@ -488,34 +476,18 @@ fn compiled_multimode_filter_routes_mod_matrix_independently_and_handles_voice_k
         HostProfile::harness(rate, FrameCount::new(512), ChannelLayout::Stereo).expect("profile");
 
     // 1. Preparation refusals by exact field name.
-    let mut bad_cutoff = default_settings();
-    bad_cutoff.cutoff = Hertz::new(22_050.0).unwrap();
-    let bad_ir = GraphIr::builder()
-        .node(
-            NodeId::new(1),
-            IrNodeKind::MultimodeFilter {
-                settings: bad_cutoff,
-            },
-            ExecutionScope::Global,
-        )
-        .node(NodeId::new(2), IrNodeKind::Output, ExecutionScope::Global)
-        .connect(
-            (NodeId::new(1), PortId::FIRST),
-            (NodeId::new(2), PortId::FIRST),
-            SignalDomain::Audio,
-        )
-        .build()
-        .unwrap();
-    let err = compile(&bad_ir, &RenderConfig::new(profile))
-        .into_plan()
-        .unwrap_err();
-    assert!(matches!(
-        err,
-        CompileError::NodeNotPreparable {
-            fault: PreparationFault::InsertRange { field: "cutoff" },
-            ..
-        }
-    ));
+    // A cutoff that the sample rate cannot hold plays at the highest it can.
+    let high = |cutoff| {
+        let mut settings = default_settings();
+        settings.cutoff = Hertz::new(cutoff).unwrap();
+        let prepared = PreparedMultimodeFilter::new(settings, rate).unwrap();
+        let input = MultimodeFilterFrameInputs {
+            input: 0.5,
+            ..MultimodeFilterFrameInputs::default()
+        };
+        MultimodeFilterState::initial().frame(&prepared, input)
+    };
+    assert_eq!(high(22_050.0), high(90_000.0));
 
     let mut bad_drive = default_settings();
     bad_drive.drive = Gain::new(-0.2).unwrap();
@@ -528,8 +500,6 @@ fn compiled_multimode_filter_routes_mod_matrix_independently_and_handles_voice_k
         &prepared,
         MultimodeFilterFrameInputs {
             input: f32::NAN,
-            cutoff_hz: f32::INFINITY,
-            resonance: f32::NAN,
             cutoff_cv: f32::INFINITY,
             res_cv: f32::NEG_INFINITY,
             glide_semitones: 0.0,
@@ -540,8 +510,6 @@ fn compiled_multimode_filter_routes_mod_matrix_independently_and_handles_voice_k
         &prepared,
         MultimodeFilterFrameInputs {
             input: 0.5,
-            cutoff_hz: 1_000.0,
-            resonance: 0.5,
             ..MultimodeFilterFrameInputs::default()
         },
     );
@@ -549,6 +517,9 @@ fn compiled_multimode_filter_routes_mod_matrix_independently_and_handles_voice_k
 
     // 3. Independent Mod Matrix routes: FILTER_CUTOFF alone AND FILTER_RESONANCE alone
     // must each alter rendered audio independently.
+    let moved = |name| {
+        crate::node::driven::parameter(crate::node::NodeKindId::MultimodeFilter, name).unwrap()
+    };
     let render_mod = |mod_cutoff: bool, mod_res: bool| {
         let src = NodeId::new(1);
         let flt = NodeId::new(2);
@@ -604,14 +575,14 @@ fn compiled_multimode_filter_routes_mod_matrix_independently_and_handles_voice_k
         if mod_cutoff {
             builder = builder.modulate(
                 (lfo, PortId::FIRST),
-                (flt, parameters::FILTER_CUTOFF),
+                (flt, moved("cutoff")),
                 ModulationDepth::new(ModulationUnit::Semitones, 24.0).unwrap(),
             );
         }
         if mod_res {
             builder = builder.modulate(
                 (lfo, PortId::FIRST),
-                (flt, parameters::FILTER_RESONANCE),
+                (flt, moved("resonance")),
                 ModulationDepth::new(ModulationUnit::Normalized, 0.5).unwrap(),
             );
         }
@@ -789,7 +760,7 @@ fn compiled_multimode_filter_routes_mod_matrix_independently_and_handles_voice_k
             inputs: inputs_a,
             timeline: QuantumTimeline::linear(None),
             controls: &key_ev,
-            ramps: &[],
+            slots: &[],
             samples: &[],
             scripts: crate::script::ScriptResources::default(),
             history: &mut [],
@@ -820,7 +791,7 @@ fn compiled_multimode_filter_routes_mod_matrix_independently_and_handles_voice_k
             inputs: inputs_reset,
             timeline: QuantumTimeline::linear(None),
             controls: &reset_ev,
-            ramps: &[],
+            slots: &[],
             samples: &[],
             scripts: crate::script::ScriptResources::default(),
             history: &mut [],
@@ -868,8 +839,8 @@ fn static_block_and_cached_coefficients_are_bit_identical_to_per_sample_frame() 
                 let settings = MultimodeFilterSettings {
                     model,
                     mode,
-                    cutoff: Hertz::new(920.0).unwrap(),
-                    resonance: NormalizedValue::new(0.45).unwrap(),
+                    cutoff: Hertz::new(1100.0).unwrap(),
+                    resonance: NormalizedValue::new(0.4).unwrap(),
                     key_tracking: NormalizedValue::new(0.75).unwrap(),
                     drive: crate::quantities::Gain::new(drive).unwrap(),
                     morph: NormalizedValue::new(0.62).unwrap(),
@@ -891,8 +862,6 @@ fn static_block_and_cached_coefficients_are_bit_identical_to_per_sample_frame() 
                         &prepared,
                         MultimodeFilterFrameInputs {
                             input: input[i],
-                            cutoff_hz: 1100.0,
-                            resonance: 0.4,
                             cutoff_cv,
                             res_cv,
                             glide_semitones: 0.0,
@@ -903,12 +872,8 @@ fn static_block_and_cached_coefficients_are_bit_identical_to_per_sample_frame() 
                 let mut blk_out = [0.0_f32; 64];
                 blk_state.render_static_block(
                     &prepared,
-                    crate::voice::filter::StaticFilterControls {
-                        cutoff_hz: 1100.0,
-                        resonance: 0.4,
-                        cutoff_cv,
-                        res_cv,
-                    },
+                    cutoff_cv,
+                    res_cv,
                     Some(&input),
                     &mut blk_out,
                 );

@@ -37,7 +37,7 @@ pub(super) fn cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, HostProf
                 map: SampleMapRef::new(0),
                 pitch_tracking: PitchTracking::Follow,
                 fine_tune: perty_engine::quantities::Cents::ZERO,
-                level: Amplitude::UNITY,
+                level: perty_engine::quantities::Gain::UNITY,
                 velocity_sensitivity: NormalizedValue::FULL,
                 start_offset: NormalizedValue::ZERO,
                 play_mode: SamplerPlayMode::Sustain,

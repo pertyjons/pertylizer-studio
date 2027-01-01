@@ -361,6 +361,7 @@ fn a_declared_control_pairs_its_law_with_its_unit() {
                 ParameterUnit::QualityFactor
                 | ParameterUnit::Seconds
                 | ParameterUnit::Milliseconds
+                | ParameterUnit::Count
                 | ParameterUnit::Decibels => ModulationLaw::PhysicalLinearAdditive,
             };
             assert_eq!(
@@ -371,22 +372,6 @@ fn a_declared_control_pairs_its_law_with_its_unit() {
                 spec.name,
                 spec.default.unit(),
                 spec.law
-            );
-        }
-    }
-
-    // `SOUND-INV-024`: the policy is `None` for a gate and for every sample-positioned
-    // destination, whose timing `SOUND-INV-016` owns — a smoothed gate or pitch would
-    // land somewhere other than its render position.
-    for declared in DECLARED {
-        for spec in declared.controls {
-            let sample_positioned = matches!(spec.rate, ControlRate::Sample)
-                || matches!(spec.default.unit(), ParameterUnit::Gate);
-            assert!(
-                !sample_positioned || spec.smoothing == Smoothing::None,
-                "{}'s {} is sample-positioned and declares smoothing",
-                declared.name,
-                spec.name
             );
         }
     }

@@ -56,10 +56,10 @@ impl AudioBlockMut<'_> {
 }
 
 impl PreparedRenderer {
-    /// Seed every parameter row for an adopted activation.
-    pub(crate) fn seed_for_adoption(&mut self) {
+    /// Forget what the lanes wrote before an adopted activation.
+    pub(crate) fn forget_overrides(&mut self) {
         for slot in &mut self.parameter_slots {
-            slot.seed();
+            slot.forget_override();
         }
     }
 
@@ -196,9 +196,8 @@ impl PreparedRenderer {
             self.diagnostics.count_late_activation();
         }
 
-        // `SOUND-INV-024`: an activation never ramps. The catch-up writes every
-        // prepared target, so every row is seeded.
-        self.seed_for_adoption();
+        // The catch-up writes every prepared target again.
+        self.forget_overrides();
 
         self.adoption_gate_len = 0;
         for index in 0..activation.producers.len() {
@@ -711,13 +710,10 @@ impl PreparedRenderer {
                 if matches!(target.rate, ControlRate::Sample) {
                     return;
                 }
-                // `SOUND-INV-023`: an override-layer write, composed through the slot —
-                // the modulation in force stays in force — and `SOUND-INV-024`: the
-                // resolved value is the slot's new target, which its segment reaches over
-                // the declared policy and the kernel reads per frame from the slot's
-                // buffer. Nothing is written to node state here; the state no longer
-                // carries a quantum-rate control at all. `P06-S001`: the write fans out
-                // over the parameter's group, one row per voice instance.
+                // `SOUND-INV-023`: an override-layer write, composed through the slot,
+                // so the modulation in force stays in force. The kernel reads the result
+                // from the slot or from its record, never from node state. The
+                // write fans out over the parameter's group, one row per voice instance.
                 let rows = target.instances.get() as usize;
                 for row in slot.index()..slot.index().saturating_add(rows) {
                     if let Some(composed) = self.parameter_slots.get_mut(row) {
@@ -1630,31 +1626,9 @@ impl PreparedRenderer {
         }
     }
 
-    /// Render exactly one quantum and append it to the output carry.
-    /// Advance one quantum-rate row's segment into its buffer, `SOUND-INV-024`'s one add per
-    /// frame. A sample-positioned row has no buffer and advances nothing.
-    fn advance_row(&mut self, row: usize) {
-        let Some(target) = self.plan.parameter_targets().get(row) else {
-            return;
-        };
-        let quantum = target.processing_rate.quantum();
-        let Some(offset) = self.ramp_offsets.get(row).copied() else {
-            return;
-        };
-        let (Some(slot), Some(buffer)) = (
-            self.parameter_slots.get_mut(row),
-            self.ramp_buffers
-                .get_mut(offset..offset.saturating_add(quantum)),
-        ) else {
-            return;
-        };
-        slot.advance(buffer);
-    }
-
     /// Compose one modulation edge into its row (`SOUND-INV-027`): the source's first frame
     /// this quantum times the edge's depth, gathered into the row's pending sum; and, on the
-    /// row's last edge, the sum composed under the row's law and the segment advanced. The
-    /// law runs in the slot; nothing here composes.
+    /// row's last edge, the sum composed under the row's law. The law runs in the slot; nothing here composes.
     fn compose_modulation(&mut self, step: crate::plan::ModulationStep) {
         let value = match step.source_ref() {
             crate::plan::ModulationSourceRef::Buffer(buffer) => {
@@ -1689,30 +1663,17 @@ impl PreparedRenderer {
         slot.accumulate(step.depth() * value);
         if step.last() {
             let _ = slot.compose_pending();
-            self.advance_row(step.row());
         }
     }
 
-    /// The modulation pre-pass (`SOUND-INV-027`): every row a modulation does not land on
-    /// advances its segment; the quantum's steal resets are marked per instance; and the
+    /// The modulation pre-pass (`SOUND-INV-027`): the quantum's steal resets are marked per instance; and the
     /// plan's leading operations — the modulation sources' steps and every composition —
-    /// run, each modulated row advancing once its last edge has been composed. `cursor` is
+    /// run. `cursor` is
     /// where this quantum's events begin in the scratch, which the collection that follows
     /// walks from the same place.
     fn render_prepass(&mut self, cursor: usize, timeline: crate::time::QuantumTimeline<'_>) {
         for (values, slot) in self.script_values.iter_mut().zip(&self.parameter_slots) {
             values.automated = slot.automated();
-        }
-        for row in 0..self.parameter_slots.len() {
-            if self.modulated.get(row).copied().unwrap_or(false) {
-                continue;
-            }
-            if let Some(slot) = self.parameter_slots.get_mut(row) {
-                slot.clear_seed_prepass();
-            }
-            if self.ramp_offsets.get(row).copied().unwrap_or(usize::MAX) != usize::MAX {
-                self.advance_row(row);
-            }
         }
 
         // ADR-0058 reaches a modulator here: its instance is reset at the frame the
@@ -2013,13 +1974,22 @@ impl PreparedRenderer {
                     let Some(state) = self.node_states.get_mut(node) else {
                         continue;
                     };
-                    let (Some(ramp_start), Some(ramp_end)) = (
-                        self.ramp_starts.get(node).copied(),
-                        self.ramp_starts.get(node + 1).copied(),
+                    let (Some(slot_start), Some(slot_end)) = (
+                        self.slot_starts.get(node).copied(),
+                        self.slot_starts.get(node + 1).copied(),
                     ) else {
                         continue;
                     };
-                    let ramps = self.ramp_buffers.get(ramp_start..ramp_end).unwrap_or(&[]);
+                    let rows = self.slot_rows.get(slot_start..slot_end).unwrap_or(&[]);
+                    let slots = self
+                        .slot_values
+                        .get_mut(slot_start..slot_end)
+                        .unwrap_or(&mut []);
+                    for (value, slot) in slots.iter_mut().zip(rows) {
+                        if let Some(slot) = self.parameter_slots.get(slot.row) {
+                            *value = slot.current().as_f32();
+                        }
+                    }
                     let Some(history) = self.history.get_mut(node) else {
                         continue;
                     };
@@ -2046,7 +2016,7 @@ impl PreparedRenderer {
                             .with_delay_clock(self.plan.delay_clock.as_deref())
                             .with_pitch_articulation(pitch_art),
                         gates,
-                        ramps,
+                        &*slots,
                         kernels::NodeResources {
                             host_input: self
                                 .input_carry
@@ -2136,7 +2106,7 @@ impl PreparedRenderer {
     ) -> Result<(), RenderError> {
         let quantum = QUANTUM_FRAMES as usize;
 
-        // The main walk: everything after the pre-pass, whose rows were advanced and whose
+        // The main walk: everything after the pre-pass, whose rows were written and whose
         // sources were run by `render_prepass` before this quantum's controls were placed.
         self.walk_ops(
             self.plan.prepass_ops(),

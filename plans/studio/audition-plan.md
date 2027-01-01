@@ -104,18 +104,11 @@ reports the limitation while notes remain playable.
 Run `cargo test --locked -p pertylizer-studio -- audition` for the dial,
 MCP operation, undo, redo, release, revision gap and stale receipt tests.
 
-Classify consecutive committed snapshots at [Document::update](../../crates/studio/src/document.rs),
-including undo and MCP. Only an otherwise identical snapshot with a registered
-cutoff change takes the live path. Resolve authored node and FILTER_CUTOFF
-to a plan-local slot before any rendering or input. Prepare only eligible
-quantum-rate slots within the memory budget and strictly below the session
-share. Report unavailable live controls. Rebuild on other edits or gaps.
-
-Validate finite positive cutoff against the native field domain and below
-Nyquist before publishing Hz. Coalesce versions per generation and slot,
-independent of note capacity. A newer applied version supersedes older pending
-edits. Report cancellations and never acknowledge across plan generations.
-Test a drag flooding updates during release and a stale update after rebuild.
+A committed change of a setting, including undo and MCP, reaches the preview as new settings. Only a
+mix value or a Script value takes the live path. Coalesce versions per generation and target,
+independent of note capacity. A newer applied version supersedes older pending edits. Report
+cancellations and never acknowledge across plan generations. Test a drag flooding updates during
+release and a stale update after rebuild.
 
 ## D1.4 — Connect a device after the headless checks
 

@@ -20,12 +20,12 @@ fn edit_with_confidence() -> TestResult {
         end,
         PointerKind::Release(PointerButton::Primary),
     )?;
-    lab.wait("Hz applied")?;
+    lab.wait_settings()?;
     let edited = lab.snapshot();
     let audio = lab.audio()?;
     assert!(audio != initial_audio, "Cutoff did not affect A4");
     lab.history(undo)?;
-    lab.wait("Cutoff 1200 Hz applied")?;
+    lab.wait_settings()?;
     assert_eq!(lab.snapshot().document(), original.document());
     lab.history(redo)?;
     assert_eq!(lab.snapshot().document(), edited.document());

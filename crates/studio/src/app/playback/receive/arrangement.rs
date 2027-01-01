@@ -79,20 +79,12 @@ impl State {
         };
         self.arrangement_synced_ordinal
             .set(synced_revision.ordinal().as_u64());
-        let nyquist = self.rate.get().as_f32() / 2.0;
         self.drafts.borrow_mut().retain(|target, draft| {
             if !targets.contains(target) {
                 return false;
             }
-            let baseline = live_edit::read_target_value(&installed_snapshot, target)
-                .filter(|val| target.cutoff_node().is_none() || val.as_f32() < nyquist);
-            match baseline {
-                Some(val) => {
-                    draft.restore_value = Some(val);
-                    true
-                }
-                None => false,
-            }
+            draft.restore_value = live_edit::read_target_value(&installed_snapshot, target);
+            draft.restore_value.is_some()
         });
         self.plan.set(Some(installed_snapshot.revision().ordinal()));
         self.running_snapshot.replace(Some(installed_snapshot));

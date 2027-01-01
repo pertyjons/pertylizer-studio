@@ -3,6 +3,7 @@ use super::*;
 use perty_engine::controller::BipolarValue;
 use perty_engine::inserts::ReverbSettings;
 use perty_engine::ir::ParameterId;
+use perty_engine::node::NodeKindId;
 use perty_engine::quantities::{Gain, MidiNote, PitchCents, Semitones, Velocity};
 use perty_engine::voice::{
     AntiAliasMode, EnvelopeShaping, FmMode, OscillatorSettings, OscillatorUnisonCount, SidClock,
@@ -154,15 +155,17 @@ fn rendered(
 #[test]
 fn an_automated_field_is_the_field_authored_at_that_value() {
     let dry = reverb(0.0);
-    let reverb_mix = common::setting(perty_engine::node::NodeKindId::Reverb, "mix");
+    let reverb_mix = common::setting(NodeKindId::Reverb, "mix");
+    let detune = common::setting(NodeKindId::Oscillator, "unison_detune");
+    let pulse_width = common::setting(NodeKindId::SidOscillator, "pw_reg");
     let cases = [
         (
             [(oscillator(0.0), dry), (oscillator(20.0), dry)],
-            (SOURCE, parameters::OSCILLATOR_UNISON_DETUNE, 20.0),
+            (SOURCE, detune, 20.0),
         ),
         (
             [(sid(2048), dry), (sid(819), dry)],
-            (SOURCE, parameters::SID_OSCILLATOR_PULSE_WIDTH, 0.2),
+            (SOURCE, pulse_width, 819.0),
         ),
         (
             [(sid(2048), dry), (sid(2048), reverb(0.6))],

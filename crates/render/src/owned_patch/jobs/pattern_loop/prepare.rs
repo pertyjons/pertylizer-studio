@@ -45,36 +45,8 @@ impl PatternLoopPlayback {
             }
         };
 
-        let max_slots = usize::try_from(
-            host.limits()
-                .events()
-                .shares()
-                .session_event_share()
-                .get()
-                .saturating_sub(1),
-        )
-        .unwrap_or(0);
-        let (mut params, mut missing) = LiveParameterTable::for_audition(
-            snapshot,
-            instance,
-            &graph,
-            rate,
-            None,
-            Some(max_slots),
-        );
-        let param_warning = (!missing.is_empty()).then(|| {
-            missing.sort_unstable();
-            format!(
-                "Live cutoff unavailable for filter IDs {}",
-                missing
-                    .iter()
-                    .map(|id| id.as_u64().to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        });
-
-        let mut param_warning = crate::owned_patch::missing(&graph.dispositions).or(param_warning);
+        let mut params = LiveParameterTable::for_audition(snapshot, instance, &graph, host);
+        let mut param_warning = crate::owned_patch::missing(&graph.dispositions);
         let observation = ObservationMap::for_audition(snapshot, instance, &graph);
 
         let (seq_source, monitor_source) = mint_loop_sources()?;
@@ -92,7 +64,7 @@ impl PatternLoopPlayback {
             && let Err(error) = stream.prepare_parameters(params.slots(), HOST_BYTES)
         {
             params.clear();
-            param_warning = Some(format!("All live cutoffs unavailable: {error}"));
+            param_warning = Some(format!("Live controls unavailable: {error}"));
         }
 
         let quota_cap =

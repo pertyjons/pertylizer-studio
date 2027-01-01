@@ -1,6 +1,6 @@
 use super::*;
 use perty_core::midi::MidiNote;
-use perty_render::owned_patch::jobs::audition::CutoffControls;
+use perty_render::owned_patch::jobs::audition::LiveControls;
 
 /// A short silent capture to play.
 pub(in crate::app) fn excerpt() -> Result<Excerpt, Error> {
@@ -36,15 +36,7 @@ fn observed_channel_keeps_audio_and_marks_overflow() -> Result<(), Error> {
         .find(|i| i.id.as_u64() == 23)
         .ok_or("instrument")?;
     let rate = DeviceSampleRate::DVD_QUALITY;
-    let prepare = || {
-        Audition::prepare(
-            &snapshot,
-            i.id,
-            MidiNote::A4,
-            rate,
-            CutoffControls::Available,
-        )
-    };
+    let prepare = || Audition::prepare(&snapshot, i.id, MidiNote::A4, rate, LiveControls::On);
     let mut plain = prepare()?;
     let mut measured = prepare()?;
     let input = Input {
@@ -199,13 +191,7 @@ fn freeze_keeps_the_view_while_another_note_arrives() -> Result<(), Error> {
         .ok_or("instrument")?;
     let play = |name: &str| -> Result<(), Error> {
         let rate = DeviceSampleRate::DVD_QUALITY;
-        let mut plan = Audition::prepare(
-            &snapshot,
-            i.id,
-            MidiNote::A4,
-            rate,
-            CutoffControls::Available,
-        )?;
+        let mut plan = Audition::prepare(&snapshot, i.id, MidiNote::A4, rate, LiveControls::On)?;
         let clock = input
             .key(
                 &mut plan,
@@ -507,13 +493,7 @@ fn monitor_buttons_drive_the_shared_analyze_frame() -> Result<(), Error> {
     click(&mut ui, "monitor-live")?;
     let rate = DeviceSampleRate::DVD_QUALITY;
     let note = MidiNote::A4;
-    let mut plan = Audition::prepare(
-        &snapshot,
-        instrument.id,
-        note,
-        rate,
-        CutoffControls::Available,
-    )?;
+    let mut plan = Audition::prepare(&snapshot, instrument.id, note, rate, LiveControls::On)?;
     let clock = input
         .key(
             &mut plan,

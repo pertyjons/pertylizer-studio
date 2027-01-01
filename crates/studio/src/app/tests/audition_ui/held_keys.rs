@@ -109,7 +109,7 @@ fn detached_latch(close: bool) -> TestResult {
 fn document_change_and_replacement_retire_the_voice() -> TestResult {
     let mut lab = Lab::open(true)?;
     lab.latch()?;
-    // Quantum-rate envelope release now updates live without retiring the held voice.
+    // The envelope's release changes without retiring the held voice.
     {
         let mut song = lab.session.owner.borrow_mut();
         let revision = song.core.snapshot().revision();
@@ -121,7 +121,7 @@ fn document_change_and_replacement_retire_the_voice() -> TestResult {
         )
         .map_err(app_error)?;
     }
-    lab.wait("release 0.1 applied")?;
+    lab.wait_settings()?;
     assert!(lab.session.audition.held().is_some());
     // A choice changes under the held voice too.
     {
@@ -135,7 +135,7 @@ fn document_change_and_replacement_retire_the_voice() -> TestResult {
         )
         .map_err(app_error)?;
     }
-    lab.wait("Settings · revision")?;
+    lab.wait_settings()?;
     assert!(lab.session.audition.held().is_some());
     replace_document(&mut lab)?;
     lab.stopped()?;
@@ -203,21 +203,13 @@ fn new_press_consumes_cancel_before_the_mailbox_wakes() -> TestResult {
 }
 
 #[test]
-fn a_filter_without_a_live_slot_changes_under_a_held_key() -> TestResult {
+fn an_unconnected_filter_changes_under_a_held_key() -> TestResult {
     let candidate =
         serde_json::from_value(crate::audition_tests::spare_filters().map_err(app_error)?)?;
     let mut lab = Lab::mount(Song::of(candidate).map_err(app_error)?)?;
     lab.latch()?;
-    lab.wait("filter IDs 55, 56")?;
     lab.cutoff("888")?;
-    lab.wait("Cutoff 888 Hz applied")?;
-    assert!(
-        lab.session
-            .audition
-            .status()
-            .get()?
-            .contains("filter IDs 55, 56")
-    );
+    lab.wait_settings()?;
     {
         let mut song = lab.session.owner.borrow_mut();
         let revision = song.core.snapshot().revision();
@@ -229,10 +221,10 @@ fn a_filter_without_a_live_slot_changes_under_a_held_key() -> TestResult {
         )
         .map_err(app_error)?;
     }
-    lab.wait("Cutoff 1001 Hz applied")?;
+    lab.wait_settings()?;
     assert!(lab.session.audition.held().is_some());
     lab.cutoff("784")?;
-    lab.wait("Cutoff 784 Hz applied")
+    lab.wait_settings()
 }
 
 #[test]
@@ -270,7 +262,7 @@ fn routed_keyboard_output() -> TestResult {
     std::thread::sleep(Duration::from_millis(650));
     assert_eq!(lab.revision(), revision);
     Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
-    lab.wait("Cutoff 8000 Hz restored")?;
+    lab.wait("cutoff 8000 restored")?;
     pointer(
         &mut lab.ui,
         end,
@@ -279,7 +271,7 @@ fn routed_keyboard_output() -> TestResult {
     assert_eq!(lab.revision(), revision);
     std::thread::sleep(Duration::from_millis(550));
     lab.cutoff("800")?;
-    lab.wait("Cutoff 800 Hz applied")?;
+    lab.wait_settings()?;
     std::thread::sleep(Duration::from_millis(650));
     lab.click("keyboard-hold")?;
     lab.wait("Released")?;

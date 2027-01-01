@@ -396,9 +396,7 @@ fn bend_tracks_channel_sustain_and_is_inherited_by_new_notes() {
 fn parameter_flood_coalesces_without_spending_release_custody_and_cancels_at_stop() {
     let source = source();
     let plan = plan();
-    let slot = plan
-        .resolve_parameter(ENVELOPE, parameters::ENVELOPE_SUSTAIN)
-        .unwrap();
+    let slot = plan.resolve_parameter(ENVELOPE, sustain()).unwrap();
     let gate = plan.note_targets()[0].parameter;
     let mut live = live(plan, source, 4);
     assert!(
@@ -484,9 +482,7 @@ fn outer_callback_failure_cancels_earlier_quantum_outcomes_and_parameter_version
     )
     .into_plan()
     .unwrap();
-    let slot = plan
-        .resolve_parameter(ENVELOPE, parameters::ENVELOPE_SUSTAIN)
-        .unwrap();
+    let slot = plan.resolve_parameter(ENVELOPE, sustain()).unwrap();
     let note = plan.resolve_note(ENVELOPE).unwrap();
     let mut live = LiveInputStream::prepare(
         plan,
@@ -553,9 +549,7 @@ fn outer_callback_failure_cancels_earlier_quantum_outcomes_and_parameter_version
 fn normal_stop_keeps_parameter_execution_from_an_earlier_quantum_of_the_same_callback() {
     let source = source();
     let plan = plan();
-    let slot = plan
-        .resolve_parameter(ENVELOPE, parameters::ENVELOPE_SUSTAIN)
-        .unwrap();
+    let slot = plan.resolve_parameter(ENVELOPE, sustain()).unwrap();
     let mut live = live(plan, source, 4);
     live.prepare_parameters(&[slot], PreparedBytes::measured(2_000_000))
         .unwrap();

@@ -82,37 +82,11 @@ impl State {
     ) -> Result<(), RuntimeError> {
         self.rate.set(rate);
         // A gesture can begin while device negotiation or preparation is still running.
-        let running = self.running_snapshot.borrow();
-        let mut drafts = self.drafts.borrow_mut();
-        drafts.retain(|target, draft| {
-            if !targets.contains(target) {
-                return false;
-            }
-            if target.cutoff_node().is_some() {
-                let nyquist = rate.as_f32() / 2.0;
-                draft.restore_value = draft
-                    .restore_value
-                    .filter(|val| val.as_f32() < nyquist)
-                    .or_else(|| {
-                        running
-                            .as_ref()
-                            .and_then(|snap| live_edit::read_target_value(snap, target))
-                            .filter(|val| val.as_f32() < nyquist)
-                    });
-                if draft.edit.value.as_f32() >= nyquist {
-                    self.rejected
-                        .borrow_mut()
-                        .insert(target.clone(), (draft.token.clone(), "At or above Nyquist"));
-                    return false;
-                }
-            }
-            draft.restore_value.is_some()
-        });
-        drop(running);
+        (self.drafts.borrow_mut())
+            .retain(|target, draft| targets.contains(target) && draft.restore_value.is_some());
         self.rejected
             .borrow_mut()
             .retain(|target, _| targets.contains(target));
-        drop(drafts);
         self.show_rejections()?;
         self.available.replace(Some(targets));
         self.hold_drafts(press)
@@ -147,13 +121,11 @@ impl State {
         if self.available.borrow().is_none() {
             return;
         }
-        let nyquist = self.rate.get().as_f32() / 2.0;
         self.drafts.borrow_mut().retain(|target, _| {
             let value = live_edit::read_target_value(after, target);
-            let Some(value) = value.filter(|value| {
-                live_edit::read_target_value(before, target) != Some(*value)
-                    && (target.cutoff_node().is_none() || value.as_f32() < nyquist)
-            }) else {
+            let Some(value) =
+                value.filter(|_| live_edit::read_target_value(before, target) != value)
+            else {
                 return true;
             };
             let edit = live_edit::Edit {

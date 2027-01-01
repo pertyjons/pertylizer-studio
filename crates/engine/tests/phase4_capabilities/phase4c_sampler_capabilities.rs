@@ -49,7 +49,7 @@ fn render_note_sampler_stereo_and_mono(
             NodeId::new(1),
             IrNodeKind::NoteSampler {
                 map: SampleMapRef::new(0),
-                level: Amplitude::UNITY,
+                level: perty_engine::quantities::Gain::UNITY,
                 velocity_sensitivity: NormalizedValue::ZERO,
                 start_offset: NormalizedValue::ZERO,
                 play_mode,
@@ -120,7 +120,7 @@ fn render_note_sampler_stereo_and_mono(
             NodeId::new(1),
             IrNodeKind::NoteSampler {
                 map: SampleMapRef::new(0),
-                level: Amplitude::UNITY,
+                level: perty_engine::quantities::Gain::UNITY,
                 velocity_sensitivity: NormalizedValue::ZERO,
                 start_offset: NormalizedValue::ZERO,
                 play_mode,
@@ -472,7 +472,7 @@ fn b4_sampler_loop_crossfade_eliminates_seam_discontinuity_zero_alloc() {
                 NodeId::new(1),
                 IrNodeKind::NoteSampler {
                     map: SampleMapRef::new(0),
-                    level: Amplitude::UNITY,
+                    level: perty_engine::quantities::Gain::UNITY,
                     velocity_sensitivity: NormalizedValue::ZERO,
                     start_offset: NormalizedValue::ZERO,
                     play_mode: SamplerPlayMode::Loop,
@@ -604,7 +604,7 @@ fn b4_sampler_loop_crossfade_eliminates_seam_discontinuity_zero_alloc() {
                 NodeId::new(1),
                 IrNodeKind::NoteSampler {
                     map: SampleMapRef::new(0),
-                    level: Amplitude::UNITY,
+                    level: perty_engine::quantities::Gain::UNITY,
                     velocity_sensitivity: NormalizedValue::ZERO,
                     start_offset: NormalizedValue::new(offset).unwrap(),
                     play_mode: SamplerPlayMode::Loop,
@@ -676,7 +676,7 @@ fn b4_sampler_loop_crossfade_eliminates_seam_discontinuity_zero_alloc() {
                 NodeId::new(1),
                 IrNodeKind::NoteSampler {
                     map: SampleMapRef::new(0),
-                    level: Amplitude::UNITY,
+                    level: perty_engine::quantities::Gain::UNITY,
                     velocity_sensitivity: NormalizedValue::ZERO,
                     start_offset: NormalizedValue::ZERO,
                     play_mode: SamplerPlayMode::Loop,
@@ -784,7 +784,7 @@ fn b4_sampler_loop_crossfade_eliminates_seam_discontinuity_zero_alloc() {
                 NodeId::new(1),
                 IrNodeKind::NoteSampler {
                     map: SampleMapRef::new(0),
-                    level: Amplitude::UNITY,
+                    level: perty_engine::quantities::Gain::UNITY,
                     velocity_sensitivity: NormalizedValue::ZERO,
                     start_offset: NormalizedValue::ZERO,
                     play_mode: SamplerPlayMode::Loop,
@@ -872,7 +872,7 @@ fn b4_sampler_loop_crossfade_eliminates_seam_discontinuity_zero_alloc() {
                     NodeId::new(1),
                     IrNodeKind::NoteSampler {
                         map: SampleMapRef::new(0),
-                        level: Amplitude::UNITY,
+                        level: perty_engine::quantities::Gain::UNITY,
                         velocity_sensitivity: NormalizedValue::ZERO,
                         start_offset: NormalizedValue::ZERO,
                         play_mode: SamplerPlayMode::Loop,
@@ -988,7 +988,7 @@ fn b4_sampler_loop_crossfade_eliminates_seam_discontinuity_zero_alloc() {
                 NodeId::new(1),
                 IrNodeKind::NoteSampler {
                     map: SampleMapRef::new(0),
-                    level: Amplitude::UNITY,
+                    level: perty_engine::quantities::Gain::UNITY,
                     velocity_sensitivity: NormalizedValue::ZERO,
                     start_offset: NormalizedValue::new(frac_offset).unwrap(),
                     play_mode: SamplerPlayMode::Loop,
@@ -1102,7 +1102,7 @@ fn b4_sampler_loop_crossfade_eliminates_seam_discontinuity_zero_alloc() {
                     NodeId::new(1),
                     IrNodeKind::NoteSampler {
                         map: SampleMapRef::new(0),
-                        level: Amplitude::UNITY,
+                        level: perty_engine::quantities::Gain::UNITY,
                         velocity_sensitivity: NormalizedValue::ZERO,
                         start_offset: NormalizedValue::new(start_frame / ramp_len as f32).unwrap(),
                         play_mode: SamplerPlayMode::Loop,

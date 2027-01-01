@@ -54,6 +54,10 @@ pub(super) fn notes_plan() -> (CompiledPlan, AdmittedCompiledStream) {
     use crate::quantities::{HeldNoteCount, MidiNote, NormalizedValue, Seconds, Velocity};
     use crate::schedule::{CompiledPayload, PlanEvent};
     let graph = GraphIr::builder()
+        .moves(
+            NodeId::new(2),
+            crate::node::driven::parameter(crate::node::NodeKindId::Envelope, "sustain").unwrap(),
+        )
         .node(
             NodeId::new(1),
             IrNodeKind::Constant {

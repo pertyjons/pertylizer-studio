@@ -1,5 +1,5 @@
 use super::*;
-use crate::owned_patch::jobs::audition::{Audition, CutoffControls};
+use crate::owned_patch::jobs::audition::{Audition, LiveControls};
 use perty_project::archive::{self, ArchiveLimits, DecodedArchive};
 
 fn song(edit: impl FnOnce(&mut ProjectCandidate)) -> ProjectSnapshot {
@@ -48,7 +48,7 @@ fn a_note_starts_where_an_audition_of_it_starts() {
         request.instrument,
         request.key,
         request.rate,
-        CutoffControls::Disabled,
+        LiveControls::Off,
     )
     .unwrap();
     assert_eq!(note.expected_pitch(), audition.expected_pitch());

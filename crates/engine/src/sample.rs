@@ -33,6 +33,14 @@ pub use perty_core::{
     sampler::{PlayDirection, SamplerPlayMode},
 };
 
+/// The settings of a sampler that every source can move.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SamplerSettings {
+    pub level: Gain,
+    /// How much the velocity scales the level.
+    pub velocity_sensitivity: crate::quantities::NormalizedValue,
+}
+
 /// Plan-owned generic map storage and owner-checked voice cursors.
 pub mod prepared;
 /// FirstMatch selection preparation; the compiler separately admits host limits.

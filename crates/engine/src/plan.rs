@@ -305,6 +305,13 @@ pub enum ControlRate {
     Sample,
 }
 
+impl ControlRate {
+    /// Whether a kernel reads such a control from its slot. A driven one is in its record.
+    pub(crate) const fn is_read_by_kernel(self, control: ControlIndex) -> bool {
+        matches!(self, Self::Quantum) && control.as_driven().is_none()
+    }
+}
+
 /// One delayed modulation capture slot, holding frame 63 from the previous quantum
 /// (`SOUND-INV-027`, ADR-0104 Stage 8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -778,8 +785,8 @@ pub enum ModulationSourceRef {
 /// The source is either a pre-pass buffer (frame 0), a delayed control scalar captured at the
 /// end of the previous quantum (frame 63), or a parameter row's layer; the depth is in the
 /// target law's units; and `last` marks the final edge into the row, after which the row's
-/// accumulated sum is composed under its law and — for a quantum-rate control — its segment
-/// advanced. Rows rather than slots, because a voice-scope target has one row per instance and
+/// accumulated sum is composed under its law and — for a quantum-rate control — written to
+/// its buffer. Rows rather than slots, because a voice-scope target has one row per instance and
 /// each instance reads its own source.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
@@ -1226,8 +1233,6 @@ pub struct ParameterTarget {
     pub law: crate::node::ModulationLaw,
     /// The unit whose clamp follows the law's arithmetic.
     pub unit: crate::node::ParameterUnit,
-    /// How long a new resolved value takes to be reached, `SOUND-INV-024`'s policy.
-    pub smoothing: crate::node::Smoothing,
     /// How many rows this parameter's group holds — one per voice instance of its node, so
     /// `1` for a node outside the voice scope. The addressable [`ParameterSlot`] names the
     /// group's first row; a write fans out over the group, and a note's magnitude lands on
@@ -1245,13 +1250,6 @@ pub struct ParameterTarget {
     /// deciding it. A gate is [`ControlRate::Sample`] however it was addressed, which is
     /// what keeps ADR-0001 from being violable by choosing another payload.
     pub rate: ControlRate,
-}
-
-impl ParameterTarget {
-    /// Whether a kernel reads this value for every frame, from a buffer.
-    pub(crate) const fn is_ramped(&self) -> bool {
-        matches!(self.rate, ControlRate::Quantum) && self.control.as_driven().is_none()
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

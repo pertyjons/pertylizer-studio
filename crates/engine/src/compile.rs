@@ -1887,7 +1887,6 @@ fn lower(
                     control: spec.control,
                     law: spec.law,
                     unit: spec.default.unit(),
-                    smoothing: spec.smoothing,
                     instances: crate::quantities::VoiceCount::measured(
                         u32::try_from(instances).unwrap_or(u32::MAX),
                     ),

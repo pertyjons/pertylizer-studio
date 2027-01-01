@@ -88,11 +88,10 @@ fn prepared_data_is_shared_and_state_is_per_instance() {
         3,
         "each node's record is read by four steps"
     );
-    // Parameter rows: frequency and amplitude on the sine; gate, velocity, velocity
-    // sensitivity, attack, decay, sustain and release on the envelope (`P07-S002`) — nine
-    // controls, four rows each, nine addresses.
-    assert_eq!(plan.parameter_targets().len(), 9 * 4);
-    assert_eq!(plan.parameter_addresses().len(), 9);
+    // Parameter rows: frequency and amplitude on the sine; gate and velocity on the envelope,
+    // whose settings have no place while nothing moves them. Four rows each.
+    assert_eq!(plan.parameter_targets().len(), 4 * 4);
+    assert_eq!(plan.parameter_addresses().len(), 4);
     assert!(
         plan.parameter_targets()
             .iter()
@@ -132,7 +131,7 @@ fn prepared_data_is_shared_and_state_is_per_instance() {
     );
     assert_eq!(
         renderer.slot_bytes_held() as u64
-            + renderer.ramp_table_bytes_held() as u64
+            + renderer.slot_table_bytes_held() as u64
             + renderer.history_bytes_held() as u64
             + node_records as u64 * crate::node::state_bytes_per_node(),
         mutable_four,

@@ -108,34 +108,8 @@ pub enum ParameterUnit {
     Decibels,
     /// A duration in milliseconds.
     Milliseconds,
-}
-
-/// How long a parameter takes to reach a new resolved value — `SOUND-INV-024`'s
-/// smoothing policy, declared per parameter.
-///
-/// ADR-0006 decides the ramp's shape and leaves its duration to the declaration. The policy
-/// is `None` for a gate and for every `ControlRate::Sample` destination, whose timing
-/// `SOUND-INV-016` owns; `a_sample_positioned_control_declares_no_smoothing` holds every
-/// declaration to that. `VoiceAmplifier`'s `level` declares `Smoothing::Quantum`
-/// (`P05-R001`, closed in ADR-0104 Stage 5); oscillator amplitudes, mix channel faders,
-/// filter corner/quality, and envelope times/sustain remain `Smoothing::None`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Smoothing {
-    /// A step: the new value is read on its first frame.
-    None,
-    /// A linear segment over exactly one quantum, ADR-0006's de-zipper length.
-    Quantum,
-}
-
-impl Smoothing {
-    /// The segment length in frames.
-    #[must_use]
-    pub const fn frames(self) -> u32 {
-        match self {
-            Self::None => 0,
-            Self::Quantum => crate::time::QUANTUM_FRAMES,
-        }
-    }
+    /// A whole number, such as what a register holds.
+    Count,
 }
 
 /// How a parameter's layers combine into the one value a kernel reads.
@@ -300,6 +274,8 @@ pub enum ParameterDefault {
     Decibels(crate::quantities::Decibels),
     /// A duration in milliseconds.
     Milliseconds(crate::quantities::Milliseconds),
+    /// A whole number.
+    Count(crate::quantities::ParameterValue),
 }
 
 impl ParameterDefault {
@@ -319,6 +295,7 @@ impl ParameterDefault {
             Self::Seconds(_) => ParameterUnit::Seconds,
             Self::Decibels(_) => ParameterUnit::Decibels,
             Self::Milliseconds(_) => ParameterUnit::Milliseconds,
+            Self::Count(_) => ParameterUnit::Count,
         }
     }
 
@@ -338,6 +315,7 @@ impl ParameterDefault {
             Self::Seconds(value) => value.as_f32(),
             Self::Decibels(value) => value.as_f32(),
             Self::Milliseconds(value) => value.as_f32(),
+            Self::Count(value) => value.as_f32(),
         }
     }
 
@@ -354,7 +332,7 @@ impl ParameterDefault {
             Self::LinearGain(value) => crate::quantities::ParameterValue::from_gain(value),
             Self::Cents(value) => crate::quantities::ParameterValue::from_cents(value),
             Self::NormalizedValue(value) => crate::quantities::ParameterValue::from_level(value),
-            Self::Gate(value) => value,
+            Self::Gate(value) | Self::Count(value) => value,
             Self::QualityFactor(value) => crate::quantities::ParameterValue::from_resonance(value),
             Self::Seconds(value) => crate::quantities::ParameterValue::from_seconds(value),
             Self::Decibels(value) => crate::quantities::ParameterValue::from_decibels(value),
@@ -418,8 +396,6 @@ pub(crate) struct ControlSpec<'a> {
     /// pairing, so a law whose arithmetic is meaningless for the unit — a semitone offset on
     /// a level — cannot be declared by mistake.
     pub(crate) law: ModulationLaw,
-    /// How long it takes to reach a new resolved value — `SOUND-INV-024`'s policy.
-    pub(crate) smoothing: Smoothing,
     /// What the node's state calls it.
     pub(crate) control: ControlIndex,
     /// When moving it takes effect, per ADR-0001.
@@ -445,7 +421,6 @@ impl<'a> ControlSpec<'a> {
             unit: self.default.unit(),
             default: self.default,
             law: self.law,
-            smoothing: self.smoothing,
             rate: self.rate,
             magnitude: self.magnitude,
         }
@@ -815,22 +790,35 @@ fn prepare_filter(
     low_pass(node, cutoff, resonance, rate)
 }
 
-fn validate_envelope_durations(
+/// Prepare either envelope, which differ only in how a note reaches their gate.
+fn prepare_envelope(
     node: NodeId,
-    attack: Seconds,
-    decay: Seconds,
-    release: Seconds,
-    shaping: crate::voice::EnvelopeShaping,
-    rate: SampleRate,
-) -> Result<(), CompileError> {
-    // `EnvelopeTimeScale::new` already enforces finite `> 0.0` at construction.
-    // Each authored segment (after `time_scale`, ADR-0105) has to be a frame count the
-    // counter holds, which is where a plan is refused rather than given a segment that
-    // never advances. The frames themselves are derived by the kernel where a segment
-    // starts, from the duration its slot holds at that frame (`P07-S002`), by the same
-    // arithmetic.
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let (IrNodeKind::Envelope {
+        attack,
+        decay,
+        sustain,
+        release,
+        velocity_sensitivity,
+        shaping,
+    }
+    | IrNodeKind::AuxEnvelope {
+        attack,
+        decay,
+        sustain,
+        release,
+        velocity_sensitivity,
+        shaping,
+    }) = kind
+    else {
+        return Err(declared_for_another_kind(node));
+    };
+    // Each authored segment (after `time_scale`, ADR-0105) has to be a frame count that the
+    // counter of the kernel holds, which converts it by the same arithmetic.
     for duration in [attack, decay, release] {
-        if frames_in_scaled(duration, shaping.time_scale, rate).is_none() {
+        if frames_in_scaled(duration, shaping.time_scale, ctx.rate).is_none() {
             return Err(CompileError::NodeNotPreparable {
                 node,
                 fault: PreparationFault::SegmentTooLong {
@@ -840,64 +828,19 @@ fn validate_envelope_durations(
             });
         }
     }
-    Ok(())
-}
-
-fn prepare_envelope(
-    node: NodeId,
-    kind: IrNodeKind,
-    ctx: &mut PrepareContext<'_>,
-) -> Result<PreparedNode, CompileError> {
-    let rate = ctx.rate;
-    let IrNodeKind::Envelope {
+    let settings = crate::voice::EnvelopeSettings {
         attack,
         decay,
         sustain,
         release,
         velocity_sensitivity,
         shaping,
-    } = kind
-    else {
-        return Err(declared_for_another_kind(node));
     };
-    validate_envelope_durations(node, attack, decay, release, shaping, rate)?;
-    Ok(PreparedNode::Envelope {
-        attack,
-        decay,
-        release,
-        sustain,
-        velocity_sensitivity,
-        shaping,
-        rate: f64::from(rate.as_f32()),
-    })
-}
-
-fn prepare_auxenvelope(
-    node: NodeId,
-    kind: IrNodeKind,
-    ctx: &mut PrepareContext<'_>,
-) -> Result<PreparedNode, CompileError> {
-    let rate = ctx.rate;
-    let IrNodeKind::AuxEnvelope {
-        attack,
-        decay,
-        sustain,
-        release,
-        velocity_sensitivity,
-        shaping,
-    } = kind
-    else {
-        return Err(declared_for_another_kind(node));
-    };
-    validate_envelope_durations(node, attack, decay, release, shaping, rate)?;
-    Ok(PreparedNode::AuxEnvelope {
-        attack,
-        decay,
-        release,
-        sustain,
-        velocity_sensitivity,
-        shaping,
-        rate: f64::from(rate.as_f32()),
+    let rate = f64::from(ctx.rate.as_f32());
+    Ok(if matches!(kind, IrNodeKind::Envelope { .. }) {
+        PreparedNode::Envelope { settings, rate }
+    } else {
+        PreparedNode::AuxEnvelope { settings, rate }
     })
 }
 
@@ -1442,12 +1385,15 @@ fn prepare_sampler(
     ctx.sampler_maps.push(prepared_map);
     let glide = prepare_pitch_glide(node, scope_glide_for_node(node, ctx), ctx.rate)?;
 
+    let settings = crate::sample::SamplerSettings {
+        level,
+        velocity_sensitivity,
+    };
     Ok(if matches!(kind, IrNodeKind::NoteSampler { .. }) {
         PreparedNode::NoteSampler {
             pitch_tracking,
             map,
-            level,
-            velocity_sensitivity,
+            settings,
             start_offset,
             play_mode,
             direction,
@@ -1457,8 +1403,7 @@ fn prepare_sampler(
         PreparedNode::Sampler {
             pitch_tracking,
             map,
-            level,
-            velocity_sensitivity,
+            settings,
             start_offset,
             play_mode,
             direction,
@@ -1853,19 +1798,6 @@ pub(crate) struct NodeDeclaration {
 }
 
 impl NodeDeclaration {
-    /// The bytes the renderer holds for this kind's parameter slots: one `SlotState` and
-    /// one buffer-offset index per control that admits a write, since a not-modulatable
-    /// control compiles to no slot, plus one quantum of control values per such control at
-    /// quantum rate — the buffer a kernel reads its per-frame value from
-    /// (`SOUND-INV-024`). Charged to `mutable_state_bytes` through
-    /// [`slot_payload_bytes`], so the report's figure and preparation's allocation are one
-    /// count; the per-node run table the renderer keeps beside these is charged there too,
-    /// per scheduled record.
-    #[must_use]
-    pub(crate) fn slot_bytes(&self) -> u64 {
-        control_slot_bytes(self.controls.iter().copied())
-    }
-
     /// The descriptor admission reads, derived rather than restated.
     fn descriptor(&self) -> NodeDescriptor<'_> {
         NodeDescriptor {
@@ -1896,7 +1828,6 @@ pub(crate) static SAW: NodeDeclaration = NodeDeclaration {
             name: "frequency",
             default: ParameterDefault::Hertz(crate::quantities::Hertz::A4),
             law: ModulationLaw::SemitoneAdditive,
-            smoothing: Smoothing::None,
             control: kernels::SAW_FREQUENCY,
             rate: ControlRate::Sample,
             magnitude: Some(NoteMagnitude::Pitch),
@@ -1907,7 +1838,6 @@ pub(crate) static SAW: NodeDeclaration = NodeDeclaration {
             name: "amplitude",
             default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
             law: ModulationLaw::DecibelAdditive,
-            smoothing: Smoothing::None,
             control: kernels::SAW_AMPLITUDE,
             rate: ControlRate::Quantum,
             magnitude: None,
@@ -2029,119 +1959,47 @@ const CONTROL_OUT: PortSpec = PortSpec::new(
 /// `SOUND-INV-021`'s velocity destination, and the reason it is the envelope's rather than
 /// an oscillator's: the invariant requires the played node's scope to declare a destination
 /// that **scales** the rendered amplitude, and an envelope's output is what an amplifier
-/// multiplies its audio by. The byte attributions name the kernel's layouts: three segment
-/// lengths and a sustain level prepared; a segment, three levels, a remaining count, the
-/// gate and the velocity kept between quanta.
+/// multiplies its audio by.
 pub(crate) static ENVELOPE: NodeDeclaration = envelope_declaration(
     NodeKindId::Envelope,
     "envelope",
     Some(kernels::ENVELOPE_GATE),
-    &ENVELOPE_PRIMARY_CONTROLS,
-    prepare_envelope,
+    driven::controls!(Envelope: envelope_gate(None), ENVELOPE_VELOCITY),
 );
 static AUX_ENVELOPE: NodeDeclaration = envelope_declaration(
     NodeKindId::AuxEnvelope,
     "aux_envelope",
     None,
-    &ENVELOPE_AUX_CONTROLS,
-    prepare_auxenvelope,
+    driven::controls!(AuxEnvelope: envelope_gate(Some(NoteMagnitude::Trigger)), ENVELOPE_VELOCITY),
 );
-const ENVELOPE_PRIMARY_CONTROLS: [ControlSpec<'static>; 7] = envelope_controls(None);
-const ENVELOPE_AUX_CONTROLS: [ControlSpec<'static>; 7] =
-    envelope_controls(Some(NoteMagnitude::Trigger));
-const fn envelope_controls(gate_magnitude: Option<NoteMagnitude>) -> [ControlSpec<'static>; 7] {
-    [
-        ControlSpec {
-            controller: false,
-            parameter: parameters::ENVELOPE_GATE,
-            name: "gate",
-            default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
-            law: ModulationLaw::ThresholdedBoolean,
-            smoothing: Smoothing::None,
-            control: kernels::ENVELOPE_GATE,
-            rate: ControlRate::Sample,
-            magnitude: gate_magnitude,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::ENVELOPE_VELOCITY,
-            name: "velocity",
-            default: ParameterDefault::NormalizedValue(crate::quantities::NormalizedValue::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::ENVELOPE_VELOCITY,
-            rate: ControlRate::Sample,
-            magnitude: Some(NoteMagnitude::Velocity),
-        },
-        // ADR-0059: how much the velocity scales the level, V1's `vel_sens`. Quantum-rate,
-        // authored, and read per frame by the kernel that computes `1 − s × (1 − v)`.
-        ControlSpec {
-            controller: false,
-            parameter: parameters::ENVELOPE_VELOCITY_SENSITIVITY,
-            name: "velocity_sensitivity",
-            default: ParameterDefault::NormalizedValue(crate::quantities::NormalizedValue::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::ENVELOPE_VELOCITY_SENSITIVITY,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        // `P07-S002`: the segment times and the sustain level as addressable, quantum-rate
-        // controls — V1's automation targets. A time is read where its segment starts, the
-        // sustain where it is held; each is the physical-additive law over seconds or the
-        // normalized law over a level.
-        ControlSpec {
-            controller: false,
-            parameter: parameters::ENVELOPE_ATTACK,
-            name: "attack",
-            default: ParameterDefault::Seconds(Seconds::ZERO),
-            law: ModulationLaw::PhysicalLinearAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::ENVELOPE_ATTACK,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::ENVELOPE_DECAY,
-            name: "decay",
-            default: ParameterDefault::Seconds(Seconds::ZERO),
-            law: ModulationLaw::PhysicalLinearAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::ENVELOPE_DECAY,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::ENVELOPE_SUSTAIN,
-            name: "sustain",
-            default: ParameterDefault::NormalizedValue(crate::quantities::NormalizedValue::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::ENVELOPE_SUSTAIN,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::ENVELOPE_RELEASE,
-            name: "release",
-            default: ParameterDefault::Seconds(Seconds::ZERO),
-            law: ModulationLaw::PhysicalLinearAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::ENVELOPE_RELEASE,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-    ]
+/// The gate, which a note opens directly or through its trigger.
+const fn envelope_gate(magnitude: Option<NoteMagnitude>) -> ControlSpec<'static> {
+    ControlSpec {
+        controller: false,
+        parameter: parameters::ENVELOPE_GATE,
+        name: "gate",
+        default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
+        law: ModulationLaw::ThresholdedBoolean,
+        control: kernels::ENVELOPE_GATE,
+        rate: ControlRate::Sample,
+        magnitude,
+    }
 }
+const ENVELOPE_VELOCITY: ControlSpec<'static> = ControlSpec {
+    controller: false,
+    parameter: parameters::ENVELOPE_VELOCITY,
+    name: "velocity",
+    default: ParameterDefault::NormalizedValue(crate::quantities::NormalizedValue::FULL),
+    law: ModulationLaw::NormalizedAdditive,
+    control: kernels::ENVELOPE_VELOCITY,
+    rate: ControlRate::Sample,
+    magnitude: Some(NoteMagnitude::Velocity),
+};
 const fn envelope_declaration(
     id: NodeKindId,
     name: &'static str,
     note_control: Option<ControlIndex>,
     controls: &'static [ControlSpec<'static>],
-    prepare: PrepareFn,
 ) -> NodeDeclaration {
     NodeDeclaration {
         id,
@@ -2152,17 +2010,9 @@ const fn envelope_declaration(
         in_place_safe: false,
         note_control,
         taps: &[],
-        prepare,
+        prepare: prepare_envelope,
         timing: undeclared_timing,
-        prepared_bytes: size_of::<(
-            Seconds,
-            Seconds,
-            Seconds,
-            NormalizedValue,
-            NormalizedValue,
-            crate::voice::EnvelopeShaping,
-            f64,
-        )>() as u64,
+        prepared_bytes: size_of::<(crate::voice::EnvelopeSettings, f64)>() as u64,
         state_bytes: size_of::<(
             kernels::Segment,
             f32,
@@ -2194,7 +2044,6 @@ pub(crate) static SINE: NodeDeclaration = NodeDeclaration {
             name: "frequency",
             default: ParameterDefault::Hertz(crate::quantities::Hertz::A4),
             law: ModulationLaw::SemitoneAdditive,
-            smoothing: Smoothing::None,
             control: kernels::SINE_FREQUENCY,
             rate: ControlRate::Sample,
             magnitude: Some(NoteMagnitude::Pitch),
@@ -2205,7 +2054,6 @@ pub(crate) static SINE: NodeDeclaration = NodeDeclaration {
             name: "amplitude",
             default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
             law: ModulationLaw::DecibelAdditive,
-            smoothing: Smoothing::None,
             control: kernels::SINE_AMPLITUDE,
             rate: ControlRate::Quantum,
             magnitude: None,
@@ -2244,7 +2092,6 @@ pub(crate) static MOD_WHEEL: NodeDeclaration = NodeDeclaration {
         name: "value",
         default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
         law: ModulationLaw::NormalizedAdditive,
-        smoothing: Smoothing::None,
         control: kernels::SOURCE_VALUE,
         rate: ControlRate::Quantum,
         magnitude: None,
@@ -2269,7 +2116,6 @@ pub(crate) static AFTERTOUCH: NodeDeclaration = NodeDeclaration {
         name: "value",
         default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
         law: ModulationLaw::NormalizedAdditive,
-        smoothing: Smoothing::None,
         control: kernels::SOURCE_VALUE,
         rate: ControlRate::Quantum,
         magnitude: None,
@@ -2294,7 +2140,6 @@ pub(crate) static PITCH_BEND: NodeDeclaration = NodeDeclaration {
         name: "value",
         default: ParameterDefault::BipolarValue(crate::controller::BipolarValue::ZERO),
         law: ModulationLaw::BipolarAdditive,
-        smoothing: Smoothing::None,
         control: kernels::SOURCE_VALUE,
         rate: ControlRate::Quantum,
         magnitude: None,
@@ -2319,7 +2164,6 @@ pub(crate) static MIDI_CC: NodeDeclaration = NodeDeclaration {
         name: "value",
         default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
         law: ModulationLaw::NormalizedAdditive,
-        smoothing: Smoothing::None,
         control: kernels::SOURCE_VALUE,
         rate: ControlRate::Quantum,
         magnitude: None,
@@ -2344,7 +2188,6 @@ pub(crate) static NOTE_VELOCITY: NodeDeclaration = NodeDeclaration {
         name: "value",
         default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
         law: ModulationLaw::NormalizedAdditive,
-        smoothing: Smoothing::None,
         control: kernels::SOURCE_VALUE,
         rate: ControlRate::Quantum,
         magnitude: Some(NoteMagnitude::Source(
@@ -2371,7 +2214,6 @@ pub(crate) static NOTE_NUMBER: NodeDeclaration = NodeDeclaration {
         name: "value",
         default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
         law: ModulationLaw::NormalizedAdditive,
-        smoothing: Smoothing::None,
         control: kernels::SOURCE_VALUE,
         rate: ControlRate::Quantum,
         magnitude: Some(NoteMagnitude::Source(
@@ -2398,7 +2240,6 @@ pub(crate) static POLY_PRESSURE: NodeDeclaration = NodeDeclaration {
         name: "value",
         default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
         law: ModulationLaw::NormalizedAdditive,
-        smoothing: Smoothing::None,
         control: kernels::SOURCE_VALUE,
         rate: ControlRate::Quantum,
         magnitude: Some(NoteMagnitude::Source(
@@ -2425,7 +2266,6 @@ pub(crate) static RELEASE_VELOCITY: NodeDeclaration = NodeDeclaration {
         name: "value",
         default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
         law: ModulationLaw::NormalizedAdditive,
-        smoothing: Smoothing::None,
         control: kernels::SOURCE_VALUE,
         rate: ControlRate::Quantum,
         magnitude: Some(NoteMagnitude::Source(
@@ -2638,7 +2478,6 @@ pub(crate) static FILTER: NodeDeclaration = NodeDeclaration {
             name: "cutoff",
             default: ParameterDefault::Hertz(crate::quantities::Hertz::A4),
             law: ModulationLaw::SemitoneAdditive,
-            smoothing: Smoothing::None,
             control: kernels::FILTER_CUTOFF,
             rate: ControlRate::Quantum,
             magnitude: None,
@@ -2649,7 +2488,6 @@ pub(crate) static FILTER: NodeDeclaration = NodeDeclaration {
             name: "resonance",
             default: ParameterDefault::QualityFactor(Resonance::BUTTERWORTH),
             law: ModulationLaw::PhysicalLinearAdditive,
-            smoothing: Smoothing::None,
             control: kernels::FILTER_RESONANCE,
             rate: ControlRate::Quantum,
             magnitude: None,
@@ -2911,7 +2749,6 @@ pub(crate) static VELOCITY_SCALER: NodeDeclaration = NodeDeclaration {
             name: "velocity",
             default: ParameterDefault::NormalizedValue(crate::quantities::NormalizedValue::FULL),
             law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
             control: kernels::VELOCITY_SCALER_VELOCITY,
             rate: ControlRate::Sample,
             magnitude: Some(NoteMagnitude::Velocity),
@@ -2922,7 +2759,6 @@ pub(crate) static VELOCITY_SCALER: NodeDeclaration = NodeDeclaration {
             name: "sensitivity",
             default: ParameterDefault::NormalizedValue(crate::quantities::NormalizedValue::FULL),
             law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
             control: kernels::VELOCITY_SCALER_SENSITIVITY,
             rate: ControlRate::Quantum,
             magnitude: None,
@@ -2993,7 +2829,6 @@ pub(crate) static CHANNEL: NodeDeclaration = NodeDeclaration {
             name: "fader",
             default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
             law: ModulationLaw::DecibelAdditive,
-            smoothing: Smoothing::None,
             control: kernels::CHANNEL_FADER,
             rate: ControlRate::Quantum,
             magnitude: None,
@@ -3004,7 +2839,6 @@ pub(crate) static CHANNEL: NodeDeclaration = NodeDeclaration {
             name: "pan",
             default: ParameterDefault::BipolarValue(crate::controller::BipolarValue::ZERO),
             law: ModulationLaw::BipolarAdditive,
-            smoothing: Smoothing::None,
             control: kernels::CHANNEL_PAN,
             rate: ControlRate::Quantum,
             magnitude: None,
@@ -3015,7 +2849,6 @@ pub(crate) static CHANNEL: NodeDeclaration = NodeDeclaration {
             name: "mute",
             default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
             law: ModulationLaw::ThresholdedBoolean,
-            smoothing: Smoothing::None,
             control: kernels::CHANNEL_MUTE,
             rate: ControlRate::Sample,
             magnitude: None,
@@ -3105,7 +2938,6 @@ pub(crate) static BALANCE: NodeDeclaration = NodeDeclaration {
             name: "level",
             default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
             law: ModulationLaw::DecibelAdditive,
-            smoothing: Smoothing::None,
             control: kernels::BALANCE_LEVEL,
             rate: ControlRate::Quantum,
             magnitude: None,
@@ -3116,7 +2948,6 @@ pub(crate) static BALANCE: NodeDeclaration = NodeDeclaration {
             name: "pan",
             default: ParameterDefault::BipolarValue(crate::controller::BipolarValue::ZERO),
             law: ModulationLaw::BipolarAdditive,
-            smoothing: Smoothing::None,
             control: kernels::BALANCE_PAN,
             rate: ControlRate::Quantum,
             magnitude: None,
@@ -3127,7 +2958,6 @@ pub(crate) static BALANCE: NodeDeclaration = NodeDeclaration {
             name: "mute",
             default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
             law: ModulationLaw::ThresholdedBoolean,
-            smoothing: Smoothing::None,
             control: kernels::BALANCE_MUTE,
             rate: ControlRate::Sample,
             magnitude: None,
@@ -3162,7 +2992,6 @@ pub(crate) static TRIM: NodeDeclaration = NodeDeclaration {
         name: "level",
         default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
         law: ModulationLaw::DecibelAdditive,
-        smoothing: Smoothing::None,
         control: kernels::TRIM_LEVEL,
         rate: ControlRate::Quantum,
         magnitude: None,
@@ -3188,7 +3017,6 @@ pub(crate) static MASTER_GAIN: NodeDeclaration = NodeDeclaration {
         name: "level",
         default: ParameterDefault::LinearGain(crate::quantities::Gain::UNITY),
         law: ModulationLaw::PhysicalLinearAdditive,
-        smoothing: Smoothing::None,
         control: kernels::TRIM_LEVEL,
         rate: ControlRate::Quantum,
         magnitude: None,
@@ -3226,7 +3054,6 @@ pub(crate) static SEND: NodeDeclaration = NodeDeclaration {
             name: "level",
             default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
             law: ModulationLaw::DecibelAdditive,
-            smoothing: Smoothing::None,
             control: kernels::SEND_LEVEL,
             rate: ControlRate::Quantum,
             magnitude: None,
@@ -3237,7 +3064,6 @@ pub(crate) static SEND: NodeDeclaration = NodeDeclaration {
             name: "mute",
             default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
             law: ModulationLaw::ThresholdedBoolean,
-            smoothing: Smoothing::None,
             control: kernels::SEND_MUTE,
             rate: ControlRate::Sample,
             magnitude: None,
@@ -3273,7 +3099,6 @@ pub(crate) static POST_FADER_SEND: NodeDeclaration = NodeDeclaration {
             name: "fader",
             default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
             law: ModulationLaw::DecibelAdditive,
-            smoothing: Smoothing::None,
             control: kernels::POST_FADER_SEND_FADER,
             rate: ControlRate::Quantum,
             magnitude: None,
@@ -3284,7 +3109,6 @@ pub(crate) static POST_FADER_SEND: NodeDeclaration = NodeDeclaration {
             name: "pan",
             default: ParameterDefault::BipolarValue(crate::controller::BipolarValue::ZERO),
             law: ModulationLaw::BipolarAdditive,
-            smoothing: Smoothing::None,
             control: kernels::POST_FADER_SEND_PAN,
             rate: ControlRate::Quantum,
             magnitude: None,
@@ -3295,7 +3119,6 @@ pub(crate) static POST_FADER_SEND: NodeDeclaration = NodeDeclaration {
             name: "mute",
             default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
             law: ModulationLaw::ThresholdedBoolean,
-            smoothing: Smoothing::None,
             control: kernels::POST_FADER_SEND_MUTE,
             rate: ControlRate::Sample,
             magnitude: None,
@@ -3306,7 +3129,6 @@ pub(crate) static POST_FADER_SEND: NodeDeclaration = NodeDeclaration {
             name: "level",
             default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
             law: ModulationLaw::DecibelAdditive,
-            smoothing: Smoothing::None,
             control: kernels::POST_FADER_SEND_LEVEL,
             rate: ControlRate::Quantum,
             magnitude: None,
@@ -3874,7 +3696,7 @@ fn prepare_reverb(
     if !(0.0..=2.0).contains(&settings.pre_delay.as_f32()) {
         return Err(insert_range(node, "pre_delay"));
     }
-    if settings.low_cut.as_f32() <= 0.0 || settings.low_cut.as_f32() >= ctx.rate.as_f32() * 0.5 {
+    if settings.low_cut.as_f32() <= 0.0 {
         return Err(insert_range(node, "low_cut"));
     }
     Ok(PreparedNode::Reverb {
@@ -3964,19 +3786,13 @@ fn prepare_eq(
     if !(0.05..=32.0).contains(&settings.mid_q.as_f32()) {
         return Err(insert_range(node, "mid_q"));
     }
-    if settings.low_frequency.as_f32() <= 0.0
-        || settings.low_frequency.as_f32() >= ctx.rate.as_f32() * 0.5
-    {
+    if settings.low_frequency.as_f32() <= 0.0 {
         return Err(insert_range(node, "low_frequency"));
     }
-    if settings.mid_frequency.as_f32() <= 0.0
-        || settings.mid_frequency.as_f32() >= ctx.rate.as_f32() * 0.5
-    {
+    if settings.mid_frequency.as_f32() <= 0.0 {
         return Err(insert_range(node, "mid_frequency"));
     }
-    if settings.high_frequency.as_f32() <= 0.0
-        || settings.high_frequency.as_f32() >= ctx.rate.as_f32() * 0.5
-    {
+    if settings.high_frequency.as_f32() <= 0.0 {
         return Err(insert_range(node, "high_frequency"));
     }
     Ok(driven::hot::eq(settings, ctx.rate))
@@ -4709,7 +4525,6 @@ const VOICE_TRIGGER: ControlSpec<'static> = ControlSpec {
     name: "trigger",
     default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
     law: ModulationLaw::ThresholdedBoolean,
-    smoothing: Smoothing::None,
     control: kernels::SAMPLER_TRIGGER,
     rate: ControlRate::Sample,
     magnitude: Some(NoteMagnitude::Trigger),
@@ -4720,7 +4535,6 @@ const VOICE_KEY: ControlSpec<'static> = ControlSpec {
     name: "key_number",
     default: ParameterDefault::NormalizedValue(crate::quantities::NormalizedValue::ZERO),
     law: ModulationLaw::NormalizedAdditive,
-    smoothing: Smoothing::None,
     control: kernels::KEYBOARD_KEY,
     rate: ControlRate::Sample,
     magnitude: Some(NoteMagnitude::KeyNumber),
@@ -4731,7 +4545,6 @@ const VOICE_PITCH: ControlSpec<'static> = ControlSpec {
     name: "pitch",
     default: ParameterDefault::Hertz(crate::quantities::Hertz::ZERO),
     law: ModulationLaw::SemitoneAdditive,
-    smoothing: Smoothing::None,
     control: kernels::SAMPLER_PITCH,
     rate: ControlRate::Sample,
     magnitude: Some(NoteMagnitude::Pitch),
@@ -4742,7 +4555,6 @@ const VOICE_VELOCITY: ControlSpec<'static> = ControlSpec {
     name: "velocity",
     default: ParameterDefault::NormalizedValue(crate::quantities::NormalizedValue::FULL),
     law: ModulationLaw::NormalizedAdditive,
-    smoothing: Smoothing::None,
     control: kernels::SAMPLER_VELOCITY,
     rate: ControlRate::Sample,
     magnitude: Some(NoteMagnitude::Velocity),
@@ -6305,21 +6117,7 @@ static SID_OSCILLATOR: NodeDeclaration = NodeDeclaration {
         AUDIO_OUT,
         SECOND_AUDIO_OUT,
     ],
-    controls: &[
-        VOICE_TRIGGER,
-        VOICE_PITCH,
-        ControlSpec {
-            controller: false,
-            parameter: parameters::SID_OSCILLATOR_PULSE_WIDTH,
-            name: "pulse_width",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::SID_OSCILLATOR_PULSE_WIDTH,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-    ],
+    controls: driven::controls!(SidOscillator: VOICE_TRIGGER, VOICE_PITCH),
     in_place_safe: false,
     note_control: None,
     taps: &[],
@@ -6392,32 +6190,7 @@ static OSCILLATOR: NodeDeclaration = NodeDeclaration {
         THIRD_AUDIO_OUT,
         FOURTH_AUDIO_OUT,
     ],
-    controls: &[
-        VOICE_TRIGGER,
-        VOICE_PITCH,
-        ControlSpec {
-            controller: false,
-            parameter: parameters::OSCILLATOR_LEVEL,
-            name: "level",
-            default: ParameterDefault::LinearGain(crate::quantities::Gain::UNITY),
-            law: ModulationLaw::PhysicalLinearAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::OSCILLATOR_LEVEL,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::OSCILLATOR_UNISON_DETUNE,
-            name: "unison_detune",
-            default: ParameterDefault::Cents(crate::quantities::PitchCents::ZERO),
-            law: ModulationLaw::PhysicalLinearAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::OSCILLATOR_UNISON_DETUNE,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-    ],
+    controls: driven::controls!(Oscillator: VOICE_TRIGGER, VOICE_PITCH),
     in_place_safe: false,
     note_control: None,
     taps: &[],
@@ -6443,32 +6216,7 @@ static MULTIMODE_FILTER: NodeDeclaration = NodeDeclaration {
     name: "multimode_filter",
     kernel: kernels::MULTIMODE_FILTER,
     ports: &[AUDIO_IN, AMPLIFIER_CONTROL_IN, THIRD_CV_IN, AUDIO_OUT],
-    controls: &[
-        ControlSpec {
-            controller: false,
-            parameter: parameters::FILTER_CUTOFF,
-            name: "cutoff",
-            default: ParameterDefault::Hertz(crate::quantities::Hertz::A4),
-            law: ModulationLaw::SemitoneAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::FILTER_CUTOFF,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::FILTER_RESONANCE,
-            name: "resonance",
-            default: ParameterDefault::NormalizedValue(crate::quantities::NormalizedValue::ZERO),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::FILTER_RESONANCE,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        VOICE_KEY,
-        VOICE_VELOCITY,
-    ],
+    controls: driven::controls!(MultimodeFilter: VOICE_KEY, VOICE_VELOCITY),
     in_place_safe: false,
     note_control: None,
     taps: &[],
@@ -6797,90 +6545,35 @@ pub(crate) static LATENCY: NodeDeclaration = NodeDeclaration {
 /// the note's on and off edges, the **pitch** the frequency the scope's tuning resolves,
 /// the **velocity** the note's own. Being a destination on every one of them and the
 /// address of none is what lets it sit beside the envelope that plays the voice without
-/// becoming a second playable node. Two quantum-rate controls are authored and read per
-/// frame: the level, V1's `level`, and the velocity sensitivity. The byte attributions name
+/// becoming a second playable node. The byte attributions name
 /// the kernel's layouts: map slot and common controls, plus a fixed cursor, position,
 /// rate, velocity, playback, fade count and trigger state kept between quanta. The map
 /// header/zone payload is charged separately before lowering. The fixed player also
 /// retains effective pitch so a resolved zone's root can rederive its rate.
-pub(crate) static SAMPLER: NodeDeclaration =
-    sampler_declaration(NodeKindId::Sampler, "sampler", None);
+pub(crate) static SAMPLER: NodeDeclaration = sampler_declaration(
+    NodeKindId::Sampler,
+    "sampler",
+    None,
+    driven::controls!(Sampler: VOICE_TRIGGER, VOICE_PITCH, VOICE_VELOCITY),
+);
 static NOTE_SAMPLER: NodeDeclaration = sampler_declaration(
     NodeKindId::NoteSampler,
     "note_sampler",
     Some(kernels::SAMPLER_TRIGGER),
+    driven::controls!(NoteSampler: VOICE_TRIGGER, VOICE_PITCH, VOICE_VELOCITY),
 );
 const fn sampler_declaration(
     id: NodeKindId,
     name: &'static str,
     note_control: Option<ControlIndex>,
+    controls: &'static [ControlSpec<'static>],
 ) -> NodeDeclaration {
     NodeDeclaration {
         id,
         name,
         kernel: kernels::SAMPLER,
         ports: &[AUDIO_OUT, SECOND_AUDIO_OUT, THIRD_AUDIO_OUT],
-        controls: &[
-            ControlSpec {
-                controller: false,
-                parameter: parameters::SAMPLER_TRIGGER,
-                name: "trigger",
-                default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
-                law: ModulationLaw::ThresholdedBoolean,
-                smoothing: Smoothing::None,
-                control: kernels::SAMPLER_TRIGGER,
-                rate: ControlRate::Sample,
-                magnitude: Some(NoteMagnitude::Trigger),
-            },
-            ControlSpec {
-                controller: false,
-                parameter: parameters::SAMPLER_PITCH,
-                name: "pitch",
-                default: ParameterDefault::Hertz(crate::quantities::Hertz::ZERO),
-                law: ModulationLaw::SemitoneAdditive,
-                smoothing: Smoothing::None,
-                control: kernels::SAMPLER_PITCH,
-                rate: ControlRate::Sample,
-                magnitude: Some(NoteMagnitude::Pitch),
-            },
-            ControlSpec {
-                controller: false,
-                parameter: parameters::SAMPLER_VELOCITY,
-                name: "velocity",
-                default: ParameterDefault::NormalizedValue(
-                    crate::quantities::NormalizedValue::FULL,
-                ),
-                law: ModulationLaw::NormalizedAdditive,
-                smoothing: Smoothing::None,
-                control: kernels::SAMPLER_VELOCITY,
-                rate: ControlRate::Sample,
-                magnitude: Some(NoteMagnitude::Velocity),
-            },
-            ControlSpec {
-                controller: false,
-                parameter: parameters::SAMPLER_LEVEL,
-                name: "level",
-                default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
-                law: ModulationLaw::DecibelAdditive,
-                smoothing: Smoothing::None,
-                control: kernels::SAMPLER_LEVEL,
-                rate: ControlRate::Quantum,
-                magnitude: None,
-            },
-            ControlSpec {
-                controller: false,
-                parameter: parameters::SAMPLER_VELOCITY_SENSITIVITY,
-                name: "velocity_sensitivity",
-                default: ParameterDefault::NormalizedValue(
-                    crate::quantities::NormalizedValue::FULL,
-                ),
-                law: ModulationLaw::NormalizedAdditive,
-                smoothing: Smoothing::None,
-                control: kernels::SAMPLER_VELOCITY_SENSITIVITY,
-                rate: ControlRate::Quantum,
-                magnitude: None,
-            },
-        ],
+        controls,
         in_place_safe: false,
         note_control,
         taps: &[],
@@ -6888,8 +6581,7 @@ const fn sampler_declaration(
         timing: undeclared_timing,
         prepared_bytes: size_of::<(
             crate::sample::prepared::SamplerMapSlot,
-            crate::quantities::Amplitude,
-            NormalizedValue,
+            crate::sample::SamplerSettings,
             NormalizedValue,
             crate::sample::SamplerPlayMode,
             crate::sample::PlayDirection,
@@ -6944,8 +6636,6 @@ pub struct ParameterDescription<'a> {
     pub default: ParameterDefault,
     /// How its layers combine, from ADR-0007's closed set.
     pub law: ModulationLaw,
-    /// How long it takes to reach a new resolved value, from ADR-0006's shape.
-    pub smoothing: Smoothing,
     /// When a change to it takes effect.
     pub rate: ControlRate,
     /// Which note magnitude lands on it, where one does.
@@ -7394,22 +7084,19 @@ pub(crate) fn control_slot_bytes<'a>(controls: impl IntoIterator<Item = ControlS
         .into_iter()
         .filter(|control| control.law.admits_writes());
     writable.fold(0_u64, |total, control| {
-        let buffer = match control.rate {
-            // One value a quantum, and an entry in the list of its node.
-            _ if control.control.as_driven().is_some() => {
-                size_of::<crate::render::DrivenRow>() as u64
-            }
-            ControlRate::Quantum => crate::render::slot::RAMP_BUFFER_BYTES,
+        let row = size_of::<crate::render::SlotRow>() as u64;
+        let read = match control.rate {
+            // An entry in the list of its node, and for a kernel that reads it the value.
+            _ if control.control.as_driven().is_some() => row,
+            ControlRate::Quantum => row + size_of::<f32>() as u64,
             ControlRate::Sample => 0,
         };
-        // The slot, its buffer offset, its buffer, and the one-byte mark that says
-        // whether a modulation edge lands on it (`SOUND-INV-027`), which decides
-        // where in the quantum the slot advances.
+        // The slot, and the one-byte mark that says whether a modulation edge lands on it
+        // (`SOUND-INV-027`).
         total
             .saturating_add(size_of::<crate::render::slot::SlotState>() as u64)
-            .saturating_add(size_of::<usize>() as u64)
             .saturating_add(size_of::<bool>() as u64)
-            .saturating_add(buffer)
+            .saturating_add(read)
     })
 }
 
@@ -7683,20 +7370,6 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
     }) as u64
 }
 
-/// The bytes the renderer holds for one kind's parameter slots — `SOUND-INV-023`'s
-/// composition state, one per control that admits a write, with `SOUND-INV-024`'s
-/// per-frame buffer and its offset.
-///
-/// Beside the state payload rather than inside it, because a slot is not part of the node's
-/// state record: the record bound `a_declared_payload_never_exceeds_the_record_that_holds_it`
-/// holds is over the state alone. `HOST` admits parameter slots through
-/// `mutable_state_bytes` rather than as a count of their own, so
-/// [`crate::ir::GraphIr::mutable_bytes`] sums this with the state payload per node.
-#[must_use]
-pub fn slot_payload_bytes(kind: IrNodeKind) -> u64 {
-    declaration(kind).map_or(0, NodeDeclaration::slot_bytes)
-}
-
 /// The latency, tail and history `kind` declares at `rate` (`SOUND-INV-033`); none for the
 /// output node, which has no declaration.
 pub fn timing_of(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
@@ -7724,11 +7397,11 @@ pub fn history_bytes(kind: IrNodeKind, rate: SampleRate) -> u64 {
 }
 
 /// The bytes the renderer keeps per scheduled record beside its state: the entry of the
-/// per-node run table that hands a kernel its quantum-rate buffers (`SOUND-INV-024`).
+/// per-node run table that hands a kernel its quantum-rate slots.
 /// One `usize` per record plus a terminator, which [`crate::ir::GraphIr::mutable_bytes`]
 /// charges with the records, and as much again for the run of its driven settings.
 #[must_use]
-pub const fn ramp_table_bytes_per_record() -> u64 {
+pub const fn slot_table_bytes_per_record() -> u64 {
     2 * size_of::<usize>() as u64
 }
 
@@ -8000,7 +7673,6 @@ pub(crate) static LANE_GATE: NodeDeclaration = NodeDeclaration {
         name: "lane",
         default: ParameterDefault::NormalizedValue(crate::quantities::NormalizedValue::MIN),
         law: ModulationLaw::NormalizedAdditive,
-        smoothing: Smoothing::None,
         control: kernels::LANE_GATE_LANE,
         rate: ControlRate::Sample,
         magnitude: Some(NoteMagnitude::Lane),
@@ -8047,7 +7719,7 @@ fn prepare_stereovelocityscaler(
     Ok(PreparedNode::VelocityScaler { sensitivity })
 }
 
-/// Native voice amplifier with quantum-smoothed level (`P05-R001`), pan,
+/// Voice amplifier with a level that moves in a straight line (`SOUND-INV-024`), pan,
 /// mono (`in`) or direct stereo (`AMPLIFIER_IN_L`/`AMPLIFIER_IN_R`) audio inputs
 /// (dedicated stereo inputs take precedence over mono `in` at the kernel boundary;
 /// `perty_render` rejects mixed mono+stereo inputs), and unipolar or bipolar CV.
@@ -8089,42 +7761,14 @@ pub(crate) static VOICE_AMPLIFIER: NodeDeclaration = NodeDeclaration {
             ChannelLayout::Mono,
         ),
     ],
-    controls: &[
-        ControlSpec {
-            controller: false,
-            parameter: parameters::VOICE_AMPLIFIER_LEVEL,
-            name: "level",
-            default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
-            law: ModulationLaw::DecibelAdditive,
-            smoothing: Smoothing::Quantum,
-            control: kernels::VOICE_AMPLIFIER_LEVEL,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::VOICE_AMPLIFIER_PAN,
-            name: "pan",
-            default: ParameterDefault::BipolarValue(crate::controller::BipolarValue::ZERO),
-            law: ModulationLaw::BipolarAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::VOICE_AMPLIFIER_PAN,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-    ],
+    controls: driven::hot::controls(NodeKindId::VoiceAmplifier),
     in_place_safe: true,
     note_control: None,
     taps: &[],
     prepare: prepare_voiceamplifier,
     timing: stateless_timing,
-    prepared_bytes: size_of::<(
-        crate::quantities::Amplitude,
-        crate::controller::BipolarValue,
-        [f32; 2],
-        bool,
-    )>() as u64,
-    state_bytes: 0,
+    prepared_bytes: size_of::<(crate::voice::VoiceAmplifierSettings, [f32; 2], bool)>() as u64,
+    state_bytes: size_of::<Option<f32>>() as u64,
 };
 
 fn prepare_voiceamplifier(
@@ -8140,12 +7784,9 @@ fn prepare_voiceamplifier(
     else {
         return Err(declared_for_another_kind(node));
     };
-    let (left, right) = crate::dsp_math::pan_gains(pan.as_f32());
     Ok(PreparedNode::VoiceAmplifier {
-        level,
-        pan,
-        left,
-        right,
+        settings: crate::voice::VoiceAmplifierSettings { level, pan },
+        gains: crate::dsp_math::pan_gains(pan.as_f32()),
         cv_bipolar,
     })
 }

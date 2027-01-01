@@ -14,7 +14,7 @@ MODULES = ROOT / "crates/render/src/owned_patch/driven/modules.rs"
 # What a value is for the engine, by its unit in the project.
 QUANTITIES = {
     "Hz": "Hertz", "dB": "Decibels", "Q": "Resonance", "ms": "Milliseconds",
-    "s": "Seconds",
+    "s": "Seconds", "linear gain": "Gain", "cents": "PitchCents",
 }
 # The kinds of the engine that play a module, where there is more than the one named as it is.
 KINDS = {
@@ -22,6 +22,10 @@ KINDS = {
         "Distortion", "HardClipDistortion", "TubeDistortion", "FoldbackDistortion",
         "BitcrushDistortion", "VariableDistortion",
     ],
+    "amplifier": ["VoiceAmplifier"],
+    "envelope": ["Envelope", "AuxEnvelope"],
+    "filter": ["MultimodeFilter"],
+    "sampler": ["Sampler", "NoteSampler"],
 }
 
 
@@ -96,6 +100,8 @@ def quantity(row):
         return "bool"
     if row["native_unit"] == "ratio":
         return "BipolarValue" if float(row["native_min"]) < 0 else "NormalizedValue"
+    if row["native_unit"] == "integer":
+        return row["authored_type"]
     return QUANTITIES[row["native_unit"]]
 
 
@@ -108,7 +114,8 @@ def generate_driven(rows):
     table, names = [note, "driven! {"], [note, "modules! {"]
     for variant, fields in modules.items():
         kind = "".join(part.capitalize() for part in variant.split("_"))
-        names.append(f'    {kind} "{variant}"')
+        kinds = KINDS.get(variant, [kind])
+        names.append(f'    {kind} "{variant}" {kinds[0]}')
         settings = []
         for index, row in enumerate(fields):
             key = (variant, row["field_path"])
@@ -120,7 +127,7 @@ def generate_driven(rows):
                 raise ValueError(f"{key}: moved_range outside the native range")
             name = row["field_path"].removeprefix("/")
             settings.append(f"        {index} {name}: {quantity(row)}, {low} to {high};")
-        for played in KINDS.get(variant, [kind]):
+        for played in kinds:
             table.extend([f"    {played} {{", *settings, "    }"])
     return ["\n".join(lines + ["}"]) + "\n" for lines in (table, names)]
 

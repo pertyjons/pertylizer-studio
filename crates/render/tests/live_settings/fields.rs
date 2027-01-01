@@ -9,7 +9,7 @@ use perty_project::authoring::{
     parameter_fields::{ParameterOwner, nodes},
 };
 use perty_project::{assets::CanonicalAssets, document::ProjectCandidate};
-use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+use perty_render::owned_patch::jobs::audition::{Audition, LiveControls};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -179,7 +179,7 @@ fn sound(
         instrument,
         MidiNote::new(57)?,
         RATE,
-        CutoffControls::Available,
+        LiveControls::On,
     )?;
     playing.press()?;
     let render = |playing: &mut Audition, frames: usize| {

@@ -118,6 +118,11 @@ impl Lab {
     fn wait(&mut self, text: &str) -> TestResult {
         self.wait_for(text, |_, status| status.contains(text))
     }
+    /// Waits until the sound follows the project as it is now.
+    fn wait_settings(&mut self) -> TestResult {
+        let revision = self.revision().ordinal().as_u64();
+        self.wait(&format!("Settings · revision {revision}"))
+    }
     fn wait_for(&mut self, text: &str, ready: impl Fn(&Session, &str) -> bool) -> TestResult {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
@@ -200,7 +205,7 @@ impl Lab {
             PointerKind::Press(PointerButton::Primary),
         )?;
         pointer(&mut self.ui, end, PointerKind::Move)?;
-        self.wait("Hz preview")?;
+        self.wait("preview · Node")?;
         Ok(end)
     }
 

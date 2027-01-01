@@ -13,7 +13,7 @@ use perty_project::{
     sampling::UnitValue,
 };
 use perty_render::owned_patch::jobs::{
-    ArrangementNote, ArrangementNoteRequest, audition::CutoffControls, needs_arrangement,
+    ArrangementNote, ArrangementNoteRequest, audition::LiveControls, needs_arrangement,
 };
 
 #[derive(Clone, Copy, PartialEq)]
@@ -147,7 +147,7 @@ impl Request {
             self.instrument,
             self.key,
             self.rate,
-            CutoffControls::Disabled,
+            LiveControls::Off,
         )?;
         let (mapped, hz) = plan.expected_pitch();
         let quantum = usize::try_from(perty_engine::time::QUANTUM_FRAMES)?;

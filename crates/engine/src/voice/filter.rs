@@ -68,7 +68,7 @@ fn acid_variable_saturate(x: f32, resonance: f32) -> f32 {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PreparedMultimodeFilter {
     /// Authored filter controls.
-    settings: MultimodeFilterSettings,
+    pub(crate) settings: MultimodeFilterSettings,
     /// Render sample rate.
     rate: SampleRate,
     /// Upper runtime cutoff clamp (`max(20.0, rate * 0.49)`).
@@ -95,7 +95,7 @@ impl PreparedMultimodeFilter {
             return Err("sample rate");
         }
         let cutoff_hz = settings.cutoff.as_f32();
-        if !cutoff_hz.is_finite() || cutoff_hz <= 0.0 || cutoff_hz >= rate_hz * 0.5 {
+        if !cutoff_hz.is_finite() || cutoff_hz <= 0.0 {
             return Err("cutoff");
         }
         let res = settings.resonance.as_f32();
@@ -143,13 +143,6 @@ impl PreparedMultimodeFilter {
         })
     }
 
-    /// Validated authored filter controls.
-    #[inline]
-    #[must_use]
-    pub const fn settings(&self) -> MultimodeFilterSettings {
-        self.settings
-    }
-
     /// Stream sample rate this filter was prepared for.
     #[inline]
     pub const fn rate(&self) -> SampleRate {
@@ -162,10 +155,6 @@ impl PreparedMultimodeFilter {
 pub(crate) struct MultimodeFilterFrameInputs {
     /// Audio input sample.
     pub(crate) input: f32,
-    /// Quantum-rate resolved base cutoff in Hz (includes Mod Matrix / overrides).
-    pub(crate) cutoff_hz: f32,
-    /// Quantum-rate resolved base resonance in `[0, 1]`.
-    pub(crate) resonance: f32,
     /// Direct `cutoff_cv` control port sample.
     pub(crate) cutoff_cv: f32,
     /// Direct `res_cv` control port sample.
@@ -202,15 +191,6 @@ impl Default for MultimodeFilterState {
     fn default() -> Self {
         Self::initial()
     }
-}
-
-/// Constant per-quantum control values for [`MultimodeFilterState::render_static_block`].
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct StaticFilterControls {
-    pub(crate) cutoff_hz: f32,
-    pub(crate) resonance: f32,
-    pub(crate) cutoff_cv: f32,
-    pub(crate) res_cv: f32,
 }
 
 impl MultimodeFilterState {
@@ -307,23 +287,13 @@ impl MultimodeFilterState {
     fn resolve_controls(
         &mut self,
         prepared: &PreparedMultimodeFilter,
-        cutoff_hz: f32,
-        resonance: f32,
         cutoff_cv: f32,
         res_cv: f32,
         glide_semitones: f32,
     ) -> (f32, f32) {
         let settings = &prepared.settings;
-        let base_cutoff = if cutoff_hz.is_finite() && cutoff_hz > 0.0 {
-            cutoff_hz
-        } else {
-            settings.cutoff.as_f32()
-        };
-        let base_res = if resonance.is_finite() {
-            resonance
-        } else {
-            settings.resonance.as_f32()
-        };
+        let base_cutoff = settings.cutoff.as_f32();
+        let base_res = settings.resonance.as_f32();
         let cutoff_cv = if cutoff_cv.is_finite() {
             cutoff_cv
         } else {
@@ -384,8 +354,6 @@ impl MultimodeFilterState {
         };
         let (eff_cutoff, eff_res) = self.resolve_controls(
             prepared,
-            inputs.cutoff_hz,
-            inputs.resonance,
             inputs.cutoff_cv,
             inputs.res_cv,
             inputs.glide_semitones,
@@ -423,24 +391,17 @@ impl MultimodeFilterState {
         }
     }
 
-    /// Bit-exact block render when no controls, CV inputs, or cutoff/resonance ramps vary
-    /// within the quantum.
+    /// Bit-exact block render when no controls or CV inputs vary within the quantum.
     pub(crate) fn render_static_block(
         &mut self,
         prepared: &PreparedMultimodeFilter,
-        controls: StaticFilterControls,
+        cutoff_cv: f32,
+        res_cv: f32,
         src: Option<&[f32]>,
         out: &mut [f32],
     ) {
         let settings = &prepared.settings;
-        let (eff_cutoff, eff_res) = self.resolve_controls(
-            prepared,
-            controls.cutoff_hz,
-            controls.resonance,
-            controls.cutoff_cv,
-            controls.res_cv,
-            0.0,
-        );
+        let (eff_cutoff, eff_res) = self.resolve_controls(prepared, cutoff_cv, res_cv, 0.0);
         let drive = settings.drive.as_f32();
         let rate_hz = prepared.rate.as_f32();
 

@@ -45,7 +45,7 @@ fn ranges(
                 history: &mut history,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: &[],
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),

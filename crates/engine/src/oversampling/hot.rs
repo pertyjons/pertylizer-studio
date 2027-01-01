@@ -20,11 +20,6 @@ impl InstrumentRate {
     pub(crate) const fn quantum(self) -> usize {
         self.factor() * crate::time::QUANTUM_FRAMES as usize
     }
-    pub(crate) fn ramp(self, ramps: &[f32], index: usize) -> &[f32] {
-        let q = self.quantum();
-        let start = index.saturating_mul(q);
-        ramps.get(start..start.saturating_add(q)).unwrap_or(&[])
-    }
 }
 
 // Kaiser-windowed ideal halfbands (beta 11). The center is 0.5. Even

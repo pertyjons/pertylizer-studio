@@ -26,13 +26,12 @@ pub(super) fn check_pitch(
 
 impl Audition {
     /// Does not inspect track assignments or require patterns or placements.
-    /// Each requested filter is resolved against this plan before the first note.
     pub fn prepare(
         snapshot: &ProjectSnapshot,
         instrument: InstrumentId,
         key: MidiNote,
         rate: DeviceSampleRate,
-        controls: CutoffControls,
+        controls: LiveControls,
     ) -> Result<Self, JobError> {
         Self::prepare_with_control_budget(
             snapshot,
@@ -57,7 +56,7 @@ impl Audition {
             instrument,
             None,
             rate,
-            CutoffControls::Available,
+            LiveControls::On,
             HOST_BYTES,
         )?;
         Ok(audition.observation.resolve(target).is_some())
@@ -68,7 +67,7 @@ impl Audition {
         instrument: InstrumentId,
         key: Option<MidiNote>,
         rate: DeviceSampleRate,
-        controls: CutoffControls,
+        controls: LiveControls,
         control_budget: PreparedBytes,
     ) -> Result<Self, JobError> {
         let instance = snapshot
@@ -117,59 +116,12 @@ impl Audition {
                 .ok_or_else(|| preparation("No playable key in the instrument range"))?
         };
         let source = ConnectionGeneration::issue().map_err(preparation)?;
-        let max_slots = usize::try_from(
-            host.limits()
-                .events()
-                .shares()
-                .session_event_share()
-                .get()
-                .saturating_sub(1),
-        )
-        .unwrap_or(0);
-        let (mut params, mut unavailable) = match controls {
-            CutoffControls::Disabled => (LiveParameterTable::empty(rate), None),
-            CutoffControls::Available => {
-                let (table, mut missing) = LiveParameterTable::for_audition(
-                    snapshot,
-                    instance,
-                    &graph,
-                    rate,
-                    None,
-                    Some(max_slots),
-                );
-                let warning = (!missing.is_empty()).then(|| {
-                    missing.sort_unstable();
-                    format!(
-                        "Live cutoff unavailable for filter IDs {}",
-                        missing
-                            .iter()
-                            .map(|id| id.as_u64().to_string())
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    )
-                });
-                (table, warning)
-            }
-            CutoffControls::Required(node) => {
-                let (table, missing) = LiveParameterTable::for_audition(
-                    snapshot,
-                    instance,
-                    &graph,
-                    rate,
-                    Some(node),
-                    Some(max_slots),
-                );
-                if !missing.is_empty() {
-                    return Err(preparation("Filter cutoff unavailable in this patch"));
-                }
-                if table.is_empty() {
-                    return Err(preparation("Cutoff target must be an instrument filter"));
-                }
-                (table, None)
-            }
+        let mut params = match controls {
+            LiveControls::Off => LiveParameterTable::default(),
+            LiveControls::On => LiveParameterTable::for_audition(snapshot, instance, &graph, host),
         };
         let samplers = samplers::resolve(snapshot, instance, &graph, host)?;
-        unavailable = missing(&graph.dispositions).or(unavailable);
+        let mut unavailable = missing(&graph.dispositions);
         let observation = ObservationMap::for_audition(snapshot, instance, &graph);
         let mut stream =
             LiveInputStream::prepare(graph.plan, host, graph.target, &[source], KEYS, HOST_BYTES)
@@ -178,11 +130,8 @@ impl Audition {
         if !params.is_empty() {
             // This atomic admission also checks the strict session share and total host bytes.
             if let Err(error) = stream.prepare_parameters(params.slots(), control_budget) {
-                if controls != CutoffControls::Available {
-                    return Err(preparation(error));
-                }
                 params.clear();
-                unavailable = Some(format!("All live cutoffs unavailable: {error}"));
+                unavailable = Some(format!("Live controls unavailable: {error}"));
             }
         }
         Ok(Self {

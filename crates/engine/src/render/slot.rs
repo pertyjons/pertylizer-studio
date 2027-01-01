@@ -8,49 +8,26 @@
 //! region because it runs on the audio thread — an override write arrives as an event
 //! and is composed where it is applied.
 //!
-//! `SOUND-INV-024`'s segment lives here too, since `P05-S007b`: a resolved value is the
-//! segment's **target**, the slot advances toward it by one add per frame into a buffer the
-//! kernel reads per frame, and the segment's last frame reads exactly the target.
-//! `VoiceAmplifier`'s `level` declares `Smoothing::Quantum` (`P05-R001`, closed in
-//! ADR-0104 Stage 5); other quantum-rate controls declare `Smoothing::None`. The
-//! modulation sum has its producer since `P07-S001`: the
-//! renderer's pre-pass accumulates each edge's `depth × source` into the row through
-//! [`SlotState::accumulate`] and composes the sum through [`SlotState::modulate`] once the
-//! row's last edge has landed (`SOUND-INV-027`).
+//! The renderer's pre-pass gathers the modulation sum: each edge's `depth × source` through
+//! [`SlotState::accumulate`], and [`SlotState::compose_pending`] once the row's last edge has
+//! landed (`SOUND-INV-027`).
 
-use crate::node::{ModulationLaw, ModulationSum, ParameterUnit, Smoothing};
+use crate::node::{ModulationLaw, ModulationSum, ParameterUnit};
 use crate::quantities::ParameterValue;
-use crate::time::QUANTUM_FRAMES;
 
-/// The bytes one quantum-rate slot's control buffer takes: one `f32` per frame of a quantum.
-pub(crate) const RAMP_BUFFER_BYTES: u64 = (QUANTUM_FRAMES as u64) * (size_of::<f32>() as u64);
-
-/// One addressable parameter's layers, law and segment.
+/// One addressable parameter's layers and law.
 ///
 /// `Copy`, because the renderer keeps one per parameter target in a table it indexes on
 /// the audio thread, prepared once. The values keep their types — a validated parameter
 /// value stays one, and the sum is a [`ModulationSum`] — because they persist; only the
-/// law's arithmetic and the segment's add are over raw floats.
+/// law's arithmetic is over raw floats.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub(crate) struct SlotState {
     law: ModulationLaw,
     unit: ParameterUnit,
-    /// The segment length a retarget takes, from the declaration's policy.
-    frames: u32,
-    /// The segment: what the last frame read, where it is going, how far it has to go, and
-    /// the add per frame that takes it there. `remaining == 0` is a step already taken.
+    /// The layers composed, which the kernel reads.
     value: ParameterValue,
-    target: ParameterValue,
-    increment: f32,
-    remaining: u32,
-    /// Set by an adoption and spent by the next write: `SOUND-INV-018`'s catch-up is that
-    /// write for every slot, and an activation never ramps.
-    seed_next: bool,
-    /// Keeps an adoption seed alive into the same boundary's modulation pre-pass so a
-    /// catch-up override write followed by first-quantum modulation composition steps
-    /// cleanly instead of ramping over `frames` (`SOUND-INV-024`).
-    seed_prepass: bool,
     /// The stored base: the value the node was prepared with.
     base: ParameterValue,
     /// The override layer, which replaces the base while present. A caller's
@@ -77,11 +54,6 @@ pub(crate) struct SlotState {
 }
 
 impl SlotState {
-    pub(crate) fn at_rate(mut self, rate: crate::oversampling::InstrumentRate) -> Self {
-        self.frames = self.frames.saturating_mul(u32::from(rate.multiplier()));
-        self
-    }
-
     pub(crate) const fn base(&self) -> ParameterValue {
         self.base
     }
@@ -89,24 +61,12 @@ impl SlotState {
         (self.held.or(self.setting).or(self.override_value)).unwrap_or(self.base)
     }
 
-    /// A slot at rest: base in place, no override, the law's identity as its sum, and the
-    /// segment standing on the base with nothing remaining.
-    pub(crate) fn prepared(
-        law: ModulationLaw,
-        unit: ParameterUnit,
-        smoothing: Smoothing,
-        base: ParameterValue,
-    ) -> Self {
+    /// A slot at rest: base in place, no override, the law's identity as its sum.
+    pub(crate) fn prepared(law: ModulationLaw, unit: ParameterUnit, base: ParameterValue) -> Self {
         let mut slot = Self {
             law,
             unit,
-            frames: smoothing.frames(),
             value: base,
-            target: base,
-            increment: 0.0,
-            remaining: 0,
-            seed_next: false,
-            seed_prepass: false,
             base,
             override_value: None,
             setting: None,
@@ -118,33 +78,30 @@ impl SlotState {
         };
         // Through the same composition every later value takes, so a base outside its
         // law's domain — which admission does not refuse — starts clamped as it will read.
-        let resolved = slot.resolved();
-        slot.value = resolved;
-        slot.target = resolved;
+        let _current = slot.resolve();
         slot
     }
 
-    /// An override-layer write, and the value the kernel reads as a result **now**: the
-    /// segment's current value, which is the new target only under a `None` policy.
+    /// An override-layer write, and the value the kernel reads as a result.
     ///
     /// Replaces the base only — the modulation stays in force, which is the clause an
     /// automated pitch still bends under.
     pub(crate) fn write_override(&mut self, value: ParameterValue) -> ParameterValue {
         self.override_value = Some(value);
         self.setting = None;
-        self.retarget()
+        self.resolve()
     }
 
     /// A value that no timeline wrote, which the next override or [`Self::set_base`] ends.
     pub(crate) fn write_setting(&mut self, value: ParameterValue) -> ParameterValue {
         self.setting = Some(value);
-        self.retarget()
+        self.resolve()
     }
 
     /// A dial in the hand, or `None` when it is let go.
     pub(crate) fn hold(&mut self, value: Option<ParameterValue>) {
         self.held = value;
-        let _current = self.retarget();
+        let _current = self.resolve();
     }
 
     /// Replace the stored base. Automation still masks it.
@@ -152,16 +109,16 @@ impl SlotState {
         self.base = base;
         self.setting = None;
         self.held = None;
-        let _current = self.retarget();
+        let _current = self.resolve();
     }
 
     /// Set or clear the declared controller replacement without changing the override.
     pub(crate) fn control(&mut self, value: Option<ParameterValue>) -> ParameterValue {
         self.controller = value;
-        self.retarget()
+        self.resolve()
     }
 
-    /// Restore both source layers with one retarget, so an adoption's seed is spent once.
+    /// Restore both source layers at once.
     pub(crate) fn restore(
         &mut self,
         override_value: ParameterValue,
@@ -170,94 +127,18 @@ impl SlotState {
         self.override_value = Some(override_value);
         self.setting = None;
         self.controller = controller;
-        self.retarget()
+        self.resolve()
     }
 
-    /// Re-derive the resolved value and make it the segment's target.
-    ///
-    /// ADR-0006: a retarget continues from the **current** value, never from the
-    /// previous target, so a write mid-segment cannot jump. A seeded slot — one an adoption
-    /// marked — takes the value as a step and clears the mark, which is what makes an
-    /// activation's catch-up land in force on its first frame. The add per frame is fixed
-    /// here so the loop's advance is one add.
-    fn retarget(&mut self) -> ParameterValue {
-        let target = self.resolved();
-        let seeded = core::mem::take(&mut self.seed_next);
-        if self.frames == 0 || seeded {
-            self.target = target;
-            self.value = target;
-            self.remaining = 0;
-            self.increment = 0.0;
-        } else if target != self.target {
-            // An unseeded write that actually starts a smoothed ramp (such as ordinary automation
-            // at an activation boundary after catch-up restoration) keeps its declared smoothing
-            // policy and must not be snapped by a lingering adoption pre-pass mark. Redundant
-            // writes leaving the resolved target unchanged preserve the pre-pass mark.
-            self.seed_prepass = false;
-            self.target = target;
-            self.remaining = self.frames;
-            // In `f64`: two legal finite endpoints of opposite sign can be further apart
-            // than `f32` holds, and an overflowed delta would make the first advance
-            // saturate to the target instead of ramping. The per-frame add is narrowed
-            // once the division has brought it back into range; only a one-frame segment
-            // between such endpoints cannot be, and its one frame is the target by rule.
-            let delta = f64::from(target.as_f32()) - f64::from(self.value.as_f32());
-            self.increment = (delta / f64::from(self.frames)) as f32;
-        }
+    /// Compose the layers again.
+    fn resolve(&mut self) -> ParameterValue {
+        self.value = self.resolved();
         self.value
     }
 
-    /// Mark the slot so that its next write is a step: an adoption's catch-up seeds the
-    /// segment with current equal to target and nothing remaining (`SOUND-INV-024`).
     /// What a lane wrote belongs to the place that was left.
-    pub(crate) fn seed(&mut self) {
+    pub(crate) fn forget_override(&mut self) {
         self.override_value = None;
-        self.seed_next = true;
-        self.seed_prepass = true;
-    }
-
-    /// Clear the adoption pre-pass carry once an unmodulated row advances past the boundary.
-    pub(crate) fn clear_seed_prepass(&mut self) {
-        self.seed_prepass = false;
-    }
-
-    /// Advance the segment through one quantum, writing the value each frame reads.
-    ///
-    /// **Before the kernel reads**: frame `k` of a segment of `N` reads
-    /// `start + (target − start) × (k + 1) / N`, as one add per frame, and the segment's
-    /// last frame reads exactly the target rather than the sum's rounding of it — V1's
-    /// own filter convention. Every later frame holds the target. A slot with nothing
-    /// remaining fills its value.
-    pub(crate) fn advance(&mut self, out: &mut [f32]) {
-        if self.remaining == 0 {
-            let value = self.value.as_f32();
-            if let (Some(&first), Some(&last)) = (out.first(), out.last())
-                && first.to_bits() == value.to_bits()
-                && last.to_bits() == value.to_bits()
-            {
-                return;
-            }
-            out.fill(value);
-            return;
-        }
-        for frame in out.iter_mut() {
-            if self.remaining > 0 {
-                self.remaining -= 1;
-                self.value = if self.remaining == 0 {
-                    self.target
-                } else {
-                    ParameterValue::saturating(self.value.as_f32() + self.increment)
-                };
-            }
-            *frame = self.value.as_f32();
-        }
-    }
-
-    /// Override the declared policy with a segment length in frames (test-only seam for
-    /// exercising arbitrary smoothing lengths and direct same-node A/B comparisons).
-    #[cfg(test)]
-    pub(crate) fn smooth_over(&mut self, frames: u32) {
-        self.frames = frames;
     }
 
     /// The modulators' sum, and the value the kernel reads as a result.
@@ -267,7 +148,7 @@ impl SlotState {
     /// [`Self::express`], so a modulator in force survives a note-on.
     pub(crate) fn modulate(&mut self, sum: ModulationSum) -> ParameterValue {
         self.modulation = sum;
-        self.retarget()
+        self.resolve()
     }
 
     /// Gather one edge's contribution — its depth times its source's value, in the law's
@@ -293,28 +174,17 @@ impl SlotState {
 
     /// Compose what this quantum's edges gathered as the modulation sum, and start the next
     /// quantum's gathering from the law's identity.
-    ///
-    /// A sum equal to the one in force retargets nothing: the composition runs every
-    /// quantum, and ADR-0006 restarts a segment from the current value on every
-    /// retarget, so a constant modulator under a smoothing policy would otherwise approach
-    /// its target by halves and never reach it. Under a step policy the two are the same
-    /// value either way.
     pub(crate) fn compose_pending(&mut self) -> ParameterValue {
         let sum = self.pending;
         self.pending = self.law.identity();
-        let prepass_seeded = core::mem::take(&mut self.seed_prepass);
         if sum == self.modulation {
             return self.value;
-        }
-        if prepass_seeded {
-            self.seed_next = true;
         }
         self.modulate(sum)
     }
 
-    /// What the kernel reads on the next frame, without advancing: the segment's current
-    /// value. The pre-pass hands a sample-positioned row's value to the quantum's first
-    /// frame through this (`SOUND-INV-027`).
+    /// What the kernel reads. The pre-pass hands a sample-positioned row's value to the
+    /// quantum's first frame through this (`SOUND-INV-027`).
     pub(crate) const fn current(&self) -> ParameterValue {
         self.value
     }
@@ -323,7 +193,7 @@ impl SlotState {
     /// result. A note-on sets it to the law's identity before it writes its key.
     pub(crate) fn express(&mut self, sum: ModulationSum) -> ParameterValue {
         self.expression = sum;
-        self.retarget()
+        self.resolve()
     }
 
     /// The layers composed: controller, else override, else base; the law; the clamp.
@@ -367,6 +237,7 @@ impl ParameterUnit {
             | Self::LinearGain
             | Self::Cents
             | Self::Gate
+            | Self::Count
             | Self::QualityFactor => value,
         }
     }

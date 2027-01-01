@@ -230,7 +230,7 @@ pub(crate) fn audition_file(
     key: MidiNote,
     output: &Path,
 ) -> Result<(), document::Error> {
-    use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+    use perty_render::owned_patch::jobs::audition::{Audition, LiveControls};
     let song = song::Song::open_native(project)?;
     let snapshot = song.core.snapshot();
     let preview = Audition::prepare(
@@ -238,7 +238,7 @@ pub(crate) fn audition_file(
         instrument,
         key,
         DeviceSampleRate::DVD_QUALITY,
-        CutoffControls::Disabled,
+        LiveControls::Off,
     )?;
     let voices = preview.voices();
     let destination = std::path::absolute(output)?;

@@ -251,7 +251,7 @@ fn compensation_charges_its_stereo_history_and_inserted_record() {
         bytes(&aligned) - bytes(&uncompensated),
         130 * 2 * 4
             + perty_engine::node::state_bytes_per_node()
-            + perty_engine::node::ramp_table_bytes_per_record()
+            + perty_engine::node::slot_table_bytes_per_record()
             + perty_engine::node::history_table_bytes_per_record()
             + perty_engine::node::held_bytes_per_record()
     );

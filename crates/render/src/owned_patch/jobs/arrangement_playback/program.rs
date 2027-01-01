@@ -70,7 +70,7 @@ impl PreparedArrangementProgram {
         if end_frame.as_u64() == 0 {
             return Err(preparation("arrangement has zero frames"));
         }
-        let params = LiveParameterTable::for_program(snapshot, &program, rate);
+        let params = LiveParameterTable::for_program(snapshot, &program);
         let observation = ObservationMap::for_program(snapshot, &program);
         let lfos = GridLfos::for_program(&program);
         let settings = SettingsBase {

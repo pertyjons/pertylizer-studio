@@ -9,6 +9,7 @@ use crate::{
     stream::StreamControl,
     tests::render_allocation::count_allocs,
     time::{FrameCount, PlanPosition, SampleTime, StreamAnchor},
+    validate::PortDirection,
 };
 
 const SOURCE: NodeId = NodeId::new(1);
@@ -31,26 +32,62 @@ fn chain(source: IrNodeKind, subject: IrNodeKind) -> GraphIr {
 fn moving(source: IrNodeKind, subject: IrNodeKind, moved: &[crate::ir::ParameterId]) -> GraphIr {
     let first = PortId::FIRST;
     let mut builder = GraphIr::builder()
+        .tuning(
+            ExecutionScope::Global,
+            crate::tuning::PreparedTuning::equal_temperament().unwrap(),
+        )
         .node(SOURCE, source, ExecutionScope::Global)
         .node(SUBJECT, subject, ExecutionScope::Global)
         .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global);
-    builder = if matches!(subject, IrNodeKind::Lfo { .. }) {
+    let declared = crate::node::descriptor(subject).unwrap();
+    let port = |direction| {
+        let mut ports = declared
+            .ports
+            .iter()
+            .filter(|port| port.direction() == direction);
+        ports
+            .next()
+            .map(|port| ((SUBJECT, port.id()), port.domain()))
+    };
+    if let Some((input, SignalDomain::Audio)) = port(PortDirection::Input) {
+        builder = builder.connect((SOURCE, first), input, SignalDomain::Audio);
+    }
+    let (output, domain) = port(PortDirection::Output).unwrap();
+    builder = if domain == SignalDomain::Control {
         // Heard as the level of the source.
         let control = crate::node::AMPLIFIER_CONTROL;
         builder
             .node(LEVEL, IrNodeKind::Amplifier, ExecutionScope::Global)
             .connect((SOURCE, first), (LEVEL, first), SignalDomain::Audio)
-            .connect((SUBJECT, first), (LEVEL, control), SignalDomain::Control)
+            .connect(output, (LEVEL, control), SignalDomain::Control)
             .connect((LEVEL, first), (OUTPUT, first), SignalDomain::Audio)
     } else {
-        builder
-            .connect((SOURCE, first), (SUBJECT, first), SignalDomain::Audio)
-            .connect((SUBJECT, first), (OUTPUT, first), SignalDomain::Audio)
+        builder.connect(output, (OUTPUT, first), SignalDomain::Audio)
     };
     for parameter in moved {
         builder = builder.moves(SUBJECT, *parameter);
     }
+    if matches!(
+        subject,
+        IrNodeKind::Sampler { .. } | IrNodeKind::NoteSampler { .. }
+    ) {
+        builder = builder.sample(long_sample()).sample_map(whole_keyboard());
+    }
     builder.build().unwrap()
+}
+
+/// A second of a loud wave.
+fn long_sample() -> crate::sample::PreparedSample {
+    let wave = (0..48_000).map(|n| if n % 100 < 50 { 0.8 } else { -0.8 });
+    let rate = SampleRate::new(48_000.0).unwrap();
+    crate::sample::PreparedSample::prepare(wave.collect(), ChannelLayout::Mono, rate).unwrap()
+}
+
+fn whole_keyboard() -> crate::sample::SampleMap {
+    use crate::sample::{PlaybackRegion, SampleFrame, SampleMap, SampleRef, SampleZone};
+    let region = PlaybackRegion::new(SampleFrame::new(0), SampleFrame::new(48_000)).unwrap();
+    let key = crate::quantities::MidiNote::new(60).unwrap();
+    SampleMap::new(vec![SampleZone::new(SampleRef::new(0), key, region)])
 }
 
 /// A sine into the output, and `subject` connected to nothing.
@@ -305,11 +342,10 @@ fn what_a_lane_wrote_does_not_return_after_a_seek() {
     let mut slot = SlotState::prepared(
         ModulationLaw::NormalizedAdditive,
         ParameterUnit::NormalizedValue,
-        Smoothing::None,
         value(0.25),
     );
     let _ = slot.write_override(value(0.8));
-    slot.seed();
+    slot.forget_override();
     let _ = slot.write_setting(value(0.25));
     slot.set_base(value(0.5));
     assert_eq!(slot.automated(), value(0.5));
@@ -405,7 +441,7 @@ fn a_place_starts_from_the_setting_itself() {
         held.change(&moving(sine(), kind, &all));
         assert_eq!(free.render(40), held.render(40), "{kind:?}");
     }
-    assert_eq!(covered, 20);
+    assert_eq!(covered, 28);
 }
 
 /// Every setting of the generated table, thrown from one end of its range to the other.
@@ -414,12 +450,25 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
     let mut covered = 0;
     let mut wrong = Vec::new();
     for mut kind in every_kind() {
-        if let IrNodeKind::Waveshaper { settings } = &mut kind {
-            // The curve that uses every setting.
-            settings.curve = crate::inserts::WaveshaperCurve::Asymmetric;
-        }
-        if let IrNodeKind::Delay { settings, .. } = &mut kind {
-            settings.feedback = NormalizedValue::new(0.5).unwrap();
+        // A variant that uses every setting.
+        match &mut kind {
+            IrNodeKind::Waveshaper { settings } => {
+                settings.curve = crate::inserts::WaveshaperCurve::Asymmetric;
+            }
+            IrNodeKind::Delay { settings, .. } => {
+                settings.feedback = NormalizedValue::new(0.5).unwrap();
+            }
+            IrNodeKind::Envelope { sustain, .. } | IrNodeKind::AuxEnvelope { sustain, .. } => {
+                *sustain = NormalizedValue::new(0.5).unwrap();
+            }
+            IrNodeKind::Oscillator { settings } => {
+                settings.unison_voices = crate::voice::OscillatorUnisonCount::new(3).unwrap();
+            }
+            IrNodeKind::SidOscillator { settings } => {
+                settings.pulse = true;
+                settings.sawtooth = false;
+            }
+            _ => {}
         }
         let Some(declared) = crate::node::descriptor(kind) else {
             continue;
@@ -438,14 +487,21 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
             let _ = (still.render(1), moved.render(1));
             let full = |name| ["mix", "depth", "resonance"].contains(&name);
             let gains = |name: &str| name.ends_with("_gain") || name == "sustain";
-            for other in declared
-                .controls
-                .iter()
-                .filter(|other| other.name != spec.name)
-            {
+            let others = || {
+                declared
+                    .controls
+                    .iter()
+                    .filter(|other| other.name != spec.name)
+            };
+            // What a note starts reads its settings when it starts.
+            let gate = others().find(|other| ["gate", "trigger"].contains(&other.name));
+            for other in others() {
                 let value = match other.name {
+                    "sustain" if gate.is_some() => 0.5,
                     name if full(name) => 1.0,
                     name if gains(name) => 12.0,
+                    "pitch" => 261.625_58,
+                    "velocity" => 0.5,
                     _ => continue,
                 };
                 still.write(other.parameter, true, value);
@@ -456,13 +512,19 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
             for turn in 0..200 {
                 moved.write(spec.parameter, true, if turn % 2 == 0 { 1e9 } else { -1e9 });
                 let _ = still.render(1);
-                for (moved, still) in moved.render(4).iter().zip(still.render(4)) {
-                    peak = peak.max(if moved.is_finite() {
-                        moved.abs()
-                    } else {
-                        f32::MAX
-                    });
-                    distance = distance.max((moved - still).abs());
+                for held in [0.0, 1.0] {
+                    if let Some(gate) = gate {
+                        still.write(gate.parameter, true, held);
+                        moved.write(gate.parameter, true, held);
+                    }
+                    for (moved, still) in moved.render(2).iter().zip(still.render(2)) {
+                        peak = peak.max(if moved.is_finite() {
+                            moved.abs()
+                        } else {
+                            f32::MAX
+                        });
+                        distance = distance.max((moved - still).abs());
+                    }
                 }
             }
             let name = spec.name;
@@ -472,7 +534,7 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(covered, 68);
+    assert_eq!(covered, 89);
 }
 
 #[test]
@@ -610,7 +672,7 @@ fn a_held_dial_sounds_as_if_its_value_were_the_setting_and_lets_go() {
             }
         }
     }
-    assert_eq!(covered, 68);
+    assert_eq!(covered, 89);
 
     let (before, after) = (chain(sine(), eq(440.0)), chain(sine(), eq(3000.0)));
     let mut held = Playing::start(&before);

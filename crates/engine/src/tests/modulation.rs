@@ -1,10 +1,9 @@
-//! `SOUND-INV-027` inside the crate: the LFO kernel's shapes, the pre-pass's reset, and
-//! the one-advance rule, `P07-S001`.
+//! `SOUND-INV-027` inside the crate: the LFO kernel's shapes and the pre-pass's reset.
 //!
 //! In-crate for the reasons `kernel_tests` and `voice_tests` are: a kernel's shape is only
-//! observable by calling it, a modulator's phase after a steal is a state record the public
-//! API does not expose, and the slot's smoothing seam is test-only. `tests/modulation.rs`
-//! holds everything the public API can hold, on rendered bits.
+//! observable by calling it, and a modulator's phase after a steal is a state record the
+//! public API does not expose. `tests/modulation.rs` holds everything the public API can
+//! hold, on rendered bits.
 
 use crate::compile::{RenderConfig, compile};
 use crate::inserts::LfoSettings;
@@ -43,8 +42,6 @@ const OUTPUT: NodeId = NodeId::new(4);
 const LFO: NodeId = NodeId::new(10);
 const SECOND_LFO: NodeId = NodeId::new(11);
 const CONSTANT: NodeId = NodeId::new(20);
-const TRIM: NodeId = NodeId::new(21);
-const MONO: NodeId = NodeId::new(22);
 
 fn prepared(waveform: LfoWaveform, polarity: LfoPolarity, offset: f32) -> PreparedNode {
     PreparedNode::Lfo {
@@ -88,7 +85,7 @@ fn run(
         inputs: [InputBuffer::Unpatched; MAX_INPUTS],
         timeline: crate::time::QuantumTimeline::linear(None),
         controls,
-        ramps: &[],
+        slots: &[],
         samples: &[],
         scripts: crate::script::ScriptResources::default(),
         history: &mut [],
@@ -197,107 +194,6 @@ fn admit(ir: &GraphIr) -> CompiledPlan {
     compile(ir, &RenderConfig::new(profile()))
         .into_plan()
         .expect("the plan fits this profile")
-}
-
-fn constant_source(offset: f32) -> IrNodeKind {
-    IrNodeKind::Lfo {
-        restart_on_assignment: false,
-        waveform: LfoWaveform::Sine,
-        rate: Hertz::ZERO,
-        depth: NormalizedValue::FULL,
-        phase_offset: PhaseOffset::new(offset).expect("in range"),
-        polarity: LfoPolarity::Bipolar,
-        tempo_sync: None,
-        seed: None,
-    }
-}
-
-#[test]
-fn a_modulated_row_advances_once_per_quantum_after_its_composition() {
-    // An LFO at rate zero and a quarter turn is a constant one. Its edge doubles the level of a
-    // trim over a constant one, from a half to one, so the render **is** the segment of that
-    // level, frame for frame. Under a two-quantum segment the first rendered quantum climbs
-    // from a half to three quarters and the second to one; a row advanced both before and
-    // after its composition would reach one by the end of the first.
-    let ir = GraphIr::builder()
-        .node(LFO, constant_source(0.25), ExecutionScope::Global)
-        .node(
-            CONSTANT,
-            IrNodeKind::Constant {
-                level: Amplitude::UNITY,
-            },
-            ExecutionScope::Global,
-        )
-        .node(MONO, IrNodeKind::StereoToMono, ExecutionScope::Global)
-        .node(
-            TRIM,
-            IrNodeKind::Trim {
-                level: Amplitude::new(0.5).expect("finite"),
-            },
-            ExecutionScope::Global,
-        )
-        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
-        .connect(
-            (CONSTANT, PortId::FIRST),
-            (TRIM, PortId::FIRST),
-            SignalDomain::Audio,
-        )
-        .connect(
-            (TRIM, PortId::FIRST),
-            (MONO, PortId::FIRST),
-            SignalDomain::Audio,
-        )
-        .connect(
-            (MONO, PortId::FIRST),
-            (OUTPUT, PortId::FIRST),
-            SignalDomain::Audio,
-        )
-        .modulate(
-            (LFO, PortId::FIRST),
-            (TRIM, parameters::TRIM_LEVEL),
-            ModulationDepth::new(ModulationUnit::Decibels, 20.0 * 2.0_f32.log10()).expect("finite"),
-        )
-        .build()
-        .expect("a readable plan");
-    let plan = admit(&ir);
-    let level = plan
-        .resolve_parameter(TRIM, parameters::TRIM_LEVEL)
-        .expect("a trim declares a level");
-    let (_control, mut renderer) =
-        StreamControl::open(plan.clone(), ORIGIN).expect("the stream opens");
-    renderer.smooth_over(level, 2 * QUANTUM_FRAMES);
-    let mut out = vec![0.0_f32; 4 * Q];
-    let block = AudioBlockMut::new(&mut out, 4 * Q, ChannelLayout::Mono).expect("a mono block");
-    crate::render::Renderer::render(&mut renderer, block, crate::render::TimedEvents::EMPTY)
-        .expect("renders");
-    // Output quantum `n + 1` is engine quantum `n`: the primed quantum is silence.
-    assert!(out[..Q].iter().all(|s| *s == 0.0));
-    let first = &out[Q..2 * Q];
-    let second = &out[2 * Q..3 * Q];
-    let third = &out[3 * Q..];
-    for k in 0..Q {
-        let want = 0.5 + 0.5 * (k + 1) as f32 / (2 * Q) as f32;
-        assert!(
-            (first[k] - want).abs() < 1e-5,
-            "first quantum, frame {k}: {} against {want}",
-            first[k]
-        );
-        let want = 0.75 + 0.5 * (k + 1) as f32 / (2 * Q) as f32;
-        assert!(
-            (second[k] - want).abs() < 1e-5,
-            "second quantum, frame {k}: {} against {want}",
-            second[k]
-        );
-    }
-    assert!(
-        third.iter().all(|s| (*s - 1.0).abs() < 1e-6),
-        "the segment ended on its target"
-    );
-    assert!(
-        first[Q - 1] < 0.8,
-        "the first quantum ends short of the target: {}",
-        first[Q - 1]
-    );
 }
 
 /// A pitched voice with a voice-scope LFO on its frequency, two compiled voices, stealing
@@ -421,7 +317,7 @@ fn voice_at_rate(
     let (_, renderer) = StreamControl::open(plan.clone(), ORIGIN).expect("stream");
     assert_eq!(
         renderer.slot_bytes_held() as u64
-            + renderer.ramp_table_bytes_held() as u64
+            + renderer.slot_table_bytes_held() as u64
             + renderer.history_bytes_held() as u64
             + u64::from(renderer.prepared_record_count().get())
                 * crate::node::state_bytes_per_node(),
@@ -1017,8 +913,6 @@ fn tempo_sync_locks_to_transport_when_playing_and_transitions_smoothly_to_held()
 
     let mut state = NodeState::initial(&prepared);
     let mut out = vec![0.0_f32; Q];
-    let mut ramps = vec![99.0_f32; Q];
-    ramps.extend(std::iter::repeat_n(1.0_f32, Q));
     let mut io = NodeIo {
         assignments: Default::default(),
         auxiliary: [None, None, None],
@@ -1028,7 +922,7 @@ fn tempo_sync_locks_to_transport_when_playing_and_transitions_smoothly_to_held()
         inputs: [InputBuffer::Unpatched; MAX_INPUTS],
         timeline: crate::time::QuantumTimeline::linear(Some(PlanPosition::new(12_000))),
         controls: &[],
-        ramps: &ramps,
+        slots: &[],
         samples: &[],
         scripts: crate::script::ScriptResources::default(),
         history: &mut [],
@@ -1054,7 +948,7 @@ fn tempo_sync_locks_to_transport_when_playing_and_transitions_smoothly_to_held()
         inputs: [InputBuffer::Unpatched; MAX_INPUTS],
         timeline: crate::time::QuantumTimeline::linear(None),
         controls: &[],
-        ramps: &ramps,
+        slots: &[],
         samples: &[],
         scripts: crate::script::ScriptResources::default(),
         history: &mut [],
@@ -1080,7 +974,7 @@ fn tempo_sync_locks_to_transport_when_playing_and_transitions_smoothly_to_held()
         inputs: [InputBuffer::Unpatched; MAX_INPUTS],
         timeline: crate::time::QuantumTimeline::linear(None),
         controls: &[],
-        ramps: &ramps,
+        slots: &[],
         samples: &[],
         scripts: crate::script::ScriptResources::default(),
         history: &mut [],

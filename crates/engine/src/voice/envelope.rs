@@ -5,7 +5,7 @@
 
 use crate::controller::BipolarValue;
 use crate::diagnostics::EnvelopeTimeScaleError;
-use crate::quantities::SegmentFrames;
+use crate::quantities::{NormalizedValue, Seconds, SegmentFrames};
 
 /// Strictly positive finite envelope duration multiplier (`> 0.0`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -54,6 +54,20 @@ pub struct EnvelopeShaping {
     pub decay_curve: BipolarValue,
     /// Release segment curvature in `[-1, 1]`.
     pub release_curve: BipolarValue,
+}
+
+/// The settings of an envelope, as its kernel reads them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub struct EnvelopeSettings {
+    pub attack: Seconds,
+    pub decay: Seconds,
+    /// The level a held gate settles at.
+    pub sustain: NormalizedValue,
+    pub release: Seconds,
+    /// How much the velocity scales the level.
+    pub velocity_sensitivity: NormalizedValue,
+    pub shaping: EnvelopeShaping,
 }
 
 impl EnvelopeShaping {

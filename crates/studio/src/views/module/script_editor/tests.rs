@@ -58,7 +58,7 @@ fn filter_proposal_reads_physical_hertz_in_an_active_script() -> Result<(), Erro
         script_bindings::ScriptParameterRepresentation,
         scripts::ScriptDomain,
     };
-    use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+    use perty_render::owned_patch::jobs::audition::{Audition, LiveControls};
     let mut song = crate::song::Song::connection_lab()?;
     let cable = song.case.take().ok_or("cable")?.cable;
     song.connect(cable.clone())?;
@@ -122,7 +122,7 @@ fn filter_proposal_reads_physical_hertz_in_an_active_script() -> Result<(), Erro
             instrument.id,
             MidiNote::A4,
             DeviceSampleRate::DVD_QUALITY,
-            CutoffControls::Available,
+            LiveControls::On,
         )?;
         voice.press()?;
         let mut samples = vec![0.; 4096];
@@ -168,7 +168,7 @@ fn parameter_menu_excludes_pitch_aliases_and_unreadable_dials() -> Result<(), Er
     )?;
     for node in &graph.nodes {
         let expected = match node.definition {
-            NodeDefinition::Oscillator(_) => vec!["level"],
+            NodeDefinition::Oscillator(_) => vec!["level", "unison_detune"],
             NodeDefinition::Filter(_) => vec!["cutoff", "resonance"],
             _ => continue,
         };

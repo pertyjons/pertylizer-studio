@@ -72,7 +72,7 @@ impl Fixture {
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                 timeline: QuantumTimeline::linear(None),
                 controls,
-                ramps: &[],
+                slots: &[],
                 history: &mut [],
                 samples: &self.samples,
                 sampler_maps: SamplerMapResources::new(self.plan, &self.maps),

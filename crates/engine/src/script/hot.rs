@@ -67,16 +67,14 @@ pub(crate) fn audio(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
     let dt = if *rate > 0.0 { 1.0 / *rate } else { 0.0 };
     let mut sources = [0.0; perty_script::MAX_SOURCES];
     // Split quantum-invariant inputs (resolved once before the sample loop) from
-    // sample-varying inputs (audio signals, local parameter ramps, first_sample).
+    // sample-varying inputs (audio signals, first_sample).
     let mut varying_slots = [0u8; perty_script::MAX_SOURCES];
     let mut varying_count = 0usize;
     let input_count = program.inputs.len().min(perty_script::MAX_SOURCES);
     for idx in 0..input_count {
         let input = program.inputs[idx];
         match input {
-            PreparedInput::Local(_)
-            | PreparedInput::AudioSignal { .. }
-            | PreparedInput::FirstSample => {
+            PreparedInput::AudioSignal { .. } | PreparedInput::FirstSample => {
                 varying_slots[varying_count] = idx as u8;
                 varying_count += 1;
             }
@@ -140,13 +138,10 @@ fn input_value(
     first: bool,
 ) -> f32 {
     match input {
-        PreparedInput::Local(index) => io
-            .timeline
-            .rate
-            .ramp(io.ramps, usize::from(index.as_u8()))
-            .get(frame)
-            .copied()
-            .unwrap_or(0.0),
+        PreparedInput::Local(index) => {
+            let value = io.slots.get(usize::from(index.as_u8()));
+            value.copied().unwrap_or(0.0)
+        }
         PreparedInput::Signal(index) => match io.inputs.get(index.index()) {
             Some(InputBuffer::Patched(buffer)) => buffer.first().copied().unwrap_or(0.0),
             _ => 0.0,

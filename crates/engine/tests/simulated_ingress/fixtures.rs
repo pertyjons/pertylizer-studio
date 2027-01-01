@@ -2,8 +2,14 @@
 use super::*;
 
 /// A constant through a gate, so a note edge is audible as a step in the output.
+/// The sustain, which the events of these tests move.
+pub(super) fn sustain() -> perty_engine::ir::ParameterId {
+    common::setting(perty_engine::node::NodeKindId::Envelope, "sustain")
+}
+
 pub(super) fn gated_constant(declarations: PlanDeclarations) -> GraphIr {
     GraphIr::builder()
+        .moves(ENVELOPE, sustain())
         .node(
             SOURCE,
             IrNodeKind::Constant {

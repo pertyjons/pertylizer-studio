@@ -52,7 +52,6 @@ fn discovery_is_derived_from_the_declarations_admission_reads() {
             assert_eq!(parameter.unit, spec.default.unit(), "{}", entry.name);
             assert_eq!(parameter.default, spec.default, "{}", entry.name);
             assert_eq!(parameter.law, spec.law, "{}", entry.name);
-            assert_eq!(parameter.smoothing, spec.smoothing, "{}", entry.name);
             assert_eq!(parameter.rate, spec.rate, "{}", entry.name);
             assert_eq!(parameter.magnitude, spec.magnitude, "{}", entry.name);
             assert!(
@@ -463,7 +462,6 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             | IrNodeKind::Trim { .. }
             | IrNodeKind::MasterGain { .. }
             | IrNodeKind::Gain { .. }
-            | IrNodeKind::VoiceAmplifier { .. }
             | IrNodeKind::VectorMixer { .. }
             | IrNodeKind::Waveshaper { .. }
             | IrNodeKind::Mixer { .. }
@@ -547,6 +545,7 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             | IrNodeKind::VariableDistortion { .. }
             | IrNodeKind::Delay { .. }
             | IrNodeKind::Compressor { .. }
+            | IrNodeKind::VoiceAmplifier { .. }
             | IrNodeKind::Latency { .. } => (true, true),
             IrNodeKind::NoteSource { .. }
             | IrNodeKind::Silence

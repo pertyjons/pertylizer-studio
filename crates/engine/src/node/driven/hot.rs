@@ -5,15 +5,37 @@ use crate::{
     inserts::{EqSections, EqSettings},
     node::kernels::{ControlIndex, PreparedNode},
     quantities::{
-        Decibels, Hertz, Milliseconds, NormalizedValue, ParameterValue, Resonance, SampleRate,
-        Seconds,
+        Decibels, Gain, Hertz, Milliseconds, NormalizedValue, ParameterValue, PitchCents,
+        Resonance, SampleRate, Seconds,
     },
+    voice::{PreparedMultimodeFilter, PreparedOscillator, SidPulseWidthRegister},
 };
 
 /// The value of a slot inside what the kernel can take, or `base` where it is no number.
-fn held<T: Quantity>(value: f32, base: T, low: f32, high: f32, rate: SampleRate) -> T {
-    let high = high.min(T::highest(rate));
+fn held<T: Quantity>(value: f32, base: T, low: f32, high: f32) -> T {
     T::held(value.max(low).min(high)).unwrap_or(base)
+}
+
+/// A prepared record, and where it keeps its settings.
+macro_rules! settings {
+    (MultimodeFilter, $settings:ident) => {
+        PreparedNode::MultimodeFilter(PreparedMultimodeFilter {
+            settings: $settings,
+            ..
+        })
+    };
+    (Oscillator, $settings:ident) => {
+        PreparedNode::Oscillator(PreparedOscillator {
+            settings: $settings,
+            ..
+        })
+    };
+    ($kind:ident, $settings:ident) => {
+        PreparedNode::$kind {
+            settings: $settings,
+            ..
+        }
+    };
 }
 
 /// The settings that every source can move, with one row for each: its place in the table of
@@ -41,15 +63,12 @@ macro_rules! driven {
         ) -> Option<PreparedNode> {
             let mut moved = *prepared;
             match (prepared, &mut moved) {
-                $((
-                    PreparedNode::$kind { settings, .. },
-                    PreparedNode::$kind { settings: next, .. },
-                ) => {
+                $((settings!($kind, settings), settings!($kind, next)) => {
                     for (control, value) in slots {
                         match control.as_driven() {
                             $(Some($index) => {
                                 let value = value.as_f32();
-                                next.$field = held::<$quantity>(value, settings.$field, $low, $high, rate);
+                                next.$field = held::<$quantity>(value, settings.$field, $low, $high);
                             })+
                             _ => {}
                         }
@@ -70,7 +89,7 @@ macro_rules! driven {
             control: ControlIndex,
         ) -> Option<ParameterValue> {
             match prepared {
-                $(PreparedNode::$kind { settings, .. } => match control.as_driven() {
+                $(settings!($kind, settings) => match control.as_driven() {
                     $(Some($index) => Some(settings.$field.parameter()),)+
                     _ => None,
                 },)+
@@ -84,8 +103,13 @@ include!("table.rs");
 
 /// What else a record holds that follows from its settings.
 fn derive(node: &mut PreparedNode, rate: SampleRate) {
-    if let PreparedNode::Eq { settings, sections } = node {
-        *sections = eq_sections(*settings, rate);
+    match node {
+        PreparedNode::Eq { settings, sections } => *sections = eq_sections(*settings, rate),
+        PreparedNode::Oscillator(prepared) => prepared.derive(),
+        PreparedNode::VoiceAmplifier {
+            settings, gains, ..
+        } => *gains = crate::dsp_math::pan_gains(settings.pan.as_f32()),
+        _ => {}
     }
 }
 
@@ -98,7 +122,11 @@ pub(crate) fn eq(settings: EqSettings, rate: SampleRate) -> PreparedNode {
 
 fn eq_sections(settings: EqSettings, rate: SampleRate) -> EqSections {
     let rate = f64::from(rate.as_f32());
-    let warped = |hz: Hertz| (std::f64::consts::PI * f64::from(hz.as_f32()) / rate).tan();
+    // A corner that the sample rate cannot hold stops just below it.
+    let warped = |hz: Hertz| {
+        let turns = (f64::from(hz.as_f32()) / rate).min(0.499);
+        (std::f64::consts::PI * turns).tan()
+    };
     let shelf = |hz: Hertz, db: Decibels, high: bool| {
         let k = warped(hz);
         let gain = 10.0_f64.powf(f64::from(db.as_f32()) / 20.0);

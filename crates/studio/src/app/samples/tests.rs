@@ -260,7 +260,7 @@ mod waveform;
 
 #[test]
 fn echoing_map_plays_the_bound_patch_at_the_requested_velocity() -> Result<(), Error> {
-    use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+    use perty_render::owned_patch::jobs::audition::{Audition, LiveControls};
     let song = crate::song::Song::open_native(
         &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/examples/native-projects/echoing.ptz.zip"),
@@ -294,7 +294,7 @@ fn echoing_map_plays_the_bound_patch_at_the_requested_velocity() -> Result<(), E
         id,
         note,
         DeviceSampleRate::DVD_QUALITY,
-        CutoffControls::Available,
+        LiveControls::On,
     )?;
     plan.press_at(velocity)?;
     let mut pcm = [0.; 512];

@@ -131,7 +131,7 @@ fn arrangement_live_edit_swaps_and_retains_last_valid_plan_on_error() -> TestRes
         .find(|n| matches!(n.definition, NodeDefinition::Oscillator(_)))
         .map(|n| n.id)
         .ok_or("missing oscillator")?;
-    // 1a. Live quantum-rate edit (oscillator /level) applies on the zero-recompile lane.
+    // 1a. A changed setting.
     let before_rev = lab.snapshot().revision().ordinal().as_u64();
     {
         let mut song = lab.session.owner.borrow_mut();
@@ -141,7 +141,10 @@ fn arrangement_live_edit_swaps_and_retains_last_valid_plan_on_error() -> TestRes
     }
     let live_rev = lab.snapshot().revision().ordinal().as_u64();
     assert!(live_rev > before_rev, "field write must advance revision");
-    lab.wait("level 0.25 applied")?;
+    lab.wait(&format!(
+        "Arrangement · revision {}",
+        lab.revision().ordinal().as_u64()
+    ))?;
     assert!(lab.session.audition.playing_arrangement());
 
     // 1b. Structural edit (oscillator /waveform) swaps seamlessly via background compilation
@@ -157,21 +160,12 @@ fn arrangement_live_edit_swaps_and_retains_last_valid_plan_on_error() -> TestRes
     lab.wait(&format!("Arrangement · revision {updated_rev}"))?;
     assert!(lab.session.audition.playing_arrangement());
 
-    // 2. Setting filter cutoff at or above the active device's Nyquist (24 kHz at 48 kHz)
-    //    is valid in the rate-independent document, so compilation of the replacement fails,
-    //    playback retains the last-valid-plan, and a non-fatal warning is surfaced.
-    let filter_node = lab.snapshot().document().data().instruments[0]
-        .patch
-        .graph
-        .nodes
-        .iter()
-        .find(|n| matches!(n.definition, NodeDefinition::Filter(_)))
-        .map(|n| n.id)
-        .ok_or("missing filter")?;
+    // 2. More unison voices than a plan can hold are valid in the document, so the running
+    //    plan is kept, with a warning.
     {
         let mut song = lab.session.owner.borrow_mut();
         let revision = song.core.snapshot().revision();
-        song.write_field_json(revision.expected(), filter_node, "/cutoff", "24000")
+        song.write_field_json(revision.expected(), osc_node, "/unison_voices", "8")
             .map_err(app_error)?;
     }
     lab.wait("Edit pending ·")?;
@@ -238,7 +232,11 @@ fn live_parameters_and_drag_preview_work_in_pattern_loop_and_arrangement() -> Te
             .map_err(app_error)?;
     }
     crate::song::follow_field(&lab.session.owner, filter_node, "/resonance").map_err(app_error)?;
-    lab.wait("resonance 0.6 applied")?;
+    lab.wait(&format!(
+        "Loop · Pattern {} · revision {}",
+        pattern_id.as_u64(),
+        lab.revision().ordinal().as_u64()
+    ))?;
     // A subsequent note edit must use the live patch and the same loop clock.
     lab.session.nav.show(
         &mut lab.ui,
@@ -330,7 +328,10 @@ fn live_parameters_and_drag_preview_work_in_pattern_loop_and_arrangement() -> Te
             .map_err(app_error)?;
     }
     crate::song::follow_field(&lab.session.owner, filter_node, "/resonance").map_err(app_error)?;
-    lab.wait("resonance 0.55 applied")?;
+    lab.wait(&format!(
+        "Arrangement · revision {}",
+        lab.revision().ordinal().as_u64()
+    ))?;
     assert!(lab.session.audition.playing_arrangement());
 
     // Live drag-preview via the real filter resonance dial on the instrument patch canvas
@@ -374,8 +375,7 @@ fn live_parameters_and_drag_preview_work_in_pattern_loop_and_arrangement() -> Te
     assert_eq!(lab.snapshot().revision(), rev_before_drag);
     assert!(lab.session.audition.playing_arrangement());
 
-    // Dragging cutoff through a valid preview and committing above Nyquist must restore
-    // the pre-drag valid cutoff on the running plan instead of stopping arrangement playback.
+    // A cutoff that is dragged and let go stays in the arrangement that plays.
     let cutoff_knob = within(&lab.ui, &card, "cutoff", "knob")?.ok_or("cutoff knob")?;
     let cutoff_rect = lab.ui.bounds(&cutoff_knob)?.ok_or("cutoff bounds")?;
     let cutoff_start = cutoff_rect.center();
@@ -386,13 +386,9 @@ fn live_parameters_and_drag_preview_work_in_pattern_loop_and_arrangement() -> Te
         PointerKind::Press(PointerButton::Primary),
     )?;
     pointer(&mut lab.ui, cutoff_mid, PointerKind::Move)?;
-    lab.wait("Hz preview")?;
-    lab.session
-        .audition
-        .simulate_preview_rate(perty_core::units::DeviceSampleRate::new(32_000)?);
+    lab.wait("preview · Node")?;
     let cutoff_high = cutoff_mid.offset(0., -800.)?;
     pointer(&mut lab.ui, cutoff_high, PointerKind::Move)?;
-    lab.wait("At or above Nyquist")?;
     pointer(
         &mut lab.ui,
         cutoff_high,
@@ -407,19 +403,22 @@ fn live_parameters_and_drag_preview_work_in_pattern_loop_and_arrangement() -> Te
     })?;
     assert!(lab.session.audition.playing_arrangement());
 
-    // After a failed above-Nyquist cutoff commit retains the last valid plan (20000 Hz at 48 kHz),
-    // starting another valid cutoff drag and pressing Escape restores the running arrangement's
-    // valid baseline instead of leaving the abandoned preview audible.
-    lab.session
-        .audition
-        .simulate_preview_rate(perty_core::units::DeviceSampleRate::DVD_QUALITY);
+    // After an edit that keeps the last valid plan, a dropped cutoff drag gives back the
+    // sound of that plan.
+    let osc_node = {
+        let snapshot = lab.snapshot();
+        let nodes = &snapshot.document().data().instruments[0].patch.graph.nodes;
+        let found = nodes
+            .iter()
+            .find(|n| matches!(n.definition, NodeDefinition::Oscillator(_)));
+        found.ok_or("missing oscillator")?.id
+    };
     {
         let mut song = lab.session.owner.borrow_mut();
         let revision = song.core.snapshot().revision();
-        song.write_field_json(revision.expected(), filter_node, "/cutoff", "24000")
+        song.write_field_json(revision.expected(), osc_node, "/unison_voices", "8")
             .map_err(app_error)?;
     }
-    crate::song::follow_field(&lab.session.owner, filter_node, "/cutoff").map_err(app_error)?;
     lab.wait("Edit pending ·")?;
     let cutoff_low = cutoff_start.offset(0., 80.)?;
     pointer(
@@ -428,9 +427,9 @@ fn live_parameters_and_drag_preview_work_in_pattern_loop_and_arrangement() -> Te
         PointerKind::Press(PointerButton::Primary),
     )?;
     pointer(&mut lab.ui, cutoff_low, PointerKind::Move)?;
-    lab.wait("Hz preview")?;
+    lab.wait("preview · Node")?;
     Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
-    lab.wait("Cutoff 20000 Hz restored")?;
+    lab.wait("cutoff 20000 restored")?;
     pointer(
         &mut lab.ui,
         cutoff_low,

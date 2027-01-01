@@ -83,8 +83,6 @@ fn an_installed_update_rebases_previews_and_rejections() -> TestResult {
     let entry = (commit.id, before.clone());
     state.pending_committed.borrow_mut().push_back(entry);
     state.waiting.set(Some((commit.id, Phase::Committed)));
-    // The device cannot play the new cutoff, so that preview has nothing to restore.
-    state.rate.set(DeviceSampleRate::new(2_000)?);
     let targets = BTreeSet::from([cutoff()?, kept.clone(), missing.clone()]);
     let event = Event::ArrangementUpdated(installed.clone(), targets.clone(), Some("Loud".into()));
     rig.send(event)?;
@@ -94,7 +92,8 @@ fn an_installed_update_rebases_previews_and_rejections() -> TestResult {
         .iter()
         .map(|(target, draft)| (target.clone(), draft.restore_value.map(|v| v.as_f32())))
         .collect();
-    assert_eq!(drafts, [(kept.clone(), Some(0.4))]);
+    let rebased = [(cutoff()?, Some(1300.)), (kept.clone(), Some(0.4))];
+    assert_eq!(drafts, rebased);
     let rejected: BTreeSet<_> = state.rejected.borrow().keys().cloned().collect();
     assert_eq!(rejected, targets);
     let shown = state.rejection.get()?;
@@ -113,15 +112,10 @@ fn an_installed_update_rebases_previews_and_rejections() -> TestResult {
         state.live.get()?,
         format!("Arrangement · revision {ordinal}")
     );
-    // At a rate that can play it, the cutoff restores to the installed value.
-    state.rate.set(RATE);
-    rig.draft(cutoff()?, 0.1)?;
+    // A preview that waits for its confirmation keeps on waiting.
     let preview = (rig.publish(Phase::Preview, 700.)?.id, Phase::Preview);
     state.waiting.set(Some(preview));
     rig.send(Event::ArrangementUpdated(installed, targets, None))?;
-    let drafts = state.drafts.borrow();
-    let restored = drafts.get(&cutoff()?).ok_or("draft")?.restore_value;
-    assert_eq!(restored, Some(ParameterValue::new(1300.)?));
     assert_eq!(state.waiting.get(), Some(preview));
     assert_eq!(state.warning.get()?, "");
     Ok(())
@@ -433,7 +427,7 @@ fn a_late_receipt_does_not_hide_a_plan_that_is_still_compiling() -> TestResult {
             assert_eq!(rig.running(), Some(committed.revision()));
         }
         if !updating {
-            assert_eq!(state.live.get()?, "Cutoff 700 Hz applied · Filter 43");
+            assert_eq!(state.live.get()?, "cutoff 700 applied · Node 43");
             continue;
         }
         assert_eq!(state.live.get()?, "Updating arrangement");
@@ -680,9 +674,9 @@ fn the_running_plan_outranks_older_gestures_and_rejections() -> TestResult {
             None,
         ))?;
         rig.send(Event::Applied)?;
-        assert!(state.live.get()?.contains("900 Hz"));
+        assert!(state.live.get()?.contains("cutoff 900"));
         // So is one that is read before the report of the plan.
-        for (superseded, message) in [(false, "900 Hz"), (true, "Arrangement · revision")] {
+        for (superseded, message) in [(false, "cutoff 900"), (true, "Arrangement · revision")] {
             state.show_updating()?;
             let gesture = rig.publish(phase, 900.)?;
             state.waiting.set(Some((gesture.id, phase)));

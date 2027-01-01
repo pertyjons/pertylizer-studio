@@ -247,7 +247,10 @@ fn live_parameter_updates_coalesce_validate_and_are_partition_invariant() {
 fn prepare_parameters_refuses_duplicates_sample_rate_budget_and_post_start() {
     let (plan, _) = notes_plan();
     let sustain = plan
-        .resolve_parameter(NodeId::new(2), parameters::ENVELOPE_SUSTAIN)
+        .resolve_parameter(
+            NodeId::new(2),
+            crate::node::driven::parameter(crate::node::NodeKindId::Envelope, "sustain").unwrap(),
+        )
         .unwrap();
     let gate = plan
         .resolve_parameter(NodeId::new(2), parameters::ENVELOPE_GATE)

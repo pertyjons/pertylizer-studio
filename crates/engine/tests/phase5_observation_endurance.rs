@@ -703,7 +703,6 @@ mod live_ingress_endurance {
     use super::*;
     use perty_engine::controller::NoteExpression;
     use perty_engine::ingress::{ExhaustedResource, IngressRefused, PerformanceIngress};
-    use perty_engine::ir::parameters;
     use perty_engine::profile::{EventLimits, ProducerShares, RenderLimits};
     use perty_engine::quantities::{Cents, ParameterValue};
 
@@ -756,6 +755,12 @@ mod live_ingress_endurance {
         HostProfile::new(base.capabilities(), new_limits).unwrap()
     }
 
+    /// The sustain, which the events of these tests move.
+    fn sustain() -> perty_engine::ir::ParameterId {
+        perty_engine::node::driven::parameter(perty_engine::node::NodeKindId::Envelope, "sustain")
+            .unwrap()
+    }
+
     fn live_stealing_plan(profile: HostProfile, voices: u32) -> CompiledPlan {
         let decl = PlanDeclarations {
             note_producers: vec![NoteProducerDeclaration {
@@ -769,6 +774,7 @@ mod live_ingress_endurance {
             ..PlanDeclarations::default()
         };
         let ir = GraphIr::builder()
+            .moves(ENV_NODE, sustain())
             .declaring(decl)
             .node(
                 OSC_NODE,
@@ -843,9 +849,7 @@ mod live_ingress_endurance {
         {
             let plan = live_stealing_plan(base_profile, 8);
             let note_slot = plan.resolve_note(ENV_NODE).unwrap();
-            let sustain_slot = plan
-                .resolve_parameter(ENV_NODE, parameters::ENVELOPE_SUSTAIN)
-                .unwrap();
+            let sustain_slot = plan.resolve_parameter(ENV_NODE, sustain()).unwrap();
             let empty = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
             let (mut control, mut renderer) = StreamControl::open(plan.clone(), ORIGIN).unwrap();
             let mut scheduler = CompiledEventScheduler::prepare(&mut control, &empty).unwrap();
@@ -940,9 +944,7 @@ mod live_ingress_endurance {
         let run_sustained_endurance = |prof: HostProfile| -> (u64, u64, u64, u64, u64, u64) {
             let plan = live_stealing_plan(prof, 8);
             let note_slot = plan.resolve_note(ENV_NODE).unwrap();
-            let sustain_slot = plan
-                .resolve_parameter(ENV_NODE, parameters::ENVELOPE_SUSTAIN)
-                .unwrap();
+            let sustain_slot = plan.resolve_parameter(ENV_NODE, sustain()).unwrap();
             let empty = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
             let (mut control, mut renderer) = StreamControl::open(plan.clone(), ORIGIN).unwrap();
             let mut scheduler = CompiledEventScheduler::prepare(&mut control, &empty).unwrap();
@@ -1166,9 +1168,7 @@ mod live_ingress_endurance {
                 profile_with_ingress_capacity(base_profile, queue_cap, live_share, release_share);
             let plan = live_stealing_plan(prof, 8);
             let note_slot = plan.resolve_note(ENV_NODE).unwrap();
-            let sustain_slot = plan
-                .resolve_parameter(ENV_NODE, parameters::ENVELOPE_SUSTAIN)
-                .unwrap();
+            let sustain_slot = plan.resolve_parameter(ENV_NODE, sustain()).unwrap();
             let empty = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
             let (mut control, renderer) = StreamControl::open(plan.clone(), ORIGIN).unwrap();
             let _scheduler = CompiledEventScheduler::prepare(&mut control, &empty).unwrap();

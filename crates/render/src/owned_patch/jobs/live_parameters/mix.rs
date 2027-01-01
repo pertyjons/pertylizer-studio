@@ -41,7 +41,7 @@ impl LiveParameterTable {
                 let target = LiveParameterTarget::InstanceTrim {
                     instrument: inst.id,
                 };
-                self.insert_single(target.clone(), slot, unit, false);
+                self.insert_single(target.clone(), slot, unit);
                 if let Ok(copies) = send_chains::trims(snapshot, derived, inst.id) {
                     self.extend_slots(plan, &target, &copies, parameters::TRIM_LEVEL);
                 }
@@ -60,7 +60,6 @@ impl LiveParameterTable {
                     },
                     slot,
                     unit,
-                    false,
                 );
             }
             if let Ok(channel_owner) = LogicalChannelIdentity::new(ns, inst.channel.id.as_u64()) {
@@ -113,10 +112,6 @@ impl LiveParameterTable {
                                 }
                             }
                         }
-                        let native_range = match param {
-                            MixParameter::Volume => Some((0.0, 1.0)),
-                            MixParameter::Pan | MixParameter::Mute => None,
-                        };
                         self.entries.insert(
                             LiveParameterTarget::ChannelMix {
                                 channel: inst.channel.id,
@@ -127,8 +122,6 @@ impl LiveParameterTable {
                                 settings: Vec::new(),
                                 written: None,
                                 unit,
-                                nyquist_guarded: false,
-                                native_range,
                             },
                         );
                     }
@@ -145,13 +138,9 @@ impl LiveParameterTable {
                 let Ok(track_owner) = LogicalTrackIdentity::new(ns, t.id.as_u64()) else {
                     continue;
                 };
-                for (param, core_param, native_range) in [
-                    (
-                        MixParameter::Volume,
-                        parameters::BALANCE_LEVEL,
-                        Some((0.0, 1.0)),
-                    ),
-                    (MixParameter::Pan, parameters::BALANCE_PAN, None),
+                for (param, core_param) in [
+                    (MixParameter::Volume, parameters::BALANCE_LEVEL),
+                    (MixParameter::Pan, parameters::BALANCE_PAN),
                 ] {
                     if let Some((slot, unit)) = derived_slot(
                         plan,
@@ -159,15 +148,13 @@ impl LiveParameterTable {
                         DerivedNodeRole::TrackPerformanceMix { owner: track_owner },
                         core_param,
                     ) {
-                        self.insert_single_bounded(
+                        self.insert_single(
                             LiveParameterTarget::TrackMix {
                                 track: t.id,
                                 parameter: param,
                             },
                             slot,
                             unit,
-                            false,
-                            native_range,
                         );
                     }
                 }
@@ -189,7 +176,7 @@ impl LiveParameterTable {
                         },
                         core_param,
                     ) {
-                        self.insert_single_bounded(
+                        self.insert_single(
                             LiveParameterTarget::TrackSend {
                                 track: t.id,
                                 target: send.target,
@@ -197,8 +184,6 @@ impl LiveParameterTable {
                             },
                             slot,
                             unit,
-                            false,
-                            Some((0.0, 1.0)),
                         );
                     }
                 }
@@ -209,13 +194,9 @@ impl LiveParameterTable {
                 let Ok(bus_owner) = LogicalBusIdentity::new(ns, bus.id.as_u64()) else {
                     continue;
                 };
-                for (param, core_param, native_range) in [
-                    (
-                        MixParameter::Volume,
-                        parameters::CHANNEL_FADER,
-                        Some((0.0, 1.0)),
-                    ),
-                    (MixParameter::Pan, parameters::CHANNEL_PAN, None),
+                for (param, core_param) in [
+                    (MixParameter::Volume, parameters::CHANNEL_FADER),
+                    (MixParameter::Pan, parameters::CHANNEL_PAN),
                 ] {
                     if let Some((slot, unit)) = derived_slot(
                         plan,
@@ -223,15 +204,13 @@ impl LiveParameterTable {
                         DerivedNodeRole::ReturnMix { owner: bus_owner },
                         core_param,
                     ) {
-                        self.insert_single_bounded(
+                        self.insert_single(
                             LiveParameterTarget::ReturnMix {
                                 bus: bus.id,
                                 parameter: param,
                             },
                             slot,
                             unit,
-                            false,
-                            native_range,
                         );
                     }
                 }
@@ -273,7 +252,6 @@ impl LiveParameterTable {
                 },
                 slot,
                 unit,
-                false,
             );
         }
     }

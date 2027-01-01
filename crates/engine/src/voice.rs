@@ -1106,6 +1106,13 @@ pub(crate) mod choir;
 pub use choir::ChoirState as VoiceSynthState;
 pub use choir::ChoirState as FofState;
 
+/// The settings of an amplifier that every source can move.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VoiceAmplifierSettings {
+    pub level: crate::quantities::Gain,
+    pub pan: crate::controller::BipolarValue,
+}
+
 /// Authored SidOscillator controls.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SidOscillatorSettings {
@@ -1241,7 +1248,7 @@ pub(crate) mod filter;
 pub use filter::{MultimodeFilterState, PreparedMultimodeFilter};
 
 pub(crate) mod envelope;
-pub use envelope::{EnvelopeShaping, EnvelopeTimeScale};
+pub use envelope::{EnvelopeSettings, EnvelopeShaping, EnvelopeTimeScale};
 
 pub(crate) fn keyboard_position(position: f32, curve: crate::controller::BipolarValue) -> f32 {
     let curve = curve.as_f32().clamp(-0.99, 0.99);

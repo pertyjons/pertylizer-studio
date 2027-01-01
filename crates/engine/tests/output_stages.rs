@@ -91,7 +91,7 @@ fn voice_amplifier_uses_unity_for_unpatched_cv_and_clamps_negative_cv() {
             .node(
                 stage,
                 IrNodeKind::VoiceAmplifier {
-                    level: Amplitude::UNITY,
+                    level: perty_engine::quantities::Gain::UNITY,
                     pan: BipolarValue::new(0.37).expect("pan"),
                     cv_bipolar: false,
                 },
@@ -186,7 +186,7 @@ fn voice_amplifier_authored_level_and_bipolar_cv_work_and_guard_non_finite() {
             .node(
                 stage,
                 IrNodeKind::VoiceAmplifier {
-                    level: Amplitude::new(level).expect("level"),
+                    level: perty_engine::quantities::Gain::new(level).expect("level"),
                     pan: BipolarValue::ZERO,
                     cv_bipolar,
                 },
@@ -232,10 +232,11 @@ fn voice_amplifier_authored_level_and_bipolar_cv_work_and_guard_non_finite() {
 
     // 2. Non-finite CV samples are safely sanitized to 0.0 without NaN propagation.
     let prepared = PreparedNode::VoiceAmplifier {
-        level: Amplitude::UNITY,
-        pan: perty_engine::controller::BipolarValue::ZERO,
-        left: 1.0,
-        right: 1.0,
+        settings: perty_engine::voice::VoiceAmplifierSettings {
+            level: perty_engine::quantities::Gain::UNITY,
+            pan: perty_engine::controller::BipolarValue::ZERO,
+        },
+        gains: (1.0, 1.0),
         cv_bipolar: true,
     };
     let mut state = NodeState::initial(&prepared);
@@ -254,7 +255,7 @@ fn voice_amplifier_authored_level_and_bipolar_cv_work_and_guard_non_finite() {
         inputs,
         timeline: QuantumTimeline::linear(None),
         controls: &[],
-        ramps: &[1.0; 64],
+        slots: &[],
         samples: &[],
         scripts: perty_engine::script::ScriptResources::default(),
         history: &mut [],
@@ -268,10 +269,11 @@ fn voice_amplifier_authored_level_and_bipolar_cv_work_and_guard_non_finite() {
     // 3. Overflow-to-infinity in `level * cv` or `input * gain` must not produce NaN
     //    when multiplied by zero input or zero pan gain (`0.0 * inf = NaN`).
     let overflow_prepared = PreparedNode::VoiceAmplifier {
-        level: Amplitude::UNITY,
-        pan: perty_engine::controller::BipolarValue::ZERO,
-        left: 1.0,
-        right: 0.0,
+        settings: perty_engine::voice::VoiceAmplifierSettings {
+            level: perty_engine::quantities::Gain::new(f32::MAX).expect("finite"),
+            pan: perty_engine::controller::BipolarValue::ZERO,
+        },
+        gains: (1.0, 0.0),
         cv_bipolar: true,
     };
     let mut overflow_state = NodeState::initial(&overflow_prepared);
@@ -292,7 +294,7 @@ fn voice_amplifier_authored_level_and_bipolar_cv_work_and_guard_non_finite() {
         inputs: overflow_inputs,
         timeline: QuantumTimeline::linear(None),
         controls: &[],
-        ramps: &[f32::MAX; 64],
+        slots: &[],
         samples: &[],
         scripts: perty_engine::script::ScriptResources::default(),
         history: &mut [],
@@ -317,6 +319,10 @@ fn voice_amplifier_authored_level_and_bipolar_cv_work_and_guard_non_finite() {
     }
     assert_eq!(overflow_out[0], 0.0);
     assert_eq!(aux_r[1], 0.0);
+}
+
+fn amplifier_level() -> perty_engine::ir::ParameterId {
+    common::setting(perty_engine::node::NodeKindId::VoiceAmplifier, "level")
 }
 
 #[test]
@@ -371,7 +377,7 @@ fn p05_r001_voice_amplifier_level_quantum_smoothing_passes_predeclared_falsifier
         max_delta / steady_peak_delta
     };
 
-    // Build the `VoiceAmplifier` (`Smoothing::Quantum`) graph:
+    // Build the `VoiceAmplifier` graph, whose level moves in a straight line over a quantum:
     // Sine(1000 Hz, amp = sqrt(2)) -> VoiceAmplifier(level = 0.0, pan = 0.0) -> Output(Mono).
     // At center pan (`cos(pi/4) = 1/sqrt(2)`), steady-state output at level=1.0 is
     // exact unit-amplitude `sin(2 * pi * 1000 * n / 44100)`.
@@ -380,6 +386,7 @@ fn p05_r001_voice_amplifier_level_quantum_smoothing_passes_predeclared_falsifier
         let amp = NodeId::new(2);
         let out = NodeId::new(3);
         let ir = GraphIr::builder()
+            .moves(amp, amplifier_level())
             .node(
                 osc,
                 IrNodeKind::Sine {
@@ -391,7 +398,7 @@ fn p05_r001_voice_amplifier_level_quantum_smoothing_passes_predeclared_falsifier
             .node(
                 amp,
                 IrNodeKind::VoiceAmplifier {
-                    level: Amplitude::new(0.0).expect("zero"),
+                    level: perty_engine::quantities::Gain::new(0.0).expect("zero"),
                     pan: BipolarValue::ZERO,
                     cv_bipolar: false,
                 },
@@ -417,7 +424,7 @@ fn p05_r001_voice_amplifier_level_quantum_smoothing_passes_predeclared_falsifier
             .into_plan()
             .expect("plan");
         let slot = plan
-            .resolve_parameter(amp, parameters::VOICE_AMPLIFIER_LEVEL)
+            .resolve_parameter(amp, amplifier_level())
             .expect("voice amplifier level slot");
         let events = [OfflineEvent::new(
             SampleTime::new(STEP_AT),
@@ -430,7 +437,7 @@ fn p05_r001_voice_amplifier_level_quantum_smoothing_passes_predeclared_falsifier
             .expect("render")
     };
 
-    // Unsmoothed A/B control (`Smoothing::None` on `Sine.amplitude`) for direct contrast.
+    // Unsmoothed A/B control (`Sine.amplitude`, which steps) for direct contrast.
     let unsmoothed = {
         let osc = NodeId::new(1);
         let out = NodeId::new(2);
@@ -479,8 +486,8 @@ fn p05_r001_voice_amplifier_level_quantum_smoothing_passes_predeclared_falsifier
     let smoothed_delta = peak_delta_ratio(&ref_64);
 
     eprintln!(
-        "P05-R001 A/B: Smoothing::None HF={unsmoothed_db:.2} dB peak_delta={unsmoothed_delta:.3}x | \
-         Smoothing::Quantum HF={smoothed_db:.2} dB peak_delta={smoothed_delta:.3}x"
+        "P05-R001 A/B: step HF={unsmoothed_db:.2} dB peak_delta={unsmoothed_delta:.3}x | \
+         ramp HF={smoothed_db:.2} dB peak_delta={smoothed_delta:.3}x"
     );
 
     // Control verifies the falsifier actually discriminates an unsmoothed step.
@@ -675,7 +682,7 @@ fn voice_output_24bit_noise_shaped_dither_quantizes_shapes_noise_and_resets() {
         inputs,
         timeline: QuantumTimeline::linear(None),
         controls: &[],
-        ramps: &[],
+        slots: &[],
         samples: &[],
         scripts: perty_engine::script::ScriptResources::default(),
         history: &mut [],
@@ -697,7 +704,7 @@ fn voice_output_24bit_noise_shaped_dither_quantizes_shapes_noise_and_resets() {
         inputs,
         timeline: QuantumTimeline::linear(None),
         controls: &[],
-        ramps: &[],
+        slots: &[],
         samples: &[],
         scripts: perty_engine::script::ScriptResources::default(),
         history: &mut [],
@@ -722,7 +729,7 @@ fn voice_output_24bit_noise_shaped_dither_quantizes_shapes_noise_and_resets() {
         inputs,
         timeline: QuantumTimeline::linear(None),
         controls: &reset,
-        ramps: &[],
+        slots: &[],
         samples: &[],
         scripts: perty_engine::script::ScriptResources::default(),
         history: &mut [],
@@ -750,7 +757,7 @@ fn voice_amplifier_auxiliary_stereo_outputs_carry_panned_left_and_right() {
         .node(
             amp,
             IrNodeKind::VoiceAmplifier {
-                level: Amplitude::new(level).expect("level"),
+                level: perty_engine::quantities::Gain::new(level).expect("level"),
                 pan: BipolarValue::new(pan).expect("pan"),
                 cv_bipolar: false,
             },
@@ -860,7 +867,7 @@ fn voice_output_limits_by_its_declared_law() {
                     inputs,
                     timeline: QuantumTimeline::linear(None),
                     controls,
-                    ramps: &[],
+                    slots: &[],
                     samples: &[],
                     scripts: perty_engine::script::ScriptResources::default(),
                     history: &mut [],

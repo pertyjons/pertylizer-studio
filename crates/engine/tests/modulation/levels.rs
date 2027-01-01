@@ -32,7 +32,7 @@ fn stage8_voice_amplifier_pan_and_oscillator_level_modulation() {
             .node(
                 AMPLIFIER,
                 IrNodeKind::VoiceAmplifier {
-                    level: Amplitude::UNITY,
+                    level: perty_engine::quantities::Gain::UNITY,
                     pan: BipolarValue::ZERO,
                     cv_bipolar: false,
                 },
@@ -88,7 +88,10 @@ fn stage8_voice_amplifier_pan_and_oscillator_level_modulation() {
                 )
                 .modulate(
                     (LFO, PortId::FIRST),
-                    (AMPLIFIER, parameters::VOICE_AMPLIFIER_PAN),
+                    (
+                        AMPLIFIER,
+                        common::setting(perty_engine::node::NodeKindId::VoiceAmplifier, "pan"),
+                    ),
                     depth(ModulationUnit::Bipolar, amount),
                 );
         }
@@ -106,7 +109,7 @@ fn stage8_voice_amplifier_pan_and_oscillator_level_modulation() {
     assert!(panned_right[0].abs() < 1e-4 && panned_right[1] > 0.3);
     assert!(panned_left[0] > 0.3 && panned_left[1].abs() < 1e-4);
 
-    // 2. Oscillator level modulation via PhysicalLinearAdditive works from 0.0 and negative gain.
+    // 2. The level of an oscillator moves in decibels, so silence stays silent.
     let render_osc = |base_level: f32, mod_amount: Option<f32>| -> Vec<f32> {
         let mut builder = GraphIr::builder()
             .node(
@@ -170,8 +173,11 @@ fn stage8_voice_amplifier_pan_and_oscillator_level_modulation() {
                 )
                 .modulate(
                     (LFO, PortId::FIRST),
-                    (SOURCE, parameters::OSCILLATOR_LEVEL),
-                    depth(ModulationUnit::Physical, amount),
+                    (
+                        SOURCE,
+                        common::setting(perty_engine::node::NodeKindId::Oscillator, "level"),
+                    ),
+                    depth(ModulationUnit::Decibels, amount),
                 );
         }
         let ir = builder
@@ -196,19 +202,14 @@ fn stage8_voice_amplifier_pan_and_oscillator_level_modulation() {
         )];
         render_offline(plan, FrameCount::new(256), PlanPosition::ZERO, &events).expect("render")
     };
-    let silent = render_osc(0.0, None);
-    let lifted = render_osc(0.0, Some(0.5));
-    let inverted = render_osc(0.0, Some(-0.5));
+    let silent = render_osc(0.0, Some(24.0));
     assert!(silent.iter().all(|&s| s == 0.0));
-    let peak = lifted.iter().map(|s| s.abs()).fold(0.0_f32, f32::max);
-    assert!((peak - 0.5).abs() < 0.02, "expected ~0.5 peak, got {peak}");
-    // Polarity inversion: lifted + inverted cancels to ~0.
-    let cancel_err = lifted
-        .iter()
-        .zip(inverted.iter())
-        .map(|(a, b)| (a + b).abs())
-        .fold(0.0_f32, f32::max);
-    assert!(cancel_err < 1e-6, "negative linear gain must invert phase");
+    let peak = |samples: Vec<f32>| samples.iter().fold(0.0_f32, |peak, s| peak.max(s.abs()));
+    let lifted = peak(render_osc(0.25, Some(6.0206)));
+    assert!(
+        (lifted - 0.5).abs() < 0.02,
+        "expected ~0.5 peak, got {lifted}"
+    );
 }
 
 #[test]
@@ -387,7 +388,7 @@ fn stage8_parameter_source_modulation_layers_and_validation() {
             SignalDomain::Audio,
         )
         .modulate_from_parameter(
-            (ENVELOPE, parameters::ENVELOPE_SUSTAIN),
+            (ENVELOPE, envelope_setting("sustain")),
             ParameterRead::Base,
             (SOURCE, parameters::SINE_FREQUENCY),
             semitones(12.0),

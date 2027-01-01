@@ -43,7 +43,7 @@ fn production_compiler_prepares_the_bundled_song_at_two_rates_and_reports_empty_
 fn unplaced_instrument_admits_the_full_preview_budget_and_releases() {
     use perty_core::midi::MidiNote;
     use perty_project::document::StealingStrategy;
-    use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+    use perty_render::owned_patch::jobs::audition::{Audition, LiveControls};
     let source = include_bytes!("../../../fixtures/native-projects/subtractive-voice.ptz.zip");
     let DecodedArchive::Native {
         document, assets, ..
@@ -64,7 +64,7 @@ fn unplaced_instrument_admits_the_full_preview_budget_and_releases() {
         id,
         MidiNote::new(69).unwrap(),
         DeviceSampleRate::DVD_QUALITY,
-        CutoffControls::Disabled,
+        LiveControls::Off,
     )
     .unwrap();
     assert_eq!(audition.voices().get(), 8);
@@ -247,7 +247,7 @@ fn streaming_arrangement_applies_live_parameters_and_running_replacement_with_la
 
     let mut live = ArrangementPlayback::prepare(&song, rate)?;
     let mut reference = ArrangementPlayback::prepare(&song, rate)?;
-    let cutoff_target = LiveParameterTarget::filter_cutoff(filter_node);
+    let cutoff_target = LiveParameterTarget::node_field(filter_node, "/cutoff");
     let master_target = LiveParameterTarget::MasterVolume { bus: master_bus };
     let track_vol_target = LiveParameterTarget::TrackMix {
         track: first_track,
@@ -324,7 +324,7 @@ fn streaming_arrangement_applies_live_parameters_and_running_replacement_with_la
     // Unknown node target refuses cleanly without faulting playback.
     assert!(
         live.set_parameter(
-            &LiveParameterTarget::filter_cutoff(NodeId::try_from(999_999)?),
+            &LiveParameterTarget::node_field(NodeId::try_from(999_999)?, "/cutoff"),
             ParameterValue::new(1000.0)?,
             Dial::Held
         )
@@ -392,7 +392,7 @@ fn audition_exposes_and_applies_general_live_parameters_beyond_cutoff()
     use perty_project::{document::StealingStrategy, graph::NodeDefinition};
     use perty_render::owned_patch::jobs::{
         LiveParameterTarget, ParameterValue,
-        audition::{Audition, CutoffControls},
+        audition::{Audition, LiveControls},
     };
 
     let source = include_bytes!("../../../fixtures/native-projects/subtractive-voice.ptz.zip");
@@ -431,7 +431,7 @@ fn audition_exposes_and_applies_general_live_parameters_beyond_cutoff()
         inst_id,
         MidiNote::new(69)?,
         DeviceSampleRate::DVD_QUALITY,
-        CutoffControls::Available,
+        LiveControls::On,
     )?;
 
     let res_target = LiveParameterTarget::NodeField {
@@ -524,7 +524,7 @@ fn streaming_arrangement_preserves_seeks_intervening_edits_and_monotonic_version
     let mut seed_overrides = BTreeMap::new();
     seed_overrides.insert(master_target.clone(), ParameterValue::new(0.6)?);
     seed_overrides.insert(
-        LiveParameterTarget::filter_cutoff(NodeId::try_from(999_999)?),
+        LiveParameterTarget::node_field(NodeId::try_from(999_999)?, "/cutoff"),
         ParameterValue::new(1000.0)?,
     );
     assert_eq!(
