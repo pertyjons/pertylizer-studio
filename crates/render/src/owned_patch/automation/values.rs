@@ -15,6 +15,8 @@ pub(in crate::owned_patch) enum ValueMap {
     LogRange { min: f32, max: f32 },
     /// Linear physical range `[min, max]`.
     LinearRange { min: f32, max: f32 },
+    /// Physical range `[min, max]` with finer steps at the bottom.
+    SquareRange { min: f32, max: f32 },
 }
 
 impl ValueMap {
@@ -33,6 +35,7 @@ impl ValueMap {
             }
             Self::LogRange { min, max } => min * (max / min).powf(u),
             Self::LinearRange { min, max } => min + (max - min) * u,
+            Self::SquareRange { min, max } => min + (max - min) * u * u,
         }
     }
 }
@@ -98,21 +101,12 @@ pub(super) fn node_parameter(
         (NodeDefinition::SidOscillator(_), "pw_reg") => {
             (parameters::SID_OSCILLATOR_PULSE_WIDTH, ValueMap::Unit)
         }
-        (NodeDefinition::Reverb(_), "mix") => (parameters::REVERB_MIX, ValueMap::Unit),
         (NodeDefinition::Amplifier(_), "level") => {
             (parameters::VOICE_AMPLIFIER_LEVEL, ValueMap::Unit)
         }
         (NodeDefinition::Amplifier(_), "pan") => {
             (parameters::VOICE_AMPLIFIER_PAN, ValueMap::Bipolar)
         }
-        (NodeDefinition::Lfo(_), "rate") => (
-            parameters::LFO_RATE,
-            ValueMap::LogRange {
-                min: 0.05,
-                max: 20.0,
-            },
-        ),
-        (NodeDefinition::Lfo(_), "depth") => (parameters::LFO_DEPTH, ValueMap::Unit),
         (NodeDefinition::Envelope(_), "attack") => (
             parameters::ENVELOPE_ATTACK,
             ValueMap::LinearRange {
@@ -141,34 +135,6 @@ pub(super) fn node_parameter(
         (NodeDefinition::Sampler(_), "level") => (parameters::SAMPLER_LEVEL, ValueMap::Unit),
         (NodeDefinition::Sampler(_), "velocity_sensitivity") => {
             (parameters::SAMPLER_VELOCITY_SENSITIVITY, ValueMap::Unit)
-        }
-        (NodeDefinition::Distortion(_), "drive") => (parameters::DISTORTION_DRIVE, ValueMap::Unit),
-        (NodeDefinition::Distortion(_), "tone") => (parameters::DISTORTION_TONE, ValueMap::Unit),
-        (NodeDefinition::Distortion(_), "mix") => (parameters::DISTORTION_MIX, ValueMap::Unit),
-        (NodeDefinition::Delay(_), "time_left") => (
-            parameters::DELAY_TIME_LEFT,
-            ValueMap::LinearRange {
-                min: 0.001,
-                max: 2.0,
-            },
-        ),
-        (NodeDefinition::Delay(_), "time_right") => (
-            parameters::DELAY_TIME_RIGHT,
-            ValueMap::LinearRange {
-                min: 0.001,
-                max: 2.0,
-            },
-        ),
-        (NodeDefinition::Delay(_), "feedback") => (parameters::DELAY_FEEDBACK, ValueMap::Unit),
-        (NodeDefinition::Delay(_), "mix") => (parameters::DELAY_MIX, ValueMap::Unit),
-        (NodeDefinition::Delay(_), "high_cut_position" | "tone") => {
-            (parameters::DELAY_TONE, ValueMap::Unit)
-        }
-        (NodeDefinition::SpectralBlur(_), "freeze") => {
-            (parameters::SPECTRAL_BLUR_FREEZE, ValueMap::Bool)
-        }
-        (NodeDefinition::GranularFx(_), "freeze") => {
-            (parameters::GRANULAR_FX_FREEZE, ValueMap::Bool)
         }
         (definition, key) => crate::owned_patch::driven::automation(definition, key)
             .ok_or_else(|| unsupported(node.id, "automation node parameter"))?,

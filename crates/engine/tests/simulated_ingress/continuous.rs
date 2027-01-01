@@ -685,6 +685,8 @@ fn live_freeze_gate_parameters_accept_booleans_and_reject_fractions() {
     const VOICE_AMP: NodeId = NodeId::new(43);
     const CHAN: NodeId = NodeId::new(45);
 
+    use perty_engine::node::NodeKindId;
+    let freeze = |kind| common::setting(kind, "freeze");
     let graph = GraphIr::builder()
         .node(
             SINE,
@@ -779,6 +781,8 @@ fn live_freeze_gate_parameters_accept_booleans_and_reject_fractions() {
         )
         .tuning(ExecutionScope::Voice, common::twelve_tet())
         .declaring(live_only(4, 4))
+        .moves(BLUR, freeze(NodeKindId::SpectralBlur))
+        .moves(GRAN, freeze(NodeKindId::GranularFx))
         .build()
         .expect("valid live freeze graph");
 
@@ -788,10 +792,10 @@ fn live_freeze_gate_parameters_accept_booleans_and_reject_fractions() {
         .expect("compile");
     let note_slot = plan.resolve_note(ENVELOPE).expect("note slot");
     let blur_freeze = plan
-        .resolve_parameter(BLUR, parameters::SPECTRAL_BLUR_FREEZE)
+        .resolve_parameter(BLUR, freeze(NodeKindId::SpectralBlur))
         .expect("blur freeze slot");
     let gran_freeze = plan
-        .resolve_parameter(GRAN, parameters::GRANULAR_FX_FREEZE)
+        .resolve_parameter(GRAN, freeze(NodeKindId::GranularFx))
         .expect("granular freeze slot");
     let fader_slot = plan.channels().first().expect("channel").fader;
     let src = source();

@@ -11,7 +11,7 @@ mod common;
 use common::{OUTPUT, SOURCE, profile};
 use perty_engine::ir::{
     ChannelTag, ExecutionScope, GraphIr, IrNodeKind, NodeId, PlanDeclarations, PortId,
-    SignalDomain, StealingPolicy, parameters,
+    SignalDomain, StealingPolicy,
 };
 use perty_engine::node::AMPLIFIER_CONTROL;
 use perty_engine::offline::{OfflineEvent, render_offline};
@@ -71,6 +71,15 @@ fn corpus_delay() -> IrNodeKind {
 
 /// One source through the given stages, in order, into the output.
 fn staged(source: IrNodeKind, stages: &[(NodeId, IrNodeKind, ExecutionScope)]) -> GraphIr {
+    staging(source, stages)
+        .build()
+        .expect("a staged source is a readable plan")
+}
+
+fn staging(
+    source: IrNodeKind,
+    stages: &[(NodeId, IrNodeKind, ExecutionScope)],
+) -> perty_engine::ir::GraphIrBuilder {
     let mut builder = GraphIr::builder()
         .node(SOURCE, source, ExecutionScope::Global)
         .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global);
@@ -83,14 +92,11 @@ fn staged(source: IrNodeKind, stages: &[(NodeId, IrNodeKind, ExecutionScope)]) -
         );
         previous = *id;
     }
-    builder
-        .connect(
-            (previous, PortId::FIRST),
-            (OUTPUT, PortId::FIRST),
-            SignalDomain::Audio,
-        )
-        .build()
-        .expect("a staged source is a readable plan")
+    builder.connect(
+        (previous, PortId::FIRST),
+        (OUTPUT, PortId::FIRST),
+        SignalDomain::Audio,
+    )
 }
 
 /// The stereo harness profile with a 512-quantum block and twice the default scratch budget.
@@ -654,7 +660,7 @@ fn declared_timing_is_visible_per_node_and_the_plans_tail_is_the_longest_stated_
 }
 
 /// A written feedback past V1's ceiling and a written time below V1's floor are held to them
-/// by the slot, so the render is the one authored at the bound (`SOUND-INV-033`).
+/// for the kernel, so the render is the one authored at the bound (`SOUND-INV-033`).
 #[test]
 fn a_written_feedback_and_time_are_held_to_v1s_own_domain() {
     let authored_at_bounds = admit(&staged(
@@ -665,20 +671,24 @@ fn a_written_feedback_and_time_are_held_to_v1s_own_domain() {
             ExecutionScope::Global,
         )],
     ));
-    let plain = admit(&staged(
-        sine(0.5),
-        &[(
-            STAGE,
-            delay(0.25, 0.25, 0.2, 1.0, 0.5),
-            ExecutionScope::Global,
-        )],
-    ));
-    let feedback = plain
-        .resolve_parameter(STAGE, parameters::DELAY_FEEDBACK)
-        .expect("declared");
-    let time_left = plain
-        .resolve_parameter(STAGE, parameters::DELAY_TIME_LEFT)
-        .expect("declared");
+    let setting = |name| common::setting(perty_engine::node::NodeKindId::Delay, name);
+    let (feedback, time_left) = (setting("feedback"), setting("time_left"));
+    let plain = admit(
+        &staging(
+            sine(0.5),
+            &[(
+                STAGE,
+                delay(0.25, 0.25, 0.2, 1.0, 0.5),
+                ExecutionScope::Global,
+            )],
+        )
+        .moves(STAGE, feedback)
+        .moves(STAGE, time_left)
+        .build()
+        .expect("a readable plan"),
+    );
+    let feedback = plain.resolve_parameter(STAGE, feedback).expect("declared");
+    let time_left = plain.resolve_parameter(STAGE, time_left).expect("declared");
     let written = render(
         &plain,
         &[

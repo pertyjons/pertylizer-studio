@@ -92,7 +92,7 @@ fn rendered(
     reverb: IrNodeKind,
     write: Option<(NodeId, ParameterId, f32)>,
 ) -> Vec<f32> {
-    let ir = GraphIr::builder()
+    let mut builder = GraphIr::builder()
         .node(
             ENVELOPE,
             IrNodeKind::Envelope {
@@ -122,9 +122,11 @@ fn rendered(
             ExecutionScope::Voice,
             perty_engine::tuning::PreparedTuning::equal_temperament().expect("12tet"),
         )
-        .declaring(common::compiled_notes(1))
-        .build()
-        .expect("valid");
+        .declaring(common::compiled_notes(1));
+    if let Some((node, parameter, _)) = write {
+        builder = builder.moves(node, parameter);
+    }
+    let ir = builder.build().expect("valid");
     let config = perty_engine::compile::RenderConfig::new(profile(64, ChannelLayout::Stereo));
     let plan = perty_engine::compile::compile(&ir, &config)
         .into_plan()
@@ -152,6 +154,7 @@ fn rendered(
 #[test]
 fn an_automated_field_is_the_field_authored_at_that_value() {
     let dry = reverb(0.0);
+    let reverb_mix = common::setting(perty_engine::node::NodeKindId::Reverb, "mix");
     let cases = [
         (
             [(oscillator(0.0), dry), (oscillator(20.0), dry)],
@@ -163,7 +166,7 @@ fn an_automated_field_is_the_field_authored_at_that_value() {
         ),
         (
             [(sid(2048), dry), (sid(2048), reverb(0.6))],
-            (REVERB, parameters::REVERB_MIX, 0.6),
+            (REVERB, reverb_mix, 0.6),
         ),
     ];
     for ([from, to], write) in cases {

@@ -82,8 +82,6 @@ fn static_live_fields_agree_with_native_edits_and_reads() {
             );
             let Some(initial) = initial else { continue };
             let (token, expected) = match path {
-                "/freeze" if initial.as_f32() == 0. => ("true", 1.0),
-                "/freeze" => ("false", 0.0),
                 "/cutoff" => ("1735", 1735.0),
                 "/pw_reg" => ("819", 0.2),
                 _ if initial.as_f32() == 0.375 => ("0.625", 0.625),
@@ -112,5 +110,5 @@ fn static_live_fields_agree_with_native_edits_and_reads() {
             assert!(covered.contains(&(variant.clone(), path)));
         }
     }
-    assert_eq!(covered.len(), 27);
+    assert_eq!(covered.len(), 14);
 }

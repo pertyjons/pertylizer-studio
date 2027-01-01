@@ -260,6 +260,41 @@ pub struct ReverbSettings {
     pub low_cut: crate::quantities::Hertz,
 }
 
+/// What every distortion has, whatever its curve.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DistortionSettings {
+    /// How hard the curve is driven.
+    pub drive: crate::quantities::NormalizedValue,
+    /// How much of the top is left.
+    pub tone: crate::quantities::NormalizedValue,
+    /// The distorted part of the output.
+    pub mix: crate::quantities::NormalizedValue,
+}
+
+/// The settings of a stereo delay.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DelaySettings {
+    /// The time of the left side, without tempo sync.
+    pub time_left: crate::quantities::Seconds,
+    /// The time of the right side, without tempo sync.
+    pub time_right: crate::quantities::Seconds,
+    /// What returns to the lines.
+    pub feedback: crate::quantities::NormalizedValue,
+    /// The delayed part of the output.
+    pub mix: crate::quantities::NormalizedValue,
+    /// How much of the top each return keeps.
+    pub high_cut_position: crate::quantities::NormalizedValue,
+}
+
+/// The settings of a low-frequency oscillator.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LfoSettings {
+    /// The rate without tempo sync.
+    pub rate: crate::quantities::Hertz,
+    /// The peak of the shape.
+    pub depth: crate::quantities::NormalizedValue,
+}
+
 /// Authored stereo chorus settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ChorusSettings {

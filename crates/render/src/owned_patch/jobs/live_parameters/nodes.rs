@@ -74,10 +74,6 @@ live_fields! {
         level => VOICE_AMPLIFIER_LEVEL, v => v.as_gain().as_f32();
         pan => VOICE_AMPLIFIER_PAN, v => v.as_f32();
     }
-    Lfo {
-        rate => LFO_RATE, v => v.as_hertz().as_f32();
-        depth => LFO_DEPTH, v => v.as_normalized().as_f32();
-    }
     Envelope {
         attack => ENVELOPE_ATTACK, v => v.as_seconds().as_f32();
         decay => ENVELOPE_DECAY, v => v.as_seconds().as_f32();
@@ -88,27 +84,6 @@ live_fields! {
     Sampler {
         level => SAMPLER_LEVEL, v => v.as_gain().as_f32();
         velocity_sensitivity => SAMPLER_VELOCITY_SENSITIVITY, v => v.as_normalized().as_f32();
-    }
-    Distortion {
-        drive => DISTORTION_DRIVE, v => v.as_normalized().as_f32();
-        tone => DISTORTION_TONE, v => v.as_normalized().as_f32();
-        mix => DISTORTION_MIX, v => v.as_normalized().as_f32();
-    }
-    Reverb {
-        mix => REVERB_MIX, v => v.as_normalized().as_f32();
-    }
-    Delay {
-        time_left => DELAY_TIME_LEFT, v => v.as_seconds().as_f32();
-        time_right => DELAY_TIME_RIGHT, v => v.as_seconds().as_f32();
-        feedback => DELAY_FEEDBACK, v => v.as_normalized().as_f32();
-        mix => DELAY_MIX, v => v.as_normalized().as_f32();
-        high_cut_position => DELAY_TONE, v => v.as_normalized().as_f32();
-    }
-    SpectralBlur {
-        freeze => SPECTRAL_BLUR_FREEZE, v => if v { 1.0 } else { 0.0 };
-    }
-    GranularFx {
-        freeze => GRANULAR_FX_FREEZE, v => if v { 1.0 } else { 0.0 };
     }
 }
 

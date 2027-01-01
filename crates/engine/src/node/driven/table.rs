@@ -4,6 +4,43 @@ driven! {
         0 mix: NormalizedValue, 0.0 to 1.0;
         1 rate: Hertz, 0.0 to 20.0;
     }
+    Delay {
+        0 feedback: NormalizedValue, 0.0 to 0.95;
+        1 high_cut_position: NormalizedValue, 0.0 to 1.0;
+        2 mix: NormalizedValue, 0.0 to 1.0;
+        3 time_left: Seconds, 0.001 to 2.0;
+        4 time_right: Seconds, 0.001 to 2.0;
+    }
+    Distortion {
+        0 drive: NormalizedValue, 0.0 to 1.0;
+        1 mix: NormalizedValue, 0.0 to 1.0;
+        2 tone: NormalizedValue, 0.0 to 1.0;
+    }
+    HardClipDistortion {
+        0 drive: NormalizedValue, 0.0 to 1.0;
+        1 mix: NormalizedValue, 0.0 to 1.0;
+        2 tone: NormalizedValue, 0.0 to 1.0;
+    }
+    TubeDistortion {
+        0 drive: NormalizedValue, 0.0 to 1.0;
+        1 mix: NormalizedValue, 0.0 to 1.0;
+        2 tone: NormalizedValue, 0.0 to 1.0;
+    }
+    FoldbackDistortion {
+        0 drive: NormalizedValue, 0.0 to 1.0;
+        1 mix: NormalizedValue, 0.0 to 1.0;
+        2 tone: NormalizedValue, 0.0 to 1.0;
+    }
+    BitcrushDistortion {
+        0 drive: NormalizedValue, 0.0 to 1.0;
+        1 mix: NormalizedValue, 0.0 to 1.0;
+        2 tone: NormalizedValue, 0.0 to 1.0;
+    }
+    VariableDistortion {
+        0 drive: NormalizedValue, 0.0 to 1.0;
+        1 mix: NormalizedValue, 0.0 to 1.0;
+        2 tone: NormalizedValue, 0.0 to 1.0;
+    }
     EnsembleChorus {
         0 mix: NormalizedValue, 0.0 to 1.0;
         1 noise: NormalizedValue, 0.0 to 1.0;
@@ -32,12 +69,25 @@ driven! {
         2 resonance: NormalizedValue, 0.0 to 1.0;
         3 vowel: NormalizedValue, 0.0 to 1.0;
     }
+    GranularFx {
+        0 freeze: bool, 0.0 to 1.0;
+    }
+    Lfo {
+        0 depth: NormalizedValue, 0.0 to 1.0;
+        1 rate: Hertz, 0.0 to 20000.0;
+    }
     Phaser {
         0 center_freq: Hertz, 100.0 to 4000.0;
         1 depth: NormalizedValue, 0.0 to 1.0;
         2 feedback: BipolarValue, -0.95 to 0.95;
         3 mix: NormalizedValue, 0.0 to 1.0;
         4 rate: Hertz, 0.05 to 5.0;
+    }
+    Reverb {
+        0 mix: NormalizedValue, 0.0 to 1.0;
+    }
+    SpectralBlur {
+        0 freeze: bool, 0.0 to 1.0;
     }
     TransientShaper {
         0 attack: Decibels, -24.0 to 24.0;

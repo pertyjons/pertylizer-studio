@@ -539,9 +539,9 @@ impl std::fmt::Display for SegmentFrames {
 ///
 /// V1's own domain for the quantity, held at V1's boundary on every write
 /// (`Delay::set_param` clamps into `0.0..=0.95`), and adopted here as the type's rather than
-/// stated once at preparation: the slot holds a composed value to it too, so no override,
-/// modulation or lane can carry a delay's loop to unity, where its repeats would never
-/// decay and the tail it declares would not exist. Separate from [`NormalizedValue`], which
+/// stated once at preparation. A moved feedback is held to the same range by `moved_range` in
+/// the parameter table, so nothing can carry a delay's loop to unity, where its repeats would
+/// never decay and the tail it declares would not exist. Separate from [`NormalizedValue`], which
 /// admits `1`.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 #[must_use]
@@ -626,7 +626,7 @@ impl BitDepth {
 /// A delay's time in seconds, in `[0.001, 2]` (`SOUND-INV-033`).
 ///
 /// V1's own domain, held at V1's boundary on every write and adopted as the type's for the
-/// reason [`DelayFeedback`]'s is: the slot holds a composed value to it, so a lane cannot
+/// reason [`DelayFeedback`]'s is, with the same range for a moved time: a lane cannot
 /// carry a delay to zero, where V1's read-before-write line would return a sample a whole
 /// line old rather than the current one, nor past the line's length. Separate from
 /// [`Seconds`], which admits zero and has no ceiling.
@@ -773,20 +773,11 @@ impl ParameterValue {
         Self(value.as_f32())
     }
 
-    /// A validated delay feedback is finite (`SOUND-INV-033`).
-    pub const fn from_delay_feedback(feedback: DelayFeedback) -> Self {
-        Self(feedback.as_f32())
-    }
-
     /// A validated pitch distance is finite.
     pub const fn from_cents(cents: PitchCents) -> Self {
         Self(cents.as_f32())
     }
 
-    /// A validated delay time is finite (`SOUND-INV-033`).
-    pub const fn from_delay_time(time: DelayTime) -> Self {
-        Self(time.as_f32())
-    }
     /// Zero.
     pub const ZERO: Self = Self(0.0);
 

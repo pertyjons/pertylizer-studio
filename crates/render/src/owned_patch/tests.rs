@@ -168,8 +168,6 @@ fn script_field_offers_resolve_to_the_expected_core_parameters() {
         (("oscillator", "level"), parameters::OSCILLATOR_LEVEL),
         (("amplifier", "level"), parameters::VOICE_AMPLIFIER_LEVEL),
         (("amplifier", "pan"), parameters::VOICE_AMPLIFIER_PAN),
-        (("lfo", "rate"), parameters::LFO_RATE),
-        (("lfo", "depth"), parameters::LFO_DEPTH),
         (("envelope", "attack"), parameters::ENVELOPE_ATTACK),
         (("envelope", "decay"), parameters::ENVELOPE_DECAY),
         (("envelope", "sustain"), parameters::ENVELOPE_SUSTAIN),

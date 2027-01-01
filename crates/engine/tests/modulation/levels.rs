@@ -225,8 +225,8 @@ fn stage8_parameter_source_modulation_layers_and_validation() {
     )
     .expect("profile");
 
-    // Source parameter: LFO_DEPTH (default 0.5), modulated by SECOND_LFO (+0.4) and optionally overridden.
-    // Target: SINE_FREQUENCY modulated by Parameter(LFO, LFO_DEPTH, layer).
+    // Source parameter: the depth of LFO (default 0.5), modulated by SECOND_LFO (+0.4) and optionally overridden.
+    // Target: SINE_FREQUENCY modulated by Parameter(LFO, depth, layer).
     let render_layer = |read: ParameterRead, override_depth: Option<f32>| -> Vec<f32> {
         let ir = GraphIr::builder()
             .node(SOURCE, sine(), ExecutionScope::Global)
@@ -266,11 +266,11 @@ fn stage8_parameter_source_modulation_layers_and_validation() {
             )
             .modulate(
                 (SECOND_LFO, PortId::FIRST),
-                (LFO, parameters::LFO_DEPTH),
+                (LFO, lfo_setting("depth")),
                 depth(ModulationUnit::Normalized, 0.4),
             )
             .modulate_from_parameter(
-                (LFO, parameters::LFO_DEPTH),
+                (LFO, lfo_setting("depth")),
                 read,
                 (SOURCE, parameters::SINE_FREQUENCY),
                 semitones(12.0),
@@ -283,7 +283,7 @@ fn stage8_parameter_source_modulation_layers_and_validation() {
         let mut events = Vec::new();
         if let Some(val) = override_depth {
             let slot = plan
-                .resolve_parameter(LFO, parameters::LFO_DEPTH)
+                .resolve_parameter(LFO, lfo_setting("depth"))
                 .expect("lfo depth slot");
             events.push(OfflineEvent::new(
                 SampleTime::ZERO,

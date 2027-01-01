@@ -5,7 +5,7 @@ use crate::compile::{RenderConfig, compile};
 use crate::ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain};
 use crate::profile::HostProfile;
 use crate::quantities::{
-    Amplitude, ChannelLayout, DelayFeedback, DelayTime, NormalizedValue, SampleRate,
+    Amplitude, ChannelLayout, DelayFeedback, DelayTime, NormalizedValue, SampleRate, Seconds,
 };
 use crate::stream::StreamControl;
 use crate::time::{FrameCount, PlanPosition, SampleTime, StreamAnchor};
@@ -186,11 +186,13 @@ fn delay_impulses_reach_the_authored_frame_and_channel() {
         let delay = PreparedNode::Delay {
             mode,
             sync_division: None,
-            time_left: DelayTime::new(0.01).unwrap(),
-            time_right: DelayTime::new(0.02).unwrap(),
-            feedback: DelayFeedback::new(0.6).unwrap(),
-            mix: NormalizedValue::FULL,
-            tone: NormalizedValue::FULL,
+            settings: crate::inserts::DelaySettings {
+                time_left: Seconds::new(0.01).unwrap(),
+                time_right: Seconds::new(0.02).unwrap(),
+                feedback: NormalizedValue::new(0.6).unwrap(),
+                mix: NormalizedValue::FULL,
+                high_cut_position: NormalizedValue::FULL,
+            },
             rate: 1000.0,
             line: 2000,
         };

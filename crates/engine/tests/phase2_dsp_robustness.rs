@@ -15,7 +15,7 @@ use perty_engine::inserts::{
 };
 use perty_engine::ir::{
     ChannelTag, ExecutionScope, GraphIr, IrNodeKind, LfoPolarity, LfoTempoSync, LfoWaveform,
-    NodeId, PortId, SignalDomain, parameters,
+    NodeId, PortId, SignalDomain,
 };
 use perty_engine::node::{AMPLIFIER_CONTROL, timing_of};
 use perty_engine::offline::{OfflineEvent, render_offline};
@@ -333,9 +333,10 @@ fn spectral_blur_and_granular_fx_capture_initial_freeze_and_respond_to_runtime_f
                         freq: f32,
                         total_frames: u64,
                         silence_at: u64,
-                        freeze_param: perty_engine::ir::ParameterId,
                         freeze_events: &[(u64, f32)]|
      -> Vec<f32> {
+        let kind = perty_engine::node::kind_id(fx_kind).expect("an effect");
+        let freeze_param = common::setting(kind, "freeze");
         let ir = GraphIr::builder()
             .node(
                 SOURCE,
@@ -371,6 +372,7 @@ fn spectral_blur_and_granular_fx_capture_initial_freeze_and_respond_to_runtime_f
                 (OUTPUT, PortId::FIRST),
                 SignalDomain::Audio,
             )
+            .moves(FX, freeze_param)
             .build()
             .expect("valid gated FX graph");
         let prof = HostProfile::harness(rate, FrameCount::new(64), ChannelLayout::Stereo)
@@ -428,7 +430,6 @@ fn spectral_blur_and_granular_fx_capture_initial_freeze_and_respond_to_runtime_f
         375.0,
         5120,
         1280,
-        parameters::SPECTRAL_BLUR_FREEZE,
         &[],
     );
     assert!(
@@ -450,7 +451,6 @@ fn spectral_blur_and_granular_fx_capture_initial_freeze_and_respond_to_runtime_f
         375.0,
         5632,
         1280,
-        parameters::SPECTRAL_BLUR_FREEZE,
         &[(768, 1.0), (3200, 0.0)],
     );
     assert!(
@@ -480,7 +480,6 @@ fn spectral_blur_and_granular_fx_capture_initial_freeze_and_respond_to_runtime_f
         440.0,
         64_000,
         26_000,
-        parameters::GRANULAR_FX_FREEZE,
         &[],
     );
     assert!(
@@ -506,7 +505,6 @@ fn spectral_blur_and_granular_fx_capture_initial_freeze_and_respond_to_runtime_f
         440.0,
         80_000,
         26_000,
-        parameters::GRANULAR_FX_FREEZE,
         &[(25_000, 1.0), (40_000, 0.0)],
     );
     assert!(
@@ -518,8 +516,7 @@ fn spectral_blur_and_granular_fx_capture_initial_freeze_and_respond_to_runtime_f
         "GranularFx runtime freeze=0.0 must overwrite buffer with silence and decay"
     );
 
-    // 3. Frame-zero runtime freeze=1.0 on authored `freeze: false` must lock empty state immediately
-    // without entering initial-capture on either SpectralBlur or GranularFx.
+    // 3. A freeze that is written before the first frame is the setting: it captures first.
     let blur_f0 = render_gated(
         IrNodeKind::SpectralBlur {
             settings: SpectralBlurSettings {
@@ -531,14 +528,13 @@ fn spectral_blur_and_granular_fx_capture_initial_freeze_and_respond_to_runtime_f
             },
         },
         375.0,
-        2048,
-        2048,
-        parameters::SPECTRAL_BLUR_FREEZE,
+        5120,
+        1280,
         &[(0, 1.0)],
     );
     assert!(
-        blur_f0.iter().all(|v| v.abs() < 1e-6),
-        "frame-zero runtime freeze on authored-unfrozen SpectralBlur must not capture post-freeze audio"
+        rms_range(&blur_f0, 3200, 4800) > 0.05,
+        "SpectralBlur frozen by a lane from the start must capture and sustain"
     );
 
     let gran_f0 = render_gated(
@@ -556,14 +552,13 @@ fn spectral_blur_and_granular_fx_capture_initial_freeze_and_respond_to_runtime_f
             },
         },
         440.0,
-        32_000,
-        32_000,
-        parameters::GRANULAR_FX_FREEZE,
+        64_000,
+        26_000,
         &[(0, 1.0)],
     );
     assert!(
-        gran_f0.iter().all(|v| v.abs() < 1e-6),
-        "frame-zero runtime freeze on authored-unfrozen GranularFx must not capture post-freeze audio"
+        rms_range(&gran_f0, 50_000, 62_000) > 0.05,
+        "GranularFx frozen by a lane from the start must capture and sustain"
     );
 
     // 4. Authored `freeze: true` with `blur_time = 1.0` must still release on runtime `freeze = 0.0`.
@@ -580,7 +575,6 @@ fn spectral_blur_and_granular_fx_capture_initial_freeze_and_respond_to_runtime_f
         375.0,
         5632,
         1280,
-        parameters::SPECTRAL_BLUR_FREEZE,
         &[(3200, 0.0)],
     );
     assert!(
@@ -606,7 +600,6 @@ fn spectral_blur_and_granular_fx_capture_initial_freeze_and_respond_to_runtime_f
         375.0,
         4096,
         1280,
-        parameters::SPECTRAL_BLUR_FREEZE,
         &[(768, 0.5)],
     );
     assert!(

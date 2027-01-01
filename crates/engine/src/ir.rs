@@ -1345,10 +1345,6 @@ pub mod parameters {
     pub const SAMPLER_LEVEL: ParameterId = ParameterId::new(3);
     /// The sampler's velocity sensitivity (ADR-0026).
     pub const SAMPLER_VELOCITY_SENSITIVITY: ParameterId = ParameterId::new(4);
-    /// An LFO's rate in hertz. Quantum-rate, and a modulation target itself.
-    pub const LFO_RATE: ParameterId = ParameterId::new(0);
-    /// An LFO's depth, the peak its shape is scaled to. Quantum-rate.
-    pub const LFO_DEPTH: ParameterId = ParameterId::new(1);
     /// A mix channel's fader, a linear amplitude under the decibel law (`SOUND-INV-031`).
     /// Quantum-rate.
     pub const CHANNEL_FADER: ParameterId = ParameterId::new(0);
@@ -1377,8 +1373,6 @@ pub mod parameters {
     pub const OSCILLATOR_UNISON_DETUNE: ParameterId = ParameterId::new(3);
     /// A SID oscillator's pulse width as a part of its 12-bit register. Quantum-rate.
     pub const SID_OSCILLATOR_PULSE_WIDTH: ParameterId = ParameterId::new(2);
-    /// A reverb's wet part of the output. Quantum-rate.
-    pub const REVERB_MIX: ParameterId = ParameterId::new(0);
     /// A send's level, a linear amplitude under the decibel law (`SOUND-INV-034`).
     /// Quantum-rate.
     pub const SEND_LEVEL: ParameterId = ParameterId::new(0);
@@ -1392,26 +1386,6 @@ pub mod parameters {
     pub const POST_FADER_SEND_MUTE: ParameterId = ParameterId::new(2);
     /// A post-fader send's level, a linear amplitude under the decibel law. Quantum-rate.
     pub const POST_FADER_SEND_LEVEL: ParameterId = ParameterId::new(3);
-    /// A distortion's drive, a level in `[0, 1]` (`SOUND-INV-033`). Quantum-rate.
-    pub const DISTORTION_DRIVE: ParameterId = ParameterId::new(0);
-    /// A distortion's tone, a level in `[0, 1]`. Quantum-rate.
-    pub const DISTORTION_TONE: ParameterId = ParameterId::new(1);
-    /// A distortion's dry/wet mix, a level in `[0, 1]`. Quantum-rate.
-    pub const DISTORTION_MIX: ParameterId = ParameterId::new(2);
-    /// A delay's left time, in seconds (`SOUND-INV-033`). Quantum-rate.
-    pub const DELAY_TIME_LEFT: ParameterId = ParameterId::new(0);
-    /// A delay's right time, in seconds. Quantum-rate.
-    pub const DELAY_TIME_RIGHT: ParameterId = ParameterId::new(1);
-    /// A delay's feedback, a level in `[0, 1]`. Quantum-rate.
-    pub const DELAY_FEEDBACK: ParameterId = ParameterId::new(2);
-    /// A delay's dry/wet mix, a level in `[0, 1]`. Quantum-rate.
-    pub const DELAY_MIX: ParameterId = ParameterId::new(3);
-    /// A delay's feedback high cut, a level in `[0, 1]`. Quantum-rate.
-    pub const DELAY_TONE: ParameterId = ParameterId::new(4);
-    /// A spectral blur's freeze toggle (`>= 0.5` locks spectrum under `ThresholdedBoolean`). Quantum-rate.
-    pub const SPECTRAL_BLUR_FREEZE: ParameterId = ParameterId::new(0);
-    /// A granular effect's freeze toggle (`>= 0.5` locks capture ring under `ThresholdedBoolean`). Quantum-rate.
-    pub const GRANULAR_FX_FREEZE: ParameterId = ParameterId::new(0);
 }
 
 /// Quarter-note beats per bar for [`TransportClockSource::BarPhase`].

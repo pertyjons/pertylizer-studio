@@ -7,6 +7,7 @@
 //! holds everything the public API can hold, on rendered bits.
 
 use crate::compile::{RenderConfig, compile};
+use crate::inserts::LfoSettings;
 use crate::ir::{
     ExecutionScope, GraphIr, IrNodeKind, LfoPolarity, LfoWaveform, ModulationDepth, ModulationUnit,
     NodeId, PortId, SignalDomain, StealingPolicy, parameters,
@@ -42,6 +43,8 @@ const OUTPUT: NodeId = NodeId::new(4);
 const LFO: NodeId = NodeId::new(10);
 const SECOND_LFO: NodeId = NodeId::new(11);
 const CONSTANT: NodeId = NodeId::new(20);
+const TRIM: NodeId = NodeId::new(21);
+const MONO: NodeId = NodeId::new(22);
 
 fn prepared(waveform: LfoWaveform, polarity: LfoPolarity, offset: f32) -> PreparedNode {
     PreparedNode::Lfo {
@@ -54,8 +57,10 @@ fn prepared(waveform: LfoWaveform, polarity: LfoPolarity, offset: f32) -> Prepar
         waveform,
         polarity,
         phase_offset: f64::from(offset),
-        rate: Hertz::ONE,
-        depth: NormalizedValue::FULL,
+        settings: LfoSettings {
+            rate: Hertz::ONE,
+            depth: NormalizedValue::FULL,
+        },
         seed: None,
     }
 }
@@ -69,8 +74,11 @@ fn run(
     controls: &[TimedControl],
 ) -> Vec<f32> {
     let mut out = vec![0.0; Q];
-    let mut ramps = vec![rate; Q];
-    ramps.extend(std::iter::repeat_n(depth, Q));
+    let mut prepared = *prepared;
+    if let PreparedNode::Lfo { settings, .. } = &mut prepared {
+        settings.rate = Hertz::new(rate).unwrap();
+        settings.depth = NormalizedValue::new(depth).unwrap();
+    }
     let mut io = NodeIo {
         assignments: Default::default(),
         auxiliary: [None, None, None],
@@ -80,12 +88,12 @@ fn run(
         inputs: [InputBuffer::Unpatched; MAX_INPUTS],
         timeline: crate::time::QuantumTimeline::linear(None),
         controls,
-        ramps: &ramps,
+        ramps: &[],
         samples: &[],
         scripts: crate::script::ScriptResources::default(),
         history: &mut [],
     };
-    lfo(prepared, state, &mut io);
+    lfo(&prepared, state, &mut io);
     out
 }
 
@@ -163,42 +171,6 @@ fn the_phase_offset_is_applied_where_the_shape_is_read_and_a_reset_restarts_the_
 }
 
 #[test]
-fn the_rate_is_read_per_frame_from_the_ramps() {
-    // Zero for the first half, then one period per quantum: the phase stays put, then
-    // moves. A rate read once per quantum would move from the first frame.
-    let prepared = prepared(LfoWaveform::Sawtooth, LfoPolarity::Bipolar, 0.0);
-    let mut state = NodeState::initial(&prepared);
-    let mut out = vec![0.0; Q];
-    let mut ramps = vec![0.0_f32; Q / 2];
-    ramps.extend(std::iter::repeat_n(PERIOD_PER_QUANTUM, Q / 2));
-    ramps.extend(std::iter::repeat_n(1.0, Q));
-    let mut io = NodeIo {
-        assignments: Default::default(),
-        auxiliary: [None, None, None],
-        sampler_maps: Default::default(),
-        out: &mut out,
-        channels: ChannelLayout::Mono,
-        inputs: [InputBuffer::Unpatched; MAX_INPUTS],
-        timeline: crate::time::QuantumTimeline::linear(None),
-        controls: &[],
-        ramps: &ramps,
-        samples: &[],
-        scripts: crate::script::ScriptResources::default(),
-        history: &mut [],
-    };
-    lfo(&prepared, &mut state, &mut io);
-    assert!(
-        out[..Q / 2].iter().all(|s| (*s + 1.0).abs() < 1e-6),
-        "held at the start"
-    );
-    assert!(
-        (out[Q / 2 + 16] + 0.5).abs() < 1e-6,
-        "then a quarter period on: {}",
-        out[Q / 2 + 16]
-    );
-}
-
-#[test]
 fn a_random_shape_reaches_the_kernel_as_silence() {
     // Validation refuses it; the arm exists because the match is exhaustive, and it must
     // not invent a stream.
@@ -242,29 +214,13 @@ fn constant_source(offset: f32) -> IrNodeKind {
 
 #[test]
 fn a_modulated_row_advances_once_per_quantum_after_its_composition() {
-    // LFO A at rate zero and a quarter turn is a constant one; its edge of half a unit into
-    // LFO B's depth retargets that depth from a half to one. B at rate zero and a quarter
-    // turn is a constant one scaled by its depth, patched into an amplifier over a constant
-    // — so the render **is** B's depth segment, frame for frame. Under a two-quantum
-    // segment the first rendered quantum climbs from a half to three quarters and the
-    // second to one; a row advanced both before and after its composition would reach one
-    // by the end of the first.
+    // An LFO at rate zero and a quarter turn is a constant one. Its edge doubles the level of a
+    // trim over a constant one, from a half to one, so the render **is** the segment of that
+    // level, frame for frame. Under a two-quantum segment the first rendered quantum climbs
+    // from a half to three quarters and the second to one; a row advanced both before and
+    // after its composition would reach one by the end of the first.
     let ir = GraphIr::builder()
         .node(LFO, constant_source(0.25), ExecutionScope::Global)
-        .node(
-            SECOND_LFO,
-            IrNodeKind::Lfo {
-                restart_on_assignment: false,
-                waveform: LfoWaveform::Sine,
-                rate: Hertz::ZERO,
-                depth: NormalizedValue::new(0.5).expect("in range"),
-                phase_offset: PhaseOffset::new(0.25).expect("in range"),
-                polarity: LfoPolarity::Bipolar,
-                tempo_sync: None,
-                seed: None,
-            },
-            ExecutionScope::Global,
-        )
         .node(
             CONSTANT,
             IrNodeKind::Constant {
@@ -272,37 +228,44 @@ fn a_modulated_row_advances_once_per_quantum_after_its_composition() {
             },
             ExecutionScope::Global,
         )
-        .node(AMPLIFIER, IrNodeKind::Amplifier, ExecutionScope::Global)
+        .node(MONO, IrNodeKind::StereoToMono, ExecutionScope::Global)
+        .node(
+            TRIM,
+            IrNodeKind::Trim {
+                level: Amplitude::new(0.5).expect("finite"),
+            },
+            ExecutionScope::Global,
+        )
         .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
         .connect(
             (CONSTANT, PortId::FIRST),
-            (AMPLIFIER, PortId::FIRST),
+            (TRIM, PortId::FIRST),
             SignalDomain::Audio,
         )
         .connect(
-            (SECOND_LFO, PortId::FIRST),
-            (AMPLIFIER, AMPLIFIER_CONTROL),
-            SignalDomain::Control,
+            (TRIM, PortId::FIRST),
+            (MONO, PortId::FIRST),
+            SignalDomain::Audio,
         )
         .connect(
-            (AMPLIFIER, PortId::FIRST),
+            (MONO, PortId::FIRST),
             (OUTPUT, PortId::FIRST),
             SignalDomain::Audio,
         )
         .modulate(
             (LFO, PortId::FIRST),
-            (SECOND_LFO, parameters::LFO_DEPTH),
-            ModulationDepth::new(ModulationUnit::Normalized, 0.5).expect("finite"),
+            (TRIM, parameters::TRIM_LEVEL),
+            ModulationDepth::new(ModulationUnit::Decibels, 20.0 * 2.0_f32.log10()).expect("finite"),
         )
         .build()
         .expect("a readable plan");
     let plan = admit(&ir);
-    let depth = plan
-        .resolve_parameter(SECOND_LFO, parameters::LFO_DEPTH)
-        .expect("the LFO declares a depth");
+    let level = plan
+        .resolve_parameter(TRIM, parameters::TRIM_LEVEL)
+        .expect("a trim declares a level");
     let (_control, mut renderer) =
         StreamControl::open(plan.clone(), ORIGIN).expect("the stream opens");
-    renderer.smooth_over(depth, 2 * QUANTUM_FRAMES);
+    renderer.smooth_over(level, 2 * QUANTUM_FRAMES);
     let mut out = vec![0.0_f32; 4 * Q];
     let block = AudioBlockMut::new(&mut out, 4 * Q, ChannelLayout::Mono).expect("a mono block");
     crate::render::Renderer::render(&mut renderer, block, crate::render::TimedEvents::EMPTY)
@@ -932,8 +895,10 @@ fn seeded_sample_and_hold_holds_per_cycle_advances_on_wrap_and_resets_determinis
         waveform: LfoWaveform::SampleAndHold,
         polarity: LfoPolarity::Bipolar,
         phase_offset: 0.0,
-        rate: Hertz::ONE,
-        depth: NormalizedValue::FULL,
+        settings: LfoSettings {
+            rate: Hertz::ONE,
+            depth: NormalizedValue::FULL,
+        },
         seed: Some(LfoSeed::new(seed)),
     };
 
@@ -980,8 +945,10 @@ fn seeded_smooth_random_is_c1_continuous_forward_and_backward_and_resets_determi
         waveform: LfoWaveform::SmoothRandom,
         polarity: LfoPolarity::Bipolar,
         phase_offset: 0.0,
-        rate: Hertz::ONE,
-        depth: NormalizedValue::FULL,
+        settings: LfoSettings {
+            rate: Hertz::ONE,
+            depth: NormalizedValue::FULL,
+        },
         seed: Some(LfoSeed::new(77)),
     };
     let mut state = NodeState::initial(&prepared);
@@ -1041,8 +1008,10 @@ fn tempo_sync_locks_to_transport_when_playing_and_transitions_smoothly_to_held()
         waveform: LfoWaveform::Sawtooth,
         polarity: LfoPolarity::Bipolar,
         phase_offset: 0.0,
-        rate: Hertz::new(99.0).expect("ignored under tempo_sync"),
-        depth: NormalizedValue::FULL,
+        settings: LfoSettings {
+            rate: Hertz::new(99.0).expect("ignored under tempo_sync"),
+            depth: NormalizedValue::FULL,
+        },
         seed: None,
     };
 
@@ -1137,8 +1106,10 @@ fn voice_instance_decorrelation_gives_distinct_deterministic_random_lfo_streams(
         waveform: LfoWaveform::SampleAndHold,
         polarity: LfoPolarity::Bipolar,
         phase_offset: 0.0,
-        rate: Hertz::ONE,
-        depth: NormalizedValue::FULL,
+        settings: LfoSettings {
+            rate: Hertz::ONE,
+            depth: NormalizedValue::FULL,
+        },
         seed: Some(LfoSeed::new(1234)),
     };
     let mut v0 = NodeState::initial(&prepared);

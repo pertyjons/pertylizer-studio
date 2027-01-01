@@ -6,6 +6,7 @@ use crate::{
     node::kernels::{ControlIndex, PreparedNode},
     quantities::{
         Decibels, Hertz, Milliseconds, NormalizedValue, ParameterValue, Resonance, SampleRate,
+        Seconds,
     },
 };
 

@@ -25,8 +25,8 @@ use crate::controller::BipolarValue;
 use crate::dsp_math;
 use crate::plan::{BufferRegion, InputBinding, NodeStep};
 use crate::quantities::{
-    Amplitude, ChannelLayout, CutoffFrequency, DelayFeedback, DelayTime, Gain, Hertz,
-    NormalizedValue, ParameterValue, Resonance, SampleRate, Seconds, SegmentFrames, Velocity,
+    Amplitude, ChannelLayout, CutoffFrequency, Gain, Hertz, NormalizedValue, ParameterValue,
+    Resonance, SampleRate, Seconds, SegmentFrames, Velocity,
 };
 use crate::sample::{PreparedSample, SUSTAIN_FADE_FRAMES, SamplerPlayMode};
 use crate::time::{PlanPosition, QuantumOffset};
@@ -343,19 +343,12 @@ pub fn spectral_blur(prepared: &PreparedNode, state: &mut NodeState, io: &mut No
     spectral_effect(prepared, state, io);
 }
 fn spectral_effect(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let freeze_ramp = io.timeline.rate.ramp(io.ramps, 0);
     let (size, mix, processing) = match prepared {
         PreparedNode::PhaseVocoder { settings } => {
             (settings.fft_size, settings.mix, settings.processing())
         }
         PreparedNode::SpectralBlur { settings } => {
-            let authored = if settings.freeze { 1.0 } else { 0.0 };
-            let freeze = control_at(freeze_ramp, 0, authored) > 0.5;
-            (
-                settings.fft_size,
-                settings.mix,
-                settings.processing_with_freeze(freeze),
-            )
+            (settings.fft_size, settings.mix, settings.processing())
         }
         _ => return,
     };
@@ -737,12 +730,8 @@ pub enum PreparedNode {
     /// V1's distortion in its soft-clip mode: the three authored levels and the rate its
     /// tone corner is derived at (`SOUND-INV-033`).
     Distortion {
-        /// The authored drive, the base its slot starts from.
-        drive: NormalizedValue,
-        /// The authored tone.
-        tone: NormalizedValue,
-        /// The authored mix.
-        mix: NormalizedValue,
+        /// What every source can move.
+        settings: crate::inserts::DistortionSettings,
         /// The stream's rate, for the tone filter's coefficient.
         rate: f32,
     },
@@ -1220,45 +1209,29 @@ pub enum PreparedNode {
     },
     /// Prepared fixed V1 HardClipDistortion law.
     HardClipDistortion {
-        /// The authored drive, the base its slot starts from.
-        drive: NormalizedValue,
-        /// The authored tone.
-        tone: NormalizedValue,
-        /// The authored mix.
-        mix: NormalizedValue,
+        /// What every source can move.
+        settings: crate::inserts::DistortionSettings,
         /// The stream's rate, for the tone filter's coefficient.
         rate: f32,
     },
     /// Prepared fixed V1 TubeDistortion law.
     TubeDistortion {
-        /// The authored drive, the base its slot starts from.
-        drive: NormalizedValue,
-        /// The authored tone.
-        tone: NormalizedValue,
-        /// The authored mix.
-        mix: NormalizedValue,
+        /// What every source can move.
+        settings: crate::inserts::DistortionSettings,
         /// The stream's rate, for the tone filter's coefficient.
         rate: f32,
     },
     /// Prepared fixed V1 FoldbackDistortion law.
     FoldbackDistortion {
-        /// The authored drive, the base its slot starts from.
-        drive: NormalizedValue,
-        /// The authored tone.
-        tone: NormalizedValue,
-        /// The authored mix.
-        mix: NormalizedValue,
+        /// What every source can move.
+        settings: crate::inserts::DistortionSettings,
         /// The stream's rate, for the tone filter's coefficient.
         rate: f32,
     },
     /// Prepared fixed V1 BitcrushDistortion law.
     BitcrushDistortion {
-        /// The authored drive, the base its slot starts from.
-        drive: NormalizedValue,
-        /// The authored tone.
-        tone: NormalizedValue,
-        /// The authored mix.
-        mix: NormalizedValue,
+        /// What every source can move.
+        settings: crate::inserts::DistortionSettings,
         /// The stream's rate, for the tone filter's coefficient.
         rate: f32,
         /// Authored fractional bit depth; immutable for this plan.
@@ -1268,12 +1241,8 @@ pub enum PreparedNode {
     },
     /// Prepared fixed V1 VariableDistortion law.
     VariableDistortion {
-        /// The authored drive, the base its slot starts from.
-        drive: NormalizedValue,
-        /// The authored tone.
-        tone: NormalizedValue,
-        /// The authored mix.
-        mix: NormalizedValue,
+        /// What every source can move.
+        settings: crate::inserts::DistortionSettings,
         /// The stream's rate, for the tone filter's coefficient.
         rate: f32,
     },
@@ -1283,16 +1252,8 @@ pub enum PreparedNode {
         mode: crate::inserts::DelayMode,
         /// Beat division read from the transport tempo map when synchronized.
         sync_division: Option<crate::quantities::BeatDivision>,
-        /// The authored left time.
-        time_left: DelayTime,
-        /// The authored right time.
-        time_right: DelayTime,
-        /// The authored feedback.
-        feedback: DelayFeedback,
-        /// The authored mix.
-        mix: NormalizedValue,
-        /// The authored tone, the feedback high cut.
-        tone: NormalizedValue,
+        /// What every source can move.
+        settings: crate::inserts::DelaySettings,
         /// The stream's rate, for the times and the high cut's coefficient.
         rate: f32,
         /// The frames per side, V1's `2 s` at the rate truncated as V1 truncates it — the
@@ -1361,8 +1322,8 @@ pub enum PreparedNode {
         pan: [f32; 2],
     },
     /// A low-frequency oscillator's shape, polarity, offset, optional tempo sync, and
-    /// optional deterministic seed, with its phase step and the bases its two slots start
-    /// from (`SOUND-INV-027`, ADR-0104 Stage 6).
+    /// optional deterministic seed, with its phase step and the settings that every source
+    /// can move (`SOUND-INV-027`, ADR-0104 Stage 6).
     Lfo {
         /// Restart the voice oscillator at each assignment sample.
         assignment_scope: Option<crate::ir::ExecutionScope>,
@@ -1382,10 +1343,8 @@ pub enum PreparedNode {
         polarity: crate::ir::LfoPolarity,
         /// Where in the period the cycle starts, added where the shape is read.
         phase_offset: f64,
-        /// The rate the slot starts from.
-        rate: Hertz,
-        /// The depth the slot starts from.
-        depth: NormalizedValue,
+        /// What every source can move.
+        settings: crate::inserts::LfoSettings,
         /// Explicit seed for random shapes (`SampleAndHold`, `SmoothRandom`).
         seed: Option<crate::ir::LfoSeed>,
     },
@@ -1746,7 +1705,7 @@ pub enum NodeState {
     Distortion {
         /// The one-pole state per side.
         filters: [f32; 2],
-        /// The tone last read from its slot.
+        /// The tone of the last quantum.
         tone: f32,
         /// The coefficient in force, that tone's.
         coef: f32,
@@ -1759,7 +1718,7 @@ pub enum NodeState {
         write: usize,
         /// The feedback high cut's one-pole state per side.
         filters: [f32; 2],
-        /// The tone last read from its slot.
+        /// The tone of the last quantum.
         tone: f32,
         /// The coefficient in force, that tone's.
         coef: f32,
@@ -2709,47 +2668,6 @@ pub(crate) fn authored_value(
             POST_FADER_SEND_LEVEL => Some(ParameterValue::from_amplitude(*level)),
             _ => None,
         },
-        PreparedNode::Distortion {
-            drive, tone, mix, ..
-        }
-        | PreparedNode::HardClipDistortion {
-            drive, tone, mix, ..
-        }
-        | PreparedNode::TubeDistortion {
-            drive, tone, mix, ..
-        }
-        | PreparedNode::FoldbackDistortion {
-            drive, tone, mix, ..
-        }
-        | PreparedNode::BitcrushDistortion {
-            drive, tone, mix, ..
-        }
-        | PreparedNode::VariableDistortion {
-            drive, tone, mix, ..
-        } => match control {
-            DISTORTION_DRIVE => Some(ParameterValue::from_level(*drive)),
-            DISTORTION_TONE => Some(ParameterValue::from_level(*tone)),
-            DISTORTION_MIX => Some(ParameterValue::from_level(*mix)),
-            _ => None,
-        },
-        PreparedNode::Delay {
-            time_left,
-            time_right,
-            feedback,
-            mix,
-            tone,
-            ..
-        } => match control {
-            DELAY_TIME_LEFT => Some(ParameterValue::saturating(time_left.as_f32())),
-            DELAY_TIME_RIGHT => Some(ParameterValue::saturating(time_right.as_f32())),
-            DELAY_FEEDBACK => Some(ParameterValue::saturating(feedback.as_f32())),
-            DELAY_MIX => Some(ParameterValue::from_level(*mix)),
-            DELAY_TONE => Some(ParameterValue::from_level(*tone)),
-            _ => None,
-        },
-        PreparedNode::Reverb { settings, .. } => {
-            (control == REVERB_MIX).then_some(ParameterValue::from_level(settings.mix))
-        }
         PreparedNode::SidOscillator { settings, .. } => match control {
             SAMPLER_PITCH => Some(ParameterValue::from_frequency(Hertz::A4)),
             SID_OSCILLATOR_PULSE_WIDTH => {
@@ -2769,21 +2687,18 @@ pub(crate) fn authored_value(
         | PreparedNode::AdditiveOsc { .. } => {
             (control == SAMPLER_PITCH).then_some(ParameterValue::from_frequency(Hertz::A4))
         }
-        PreparedNode::GranularFx { settings, .. } => {
-            (control == GRANULAR_FX_FREEZE).then_some(if settings.freeze {
-                ParameterValue::ONE
-            } else {
-                ParameterValue::ZERO
-            })
-        }
-        PreparedNode::SpectralBlur { settings } => {
-            (control == SPECTRAL_BLUR_FREEZE).then_some(if settings.freeze {
-                ParameterValue::ONE
-            } else {
-                ParameterValue::ZERO
-            })
-        }
         PreparedNode::TransientShaper { .. }
+        | PreparedNode::Distortion { .. }
+        | PreparedNode::HardClipDistortion { .. }
+        | PreparedNode::TubeDistortion { .. }
+        | PreparedNode::FoldbackDistortion { .. }
+        | PreparedNode::BitcrushDistortion { .. }
+        | PreparedNode::VariableDistortion { .. }
+        | PreparedNode::Delay { .. }
+        | PreparedNode::Reverb { .. }
+        | PreparedNode::GranularFx { .. }
+        | PreparedNode::SpectralBlur { .. }
+        | PreparedNode::Lfo { .. }
         | PreparedNode::Eq { .. }
         | PreparedNode::FormantFilter { .. }
         | PreparedNode::CrossoverSplitter { .. }
@@ -2832,11 +2747,6 @@ pub(crate) fn authored_value(
         | PreparedNode::Decimator(_)
         | PreparedNode::Latency { .. } => None,
         PreparedNode::Controller { .. } | PreparedNode::NoteSource => Some(ParameterValue::ZERO),
-        PreparedNode::Lfo { rate, depth, .. } => match control {
-            LFO_RATE => Some(ParameterValue::from_frequency(*rate)),
-            LFO_DEPTH => Some(ParameterValue::from_level(*depth)),
-            _ => None,
-        },
         PreparedNode::Sampler {
             level,
             velocity_sensitivity,
@@ -2989,10 +2899,6 @@ pub const SAW_FREQUENCY: ControlIndex = ControlIndex::new(0);
 
 /// A sawtooth's amplitude control.
 pub const SAW_AMPLITUDE: ControlIndex = ControlIndex::new(1);
-/// An LFO's rate, quantum-rate (`SOUND-INV-027`).
-pub const LFO_RATE: ControlIndex = ControlIndex::new(0);
-/// An LFO's depth, quantum-rate.
-pub const LFO_DEPTH: ControlIndex = ControlIndex::new(1);
 /// A mix channel's fader, quantum-rate, read per frame from its ramp (`SOUND-INV-031`).
 pub const CHANNEL_FADER: ControlIndex = ControlIndex::new(0);
 /// A mix channel's pan, quantum-rate, read per frame from its ramp.
@@ -3017,8 +2923,6 @@ pub const OSCILLATOR_LEVEL: ControlIndex = ControlIndex::new(2);
 pub const OSCILLATOR_UNISON_DETUNE: ControlIndex = ControlIndex::new(3);
 /// A SID oscillator's pulse width as a part of its register, quantum-rate.
 pub const SID_OSCILLATOR_PULSE_WIDTH: ControlIndex = ControlIndex::new(2);
-/// A reverb's mix, quantum-rate.
-pub const REVERB_MIX: ControlIndex = ControlIndex::new(0);
 /// A send's level, quantum-rate, read per frame from its ramp (`SOUND-INV-034`).
 pub const SEND_LEVEL: ControlIndex = ControlIndex::new(0);
 /// A send's mute, sample-positioned: held from the frame it lands on.
@@ -3031,26 +2935,6 @@ pub const POST_FADER_SEND_PAN: ControlIndex = ControlIndex::new(1);
 pub const POST_FADER_SEND_MUTE: ControlIndex = ControlIndex::new(2);
 /// A post-fader send's level, quantum-rate; the third ramp, after the fader's and the pan's.
 pub const POST_FADER_SEND_LEVEL: ControlIndex = ControlIndex::new(3);
-/// A distortion's drive (`SOUND-INV-033`).
-pub const DISTORTION_DRIVE: ControlIndex = ControlIndex::new(0);
-/// A distortion's tone.
-pub const DISTORTION_TONE: ControlIndex = ControlIndex::new(1);
-/// A distortion's mix.
-pub const DISTORTION_MIX: ControlIndex = ControlIndex::new(2);
-/// A delay's left time (`SOUND-INV-033`).
-pub const DELAY_TIME_LEFT: ControlIndex = ControlIndex::new(0);
-/// A delay's right time.
-pub const DELAY_TIME_RIGHT: ControlIndex = ControlIndex::new(1);
-/// A delay's feedback.
-pub const DELAY_FEEDBACK: ControlIndex = ControlIndex::new(2);
-/// A delay's mix.
-pub const DELAY_MIX: ControlIndex = ControlIndex::new(3);
-/// A delay's feedback high cut.
-pub const DELAY_TONE: ControlIndex = ControlIndex::new(4);
-/// A spectral blur's freeze toggle (`>= 0.5` locks spectrum under `ThresholdedBoolean`).
-pub const SPECTRAL_BLUR_FREEZE: ControlIndex = ControlIndex::new(0);
-/// A granular effect's freeze toggle (`>= 0.5` locks capture ring under `ThresholdedBoolean`).
-pub const GRANULAR_FX_FREEZE: ControlIndex = ControlIndex::new(0);
 
 /// What one of a kernel's inputs turned out to be.
 ///
@@ -3457,7 +3341,7 @@ pub fn sine(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>)
 ///
 /// Per frame, `depth × shape(phase + offset)`, the shape folded to `[0, 1]` under the
 /// unipolar polarity; then the phase advances by the frame's rate (or tempo-synced rate).
-/// Both rate and depth are quantum-rate slots read per frame from the ramps.
+/// The rate and the depth stand still for the quantum.
 ///
 /// Deterministic shapes trace `sin(2πp)`, triangle (`-1` to `1` and back), sawtooth
 /// (`2p − 1`), and square (`1` first half, `-1` second half). `SampleAndHold` holds one
@@ -3484,7 +3368,7 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
         polarity,
         phase_offset,
         seed,
-        ..
+        settings,
     } = prepared
     else {
         return;
@@ -3493,8 +3377,8 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
         return;
     };
     let assignments = io.assignments.for_scope(*assignment_scope);
-    let rate = io.timeline.rate.ramp(io.ramps, 0);
-    let depth = io.timeline.rate.ramp(io.ramps, 1);
+    let rate = f64::from(settings.rate.as_f32());
+    let depth = f64::from(settings.depth.as_f32());
     let retrigger_patched = !matches!(io.inputs[0], InputBuffer::Unpatched);
     let rate_cv_patched = !matches!(io.inputs[1], InputBuffer::Unpatched);
     let mut due = 0_usize;
@@ -3625,15 +3509,10 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
                 (lfo_wrap_unit(memory.phase + *phase_offset), Some(step))
             }
             (None, _) => {
-                let raw_hz = f64::from(rate.get(frame).or(rate.last()).copied().unwrap_or(0.0));
-                let hertz = if raw_hz.is_finite() {
-                    if rate_cv_patched {
-                        raw_hz * rate_scale
-                    } else {
-                        raw_hz
-                    }
+                let hertz = if rate_cv_patched {
+                    rate * rate_scale
                 } else {
-                    0.0
+                    rate
                 };
                 (
                     lfo_wrap_unit(memory.phase + *phase_offset),
@@ -3679,9 +3558,7 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
             crate::ir::LfoPolarity::Bipolar => raw,
             crate::ir::LfoPolarity::Unipolar => (raw + 1.0) * 0.5,
         };
-        let raw_peak = f64::from(depth.get(frame).or(depth.last()).copied().unwrap_or(0.0));
-        let peak = if raw_peak.is_finite() { raw_peak } else { 0.0 };
-        let value = peak * shaped;
+        let value = depth * shaped;
         *sample = if value.is_finite() { value as f32 } else { 0.0 };
 
         if let Some(step) = advance_step
@@ -4986,82 +4863,6 @@ fn stage_input(source: InputBuffer<'_>, out: &[f32], index: usize) -> f32 {
     finite_or_zero(sample)
 }
 
-/// V1's distortion insert in its soft-clip mode as a node (`SOUND-INV-033`), term for term:
-/// per sample, the input times `1 + drive² × 50`, through V1's rational `tanh`, through the
-/// side's one-pole tone filter as V1 writes it — `y × (1 − coef) + state × coef` — and
-/// blended with the dry sample as `dry × (1 − mix) + wet × mix`. The coefficient is
-/// re-derived only where the tone moves; a sample-positioned reset clears the filters.
-pub fn distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let PreparedNode::Distortion {
-        drive: authored_drive,
-        tone: authored_tone,
-        mix: authored_mix,
-        rate,
-    } = prepared
-    else {
-        return;
-    };
-    let NodeState::Distortion {
-        filters,
-        tone,
-        coef,
-    } = state
-    else {
-        return;
-    };
-    let (drives, tones, mixes) = (
-        io.timeline.rate.ramp(io.ramps, 0),
-        io.timeline.rate.ramp(io.ramps, 1),
-        io.timeline.rate.ramp(io.ramps, 2),
-    );
-    let channels = io.channels.channels().max(1);
-    let frames = io.out.len() / channels;
-    let source = io.inputs[0];
-    let mut states = *filters;
-    let (mut last_tone, mut coefficient) = (*tone, *coef);
-    let mut due = 0_usize;
-    for frame in 0..frames {
-        while let Some(control) = io.controls.get(due) {
-            if control.frame() != frame {
-                break;
-            }
-            due += 1;
-            let Some(control) = control.scalar() else {
-                continue;
-            };
-            if matches!(control.control, ControlIndex::RESET) {
-                states = [0.0; 2];
-            }
-        }
-        let drive = control_at(drives, frame, authored_drive.as_f32());
-        let wanted_tone = control_at(tones, frame, authored_tone.as_f32());
-        let mix = control_at(mixes, frame, authored_mix.as_f32());
-        if wanted_tone != last_tone {
-            last_tone = wanted_tone;
-            coefficient = distortion_tone_coefficient(wanted_tone, *rate);
-        }
-        let gain = 1.0 + drive * drive * DRIVE_SCALE;
-        for channel in 0..channels {
-            let index = frame * channels + channel;
-            let dry = stage_input(source, io.out, index);
-            let shaped = rational_tanh(dry * gain);
-            let filtered = match states.get_mut(channel.min(1)) {
-                Some(filter) => {
-                    *filter = finite_or_zero(shaped * (1.0 - coefficient) + *filter * coefficient);
-                    *filter
-                }
-                None => shaped,
-            };
-            if let Some(sample) = io.out.get_mut(index) {
-                *sample = finite_or_zero(dry * (1.0 - mix) + filtered * mix);
-            }
-        }
-    }
-    *filters = states;
-    *tone = last_tone;
-    *coef = coefficient;
-}
-
 /// Visit stereo frames in stream order. Both dry samples are captured before either
 /// output is overwritten. Reset applies immediately before the addressed frame.
 fn stereo_insert_frames(
@@ -5311,7 +5112,7 @@ pub fn reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
     let decay = 0.17 + 0.80 * settings.decay.as_f32();
     let coupling = 0.06 + 0.44 * settings.diffusion.as_f32();
     let hp = 1.0 - (-std::f32::consts::TAU * settings.low_cut.as_f32() / rate).exp();
-    let mix = control_at(io.timeline.rate.ramp(io.ramps, 0), 0, settings.mix.as_f32());
+    let mix = settings.mix.as_f32();
     if io.controls.is_empty() {
         let source = io.inputs[0];
         let width = settings.width.as_f32();
@@ -5973,9 +5774,6 @@ pub fn granular_fx(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
         io.out.fill(0.0);
         return;
     }
-    let freeze_ramp = io.timeline.rate.ramp(io.ramps, 0);
-    let authored_freeze = if settings.freeze { 1.0 } else { 0.0 };
-    let freeze = control_at(freeze_ramp, 0, authored_freeze) > 0.5;
     // Each side ends with three scalars per grain. The left side holds active, start and speed.
     // The right side holds position and stereo gains. The stream rate bounds the start frame
     // below 768001, so the integer start is represented exactly in the preallocated f32 slab.
@@ -6000,14 +5798,14 @@ pub fn granular_fx(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
         else {
             return [0.0; 2];
         };
-        if !freeze {
+        if !settings.freeze {
             left[*cursor] = dry[0];
             right[*cursor] = dry[1];
             *cursor = (*cursor + 1) % len;
             *captured = (*captured).saturating_add(1).min(len);
             *was_unfrozen = true;
-        } else if settings.freeze && !*was_unfrozen && *captured < len {
-            // Authored with initial `freeze: true`: fill the capture ring once before locking
+        } else if !*was_unfrozen && *captured < len {
+            // Frozen from the start: fill the capture ring once before locking
             // so initial freeze sustains incoming audio rather than permanent silence.
             left[*cursor] = dry[0];
             right[*cursor] = dry[1];
@@ -6037,7 +5835,7 @@ pub fn granular_fx(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
                         // rounding at max buffer length and cap lookback strictly below `len` so
                         // `position = 1.0` never aliases onto `*cursor`.
                         let max_valid_lb = ((available as f32) - 0.5).min((len as f32) - 1.5);
-                        let (grain_len, min_lookback, max_lookback) = if freeze {
+                        let (grain_len, min_lookback, max_lookback) = if settings.freeze {
                             let max_frozen_span = ((max_valid_lb - 2.0) / speed).floor();
                             let bounded_len = (max_frozen_span + 1.0).min(length as f32);
                             if bounded_len >= 2.0 {
@@ -6800,6 +6598,12 @@ pub fn tilt_eq(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
 trait DistortionLaw {
     fn shape(driven: f32, drive: f32, levels: f32) -> f32;
 }
+struct SoftClipLaw;
+impl DistortionLaw for SoftClipLaw {
+    fn shape(driven: f32, _: f32, _: f32) -> f32 {
+        rational_tanh(driven)
+    }
+}
 struct HardClipLaw;
 impl DistortionLaw for HardClipLaw {
     fn shape(driven: f32, _: f32, _: f32) -> f32 {
@@ -6857,90 +6661,68 @@ impl DistortionLaw for VariableClipLaw {
     }
 }
 
-/// Fixed V1 HardClipDistortion; no runtime algorithm selector.
+/// The soft clip distortion.
+pub fn distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    if let PreparedNode::Distortion { settings, rate } = prepared {
+        distortion_law::<SoftClipLaw>(*settings, *rate, 0.0, state, io);
+    }
+}
+
+/// The hard clip distortion.
 pub fn hard_clip_distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    if !matches!(prepared, PreparedNode::HardClipDistortion { .. }) {
-        return;
+    if let PreparedNode::HardClipDistortion { settings, rate } = prepared {
+        distortion_law::<HardClipLaw>(*settings, *rate, 0.0, state, io);
     }
-    distortion_law::<HardClipLaw>(prepared, state, io);
 }
 
-/// Fixed V1 TubeDistortion; no runtime algorithm selector.
+/// The tube distortion.
 pub fn tube_distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    if !matches!(prepared, PreparedNode::TubeDistortion { .. }) {
-        return;
+    if let PreparedNode::TubeDistortion { settings, rate } = prepared {
+        distortion_law::<TubeLaw>(*settings, *rate, 0.0, state, io);
     }
-    distortion_law::<TubeLaw>(prepared, state, io);
 }
 
-/// Fixed V1 FoldbackDistortion; no runtime algorithm selector.
+/// The foldback distortion.
 pub fn foldback_distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    if !matches!(prepared, PreparedNode::FoldbackDistortion { .. }) {
-        return;
+    if let PreparedNode::FoldbackDistortion { settings, rate } = prepared {
+        distortion_law::<FoldbackLaw>(*settings, *rate, 0.0, state, io);
     }
-    distortion_law::<FoldbackLaw>(prepared, state, io);
 }
 
-/// Fixed V1 BitcrushDistortion; no runtime algorithm selector.
-pub fn bitcrush_distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    if !matches!(prepared, PreparedNode::BitcrushDistortion { .. }) {
-        return;
-    }
-    distortion_law::<BitcrushLaw>(prepared, state, io);
-}
-
-/// Fixed V1 VariableDistortion; no runtime algorithm selector.
+/// The variable clip distortion.
 pub fn variable_clip_distortion(
     prepared: &PreparedNode,
     state: &mut NodeState,
     io: &mut NodeIo<'_>,
 ) {
-    if !matches!(prepared, PreparedNode::VariableDistortion { .. }) {
-        return;
+    if let PreparedNode::VariableDistortion { settings, rate } = prepared {
+        distortion_law::<VariableClipLaw>(*settings, *rate, 0.0, state, io);
     }
-    distortion_law::<VariableClipLaw>(prepared, state, io);
 }
 
+/// The bit crusher.
+pub fn bitcrush_distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    if let PreparedNode::BitcrushDistortion {
+        settings,
+        rate,
+        levels,
+        ..
+    } = prepared
+    {
+        distortion_law::<BitcrushLaw>(*settings, *rate, *levels, state, io);
+    }
+}
+
+/// A distortion (`SOUND-INV-033`): per sample, the input times `1 + drive² × 50`, through the
+/// curve, through the one-pole tone filter of its side, and blended with the dry sample. A
+/// sample-positioned reset clears the filters.
 fn distortion_law<L: DistortionLaw>(
-    prepared: &PreparedNode,
+    settings: crate::inserts::DistortionSettings,
+    rate: f32,
+    levels: f32,
     state: &mut NodeState,
     io: &mut NodeIo<'_>,
 ) {
-    let (authored_drive, authored_tone, authored_mix, rate, levels) = match prepared {
-        PreparedNode::HardClipDistortion {
-            drive,
-            tone,
-            mix,
-            rate,
-        }
-        | PreparedNode::TubeDistortion {
-            drive,
-            tone,
-            mix,
-            rate,
-        }
-        | PreparedNode::FoldbackDistortion {
-            drive,
-            tone,
-            mix,
-            rate,
-        }
-        | PreparedNode::VariableDistortion {
-            drive,
-            tone,
-            mix,
-            rate,
-        } => (drive, tone, mix, rate, 0.0),
-        PreparedNode::BitcrushDistortion {
-            drive,
-            tone,
-            mix,
-            rate,
-            levels,
-            ..
-        } => (drive, tone, mix, rate, *levels),
-        _ => return,
-    };
     let NodeState::Distortion {
         filters,
         tone,
@@ -6949,16 +6731,18 @@ fn distortion_law<L: DistortionLaw>(
     else {
         return;
     };
-    let (drives, tones, mixes) = (
-        io.timeline.rate.ramp(io.ramps, 0),
-        io.timeline.rate.ramp(io.ramps, 1),
-        io.timeline.rate.ramp(io.ramps, 2),
-    );
+    let (drive, mix) = (settings.drive.as_f32(), settings.mix.as_f32());
+    let wanted = settings.tone.as_f32();
+    if *tone != wanted {
+        *tone = wanted;
+        *coef = distortion_tone_coefficient(wanted, rate);
+    }
+    let coefficient = *coef;
+    let gain = 1.0 + drive * drive * DRIVE_SCALE;
     let channels = io.channels.channels().max(1);
     let frames = io.out.len() / channels;
     let source = io.inputs[0];
     let mut states = *filters;
-    let (mut last_tone, mut coefficient) = (*tone, *coef);
     let mut due = 0_usize;
     for frame in 0..frames {
         while let Some(control) = io.controls.get(due) {
@@ -6973,14 +6757,6 @@ fn distortion_law<L: DistortionLaw>(
                 states = [0.0; 2];
             }
         }
-        let drive = control_at(drives, frame, authored_drive.as_f32());
-        let wanted_tone = control_at(tones, frame, authored_tone.as_f32());
-        let mix = control_at(mixes, frame, authored_mix.as_f32());
-        if wanted_tone != last_tone {
-            last_tone = wanted_tone;
-            coefficient = distortion_tone_coefficient(wanted_tone, *rate);
-        }
-        let gain = 1.0 + drive * drive * DRIVE_SCALE;
         for channel in 0..channels {
             let index = frame * channels + channel;
             let dry = stage_input(source, io.out, index);
@@ -6998,8 +6774,6 @@ fn distortion_law<L: DistortionLaw>(
         }
     }
     *filters = states;
-    *tone = last_tone;
-    *coef = coefficient;
 }
 
 /// V1's two-tap read of a delay line, term for term (`BufferIndex::read_interpolated`): the
@@ -7034,11 +6808,7 @@ pub fn delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
     let PreparedNode::Delay {
         mode,
         sync_division,
-        time_left: authored_left,
-        time_right: authored_right,
-        feedback: authored_feedback,
-        mix: authored_mix,
-        tone: authored_tone,
+        settings,
         rate,
         line,
     } = prepared
@@ -7067,17 +6837,16 @@ pub fn delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
     if len == 0 {
         return;
     }
-    let (lefts, rights, feedbacks, mixes, tones) = (
-        io.timeline.rate.ramp(io.ramps, 0),
-        io.timeline.rate.ramp(io.ramps, 1),
-        io.timeline.rate.ramp(io.ramps, 2),
-        io.timeline.rate.ramp(io.ramps, 3),
-        io.timeline.rate.ramp(io.ramps, 4),
-    );
+    let (feedback, mix) = (settings.feedback.as_f32(), settings.mix.as_f32());
+    let wanted = settings.high_cut_position.as_f32();
+    if *tone != wanted {
+        *tone = wanted;
+        *coef = delay_high_cut_coefficient(wanted, *rate);
+    }
+    let coefficient = *coef;
     let last = (len - 1) as f32;
     let mut position = *write;
     let mut states = *filters;
-    let (mut last_tone, mut coefficient) = (*tone, *coef);
     let mut due = 0_usize;
     for frame in 0..frames {
         while let Some(control) = io.controls.get(due) {
@@ -7101,18 +6870,8 @@ pub fn delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
             let seconds = (period * division.as_f64()).clamp(0.001, 2.0) as f32;
             (seconds, seconds)
         } else {
-            (
-                control_at(lefts, frame, authored_left.as_f32()),
-                control_at(rights, frame, authored_right.as_f32()),
-            )
+            (settings.time_left.as_f32(), settings.time_right.as_f32())
         };
-        let feedback = control_at(feedbacks, frame, authored_feedback.as_f32());
-        let mix = control_at(mixes, frame, authored_mix.as_f32());
-        let wanted_tone = control_at(tones, frame, authored_tone.as_f32());
-        if wanted_tone != last_tone {
-            last_tone = wanted_tone;
-            coefficient = delay_high_cut_coefficient(wanted_tone, *rate);
-        }
         let delay_left = (time_left * *rate).min(last);
         let delay_right = (time_right * *rate).min(last);
         let index = frame * channels;
@@ -7163,8 +6922,6 @@ pub fn delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
     }
     *write = position;
     *filters = states;
-    *tone = last_tone;
-    *coef = coefficient;
 }
 
 /// Pan one stereo unison member after applying the fade belonging to its physical lane.

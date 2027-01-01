@@ -17,6 +17,7 @@ use crate::{
 const SOURCE: NodeId = NodeId::new(1);
 const SUBJECT: NodeId = NodeId::new(2);
 const OUTPUT: NodeId = NodeId::new(3);
+const LEVEL: NodeId = NodeId::new(4);
 
 fn config() -> RenderConfig {
     let rate = SampleRate::new(48_000.0).unwrap();
@@ -35,9 +36,20 @@ fn moving(source: IrNodeKind, subject: IrNodeKind, moved: &[crate::ir::Parameter
     let mut builder = GraphIr::builder()
         .node(SOURCE, source, ExecutionScope::Global)
         .node(SUBJECT, subject, ExecutionScope::Global)
-        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
-        .connect((SOURCE, first), (SUBJECT, first), SignalDomain::Audio)
-        .connect((SUBJECT, first), (OUTPUT, first), SignalDomain::Audio);
+        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global);
+    builder = if matches!(subject, IrNodeKind::Lfo { .. }) {
+        // Heard as the level of the source.
+        let control = crate::node::AMPLIFIER_CONTROL;
+        builder
+            .node(LEVEL, IrNodeKind::Amplifier, ExecutionScope::Global)
+            .connect((SOURCE, first), (LEVEL, first), SignalDomain::Audio)
+            .connect((SUBJECT, first), (LEVEL, control), SignalDomain::Control)
+            .connect((LEVEL, first), (OUTPUT, first), SignalDomain::Audio)
+    } else {
+        builder
+            .connect((SOURCE, first), (SUBJECT, first), SignalDomain::Audio)
+            .connect((SUBJECT, first), (OUTPUT, first), SignalDomain::Audio)
+    };
     for parameter in moved {
         builder = builder.moves(SUBJECT, *parameter);
     }
@@ -145,8 +157,7 @@ fn eq(mid: f32) -> IrNodeKind {
 
 /// The parameter behind a setting of the equalizer.
 fn eq_field(name: &str) -> crate::ir::ParameterId {
-    let mut fields = crate::node::driven::fields(crate::node::NodeKindId::Eq);
-    fields.find(|(field, ..)| *field == name).unwrap().1
+    crate::node::driven::parameter(crate::node::NodeKindId::Eq, name).unwrap()
 }
 
 fn delay(feedback: f32, mix: f32) -> IrNodeKind {
@@ -266,7 +277,8 @@ fn the_exchange_neither_allocates_nor_frees() {
 
 #[test]
 fn only_automation_masks_a_new_setting() {
-    use crate::ir::parameters::DELAY_MIX;
+    let mix = crate::node::driven::parameter(crate::node::NodeKindId::Delay, "mix").unwrap();
+    let ir = |value| moving(sine(), delay(0.5, value), &[mix]);
     let (lane, dial) = ((true, 0.25), (false, 0.9));
     // A dial that is let go leaves what the lane wrote before it.
     for (writes, heard) in [
@@ -274,13 +286,13 @@ fn only_automation_masks_a_new_setting() {
         (&[dial][..], 1.0),
         (&[lane, dial][..], 0.25),
     ] {
-        let mut playing = Playing::start(&chain(sine(), delay(0.5, 0.25)));
+        let mut playing = Playing::start(&ir(0.25));
         let _ = playing.render(1);
         for (automated, value) in writes {
-            playing.write(DELAY_MIX, *automated, *value);
+            playing.write(mix, *automated, *value);
         }
-        playing.change(&chain(sine(), delay(0.5, 1.0)));
-        let mut expected = Playing::start(&chain(sine(), delay(0.5, heard)));
+        playing.change(&ir(1.0));
+        let mut expected = Playing::start(&ir(heard));
         let _ = (playing.render(200), expected.render(201 + writes.len()));
         assert_eq!(playing.render(4), expected.render(4));
     }
@@ -394,7 +406,7 @@ fn a_place_starts_from_the_setting_itself() {
         held.change(&moving(sine(), kind, &all));
         assert_eq!(free.render(40), held.render(40), "{kind:?}");
     }
-    assert_eq!(covered, 9);
+    assert_eq!(covered, 20);
 }
 
 /// Every setting of the generated table, thrown from one end of its range to the other.
@@ -406,6 +418,9 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
         if let IrNodeKind::Waveshaper { settings } = &mut kind {
             // The curve that uses every setting.
             settings.curve = crate::inserts::WaveshaperCurve::Asymmetric;
+        }
+        if let IrNodeKind::Delay { feedback, .. } = &mut kind {
+            *feedback = DelayFeedback::new(0.5).unwrap();
         }
         let Some(declared) = crate::node::descriptor(kind) else {
             continue;
@@ -458,7 +473,7 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(covered, 40);
+    assert_eq!(covered, 68);
 }
 
 #[test]
@@ -596,7 +611,7 @@ fn a_held_dial_sounds_as_if_its_value_were_the_setting_and_lets_go() {
             }
         }
     }
-    assert_eq!(covered, 40);
+    assert_eq!(covered, 68);
 
     let (before, after) = (chain(sine(), eq(440.0)), chain(sine(), eq(3000.0)));
     let mut held = Playing::start(&before);

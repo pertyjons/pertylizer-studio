@@ -361,9 +361,7 @@ fn a_declared_control_pairs_its_law_with_its_unit() {
                 ParameterUnit::QualityFactor
                 | ParameterUnit::Seconds
                 | ParameterUnit::Milliseconds
-                | ParameterUnit::DelayTime
                 | ParameterUnit::Decibels => ModulationLaw::PhysicalLinearAdditive,
-                ParameterUnit::DelayFeedback => ModulationLaw::NormalizedAdditive,
             };
             assert_eq!(
                 spec.law,

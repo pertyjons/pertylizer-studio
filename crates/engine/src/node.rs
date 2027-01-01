@@ -20,6 +20,7 @@ pub(crate) mod metadata;
 use metadata::DescriptorValues;
 
 use crate::diagnostics::{CompileError, PreparationFault};
+use crate::inserts::DistortionSettings;
 use crate::ir::{IrNodeKind, NodeId, ParameterId, SignalDomain, parameters};
 use crate::plan::ControlRate;
 use crate::quantities::{
@@ -103,12 +104,6 @@ pub enum ParameterUnit {
     /// A duration in seconds; held at or above zero by the slot, since a segment cannot last
     /// a negative time (`P07-S002`).
     Seconds,
-    /// A delay's feedback in `[0, 0.95]`, V1's own domain, held there by the slot so no write
-    /// carries a loop to unity (`SOUND-INV-033`).
-    DelayFeedback,
-    /// A delay's time in `[0.001, 2]` seconds, V1's own domain, held there by the slot
-    /// (`SOUND-INV-033`).
-    DelayTime,
     /// A gain in decibels, from -48 to 48.
     Decibels,
     /// A duration in milliseconds.
@@ -301,10 +296,6 @@ pub enum ParameterDefault {
     QualityFactor(crate::quantities::Resonance),
     /// A duration in seconds.
     Seconds(crate::quantities::Seconds),
-    /// A delay's feedback (`SOUND-INV-033`).
-    DelayFeedback(crate::quantities::DelayFeedback),
-    /// A delay's time (`SOUND-INV-033`).
-    DelayTime(crate::quantities::DelayTime),
     /// A gain in decibels.
     Decibels(crate::quantities::Decibels),
     /// A duration in milliseconds.
@@ -326,8 +317,6 @@ impl ParameterDefault {
             Self::Gate(_) => ParameterUnit::Gate,
             Self::QualityFactor(_) => ParameterUnit::QualityFactor,
             Self::Seconds(_) => ParameterUnit::Seconds,
-            Self::DelayFeedback(_) => ParameterUnit::DelayFeedback,
-            Self::DelayTime(_) => ParameterUnit::DelayTime,
             Self::Decibels(_) => ParameterUnit::Decibels,
             Self::Milliseconds(_) => ParameterUnit::Milliseconds,
         }
@@ -347,8 +336,6 @@ impl ParameterDefault {
             Self::Gate(value) => value.as_f32(),
             Self::QualityFactor(value) => value.as_f32(),
             Self::Seconds(value) => value.as_f32(),
-            Self::DelayFeedback(value) => value.as_f32(),
-            Self::DelayTime(value) => value.as_f32(),
             Self::Decibels(value) => value.as_f32(),
             Self::Milliseconds(value) => value.as_f32(),
         }
@@ -370,10 +357,6 @@ impl ParameterDefault {
             Self::Gate(value) => value,
             Self::QualityFactor(value) => crate::quantities::ParameterValue::from_resonance(value),
             Self::Seconds(value) => crate::quantities::ParameterValue::from_seconds(value),
-            Self::DelayFeedback(value) => {
-                crate::quantities::ParameterValue::from_delay_feedback(value)
-            }
-            Self::DelayTime(value) => crate::quantities::ParameterValue::from_delay_time(value),
             Self::Decibels(value) => crate::quantities::ParameterValue::from_decibels(value),
             Self::Milliseconds(value) => {
                 crate::quantities::ParameterValue::from_milliseconds(value)
@@ -760,8 +743,7 @@ fn prepare_lfo(
         waveform,
         polarity,
         phase_offset: f64::from(phase_offset.as_f32()),
-        rate,
-        depth,
+        settings: crate::inserts::LfoSettings { rate, depth },
         seed,
     })
 }
@@ -1073,7 +1055,7 @@ fn prepare_hardclamp(
     Ok(PreparedNode::HardClamp)
 }
 
-/// Prepare a distortion: its three authored levels and the rate its tone corner is derived at
+/// Prepare a distortion: its settings and the rate its tone corner is derived at
 /// (`SOUND-INV-033`).
 fn prepare_distortion(
     node: NodeId,
@@ -1084,9 +1066,7 @@ fn prepare_distortion(
         return Err(declared_for_another_kind(node));
     };
     Ok(PreparedNode::Distortion {
-        drive,
-        tone,
-        mix,
+        settings: DistortionSettings { drive, tone, mix },
         rate: ctx.rate.as_f32(),
     })
 }
@@ -1100,9 +1080,7 @@ fn prepare_hardclipdistortion(
         return Err(declared_for_another_kind(node));
     };
     Ok(PreparedNode::HardClipDistortion {
-        drive,
-        tone,
-        mix,
+        settings: DistortionSettings { drive, tone, mix },
         rate: ctx.rate.as_f32(),
     })
 }
@@ -1116,9 +1094,7 @@ fn prepare_tubedistortion(
         return Err(declared_for_another_kind(node));
     };
     Ok(PreparedNode::TubeDistortion {
-        drive,
-        tone,
-        mix,
+        settings: DistortionSettings { drive, tone, mix },
         rate: ctx.rate.as_f32(),
     })
 }
@@ -1132,9 +1108,7 @@ fn prepare_foldbackdistortion(
         return Err(declared_for_another_kind(node));
     };
     Ok(PreparedNode::FoldbackDistortion {
-        drive,
-        tone,
-        mix,
+        settings: DistortionSettings { drive, tone, mix },
         rate: ctx.rate.as_f32(),
     })
 }
@@ -1154,9 +1128,7 @@ fn prepare_bitcrushdistortion(
         return Err(declared_for_another_kind(node));
     };
     Ok(PreparedNode::BitcrushDistortion {
-        drive,
-        tone,
-        mix,
+        settings: DistortionSettings { drive, tone, mix },
         rate: ctx.rate.as_f32(),
         bit_depth,
         levels: 2.0_f32.powf(bit_depth.as_f32().max(1.0)),
@@ -1172,16 +1144,13 @@ fn prepare_variabledistortion(
         return Err(declared_for_another_kind(node));
     };
     Ok(PreparedNode::VariableDistortion {
-        drive,
-        tone,
-        mix,
+        settings: DistortionSettings { drive, tone, mix },
         rate: ctx.rate.as_f32(),
     })
 }
 
-/// Prepare a delay: its five authored values, the rate, and the line length V1 keeps per side
-/// (`SOUND-INV-033`). Nothing to refuse: the feedback and the times arrive in their own
-/// types, whose domains are V1's, and the slot holds every later write to the same.
+/// Prepare a delay: its settings, the rate, and the line length V1 keeps per side
+/// (`SOUND-INV-033`). The feedback and the times arrive in types that have their ranges.
 fn prepare_delay(
     node: NodeId,
     kind: IrNodeKind,
@@ -1209,14 +1178,17 @@ fn prepare_delay(
     {
         return Err(insert_range(node, "delay tempo map"));
     }
+    let out_of_range = |_| insert_range(node, "delay setting");
     Ok(PreparedNode::Delay {
         mode,
         sync_division,
-        time_left,
-        time_right,
-        feedback,
-        mix,
-        tone,
+        settings: crate::inserts::DelaySettings {
+            time_left: Seconds::new(time_left.as_f32()).map_err(out_of_range)?,
+            time_right: Seconds::new(time_right.as_f32()).map_err(out_of_range)?,
+            feedback: NormalizedValue::new(feedback.as_f32()).map_err(out_of_range)?,
+            mix,
+            high_cut_position: tone,
+        },
         rate: ctx.rate.as_f32(),
         line: delay_line_frames(ctx.rate),
     })
@@ -1266,88 +1238,52 @@ fn timing_latency(kind: IrNodeKind, _: SampleRate) -> NodeTiming {
     }
 }
 
-/// A distortion's timing (`SOUND-INV-033`): no latency, no history, and a tail of the
-/// frames its tone filter takes to decay by 60 dB at the authored tone — the one state it
-/// keeps, a one-pole whose coefficient is `e^(−2π f / rate)` for `f = 200 + tone² × 15000`.
 fn timing_distortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
     let IrNodeKind::Distortion { tone, .. } = kind else {
         return NodeTiming::UNDECLARED;
     };
-    let p = f64::from(kernels::distortion_tone_coefficient(
-        tone.as_f32(),
-        rate.as_f32(),
-    ));
-    NodeTiming {
-        latency: FrameCount::ZERO,
-        tail: Some(FrameCount::new(one_pole_decay_frames(p))),
-        history: FrameCount::ZERO,
-    }
+    tone_timing(tone, rate)
 }
 
 fn timing_hardclipdistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
     let IrNodeKind::HardClipDistortion { tone, .. } = kind else {
         return NodeTiming::UNDECLARED;
     };
-    let p = f64::from(kernels::distortion_tone_coefficient(
-        tone.as_f32(),
-        rate.as_f32(),
-    ));
-    NodeTiming {
-        latency: FrameCount::ZERO,
-        tail: Some(FrameCount::new(one_pole_decay_frames(p))),
-        history: FrameCount::ZERO,
-    }
+    tone_timing(tone, rate)
 }
 
 fn timing_tubedistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
     let IrNodeKind::TubeDistortion { tone, .. } = kind else {
         return NodeTiming::UNDECLARED;
     };
-    let p = f64::from(kernels::distortion_tone_coefficient(
-        tone.as_f32(),
-        rate.as_f32(),
-    ));
-    NodeTiming {
-        latency: FrameCount::ZERO,
-        tail: Some(FrameCount::new(one_pole_decay_frames(p))),
-        history: FrameCount::ZERO,
-    }
+    tone_timing(tone, rate)
 }
 
 fn timing_foldbackdistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
     let IrNodeKind::FoldbackDistortion { tone, .. } = kind else {
         return NodeTiming::UNDECLARED;
     };
-    let p = f64::from(kernels::distortion_tone_coefficient(
-        tone.as_f32(),
-        rate.as_f32(),
-    ));
-    NodeTiming {
-        latency: FrameCount::ZERO,
-        tail: Some(FrameCount::new(one_pole_decay_frames(p))),
-        history: FrameCount::ZERO,
-    }
+    tone_timing(tone, rate)
 }
 
 fn timing_bitcrushdistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
     let IrNodeKind::BitcrushDistortion { tone, .. } = kind else {
         return NodeTiming::UNDECLARED;
     };
-    let p = f64::from(kernels::distortion_tone_coefficient(
-        tone.as_f32(),
-        rate.as_f32(),
-    ));
-    NodeTiming {
-        latency: FrameCount::ZERO,
-        tail: Some(FrameCount::new(one_pole_decay_frames(p))),
-        history: FrameCount::ZERO,
-    }
+    tone_timing(tone, rate)
 }
 
 fn timing_variabledistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
     let IrNodeKind::VariableDistortion { tone, .. } = kind else {
         return NodeTiming::UNDECLARED;
     };
+    tone_timing(tone, rate)
+}
+
+/// A distortion's timing (`SOUND-INV-033`): no latency, no history, and a tail of the
+/// frames its tone filter takes to decay by 60 dB at the authored tone — the one state it
+/// keeps, a one-pole whose coefficient is `e^(−2π f / rate)` for `f = 200 + tone² × 15000`.
+fn tone_timing(tone: NormalizedValue, rate: SampleRate) -> NodeTiming {
     let p = f64::from(kernels::distortion_tone_coefficient(
         tone.as_f32(),
         rate.as_f32(),
@@ -2601,7 +2537,7 @@ pub(crate) static RELEASE_VELOCITY: NodeDeclaration = NodeDeclaration {
 /// sample-positioned control: that is what lets the renderer evaluate it before the
 /// quantum's positioned writes are placed, so the value a modulation edge composes into a
 /// target is this quantum's. Its rate pairs with the semitone law as every frequency does,
-/// and its depth with the normalized law; both are ordinary slots, so an LFO is itself a
+/// and its depth with the normalized law; every source can move both, so an LFO is itself a
 /// target — V1's `LfoRate` and `LfoDepth` destinations. The byte attributions name the
 /// kernel's layouts: a phase step, a shape, a polarity, an offset and two bases prepared;
 /// one phase kept.
@@ -2610,30 +2546,7 @@ pub(crate) static LFO: NodeDeclaration = NodeDeclaration {
     name: "lfo",
     kernel: kernels::LFO,
     ports: &[VOICE_CV_IN, AMPLIFIER_CONTROL_IN, CONTROL_OUT],
-    controls: &[
-        ControlSpec {
-            controller: false,
-            parameter: parameters::LFO_RATE,
-            name: "rate",
-            default: ParameterDefault::Hertz(crate::quantities::Hertz::ONE),
-            law: ModulationLaw::SemitoneAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::LFO_RATE,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::LFO_DEPTH,
-            name: "depth",
-            default: ParameterDefault::NormalizedValue(crate::quantities::NormalizedValue::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::LFO_DEPTH,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-    ],
+    controls: driven::hot::controls(NodeKindId::Lfo),
     in_place_safe: false,
     note_control: None,
     taps: &[],
@@ -2647,8 +2560,7 @@ pub(crate) static LFO: NodeDeclaration = NodeDeclaration {
         Option<crate::ir::ExecutionScope>,
         bool,
         f64,
-        crate::quantities::Hertz,
-        NormalizedValue,
+        crate::inserts::LfoSettings,
         Option<crate::ir::LfoSeed>,
     )>() as u64,
     state_bytes: size_of::<kernels::LfoState>() as u64,
@@ -4065,17 +3977,7 @@ static REVERB: NodeDeclaration = NodeDeclaration {
     name: "reverb",
     kernel: kernels::REVERB,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[ControlSpec {
-        controller: false,
-        parameter: parameters::REVERB_MIX,
-        name: "mix",
-        default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
-        law: ModulationLaw::NormalizedAdditive,
-        smoothing: Smoothing::None,
-        control: kernels::REVERB_MIX,
-        rate: ControlRate::Quantum,
-        magnitude: None,
-    }],
+    controls: driven::hot::controls(NodeKindId::Reverb),
     in_place_safe: true,
     note_control: None,
     taps: &[],
@@ -4354,17 +4256,7 @@ static GRANULAR_FX: NodeDeclaration = NodeDeclaration {
     name: "granular_fx",
     kernel: kernels::GRANULAR_FX,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[ControlSpec {
-        controller: false,
-        parameter: parameters::GRANULAR_FX_FREEZE,
-        name: "freeze",
-        default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
-        law: ModulationLaw::ThresholdedBoolean,
-        smoothing: Smoothing::None,
-        control: kernels::GRANULAR_FX_FREEZE,
-        rate: ControlRate::Quantum,
-        magnitude: None,
-    }],
+    controls: driven::hot::controls(NodeKindId::GranularFx),
     in_place_safe: true,
     note_control: None,
     taps: &[],
@@ -4595,17 +4487,7 @@ static SPECTRAL_BLUR: NodeDeclaration = NodeDeclaration {
     name: "spectral_blur",
     kernel: kernels::SPECTRAL_BLUR,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[ControlSpec {
-        controller: false,
-        parameter: parameters::SPECTRAL_BLUR_FREEZE,
-        name: "freeze",
-        default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
-        law: ModulationLaw::ThresholdedBoolean,
-        smoothing: Smoothing::None,
-        control: kernels::SPECTRAL_BLUR_FREEZE,
-        rate: ControlRate::Quantum,
-        magnitude: None,
-    }],
+    controls: driven::hot::controls(NodeKindId::SpectralBlur),
     in_place_safe: true,
     note_control: None,
     taps: &[],
@@ -6840,9 +6722,8 @@ pub(crate) static HARD_CLAMP: NodeDeclaration = NodeDeclaration {
 /// V1's distortion insert in its soft-clip mode, declared once — `P08-S003`,
 /// `SOUND-INV-033`.
 ///
-/// Stereo in and stereo out, three quantum-rate levels under the normalized law and none
-/// smoothed, because V1 applies a parameter change per block: the **drive**, the **tone** and
-/// the **mix**. In-place safe: every output sample is its own input sample through the law
+/// Stereo in and stereo out, and three settings that every source can move: the **drive**, the
+/// **tone** and the **mix**. In-place safe: every output sample is its own input sample through the law
 /// and the side's filter state. The byte attributions name the kernel's layouts: the three
 /// authored levels and the rate, and the two filter states with the tone and coefficient
 /// last read.
@@ -6851,47 +6732,13 @@ pub(crate) static DISTORTION: NodeDeclaration = NodeDeclaration {
     name: "distortion",
     kernel: kernels::DISTORTION,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_DRIVE,
-            name: "drive",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_DRIVE,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_TONE,
-            name: "tone",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_TONE,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_MIX,
-            name: "mix",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_MIX,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-    ],
+    controls: driven::hot::controls(NodeKindId::Distortion),
     in_place_safe: true,
     note_control: None,
     taps: &[],
     prepare: prepare_distortion,
     timing: timing_distortion,
-    prepared_bytes: size_of::<(NormalizedValue, NormalizedValue, NormalizedValue, f32)>() as u64,
+    prepared_bytes: size_of::<(DistortionSettings, f32)>() as u64,
     state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
 };
 
@@ -6901,47 +6748,13 @@ pub(crate) static HARD_CLIP_DISTORTION: NodeDeclaration = NodeDeclaration {
     name: "hard_clip_distortion",
     kernel: kernels::HARD_CLIP_DISTORTION,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_DRIVE,
-            name: "drive",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_DRIVE,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_TONE,
-            name: "tone",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_TONE,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_MIX,
-            name: "mix",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_MIX,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-    ],
+    controls: driven::hot::controls(NodeKindId::HardClipDistortion),
     in_place_safe: true,
     note_control: None,
     taps: &[],
     prepare: prepare_hardclipdistortion,
     timing: timing_hardclipdistortion,
-    prepared_bytes: size_of::<(NormalizedValue, NormalizedValue, NormalizedValue, f32)>() as u64,
+    prepared_bytes: size_of::<(DistortionSettings, f32)>() as u64,
     state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
 };
 
@@ -6951,47 +6764,13 @@ pub(crate) static TUBE_DISTORTION: NodeDeclaration = NodeDeclaration {
     name: "tube_distortion",
     kernel: kernels::TUBE_DISTORTION,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_DRIVE,
-            name: "drive",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_DRIVE,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_TONE,
-            name: "tone",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_TONE,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_MIX,
-            name: "mix",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_MIX,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-    ],
+    controls: driven::hot::controls(NodeKindId::TubeDistortion),
     in_place_safe: true,
     note_control: None,
     taps: &[],
     prepare: prepare_tubedistortion,
     timing: timing_tubedistortion,
-    prepared_bytes: size_of::<(NormalizedValue, NormalizedValue, NormalizedValue, f32)>() as u64,
+    prepared_bytes: size_of::<(DistortionSettings, f32)>() as u64,
     state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
 };
 
@@ -7001,47 +6780,13 @@ pub(crate) static FOLDBACK_DISTORTION: NodeDeclaration = NodeDeclaration {
     name: "foldback_distortion",
     kernel: kernels::FOLDBACK_DISTORTION,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_DRIVE,
-            name: "drive",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_DRIVE,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_TONE,
-            name: "tone",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_TONE,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_MIX,
-            name: "mix",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_MIX,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-    ],
+    controls: driven::hot::controls(NodeKindId::FoldbackDistortion),
     in_place_safe: true,
     note_control: None,
     taps: &[],
     prepare: prepare_foldbackdistortion,
     timing: timing_foldbackdistortion,
-    prepared_bytes: size_of::<(NormalizedValue, NormalizedValue, NormalizedValue, f32)>() as u64,
+    prepared_bytes: size_of::<(DistortionSettings, f32)>() as u64,
     state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
 };
 
@@ -7051,54 +6796,13 @@ pub(crate) static BITCRUSH_DISTORTION: NodeDeclaration = NodeDeclaration {
     name: "bitcrush_distortion",
     kernel: kernels::BITCRUSH_DISTORTION,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_DRIVE,
-            name: "drive",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_DRIVE,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_TONE,
-            name: "tone",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_TONE,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_MIX,
-            name: "mix",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_MIX,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-    ],
+    controls: driven::hot::controls(NodeKindId::BitcrushDistortion),
     in_place_safe: true,
     note_control: None,
     taps: &[],
     prepare: prepare_bitcrushdistortion,
     timing: timing_bitcrushdistortion,
-    prepared_bytes: size_of::<(
-        NormalizedValue,
-        NormalizedValue,
-        NormalizedValue,
-        f32,
-        crate::quantities::BitDepth,
-        f32,
-    )>() as u64,
+    prepared_bytes: size_of::<(DistortionSettings, f32, crate::quantities::BitDepth, f32)>() as u64,
     state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
 };
 
@@ -7108,55 +6812,20 @@ pub(crate) static VARIABLE_CLIP_DISTORTION: NodeDeclaration = NodeDeclaration {
     name: "variable_clip_distortion",
     kernel: kernels::VARIABLE_CLIP_DISTORTION,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_DRIVE,
-            name: "drive",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_DRIVE,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_TONE,
-            name: "tone",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_TONE,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DISTORTION_MIX,
-            name: "mix",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DISTORTION_MIX,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-    ],
+    controls: driven::hot::controls(NodeKindId::VariableDistortion),
     in_place_safe: true,
     note_control: None,
     taps: &[],
     prepare: prepare_variabledistortion,
     timing: timing_variabledistortion,
-    prepared_bytes: size_of::<(NormalizedValue, NormalizedValue, NormalizedValue, f32)>() as u64,
+    prepared_bytes: size_of::<(DistortionSettings, f32)>() as u64,
     state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
 };
 
 /// V1's delay insert in its mono mode, declared once — `P08-S003`, `SOUND-INV-033`.
 ///
-/// Stereo in and stereo out, five quantum-rate controls and none smoothed: the two **times**
-/// in seconds under the physical additive law, and the **feedback**, **mix** and **tone**
-/// levels under the normalized law. The first kind that declares a **tail** and a
+/// Stereo in and stereo out, and five settings that every source can move: the two **times**,
+/// the **feedback**, the **mix** and the **high cut**. The first kind that declares a **tail** and a
 /// **history**: [`timing_delay`] states both. In-place safe: an output frame is its own input
 /// frame and a read from the history, never from another frame of the input. The byte
 /// attributions name the kernel's layouts: the five authored values, the rate and the line
@@ -7167,63 +6836,7 @@ pub(crate) static DELAY: NodeDeclaration = NodeDeclaration {
     name: "delay",
     kernel: kernels::DELAY,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DELAY_TIME_LEFT,
-            name: "time_left",
-            default: ParameterDefault::DelayTime(crate::quantities::DelayTime::MIN),
-            law: ModulationLaw::PhysicalLinearAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DELAY_TIME_LEFT,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DELAY_TIME_RIGHT,
-            name: "time_right",
-            default: ParameterDefault::DelayTime(crate::quantities::DelayTime::MIN),
-            law: ModulationLaw::PhysicalLinearAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DELAY_TIME_RIGHT,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DELAY_FEEDBACK,
-            name: "feedback",
-            default: ParameterDefault::DelayFeedback(crate::quantities::DelayFeedback::ZERO),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DELAY_FEEDBACK,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DELAY_MIX,
-            name: "mix",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DELAY_MIX,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-        ControlSpec {
-            controller: false,
-            parameter: parameters::DELAY_TONE,
-            name: "tone",
-            default: ParameterDefault::NormalizedValue(NormalizedValue::FULL),
-            law: ModulationLaw::NormalizedAdditive,
-            smoothing: Smoothing::None,
-            control: kernels::DELAY_TONE,
-            rate: ControlRate::Quantum,
-            magnitude: None,
-        },
-    ],
+    controls: driven::hot::controls(NodeKindId::Delay),
     in_place_safe: true,
     note_control: None,
     taps: &[],
@@ -7232,11 +6845,7 @@ pub(crate) static DELAY: NodeDeclaration = NodeDeclaration {
     prepared_bytes: size_of::<(
         crate::inserts::DelayMode,
         Option<crate::quantities::BeatDivision>,
-        crate::quantities::DelayTime,
-        crate::quantities::DelayTime,
-        crate::quantities::DelayFeedback,
-        NormalizedValue,
-        NormalizedValue,
+        crate::inserts::DelaySettings,
         f32,
         usize,
     )>() as u64,

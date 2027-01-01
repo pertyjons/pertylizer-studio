@@ -14,6 +14,14 @@ MODULES = ROOT / "crates/render/src/owned_patch/driven/modules.rs"
 # What a value is for the engine, by its unit in the project.
 QUANTITIES = {
     "Hz": "Hertz", "dB": "Decibels", "Q": "Resonance", "ms": "Milliseconds",
+    "s": "Seconds",
+}
+# The kinds of the engine that play a module, where there is more than the one named as it is.
+KINDS = {
+    "distortion": [
+        "Distortion", "HardClipDistortion", "TubeDistortion", "FoldbackDistortion",
+        "BitcrushDistortion", "VariableDistortion",
+    ],
 }
 
 
@@ -84,6 +92,8 @@ def playback_class_expr(key, row):
 
 
 def quantity(row):
+    if row["authored_type"] == "bool":
+        return "bool"
     if row["native_unit"] == "ratio":
         return "BipolarValue" if float(row["native_min"]) < 0 else "NormalizedValue"
     return QUANTITIES[row["native_unit"]]
@@ -99,17 +109,19 @@ def generate_driven(rows):
     for variant, fields in modules.items():
         kind = "".join(part.capitalize() for part in variant.split("_"))
         names.append(f'    {kind} "{variant}"')
-        table.append(f"    {kind} {{")
+        settings = []
         for index, row in enumerate(fields):
             key = (variant, row["field_path"])
             low, high = (float(end) for end in row["moved_range"].split(" to "))
             if row["playback_class"] != "played" or not low < high:
                 raise ValueError(f"{key}: invalid moved_range")
-            if low < float(row["native_min"]) or high > float(row["native_max"]):
+            # A switch has no native range.
+            if low < float(row["native_min"] or 0) or high > float(row["native_max"] or 1):
                 raise ValueError(f"{key}: moved_range outside the native range")
             name = row["field_path"].removeprefix("/")
-            table.append(f"        {index} {name}: {quantity(row)}, {low} to {high};")
-        table.append("    }")
+            settings.append(f"        {index} {name}: {quantity(row)}, {low} to {high};")
+        for played in KINDS.get(variant, [kind]):
+            table.extend([f"    {played} {{", *settings, "    }"])
     return ["\n".join(lines + ["}"]) + "\n" for lines in (table, names)]
 
 

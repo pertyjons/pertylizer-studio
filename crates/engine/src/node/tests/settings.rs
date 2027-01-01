@@ -428,22 +428,4 @@ fn prepare_compressor_rejects_mismatched_kind_and_declarations_match_phase2() {
         NOISE.controls.is_empty(),
         "NOISE must not declare unused controls"
     );
-    assert!(
-        SPECTRAL_BLUR.controls.iter().any(|spec| {
-            spec.parameter == crate::ir::parameters::SPECTRAL_BLUR_FREEZE
-                && spec.rate == ControlRate::Quantum
-                && spec.smoothing == Smoothing::None
-                && spec.law == ModulationLaw::ThresholdedBoolean
-        }),
-        "SPECTRAL_BLUR must declare quantum-rate freeze control"
-    );
-    assert!(
-        GRANULAR_FX.controls.iter().any(|spec| {
-            spec.parameter == crate::ir::parameters::GRANULAR_FX_FREEZE
-                && spec.rate == ControlRate::Quantum
-                && spec.smoothing == Smoothing::None
-                && spec.law == ModulationLaw::ThresholdedBoolean
-        }),
-        "GRANULAR_FX must declare quantum-rate freeze control"
-    );
 }

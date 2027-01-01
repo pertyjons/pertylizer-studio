@@ -52,9 +52,6 @@ pub(super) fn node_mod_spec(
             ModulationUnit::Normalized,
             1.0,
         ),
-        (NodeDefinition::Reverb(_), "mix") => {
-            (parameters::REVERB_MIX, ModulationUnit::Normalized, 1.0)
-        }
         (NodeDefinition::Amplifier(_), "level") => (
             parameters::VOICE_AMPLIFIER_LEVEL,
             ModulationUnit::Decibels,
@@ -65,14 +62,6 @@ pub(super) fn node_mod_spec(
             ModulationUnit::Bipolar,
             1.0,
         ),
-        (NodeDefinition::Lfo(_), "rate") => (
-            parameters::LFO_RATE,
-            ModulationUnit::Semitones,
-            modulation::LFO_RATE_MOD_SEMITONES,
-        ),
-        (NodeDefinition::Lfo(_), "depth") => {
-            (parameters::LFO_DEPTH, ModulationUnit::Normalized, 1.0)
-        }
         (NodeDefinition::Envelope(_), "attack") => {
             (parameters::ENVELOPE_ATTACK, ModulationUnit::Physical, 1.0)
         }
@@ -100,40 +89,6 @@ pub(super) fn node_mod_spec(
             ModulationUnit::Normalized,
             1.0,
         ),
-        (NodeDefinition::Distortion(_), "drive") => (
-            parameters::DISTORTION_DRIVE,
-            ModulationUnit::Normalized,
-            1.0,
-        ),
-        (NodeDefinition::Distortion(_), "tone") => {
-            (parameters::DISTORTION_TONE, ModulationUnit::Normalized, 1.0)
-        }
-        (NodeDefinition::Distortion(_), "mix") => {
-            (parameters::DISTORTION_MIX, ModulationUnit::Normalized, 1.0)
-        }
-        (NodeDefinition::Delay(_), "time_left") => {
-            (parameters::DELAY_TIME_LEFT, ModulationUnit::Physical, 1.0)
-        }
-        (NodeDefinition::Delay(_), "time_right") => {
-            (parameters::DELAY_TIME_RIGHT, ModulationUnit::Physical, 1.0)
-        }
-        (NodeDefinition::Delay(_), "feedback") => {
-            (parameters::DELAY_FEEDBACK, ModulationUnit::Normalized, 1.0)
-        }
-        (NodeDefinition::Delay(_), "mix") => {
-            (parameters::DELAY_MIX, ModulationUnit::Normalized, 1.0)
-        }
-        (NodeDefinition::Delay(_), "high_cut_position" | "tone") => {
-            (parameters::DELAY_TONE, ModulationUnit::Normalized, 1.0)
-        }
-        (NodeDefinition::SpectralBlur(_), "freeze") => (
-            parameters::SPECTRAL_BLUR_FREEZE,
-            ModulationUnit::Boolean,
-            1.0,
-        ),
-        (NodeDefinition::GranularFx(_), "freeze") => {
-            (parameters::GRANULAR_FX_FREEZE, ModulationUnit::Boolean, 1.0)
-        }
         (definition, key) => crate::owned_patch::driven::modulation(definition, key)
             .ok_or_else(|| unknown_parameter(selector))?,
     })

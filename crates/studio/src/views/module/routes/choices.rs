@@ -293,7 +293,6 @@ fn supports_parameter_target(def: &NodeDefinition, key: &str) -> bool {
                     "pitch" | "detune" | "frequency" | "level"
                 )
                 | (NodeDefinition::Amplifier(_), "level" | "pan")
-                | (NodeDefinition::Lfo(_), "rate" | "depth")
                 | (
                     NodeDefinition::Envelope(_),
                     "attack" | "decay" | "sustain" | "release" | "velocity_sensitivity"

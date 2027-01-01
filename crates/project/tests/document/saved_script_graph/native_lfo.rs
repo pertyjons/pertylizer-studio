@@ -247,7 +247,6 @@ fn saved_native_lfo_shapes_phase_depth_and_rate_survive_reload_address_order_and
 #[test]
 fn saved_native_static_keys_use_authored_bases_and_preserve_all_three_automation_layers() {
     use perty_engine::{
-        ir::parameters,
         schedule::{CompiledPayload, PlanEvent},
         time::PlanPosition,
     };
@@ -276,7 +275,7 @@ fn saved_native_static_keys_use_authored_bases_and_preserve_all_three_automation
                 CompiledPayload::SetParameter {
                     slot: result
                         .plan
-                        .resolve_parameter(CoreNode::new(u32::MAX), parameters::LFO_DEPTH)
+                        .resolve_parameter(CoreNode::new(u32::MAX), lfo_setting("depth").unwrap())
                         .unwrap(),
                     value: ParameterValue::new(0.75).unwrap(),
                 },

@@ -20,7 +20,6 @@ pub const CUTOFF_MOD_SEMITONES: f32 = 48.0;
 pub(crate) const PITCH_MOD_SEMITONES: f32 = 1.0;
 pub(crate) const DETUNE_MOD_SEMITONES: f32 = 1.0;
 pub(crate) const FREQUENCY_MOD_SEMITONES: f32 = 12.0;
-pub(crate) const LFO_RATE_MOD_SEMITONES: f32 = 48.0;
 pub(crate) const AMP_LEVEL_MOD_DECIBELS: f32 = 24.0;
 pub(crate) const SAMPLER_LEVEL_MOD_DECIBELS: f32 = 24.0;
 pub(crate) const SAMPLER_PITCH_MOD_SEMITONES: f32 = 12.0;

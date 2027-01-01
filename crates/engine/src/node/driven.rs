@@ -16,6 +16,7 @@ use crate::{
     node::kernels::ControlIndex,
     quantities::{
         Decibels, Hertz, Milliseconds, NormalizedValue, ParameterValue, Resonance, SampleRate,
+        Seconds,
     },
 };
 
@@ -108,6 +109,34 @@ impl Quantity for Milliseconds {
     }
 }
 
+impl Quantity for Seconds {
+    const DEFAULT: ParameterDefault = ParameterDefault::Seconds(Self::ZERO);
+    const LAW: ModulationLaw = ModulationLaw::PhysicalLinearAdditive;
+
+    fn held(value: f32) -> Option<Self> {
+        Self::new(value).ok()
+    }
+    fn parameter(self) -> ParameterValue {
+        ParameterValue::from_seconds(self)
+    }
+}
+
+impl Quantity for bool {
+    const DEFAULT: ParameterDefault = ParameterDefault::Gate(ParameterValue::ZERO);
+    const LAW: ModulationLaw = ModulationLaw::ThresholdedBoolean;
+
+    fn held(value: f32) -> Option<Self> {
+        Some(value >= 0.5)
+    }
+    fn parameter(self) -> ParameterValue {
+        if self {
+            ParameterValue::ONE
+        } else {
+            ParameterValue::ZERO
+        }
+    }
+}
+
 /// Above every parameter that a kind declares by itself.
 const FIRST_PARAMETER: u16 = 1 << 15;
 
@@ -139,6 +168,13 @@ pub fn fields(
 ) -> impl Iterator<Item = (&'static str, ParameterId, ParameterUnit)> {
     (hot::controls(kind).iter())
         .map(|control| (control.name, control.parameter, control.default.unit()))
+}
+
+/// The parameter behind one setting of a module.
+#[must_use]
+pub fn parameter(kind: NodeKindId, name: &str) -> Option<ParameterId> {
+    let (_, parameter, _) = fields(kind).find(|(field, ..)| *field == name)?;
+    Some(parameter)
 }
 
 #[cfg(test)]

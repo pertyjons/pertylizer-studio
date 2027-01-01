@@ -86,8 +86,8 @@ that depends on it.
 The goal is that almost every numeric setting can be moved by its knob, automation, an LFO, a Mod Grid
 and YAMS while it plays. A setting joins with a `moved_range` in the
 [parameter table](../crates/project/src/authoring/parameter_domains/v2-parameter-domains.csv), and
-[SOUND-INV-023](../docs/specs/spec-sound-core-render-contract.md) says how it moves. Today 40 of the
-384 numeric settings that play have one, in nine modules. What remains:
+[SOUND-INV-023](../docs/specs/spec-sound-core-render-contract.md) says how it moves. Today 53 settings
+in 15 modules have one. What remains:
 
 - **Delay lengths.** They change once per quantum, in steps that would probably be heard as a buzz.
   They need a smooth transition first.

@@ -116,14 +116,6 @@ pub(in super::super) fn physical_field(
             ModulationUnit::Bipolar,
             1.0,
         ),
-        (NodeDefinition::Lfo(_), "rate") => (
-            parameters::LFO_RATE,
-            ModulationUnit::Semitones,
-            LFO_RATE_MOD_SEMITONES,
-        ),
-        (NodeDefinition::Lfo(_), "depth") => {
-            (parameters::LFO_DEPTH, ModulationUnit::Normalized, 1.0)
-        }
         (NodeDefinition::Envelope(_), "attack") => {
             (parameters::ENVELOPE_ATTACK, ModulationUnit::Physical, 1.0)
         }

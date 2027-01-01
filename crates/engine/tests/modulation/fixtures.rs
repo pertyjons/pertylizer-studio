@@ -13,6 +13,10 @@ pub(super) fn semitones(amount: f32) -> ModulationDepth {
     depth(ModulationUnit::Semitones, amount)
 }
 
+pub(super) fn lfo_setting(name: &str) -> perty_engine::ir::ParameterId {
+    common::setting(perty_engine::node::NodeKindId::Lfo, name)
+}
+
 pub(super) fn sine() -> IrNodeKind {
     IrNodeKind::Sine {
         frequency: hz(BASE),

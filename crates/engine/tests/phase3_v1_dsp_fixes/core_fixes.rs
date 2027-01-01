@@ -387,13 +387,18 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         gf_audio[i * 2] = v;
         gf_audio[i * 2 + 1] = v;
     }
-    let freeze_ramp = [1.0_f32; 64];
+    let freezing = |mut prepared: PreparedNode, freeze: bool| {
+        if let PreparedNode::GranularFx { settings, .. } = &mut prepared {
+            settings.freeze = freeze;
+        }
+        prepared
+    };
     let live_quanta = live_frames / 64;
     for (q, chunk) in gf_audio.chunks_mut(128).enumerate() {
         let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
         inputs[0] = InputBuffer::InPlace;
         kernels::granular_fx(
-            &p_gf,
+            &freezing(p_gf, q >= live_quanta),
             &mut s_gf,
             &mut NodeIo {
                 assignments: Default::default(),
@@ -404,7 +409,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_gf,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: if q >= live_quanta { &freeze_ramp } else { &[] },
+                ramps: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -448,7 +453,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
         inputs[0] = InputBuffer::InPlace;
         kernels::granular_fx(
-            &p_gm,
+            &freezing(p_gm, q >= freeze_at_q),
             &mut s_gm,
             &mut NodeIo {
                 assignments: Default::default(),
@@ -459,7 +464,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_gm,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: if q >= freeze_at_q { &freeze_ramp } else { &[] },
+                ramps: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -509,7 +514,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
         inputs[0] = InputBuffer::InPlace;
         kernels::granular_fx(
-            &p_gf2,
+            &freezing(p_gf2, q >= freeze_at_q),
             &mut s_gf2,
             &mut NodeIo {
                 assignments: Default::default(),
@@ -520,7 +525,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_gf2,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: if q >= freeze_at_q { &freeze_ramp } else { &[] },
+                ramps: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -566,7 +571,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         inputs[0] = InputBuffer::InPlace;
         let is_frozen = q >= fill_q && q < fill_q + frozen_q;
         kernels::granular_fx(
-            &p_g1,
+            &freezing(p_g1, is_frozen),
             &mut s_g1,
             &mut NodeIo {
                 assignments: Default::default(),
@@ -577,7 +582,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_g1,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: if is_frozen { &freeze_ramp } else { &[] },
+                ramps: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),

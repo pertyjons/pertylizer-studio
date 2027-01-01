@@ -86,7 +86,6 @@ fn unsmeared_blur_reconstructs_the_input_across_every_window_wrap() {
             temporal: NormalizedValue::MIN,
             frequency: NormalizedValue::MIN,
             freeze: false,
-            authored_freeze: false,
         };
         let mut history = vec![0.0; processing.history(size)];
         let mut state = StreamState::default();
@@ -126,7 +125,6 @@ fn nonfinite_input_leaves_future_fft_blocks_finite() {
             temporal: NormalizedValue::MIN,
             frequency: NormalizedValue::MIN,
             freeze: false,
-            authored_freeze: false,
         },
         Processing::Pitch {
             ratio: 1.0,
@@ -170,13 +168,11 @@ fn runtime_freeze_before_first_hop_does_not_capture_subsequent_audio() {
         temporal: NormalizedValue::MIN,
         frequency: NormalizedValue::MIN,
         freeze: false,
-        authored_freeze: false,
     };
     let frozen = Processing::Blur {
         temporal: NormalizedValue::MIN,
         frequency: NormalizedValue::MIN,
         freeze: true,
-        authored_freeze: false,
     };
     let mut history = vec![0.0; unfrozen.history(size)];
     let mut state = StreamState::default();
@@ -219,8 +215,7 @@ fn runtime_freeze_before_first_hop_does_not_capture_subsequent_audio() {
         "runtime freeze enabled before the first FFT hop must lock the pre-freeze spectrum without capturing later audio"
     );
 
-    // Frame-zero runtime freeze on an authored-unfrozen node must also lock immediately
-    // without capturing any post-freeze audio.
+    // Frozen from the first frame, whoever froze it, it captures one window and sustains that.
     let mut f0_history = vec![0.0; frozen.history(size)];
     let mut f0_state = StreamState::default();
     let mut f0_loud = vec![0.0_f32; 1024 * 2];
@@ -238,14 +233,8 @@ fn runtime_freeze_before_first_hop_does_not_capture_subsequent_audio() {
             0,
         );
     }
-    assert!(
-        f0_loud
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .all(|frame| frame[0].abs() < 1e-6),
-        "frame-zero runtime freeze on an authored-unfrozen SpectralBlur must not capture post-freeze audio"
-    );
+    let sustained = &f0_loud[800 * 2..];
+    assert!(sustained.iter().any(|sample| sample.abs() > 0.05));
 }
 
 #[test]
@@ -256,13 +245,11 @@ fn authored_freeze_at_max_blur_time_releases_cleanly_on_unfreeze() {
         temporal: NormalizedValue::MAX,
         frequency: NormalizedValue::MIN,
         freeze: true,
-        authored_freeze: true,
     };
     let unfrozen_max = Processing::Blur {
         temporal: NormalizedValue::MAX,
         frequency: NormalizedValue::MIN,
         freeze: false,
-        authored_freeze: true,
     };
     let mut history = vec![0.0; frozen_max.history(size)];
     let mut state = StreamState::default();
