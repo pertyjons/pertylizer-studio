@@ -118,7 +118,7 @@ fn audio_tab_waits_for_output_and_preserves_a_dirty_request()
     ui.focus(&tabs)?;
     Driver::new(&mut ui).key(KeyCode::ArrowLeft)?;
     assert!(device.is_visible());
-    assert!(page.pending.get()?.is_none());
+    assert!(!page.pending.get()?);
     assert!(
         prefs
             .audio

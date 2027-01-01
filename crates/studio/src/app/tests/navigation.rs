@@ -520,7 +520,7 @@ fn open_settings(ui: &mut Runtime) -> TestResult {
 }
 
 #[test]
-fn appearance_fonts_preview_cancel_apply_and_restore() -> TestResult {
+fn appearance_fonts_apply_at_once_and_restore() -> TestResult {
     use pert_ui::FontRole;
     let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(900., 600., 1.)?)?;
@@ -561,7 +561,8 @@ fn appearance_fonts_preview_cancel_apply_and_restore() -> TestResult {
     };
     open_settings(&mut ui)?;
     pick(&mut ui, "choose-interface", "Noto Sans")?;
-    assert_eq!(body, ui.fonts().default_font(FontRole::Body)?);
+    assert_ne!(body, ui.fonts().default_font(FontRole::Body)?);
+    assert_eq!(mono, ui.fonts().default_font(FontRole::Monospace)?);
     if let Some(dir) = std::env::var_os("STUDIO_FONT_PREVIEW") {
         ui.set_capture_support(true);
         let pending = ui.request_capture(CaptureRequest::new(CaptureTarget::window(
@@ -574,19 +575,13 @@ fn appearance_fonts_preview_cancel_apply_and_restore() -> TestResult {
             pending.try_reply()?.value?.image.encode_png(),
         )?;
     }
-    click(&mut ui, "cancel")?;
-    open_settings(&mut ui)?;
     pick(&mut ui, "choose-monospace", "Noto Sans Mono")?;
-    click(&mut ui, "ok")?;
     assert_ne!(mono, ui.fonts().default_font(FontRole::Monospace)?);
-    assert_eq!(body, ui.fonts().default_font(FontRole::Body)?);
-    open_settings(&mut ui)?;
-    pick(&mut ui, "choose-interface", "Noto Sans")?;
-    click(&mut ui, "ok")?;
+    click(&mut ui, "close")?;
+    assert!(commands.preferences.settings_root().is_none());
     assert_ne!(body, ui.fonts().default_font(FontRole::Body)?);
     open_settings(&mut ui)?;
     click(&mut ui, "defaults")?;
-    click(&mut ui, "ok")?;
     assert_eq!(body, ui.fonts().default_font(FontRole::Body)?);
     assert_eq!(mono, ui.fonts().default_font(FontRole::Monospace)?);
     Ok(())

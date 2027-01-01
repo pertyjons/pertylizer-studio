@@ -1,6 +1,6 @@
 //! Per-user appearance. Only the native app reads or writes the configuration.
+mod appearance;
 mod audio;
-mod draft;
 mod fonts;
 mod window;
 use crate::app::files::recent::Recent;
@@ -235,7 +235,7 @@ impl Preferences {
     pub(crate) fn save(&self, ui: &Runtime) -> Result<(), RuntimeError> {
         let result = self.write(ui)?;
         if let Some(open) = self.window.borrow().as_ref() {
-            open.draft.follow(ui, self, result)?;
+            open.appearance.follow(ui, self, result)?;
         }
         Ok(())
     }

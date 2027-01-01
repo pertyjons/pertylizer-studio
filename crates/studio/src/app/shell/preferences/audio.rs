@@ -51,8 +51,8 @@ pub(super) struct Page {
     phase: Signal<String>,
     stopping: Signal<bool>,
     report: Signal<Option<crate::app::playback::calibration::Report>>,
-    /// The tab to open when the edits here are applied or discarded. True is Audio.
-    pending: Signal<Option<bool>>,
+    /// Appearance opens when the edits here are applied or discarded.
+    pending: Signal<bool>,
     focus: std::cell::Cell<Option<&'static str>>,
     request: Request,
     confirm: Signal<bool>,
@@ -86,13 +86,8 @@ impl Preferences {
         let current = self.last_audio.get();
         let switching = current != audio;
         let busy = switching && self.audio.testing()?;
-        let dirty = switching
-            && !busy
-            && if current {
-                page.dirty(self)?
-            } else {
-                open.draft.dirty()?
-            };
+        // Appearance applies each choice at once.
+        let dirty = switching && !busy && current && page.dirty(self)?;
         // Tabs reports user selection after the change. Restore the current
         // tab while the user resolves a draft or an output operation.
         let target = if busy || dirty { current } else { audio };
@@ -110,9 +105,9 @@ impl Preferences {
                 .set("Stop the audio operation before changing tabs.".into());
         }
         if dirty {
-            return page.pending.set(Some(audio));
+            return page.pending.set(true);
         }
-        page.pending.set(None)?;
+        page.pending.set(false)?;
         page.confirm.set(false)?;
         self.last_audio.set(audio);
         #[cfg(target_os = "linux")]
@@ -122,15 +117,12 @@ impl Preferences {
         Ok(())
     }
     pub(super) fn advance(&self, ui: &mut Runtime) -> Result<(), RuntimeError> {
-        let next = self
-            .window
-            .borrow()
-            .as_ref()
-            .map(|open| open.audio.pending.get())
-            .transpose()?
-            .flatten();
-        if let Some(next) = next {
-            self.navigate(ui, next)?;
+        let pending = match self.window.borrow().as_ref() {
+            Some(open) => open.audio.pending.get()?,
+            None => false,
+        };
+        if pending {
+            self.navigate(ui, false)?;
         }
         Ok(())
     }
@@ -143,7 +135,7 @@ impl Page {
             phase: ui.signal(String::new()),
             stopping: ui.signal(false),
             report: ui.signal(None),
-            pending: ui.signal(None),
+            pending: ui.signal(false),
             focus: Default::default(),
             request: Request::new(ui, state.applied.unwrap_or_default()),
             confirm: ui.signal(false),
@@ -205,7 +197,7 @@ impl Page {
         self: &Rc<Self>,
         ui: &Runtime,
         prefs: &Rc<Preferences>,
-        draft: &Rc<draft::Draft>,
+        appearance: &Rc<appearance::Appearance>,
         session: impl Fn() -> Result<Rc<Session>, RuntimeError> + Clone + 'static,
     ) -> Result<Element, RuntimeError> {
         let stop = session.clone();
@@ -224,31 +216,27 @@ impl Page {
                             return Ok(());
                         }
                         if let Some(open) = prefs.window.borrow().as_ref() {
-                            if prefs.last_audio.get() {
-                                open.audio.report.set(None)?;
-                                open.audio.request.set(
-                                    prefs.audio.storage.borrow().applied.unwrap_or_default(),
-                                )?;
-                            } else {
-                                open.draft.discard(ui, &prefs)?;
-                            }
+                            open.audio.report.set(None)?;
+                            open.audio
+                                .request
+                                .set(prefs.audio.storage.borrow().applied.unwrap_or_default())?;
                         }
                         prefs.advance(ui)
                     })?;
                     Ok(())
                 })
                 .key("discard"),
-                Button::new("Stay", move |_| stay.set(None)).key("stay"),
+                Button::new("Stay", move |_| stay.set(false)).key("stay"),
             ])
             .gap(6)
             .key("options"),
         )
-        .visible_signal(self.pending.map(Option::is_some)?)
+        .visible_signal(self.pending.read_only())
         .key("unsaved");
         let appearance = pert_ui::RegionLayout::new()
             .fixed()
-            .center(draft.page(ui, prefs)?)
-            .bottom(draft.actions(prefs)?)
+            .center(appearance.page(ui, prefs)?)
+            .bottom(appearance.actions(prefs)?)
             .key("appearance");
         #[cfg(target_os = "linux")]
         let midi = prefs.midi.controls(ui, session.clone())?;

@@ -596,14 +596,12 @@ one dialog inside Studio. Choose the **Appearance** or **Audio** tab.
 Studio remembers the last tab for the session.
 
 **Appearance** contains zoom, Light and Dark themes, control density and fonts.
-**Apply** keeps the dialog open. **OK** applies
-and closes it. **Cancel** discards unapplied changes. If another change conflicts
-with your draft, **Reload** appears and reads the current appearance. After a failed
-save, **Retry save** appears and writes the applied settings again. Bundled labs and automated
-windows keep their preferences in memory.
+Each choice applies and is saved at once. After a failed save, **Retry save**
+appears and writes the settings again. Bundled labs and automated windows keep their
+preferences in memory.
 
-Choose **Audio** to select Linux playback output. Apply or discard edits
-before changing tabs. The first line shows the output in use. **Stop playback**
+Choose **Audio** to select Linux playback output. Here a choice waits for **Apply**,
+or **OK**, which also closes the dialog. Apply or discard edits before changing tabs. The first line shows the output in use. **Stop playback**
 stops playback and any active audio test. **Panic** also releases Hold.
 **System default** follows ALSA on each open. **PipeWire** requires a unique
 `alsa:pipewire` device. Studio reads what the devices offer when the tab opens, if
@@ -631,16 +629,14 @@ Review the choice and click **Apply** to validate and save it.
 
 An unreadable or malformed audio file blocks device playback until you recover it or
 choose session settings. **Problem** then appears first on the tab, as it does when a
-save fails. **Use for session** validates without writing, and **Apply** can still save that choice. **Retry reading** after
-repair. Replacing readable invalid preferences
+save fails. **Use for session** validates without writing, and **Apply** can still save
+that choice. **Retry reading** after repair. Replacing readable invalid preferences
 requires confirmation and creates a separate backup. Stop or Panic cancels
 a test. A driver that has not released output can delay quit or project open.
 
 In **Appearance**, click either font name to
-search installed families. The interface and monospace samples update
-independently. **Apply** updates Studio. **Cancel** or Escape discards the
-draft. **Restore defaults** resets the entire Appearance draft, including
-both font roles. Click **Apply** to confirm. Icon glyphs always use Pertylizer Font.
+search installed families. **Restore defaults** resets the whole tab at once,
+including both font roles. Icon glyphs always use Pertylizer Font.
 
 Studio saves these choices, theme, density and zoom in
 `pertylizer-studio/appearance.json` under the user configuration directory

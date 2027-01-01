@@ -5,7 +5,7 @@ use pert_ui::host::HostIntegration;
 use pert_ui::{DialogController, DialogOutcome, DialogStatus, component::*};
 
 pub(super) struct Open {
-    pub(super) draft: Rc<draft::Draft>,
+    pub(super) appearance: Rc<appearance::Appearance>,
     pub(super) audio: Rc<audio::Page>,
     pub(super) root: WidgetId,
     origin: Option<WidgetId>,
@@ -67,9 +67,9 @@ impl Preferences {
         }
         let origin = ui.focused();
         let dialog = DialogController::new(ui);
-        let draft = draft::Draft::new(ui, self)?;
+        let appearance = appearance::Appearance::new(ui, self)?;
         let audio = audio::Page::new(ui, self);
-        let body = audio.layout(ui, self, &draft, session.clone())?;
+        let body = audio.layout(ui, self, &appearance, session.clone())?;
         let panel = Element::new(
             "settings-panel",
             Panel {
@@ -98,7 +98,7 @@ impl Preferences {
         let root = mounted?;
         self.window.replace(Some(Open {
             origin,
-            draft,
+            appearance,
             audio,
             dialog,
             root: root.clone(),
