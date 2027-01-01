@@ -5,6 +5,7 @@ mod driven;
 mod fault;
 mod limits;
 mod lower;
+mod order;
 mod program;
 mod route;
 mod send_chains;
@@ -115,7 +116,7 @@ fn transport_clock(
 }
 mod native_kinds;
 mod scripts;
-pub use scripts::{script_parameter_binding, script_signal_bindings};
+pub use scripts::{is_matrix_source, script_parameter_binding, script_signal_bindings};
 
 fn compile_route(
     snapshot: &ProjectSnapshot,

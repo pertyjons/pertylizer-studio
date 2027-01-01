@@ -624,8 +624,12 @@ Everything above runs at **control rate** (one eval per block) and writes a
 *modulation offset*. The **AudioScript** module runs the *same language* at the
 **audio sample rate** — one eval per sample — and writes *audio*. That makes
 per-sample DSP scriptable: waveshapers/folders, bitcrusher, ring-mod, custom
-IIR/feedback filters. It's a per-voice graph node with audio inputs `in_l` and
-`in_r` and one stereo output `out`, wired by hand like any other module.
+IIR/feedback filters. It's a per-voice graph node, wired by hand like any other
+module. A mono AudioScript has one audio input `in` and one output `out`. A stereo
+one has the inputs `in`, `in_l` and `in_r`, where a cable to `in_l` or `in_r`
+replaces that side of `in`, and the outputs `out`, `out_l` and `out_r`. `out` has
+both channels and can go to another stereo AudioScript or to the Stereo Output;
+`out_l` and `out_r` have one each and can go to any audio input.
 
 Audio-rate scripts unlock four extra pieces of grammar (compile errors in a
 control-rate script):

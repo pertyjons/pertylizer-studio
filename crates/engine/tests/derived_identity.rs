@@ -66,6 +66,7 @@ fn roles_owner_kinds_and_send_targets_are_distinct_and_cross_namespace_sends_ref
         DerivedNodeRole::PatchOutputTrim { owner: patch },
         DerivedNodeRole::InstanceTrim { owner: instrument },
         DerivedNodeRole::InstrumentVelocity { owner: instrument },
+        DerivedNodeRole::InstrumentVoiceSum { owner: instrument },
         DerivedNodeRole::TrackPerformanceMix { owner: track },
         DerivedNodeRole::TrackSendTrim { owner: track },
         DerivedNodeRole::TrackSend {

@@ -78,7 +78,6 @@ that depends on it.
 |---|---|
 | P03-R004 | Note-index and generation widths are checked and fail closed, but are not endurance-qualified against a real live workload. |
 | P07-R001 | Verify saved Note Grid and note-processor rack playback path by path: ordering, timing, identity and source bounds. Every module type has one checked arrangement path; [the inventory](studio/note-grid.md#verification-and-first-playable-slice) lists what is still open. Check editing and playback separately in the [Note Grid walkthrough](studio/NEXT.md#note-grid). |
-| P08-R002 | Saved multiple terminals, module-input fan-in, implicit cyclic feedback and additional distortion modes are refused by name. Define each route's law and graph representation before lifting its refusal. |
 | ADR-0022 | How the clock of a device relates to engine time is not decided. Physical timing and native input need checks on real hardware. |
 
 ## Settings that every source can move

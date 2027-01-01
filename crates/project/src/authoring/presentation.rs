@@ -1,7 +1,7 @@
 //! What an editor says about a module: its name and category, and for each
 //! field a label, a short caption, a description and the group it belongs to.
 //! Limits, units and defaults stay in the field register.
-use crate::{graph::NodeDefinition, identity::NodeId};
+use crate::{graph::NodeDefinition, identity::NodeId, scripts::ScriptDomain};
 use thiserror::Error;
 
 mod effects;
@@ -415,6 +415,32 @@ pub fn ports(variant: &str) -> &'static [PortPresentation] {
         .iter()
         .find(|(name, _)| *name == variant)
         .map_or(&[], |(_, ports)| ports)
+}
+
+/// The sockets of a Script.
+#[must_use]
+pub fn script_ports(domain: ScriptDomain) -> &'static [PortPresentation] {
+    ports(match domain {
+        ScriptDomain::Control => "script",
+        ScriptDomain::AudioMono => "script/audio_mono",
+        ScriptDomain::AudioStereo => "script/audio_stereo",
+    })
+}
+
+/// The sockets of one module.
+pub fn node_ports(
+    definition: &NodeDefinition,
+) -> Result<&'static [PortPresentation], super::parameter_fields::FieldError> {
+    Ok(match definition {
+        NodeDefinition::Script(script) => script_ports(script.domain()),
+        _ => ports(&super::parameter_fields::ParameterOwner::Native(definition).variant()?),
+    })
+}
+
+/// The socket that a saved port name means. `out1` is the other name of a Script's `out`.
+#[must_use]
+pub fn socket_key(port: &str) -> &str {
+    if port == "out1" { "out" } else { port }
 }
 
 /// Every variant with sockets, and its sockets.

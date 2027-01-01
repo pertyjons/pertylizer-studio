@@ -609,11 +609,7 @@ fn fan_in_into_a_port_that_does_not_declare_it_is_still_refused() {
 
 #[test]
 fn a_channel_in_the_voice_scope_is_refused_by_name() {
-    // An independent read built a two-voice channel and found the second voice's controls
-    // landing on inserted steps. The voice sum's seed once also read a stereo instance
-    // output as mono frames; `P08-S002` corrected the seed, so what keeps these two kinds
-    // out of the voice scope is what they are — a channel is per instrument and a sum runs
-    // once. Refused at validation, naming the node, rather than instantiated per voice.
+    // A channel is per instrument. Refused at validation, naming the node.
     let voiced = GraphIr::builder()
         .node(SOURCE, constant(LEVEL), ExecutionScope::Voice)
         .node(CHANNEL, channel(1.0, 0.0, false), ExecutionScope::Voice)
@@ -636,28 +632,6 @@ fn a_channel_in_the_voice_scope_is_refused_by_name() {
         matches!(error, CompileError::MixerNodeInVoiceScope { node: CHANNEL }),
         "{error:?}"
     );
-    // And a sum in the voice scope is refused the same way; the two kinds run once, outside
-    // it, which is where the lowerer places the channel (`ExecutionScope::Channel`).
-    let voiced_sum = GraphIr::builder()
-        .node(SOURCE, constant(LEVEL), ExecutionScope::Voice)
-        .node(MIX, IrNodeKind::Mix, ExecutionScope::Voice)
-        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
-        .connect(
-            (SOURCE, PortId::FIRST),
-            (MIX, PortId::FIRST),
-            SignalDomain::Audio,
-        )
-        .connect(
-            (MIX, PortId::FIRST),
-            (OUTPUT, PortId::FIRST),
-            SignalDomain::Audio,
-        )
-        .build()
-        .expect("readable, and refused at compilation");
-    assert!(matches!(
-        common::refuse(&voiced_sum, profile(FRAMES, ChannelLayout::Stereo)),
-        CompileError::MixerNodeInVoiceScope { node: MIX }
-    ));
 }
 
 #[test]

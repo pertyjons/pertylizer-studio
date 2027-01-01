@@ -32,9 +32,6 @@ fn direct_cable_checks_agree_with_native_compilation() {
         let graph = &mut data.instruments[0].patch.graph;
         let sampler = graph.edges[0].from.clone();
         let envelope = graph.edges[1].from.clone();
-        let cables = VoiceCables::new(graph);
-        assert!(!cables.drives_control(sampler.node));
-        assert!(cables.drives_control(envelope.node));
         let amp = graph.edges[0].to.node;
         let endpoint = |node, port: &str| GraphEndpoint {
             node,

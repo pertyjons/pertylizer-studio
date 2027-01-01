@@ -23,17 +23,15 @@ use pert_ui::{
     prelude::*,
 };
 use perty_core::modulation::MacroSource;
-use perty_project::voice_signals::is_intrinsic_control_source as is_control_modulation_source;
 use perty_project::{
     authoring::parameter_domains::ChoiceOption,
     graph::{GraphDefinition, NodeDefinition},
     identity::NodeId,
     mod_matrix::{ModMatrixDefinition, ModMatrixPosition, ModulationParameter, ModulationSource},
     parameter_reference::ParameterSelector,
-    scripts::ScriptDomain,
     values::{ParameterKey, PortKey},
 };
-use perty_render::owned_patch::Audible;
+use perty_render::owned_patch::{Audible, is_matrix_source};
 use serde_json::Value;
 use slots::{Slot, slot_field};
 use std::{collections::BTreeMap, rc::Rc};

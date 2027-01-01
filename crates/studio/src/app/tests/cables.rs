@@ -75,7 +75,7 @@ fn stockholm_new_oscillator_and_filter_reach_the_existing_amplifier() -> TestRes
         Driver::new(&mut ui).semantics(&status)?.name.as_deref(),
         Some("Connected")
     );
-    choose(&mut ui, "connections", "→ Amplifier 1 · In")?;
+    choose(&mut ui, "connections", "Disconnect → Amplifier 1 · In")?;
     let base_count = bass.patch.graph.edges.len() + bass.channel.inserts.edges.len();
     let count = |ui: &Runtime| -> Result<usize, Box<dyn std::error::Error>> {
         let slot = ui
@@ -101,7 +101,9 @@ fn stockholm_new_oscillator_and_filter_reach_the_existing_amplifier() -> TestRes
     assert_eq!(count(&ui)?, base_count);
     Driver::new(&mut ui).drag(filter_out, amplifier_in)?;
     assert_eq!(count(&ui)?, base_count + 1);
-    // A second drag to the filter input must now be refused without replacing the cable.
+    // An input takes several cables, but not the same one twice.
+    Driver::new(&mut ui).drag(filter_out, target)?;
+    assert_eq!(count(&ui)?, base_count + 2);
     Driver::new(&mut ui).drag(origin, target)?;
     let status = ui
         .find_descendant(&root, "cable-status")?
@@ -111,9 +113,9 @@ fn stockholm_new_oscillator_and_filter_reach_the_existing_amplifier() -> TestRes
             .semantics(&status)?
             .name
             .unwrap_or_default()
-            .contains("already connected")
+            .contains("already exists")
     );
-    assert!(ui.inspect().components.iter().any(|c|matches!(c.details.properties.get("cable_count"),Some(pert_ui::InspectValue::Text(n)) if n == &(bass.patch.graph.edges.len()+bass.channel.inserts.edges.len()+1).to_string())));
+    assert!(ui.inspect().components.iter().any(|c|matches!(c.details.properties.get("cable_count"),Some(pert_ui::InspectValue::Text(n)) if n == &(bass.patch.graph.edges.len()+bass.channel.inserts.edges.len()+2).to_string())));
     Ok(())
 }
 
@@ -369,5 +371,70 @@ fn existing_matrix_routes_keep_their_marks_and_actions() -> TestResult {
         );
     }
     assert_eq!(shown, [false, false, true, false]);
+    Ok(())
+}
+
+/// A Script has one socket for its first output, which a project may call `out` or `out1`.
+#[test]
+fn a_script_card_has_sockets_that_take_cables() -> TestResult {
+    use crate::song::Song;
+    use serde_json::json;
+    let build = || -> Result<Song, crate::document::Error> {
+        let mut project = Song::fixture()?;
+        let graph = &mut project["instruments"][0]["patch"]["graph"];
+        let nodes = graph["nodes"].as_array_mut().ok_or("nodes")?;
+        nodes.push(
+            json!({"id": "60", "description": "", "definition": {"script": {
+                "version": 2, "domain": "control", "source": "out = in1", "state": "61",
+                "parameter_state": {"history": {"next": "0", "entries": []}, "values": []},
+                "bindings": {"rows": []},
+            }}}),
+        );
+        graph["edges"].as_array_mut().ok_or("edges")?.push(json!({
+            "id": "62", "from": {"node": "60", "port": "out1"},
+            "to": {"node": "43", "port": "cutoff_cv"},
+        }));
+        project["allocation"]["high_water"] = json!("100");
+        Song::of(serde_json::from_str(&project.to_string())?)
+    };
+    let song = build().map_err(|e| e as Box<dyn std::error::Error>)?;
+    let mut ui = crate::test_runtime();
+    ui.set_viewport(Viewport::new(2200., 1600., 1.)?)?;
+    let root = mount_workspace(&mut ui, song)?;
+    Driver::new(&mut ui).settle()?;
+    let card = ui.find_descendant(&root, "node-60")?.ok_or("script card")?;
+    for key in ["in-in1", "in-in4", "out-out", "out-out4"] {
+        assert!(ui.find_descendant(&card, key)?.is_some(), "{key}");
+    }
+    assert!(ui.find_descendant(&card, "out-out1")?.is_none());
+    for (card, output, target, input, message) in [
+        (
+            "node-60",
+            "out-out",
+            "node-43",
+            "in-cutoff_cv",
+            "This cable already exists.",
+        ),
+        (
+            "node-60",
+            "out-out2",
+            "node-43",
+            "in-cutoff_cv",
+            "Connected",
+        ),
+        ("node-44", "out-out", "node-60", "in-in1", "Connected"),
+        ("node-60", "out-out", "node-60", "in-in2", "Connected"),
+    ] {
+        let socket = |card: &str, key: &str| -> Result<Point, Box<dyn std::error::Error>> {
+            let card = ui.find_descendant(&root, card)?.ok_or("card")?;
+            let socket = ui.find_descendant(&card, key)?.ok_or("socket")?;
+            Ok(ui.bounds(&socket)?.ok_or("bounds")?.center())
+        };
+        let (start, end) = (socket(card, output)?, socket(target, input)?);
+        Driver::new(&mut ui).drag(start, end)?;
+        let status = (ui.find_descendant(&root, "cable-status")?).ok_or("status")?;
+        let shown = Driver::new(&mut ui).semantics(&status)?.name;
+        assert_eq!(shown.as_deref(), Some(message), "{card} {output}");
+    }
     Ok(())
 }

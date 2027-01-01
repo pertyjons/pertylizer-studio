@@ -5802,6 +5802,15 @@ pub(crate) fn latency_descriptor() -> NodeDescriptor<'static> {
     LATENCY.descriptor()
 }
 
+/// The compiler's line for a cable that closes a circle: what the source left in its buffer
+/// one quantum ago (`SOUND-INV-036`).
+pub(crate) fn feedback_descriptor() -> NodeDescriptor<'static> {
+    NodeDescriptor {
+        kernel: kernels::FEEDBACK,
+        ..copy_descriptor()
+    }
+}
+
 /// A declared latency and nothing else, declared once — `P08-S005`, `SOUND-INV-035`.
 ///
 /// Audio in and audio out at the port's layout, no control, the frames prepared as the line's
@@ -6045,7 +6054,7 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::Amplifier => Some(&AMPLIFIER),
         IrNodeKind::Monitor => Some(&MONITOR),
         IrNodeKind::StereoMonitor => Some(&STEREO_MONITOR),
-        IrNodeKind::StereoToMono => Some(&STEREO_TO_MONO),
+        IrNodeKind::StereoToMono { .. } => Some(&STEREO_TO_MONO),
         IrNodeKind::StereoVelocityScaler { .. } => Some(&STEREO_VELOCITY_SCALER),
         IrNodeKind::LaneGate { .. } => Some(&LANE_GATE),
         IrNodeKind::VoiceAmplifier { .. } => Some(&VOICE_AMPLIFIER),
@@ -6193,7 +6202,7 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::VoiceAmplifier { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Monitor => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::StereoMonitor => declared.map(NodeDeclaration::descriptor),
-        IrNodeKind::StereoToMono => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::StereoToMono { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Filter { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Gain { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::VelocityScaler { .. } => declared.map(NodeDeclaration::descriptor),
@@ -6546,7 +6555,7 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::VoiceAmplifier { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Monitor => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::StereoMonitor => return declared.map_or(0, |d| d.prepared_bytes),
-        IrNodeKind::StereoToMono => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::StereoToMono { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Gain { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::VelocityScaler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::StereoVelocityScaler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
@@ -6712,7 +6721,7 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::VoiceAmplifier { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Monitor => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::StereoMonitor => return declared.map_or(0, |d| d.state_bytes),
-        IrNodeKind::StereoToMono => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::StereoToMono { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Gain { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::VelocityScaler { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::StereoVelocityScaler { .. } => return declared.map_or(0, |d| d.state_bytes),
@@ -6897,7 +6906,7 @@ pub(crate) static STEREO_TO_MONO: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_stereotomono,
     timing: stateless_timing,
-    prepared_bytes: 0,
+    prepared_bytes: size_of::<Option<crate::script::ScriptChannel>>() as u64,
     state_bytes: 0,
 };
 
@@ -6906,10 +6915,10 @@ fn prepare_stereotomono(
     kind: IrNodeKind,
     _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
-    if !matches!(kind, IrNodeKind::StereoToMono) {
+    let IrNodeKind::StereoToMono { side } = kind else {
         return Err(declared_for_another_kind(node));
-    }
-    Ok(PreparedNode::Copy)
+    };
+    Ok(PreparedNode::StereoToMono { side })
 }
 
 /// The velocity destination after a stereo terminating node.

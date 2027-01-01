@@ -76,7 +76,7 @@ impl Palette {
             if items.is_empty() {
                 items.push(
                     PickItem::new("no-connect", "No compatible direct cable")
-                        .detail("Add compatible modules or disconnect an occupied input.")
+                        .detail("Add a module that fits one of these.")
                         .disabled(true),
                 );
             }

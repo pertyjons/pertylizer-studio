@@ -171,6 +171,8 @@ pub const STEREO_TO_MONO: Kernel = Kernel(stereo_to_mono);
 pub const CHANNEL: Kernel = Kernel(channel);
 /// The explicit sum's kernel: the summed region, unchanged (`SOUND-INV-031`).
 pub const MIX: Kernel = Kernel(mix);
+/// The line of a cable that closes a circle (`SOUND-INV-036`).
+pub const FEEDBACK: Kernel = Kernel(feedback);
 /// The balance stage's kernel (`SOUND-INV-032`).
 pub const BALANCE: Kernel = Kernel(balance);
 /// The trim's kernel (`SOUND-INV-032`).
@@ -1189,6 +1191,12 @@ pub enum PreparedNode {
         /// The line's length in frames; zero is a pass-through.
         frames: usize,
     },
+    /// The line of a cable that closes a circle (`SOUND-INV-036`).
+    Feedback,
+    /// One side of a stereo signal, or half the sum of both.
+    StereoToMono {
+        side: Option<crate::script::ScriptChannel>,
+    },
     /// A two-pole low-pass, as the four coefficients its integrators read.
     ///
     /// The corner frequency and the quality factor are **gone** by this point: they were
@@ -1669,6 +1677,8 @@ pub enum NodeState {
         /// Frames written since the last logical reset, bounded by the line length.
         valid: usize,
     },
+    /// How many frames of the next quantum come from before the last reset.
+    Feedback { stale: usize },
     /// An LFO's phase and deterministic random state (`SOUND-INV-027`, ADR-0104 Stage 6).
     Lfo(LfoState),
     /// A sampler's playback, held between quanta (ADR-0026).
@@ -1911,7 +1921,7 @@ impl NodeState {
             PreparedNode::LaneGate { .. } => Self::LaneGate { lane: 0.0 },
             PreparedNode::Channel { muted, .. } => Self::Channel { muted: *muted },
             PreparedNode::VectorMixer { .. } => Self::Stateless,
-            PreparedNode::Mix => Self::Stateless,
+            PreparedNode::Mix | PreparedNode::StereoToMono { .. } => Self::Stateless,
             PreparedNode::Balance { muted, .. } => Self::Balance { muted: *muted },
             PreparedNode::Phaser { .. } => Self::Phaser {
                 stages: [[crate::dsp::AllpassState::ZERO; 2]; 6],
@@ -2096,6 +2106,7 @@ impl NodeState {
             },
             PreparedNode::Decimator(_) => Self::Decimator(Default::default()),
             PreparedNode::Latency { .. } => Self::Latency { write: 0, valid: 0 },
+            PreparedNode::Feedback => Self::Feedback { stale: 0 },
             PreparedNode::Compressor { .. } => Self::Compressor {
                 envelope: COMPRESSOR_SILENCE_DB,
                 filtered: 0.0,
@@ -2403,6 +2414,7 @@ impl NodeState {
             | Self::Delay { .. }
             | Self::Decimator(_)
             | Self::Latency { .. }
+            | Self::Feedback { .. }
             | Self::Compressor { .. }
             | Self::Mixer(..)
             | Self::Stateless => None,
@@ -2635,6 +2647,8 @@ pub(crate) fn authored_value(
         | PreparedNode::HardClamp
         | PreparedNode::Decimator(_)
         | PreparedNode::NoteFrequency { .. }
+        | PreparedNode::Feedback
+        | PreparedNode::StereoToMono { .. }
         | PreparedNode::Latency { .. } => None,
         PreparedNode::Controller { .. } | PreparedNode::NoteSource => Some(ParameterValue::ZERO),
         PreparedNode::Silence
@@ -4154,7 +4168,7 @@ pub fn monitor(_prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo
 /// The wider sum preserves both finite extreme values and subnormal dual-mono
 /// inputs. Round to f32 once; do not clamp, compensate gain or retain state.
 /// The declaration requires Stereo input, Mono output and separate arena regions.
-pub fn stereo_to_mono(_prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
+pub fn stereo_to_mono(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
     let InputBuffer::Patched(source) = io.inputs[0] else {
         // Unpatched means silence. In-place cannot be admitted across these layouts.
         io.out.fill(0.0);
@@ -4164,6 +4178,17 @@ pub fn stereo_to_mono(_prepared: &PreparedNode, _state: &mut NodeState, io: &mut
         let offset = frame.saturating_mul(2);
         let left = source.get(offset).copied().unwrap_or(0.0);
         let right = source.get(offset.saturating_add(1)).copied().unwrap_or(0.0);
+        let side = match prepared {
+            PreparedNode::StereoToMono { side } => *side,
+            _ => None,
+        };
+        if let Some(side) = side {
+            *sample = match side {
+                crate::script::ScriptChannel::Left => left,
+                crate::script::ScriptChannel::Right => right,
+            };
+            continue;
+        }
         // A mean of finite f32 values is bounded by their extrema, so this
         // narrowing cannot overflow. Wider intermediates preserve subnormal ties.
         #[allow(
@@ -6655,6 +6680,47 @@ pub fn latency(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
     *write = position;
 }
 
+/// A cable that closes a circle (`SOUND-INV-036`). Its source runs later, so the buffer still
+/// holds the quantum before. A circle can grow without end, so each turn is held in range and
+/// a sample that is no number becomes silence. A voice that is reset does not hear what it
+/// gave before.
+pub fn feedback(_prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (NodeState::Feedback { stale }, InputBuffer::Patched(source)) = (state, io.inputs[0])
+    else {
+        io.out.fill(0.0);
+        return;
+    };
+    let channels = io.channels.channels().max(1);
+    let frames = io.out.len() / channels;
+    let mut reset = None;
+    for control in io.controls {
+        let scalar = control.scalar();
+        if scalar.is_some_and(|scalar| matches!(scalar.control, ControlIndex::RESET)) {
+            reset = Some(control.frame());
+        }
+    }
+    let heard = *stale..reset.unwrap_or(frames);
+    // A mono source reaches both channels of a stereo input.
+    let width = if source.len() < io.out.len() {
+        1
+    } else {
+        channels
+    };
+    for (index, sample) in io.out.iter_mut().enumerate() {
+        let frame = index / channels;
+        let value = source.get(frame * width + index % channels % width);
+        *sample = match value {
+            // The bound is far above any level a voice has use for, and far below where the
+            // modules of one turn could reach infinity.
+            Some(value) if heard.contains(&frame) => {
+                finite_or_zero(*value).clamp(-1_000_000.0, 1_000_000.0)
+            }
+            _ => 0.0,
+        };
+    }
+    *stale = reset.unwrap_or(0);
+}
+
 /// One buffer copied into another.
 pub fn copy(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let source = io.inputs[0];
@@ -7368,7 +7434,6 @@ fn sampler_rate(
     }
 }
 
-/// Emit the centrally resolved source value. No controller or note composition in kernels.
 /// The frequency that a voice sounds at, in hertz.
 pub fn note_frequency(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let (
@@ -7393,6 +7458,8 @@ pub fn note_frequency(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
             .as_f32();
     }
 }
+
+/// Emit the centrally resolved source value. No controller or note composition in kernels.
 pub fn control_source(_: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
     io.out.fill(slot(io, 0, 0.0));
 }

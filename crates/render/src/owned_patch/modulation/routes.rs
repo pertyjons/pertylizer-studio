@@ -110,8 +110,9 @@ pub struct Audible {
 impl Audible {
     /// What the output of a graph hears when every row of its Mod Matrices can play.
     pub fn new(graph: &GraphDefinition) -> Self {
-        let output = graph.output.iter().map(|output| output.node).collect();
-        audible_nodes(graph, &output, &BrokenRows::default())
+        let outputs = lower::outputs(graph).unwrap_or_default();
+        let outputs = outputs.into_iter().map(|(node, _)| node).collect();
+        audible_nodes(graph, &outputs, &BrokenRows::default())
     }
 
     /// Whether the output hears a change of the parameter.

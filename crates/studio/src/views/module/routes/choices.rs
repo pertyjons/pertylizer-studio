@@ -39,17 +39,16 @@ impl Choices {
         let audible = Audible::new(scope.graph);
         for node in &scope.graph.nodes {
             let name = scope.names.module(node.id)?;
+            let kind = super::super::ModuleType::of(&node.definition)?;
+            for port in kind.outputs() {
+                let signal = ModulationSource::Signal {
+                    node: node.id,
+                    port: PortKey::try_from(port.key.to_owned())?,
+                };
+                let plays = is_matrix_source(&node.definition, port.key);
+                choices.source(signal, name, port.short_name, port.description, plays)?;
+            }
             if let NodeDefinition::Script(script) = &node.definition {
-                if script.domain() == ScriptDomain::Control {
-                    for &(port, label) in crate::scripting::script::outputs(script.domain()) {
-                        let signal = ModulationSource::Signal {
-                            node: node.id,
-                            port: PortKey::try_from(port.to_owned())?,
-                        };
-                        let help = "Control output computed by this Script.";
-                        choices.source(signal, name, label, help, true)?;
-                    }
-                }
                 for (id, label) in script_parameters(script)? {
                     let target = ModulationParameter {
                         node: node.id,
@@ -68,15 +67,6 @@ impl Choices {
                     });
                 }
                 continue;
-            }
-            let kind = super::super::ModuleType::of(&node.definition)?;
-            for port in kind.outputs() {
-                let signal = ModulationSource::Signal {
-                    node: node.id,
-                    port: PortKey::try_from(port.key.to_owned())?,
-                };
-                let plays = supports_modulation_outlet(&node.definition, port.key);
-                choices.source(signal, name, port.short_name, port.description, plays)?;
             }
             // Pitch is a control of oscillators and samplers rather than a stored field.
             let pitch = match node.definition {
@@ -263,30 +253,6 @@ impl Choices {
                 "The owned-patch path plays this route. Studio itself has no audio output.",
             )
         }
-    }
-}
-
-fn supports_modulation_outlet(def: &NodeDefinition, port: &str) -> bool {
-    if !is_control_modulation_source(def) {
-        return false;
-    }
-    match (def, port) {
-        (NodeDefinition::KineticModulator(_), "out" | "vel" | "acc")
-        | (NodeDefinition::Euclidean(_), "gate" | "accent")
-        | (NodeDefinition::RandomGates(_), "gate" | "cv")
-        | (NodeDefinition::TuringMachine(_), "pitch" | "gate")
-        | (NodeDefinition::PitchTracker(_), "pitch_cv" | "gate")
-        | (NodeDefinition::BeatDetector(_), "out" | "gate")
-        | (NodeDefinition::ChaoticOsc(_), "out" | "out_y") => true,
-        (
-            NodeDefinition::Euclidean(_)
-            | NodeDefinition::TuringMachine(_)
-            | NodeDefinition::RandomGates(_)
-            | NodeDefinition::PitchTracker(_),
-            _,
-        ) => false,
-        (_, "out") => true,
-        _ => false,
     }
 }
 

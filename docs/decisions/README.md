@@ -32,8 +32,9 @@ and its older decisions are in `pertylizer@3363410e`.
 - **ADR-0119 — Shared values live in `perty-core`.** The project and the engine had their own copy of
   each module choice, and render translated between them. Now a choice is written once, with its
   saved name, its name on screen and its help. `perty-core` therefore uses `serde`.
-- **ADR-0033 — No circles of cables.** Feedback belongs inside a node, such as a delay. Modulation
-  can go in a circle, because it may be read one quantum late.
+- **ADR-0033 — A circle of cables has one late cable.** Circles used to be refused. Now the cable
+  that closes one is read a quantum of 64 frames late, as modulation is, so a user can patch
+  feedback in a voice. Feedback that needs a shorter time belongs inside a node or an audio script.
 - **ADR-0080 — Mono only when asked.** Stereo becomes mono only through a node in the graph, so
   nothing loses a channel by accident.
 - **ADR-0106 — Oversampling per instrument.** One converter after the voice sum is enough for all

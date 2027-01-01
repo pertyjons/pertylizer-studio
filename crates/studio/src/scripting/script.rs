@@ -209,19 +209,6 @@ fn place(text: &str, offset: u32) -> (usize, usize) {
     (line, column)
 }
 
-/// The outputs that other modules can read of a Script: the port and its name.
-pub(crate) const fn outputs(domain: ScriptDomain) -> &'static [(&'static str, &'static str)] {
-    match domain {
-        ScriptDomain::Control => &[
-            ("out", "Out 1"),
-            ("out2", "Out 2"),
-            ("out3", "Out 3"),
-            ("out4", "Out 4"),
-        ],
-        ScriptDomain::AudioMono | ScriptDomain::AudioStereo => &[("out", "Out")],
-    }
-}
-
 /// A reference as the source spells it, `flt-1.cutoff`.
 pub(crate) fn spelling(selector: &ScriptModuleSelector) -> String {
     format!(

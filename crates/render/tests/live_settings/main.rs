@@ -1,4 +1,5 @@
 //! Edits of a playing plan: settings that need no new plan, and what goes on into one.
+mod cables;
 mod cost;
 mod driven;
 mod exchange;

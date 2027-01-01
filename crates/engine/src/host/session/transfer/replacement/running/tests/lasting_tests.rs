@@ -68,7 +68,7 @@ fn lines(first: u32, level: f32, frames: u64) -> CompiledPlan {
             .logical_node(source, identity(1), IrNodeKind::Constant { level }, global)
             .logical_node(late, identity(2), latency, global)
             .logical_node(sum, identity(3), IrNodeKind::Mix, global)
-            .node(mono, IrNodeKind::StereoToMono, global)
+            .node(mono, IrNodeKind::StereoToMono { side: None }, global)
             .node(output, IrNodeKind::Output, global)
             .connect((source, port), (late, port), audio)
             .connect((source, port), (sum, port), audio)

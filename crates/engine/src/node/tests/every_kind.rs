@@ -770,7 +770,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
             lane: crate::articulation::NoteLane::FIRST,
         },
         IrNodeKind::StereoMonitor,
-        IrNodeKind::StereoToMono,
+        IrNodeKind::StereoToMono { side: None },
         IrNodeKind::Envelope {
             attack: crate::quantities::Seconds::ZERO,
             decay: crate::quantities::Seconds::ZERO,

@@ -228,7 +228,12 @@ pub(crate) fn prepare(
             {
                 continue;
             }
-            builder = builder.connect(
+            let connect = match edge.is_delayed() {
+                true => perty_engine::ir::GraphIrBuilder::connect_delayed,
+                false => perty_engine::ir::GraphIrBuilder::connect,
+            };
+            builder = connect(
+                builder,
                 (address(edge.from().0)?, edge.from().1),
                 (address(edge.to().0)?, edge.to().1),
                 edge.domain(),

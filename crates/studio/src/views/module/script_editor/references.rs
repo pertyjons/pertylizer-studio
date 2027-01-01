@@ -50,17 +50,10 @@ pub(super) fn offers(
     let mut offers = Vec::new();
     for node in graph.nodes.iter().filter(|n| n.id != script) {
         let group = names.module(node.id)?;
-        let outputs: Vec<_> = if let NodeDefinition::Script(other) = &node.definition {
-            script::outputs(other.domain()).to_vec()
-        } else {
-            let kind = super::super::ModuleType::of(&node.definition)?;
-            (kind.outputs())
-                .map(|port| (port.key, port.short_name))
-                .collect()
-        };
-        for (key, name) in outputs {
-            let port = PortKey::try_from(key.to_owned())?;
-            for target in script_signal_bindings(&mixers, node, &port, reader) {
+        let kind = super::super::ModuleType::of(&node.definition)?;
+        for port in kind.outputs() {
+            let key = PortKey::try_from(port.key.to_owned())?;
+            for target in script_signal_bindings(&mixers, node, &key, reader) {
                 let side = match &target {
                     ScriptBindingTarget::AudioSignal { channel, .. } => match channel {
                         ScriptAudioChannel::Left => " left",
@@ -71,8 +64,8 @@ pub(super) fn offers(
                 };
                 offers.push(Offer {
                     group: group.to_owned(),
-                    leaf: format!("{name}{side}"),
-                    member: (node.id, key.to_owned()),
+                    leaf: format!("{}{side}", port.short_name),
+                    member: (node.id, port.key.to_owned()),
                     target,
                 });
             }

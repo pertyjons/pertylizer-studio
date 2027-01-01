@@ -1,7 +1,7 @@
 //! What each type's sockets are called and what they carry. The socket set is
 //! the one a converted project can hold: the V1 constructors' ports, checked
 //! against the catalogue, the voice metadata and the owned-patch renderer.
-//! Script declares its own sockets in its source, so it has no entry here.
+//! A Script has the sockets of its domain.
 use super::PortPresentation;
 
 /// `In "key" Signal/Domain "Name" / "Short" "Description" -> "/field";`
@@ -386,6 +386,44 @@ pub(super) static PORTS: &[(&str, &[PortPresentation])] = sockets! {
             "Left stereo output.";
         Out "out_r" Audio/Audio "Right output" / "Out R"
             "Right stereo output.";
+    }
+    "script" {
+        In "in1" Control/Control "Input 1" / "In 1"
+            "The Script reads it as in1.";
+        In "in2" Control/Control "Input 2" / "In 2"
+            "The Script reads it as in2.";
+        In "in3" Control/Control "Input 3" / "In 3"
+            "The Script reads it as in3.";
+        In "in4" Control/Control "Input 4" / "In 4"
+            "The Script reads it as in4.";
+        Out "out" Control/Control "Output 1" / "Out 1"
+            "The Script writes it as out or out1.";
+        Out "out2" Control/Control "Output 2" / "Out 2"
+            "The Script writes it as out2.";
+        Out "out3" Control/Control "Output 3" / "Out 3"
+            "The Script writes it as out3.";
+        Out "out4" Control/Control "Output 4" / "Out 4"
+            "The Script writes it as out4.";
+    }
+    "script/audio_mono" {
+        In "in" Audio/Audio "Audio input" / "In"
+            "The Script reads it as in.";
+        Out "out" Audio/Audio "Audio output" / "Out"
+            "What the Script writes.";
+    }
+    "script/audio_stereo" {
+        In "in" Audio/Audio "Audio input" / "In"
+            "Both channels of the signal. A cable to one side replaces that side.";
+        In "in_l" Audio/Audio "Left input" / "In L"
+            "The Script reads it as in_l.";
+        In "in_r" Audio/Audio "Right input" / "In R"
+            "The Script reads it as in_r.";
+        Out "out" Audio/Audio "Stereo output" / "Out"
+            "Both channels that the Script writes.";
+        Out "out_l" Audio/Audio "Left output" / "Out L"
+            "The left channel.";
+        Out "out_r" Audio/Audio "Right output" / "Out R"
+            "The right channel.";
     }
     "sid_oscillator" {
         In "fm" Control/SidFrequencyRegisterOffset "Frequency register offset" / "FM"

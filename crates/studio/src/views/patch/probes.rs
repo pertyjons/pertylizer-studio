@@ -80,9 +80,7 @@ impl Patch {
         };
         let action = if let Some(target) = observer(node) {
             Action::Listen(target)
-        } else if matches!(node.definition, NodeDefinition::StereoOutput(_))
-            && graph.output.as_ref().is_some_and(|p| p.node == id)
-        {
+        } else if matches!(node.definition, NodeDefinition::StereoOutput(_)) {
             Action::Listen(ObservationTarget::InstrumentVoiceOutput {
                 instrument: self.instrument,
                 instance: VoiceInstanceIndex::FIRST,

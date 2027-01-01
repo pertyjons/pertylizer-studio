@@ -52,12 +52,19 @@ impl<'a> VoiceCables<'a> {
             return false;
         };
         if matches!(source.definition, NodeDefinition::StereoOutput(_))
-            || authored_outlet(&source.definition, from.port.as_str()).is_none()
+            || (authored_outlet(&source.definition, from.port.as_str()).is_none()
+                && scripts::output_side(&source.definition, from.port.as_str()).is_none())
         {
             return false;
         }
         let domain = transport(source, mixers);
         let port = to.port.as_str();
+        // A channel is never lost by accident (ADR-0080).
+        if scripts::is_stereo_output_port(&source.definition, from.port.as_str())
+            && !scripts::takes_stereo(&target.definition, port)
+        {
+            return false;
+        }
         match &target.definition {
             NodeDefinition::Script(script) => {
                 scripts::validate_script_input_port(script, port, domain)
@@ -66,16 +73,8 @@ impl<'a> VoiceCables<'a> {
         }
     }
 
-    /// Transport before a proposed edit. A cycle-free edge cannot change its own source.
-    #[must_use]
-    pub fn drives_control(&self, source: NodeId) -> bool {
-        self.nodes
-            .get(&source)
-            .is_some_and(|node| self.mixers.drives_control(node))
-    }
-
-    /// Check declared endpoints on this graph. The editor owns duplicate,
-    /// occupancy and cycle policy. Retained unrelated edges do not block an edit.
+    /// Check declared endpoints on this graph. An input takes several cables, and a cable
+    /// may close a circle. Retained unrelated edges do not block an edit.
     #[must_use]
     pub fn compatible(&self, from: &GraphEndpoint, to: &GraphEndpoint) -> bool {
         let Some(target) = self.nodes.get(&to.node) else {
@@ -96,7 +95,7 @@ impl<'a> VoiceCables<'a> {
         if !matches!(target.definition, NodeDefinition::Mixer(_)) {
             return self.accepts(from, to, &self.mixers);
         }
-        // A new control edge can close a loop between promoted mixers.
+        // The cable can change what a mixer carries, and so what the mixers after it do.
         let candidate = &control_mixers_with_edge(self.graph, from.node, to.node);
         if !self.accepts(from, to, candidate) {
             return false;
