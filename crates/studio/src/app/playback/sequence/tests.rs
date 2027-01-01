@@ -501,3 +501,85 @@ impl Cursor {
         self.render(source, plan, samples)
     }
 }
+
+#[test]
+fn midi_chord_velocity_and_release_reach_preview_and_loop() -> Result<(), Error> {
+    use perty_engine::midi_input::{Midi1Event, Midi1Input};
+    use perty_project::sampling::UnitValue;
+    use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+    let song = crate::app::tracker_lab()?;
+    let snapshot = song.core.snapshot();
+    let data = snapshot.document().data();
+    let instrument = data.instruments[0].id;
+    let id = data.patterns[0].id;
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let source = Sequence::new(
+        Bar::read(&snapshot, id)?,
+        snapshot.revision(),
+        None,
+        Default::default(),
+    );
+    let mut plan = PatternLoopPlayback::prepare_pattern(&snapshot, id, instrument, rate)?;
+    let mut cursor = Cursor::new(&snapshot);
+    let mut preview = Audition::prepare(
+        &snapshot,
+        instrument,
+        MidiNote::C4,
+        rate,
+        CutoffControls::Available,
+    )?;
+    let mut loud = Audition::prepare(
+        &snapshot,
+        instrument,
+        MidiNote::C4,
+        rate,
+        CutoffControls::Available,
+    )?;
+    loud.press()?;
+    loud.add_key(
+        MidiNote::new(67)?,
+        perty_render::owned_patch::jobs::MidiVelocityByte::MAX,
+    )?;
+    preview.press()?;
+    let mut pcm = [0.; 512];
+    cursor.block(&source, &mut plan, &mut pcm)?;
+    source.played.start();
+    for (frame, bytes) in [(128, [0x9f, 67, 34]), (256, [0x9f, 67, 0])] {
+        let input = Midi1Input::from_bytes(bytes)?;
+        let (key, velocity) = match input.event() {
+            Midi1Event::NoteOn { key, velocity } => (
+                key,
+                Some(NoteVelocity::new(UnitValue::try_from(velocity.as_f32())?)),
+            ),
+            Midi1Event::KeyRelease { key, .. } => (key, None),
+            _ => return Err("unexpected controller".into()),
+        };
+        assert_eq!(input.channel().as_u8(), 16);
+        assert!(super::super::worker::chord_edge(&mut preview, key, velocity)?.is_none());
+        preview.render(&mut pcm)?;
+        if velocity.is_some() {
+            let mut reference = [0.; 512];
+            loud.render(&mut reference)?;
+            assert_ne!(
+                pcm.as_slice(),
+                reference.as_slice(),
+                "soft chord played at maximum velocity"
+            );
+        }
+        Cursor::consumed(&mut plan, FrameCount::new(128))?;
+        source.played.advance(FrameCount::new(frame));
+        source.monitor(key, velocity, None);
+        cursor.block(&source, &mut plan, &mut pcm)?;
+        assert_eq!(
+            plan.active_monitored_notes(),
+            usize::from(velocity.is_some())
+        );
+        if let Some(v) = velocity {
+            assert_eq!(cursor.heard().ok_or("missing input")?.velocity, v);
+        }
+    }
+    preview.release()?;
+    preview.render(&mut pcm)?;
+    assert!(preview.released());
+    Ok(())
+}

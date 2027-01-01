@@ -73,7 +73,7 @@ impl Audition {
 
     /// Holds another key beside the first one. An error refuses only this key.
     /// Holding a key that is held already has no effect.
-    pub fn add_key(&mut self, key: MidiNote) -> Result<(), JobError> {
+    pub fn add_key(&mut self, key: MidiNote, velocity: MidiVelocityByte) -> Result<(), JobError> {
         let mapped = mapped_key(key, self.range, self.transpose)?;
         check_pitch(&self.tuning, mapped, self.rate)?;
         if (self.held && mapped == self.key) || self.chord.contains(&mapped) {
@@ -88,7 +88,8 @@ impl Audition {
         }
         self.chorded = true;
         self.chord.push(mapped);
-        self.waiting.push_back([0x90, mapped.as_u8(), 127]);
+        self.waiting
+            .push_back([0x90, mapped.as_u8(), velocity.as_u8()]);
         Ok(())
     }
 

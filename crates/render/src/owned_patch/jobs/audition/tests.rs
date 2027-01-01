@@ -1,3 +1,4 @@
+use super::super::MidiVelocityByte;
 use super::*;
 use perty_project::archive::{self, ArchiveLimits, DecodedArchive};
 
@@ -59,7 +60,9 @@ fn chord_keys_sound_together_and_end_on_their_own() {
     let snapshot = snapshot(None);
     let [mut single, mut chord] = [held(&snapshot), held(&snapshot)];
     for note in [64, 67] {
-        chord.add_key(MidiNote::new(note).unwrap()).unwrap();
+        chord
+            .add_key(MidiNote::new(note).unwrap(), MidiVelocityByte::MAX)
+            .unwrap();
     }
     assert_ne!(blocks(&mut single, 20), blocks(&mut chord, 20));
     assert_eq!(chord.stream.holds().get(), 3);
@@ -68,8 +71,8 @@ fn chord_keys_sound_together_and_end_on_their_own() {
     chord.drop_key(first).unwrap();
     blocks(&mut chord, 1);
     assert_eq!(chord.stream.holds().get(), 2);
-    chord.add_key(first).unwrap();
-    chord.add_key(first).unwrap();
+    chord.add_key(first, MidiVelocityByte::MAX).unwrap();
+    chord.add_key(first, MidiVelocityByte::MAX).unwrap();
     blocks(&mut chord, 1);
     assert_eq!(chord.stream.holds().get(), 3);
     chord.release_keys().unwrap();
@@ -83,7 +86,9 @@ fn chord_keys_sound_together_and_end_on_their_own() {
     assert!(chord.released());
     // A sequencer that reuses the plan after a chord still learns of a lost note.
     chord.press_key(first).unwrap();
-    chord.add_key(MidiNote::new(64).unwrap()).unwrap();
+    chord
+        .add_key(MidiNote::new(64).unwrap(), MidiVelocityByte::MAX)
+        .unwrap();
     chord.release_keys().unwrap();
     blocks(&mut chord, 2);
     chord.sequence_edge(first, None).unwrap();
@@ -96,7 +101,8 @@ fn a_chord_larger_than_the_voice_limit_keeps_playing_and_releases() {
     let snapshot = snapshot(Some(2));
     let mut plan = held(&snapshot);
     for note in 61..=66 {
-        plan.add_key(MidiNote::new(note).unwrap()).unwrap();
+        plan.add_key(MidiNote::new(note).unwrap(), MidiVelocityByte::MAX)
+            .unwrap();
     }
     assert!(blocks(&mut plan, 4).iter().any(|sample| *sample != 0.));
     plan.release_keys().unwrap();
@@ -111,16 +117,16 @@ fn keys_beyond_the_limit_are_refused_and_rapid_presses_drain() {
     let notes: Vec<_> = (61..=76).map(|n| MidiNote::new(n).unwrap()).collect();
     let (last, fits) = notes.split_last().unwrap();
     for note in fits {
-        plan.add_key(*note).unwrap();
+        plan.add_key(*note, MidiVelocityByte::MAX).unwrap();
     }
-    assert!(plan.add_key(*last).is_err());
+    assert!(plan.add_key(*last, MidiVelocityByte::MAX).is_err());
     let mut refused = false;
     for _ in 0..200 {
         for note in fits {
             plan.drop_key(*note).unwrap();
         }
         for note in fits {
-            refused |= plan.add_key(*note).is_err();
+            refused |= plan.add_key(*note, MidiVelocityByte::MAX).is_err();
         }
         assert!(plan.waiting.len() <= 64 + 15);
     }
@@ -137,12 +143,12 @@ fn a_burst_of_keys_does_not_stop_a_mono_or_a_full_instrument() {
         let mut plan = held(&snapshot_with(None, mode));
         let notes: Vec<_> = (61..=75).map(|n| MidiNote::new(n).unwrap()).collect();
         for note in &notes {
-            plan.add_key(*note).unwrap();
+            plan.add_key(*note, MidiVelocityByte::MAX).unwrap();
         }
         // Everything below reaches the plan before it renders a block.
         for note in notes.iter().rev().take(8) {
             plan.drop_key(*note).unwrap();
-            plan.add_key(*note).unwrap();
+            plan.add_key(*note, MidiVelocityByte::MAX).unwrap();
         }
         assert!(blocks(&mut plan, 8).iter().any(|sample| *sample != 0.));
         plan.release_keys().unwrap();
@@ -154,9 +160,11 @@ fn a_burst_of_keys_does_not_stop_a_mono_or_a_full_instrument() {
 #[test]
 fn interrupting_a_chord_accounts_for_every_key() {
     let mut plan = held(&snapshot(None));
-    plan.add_key(MidiNote::new(64).unwrap()).unwrap();
+    plan.add_key(MidiNote::new(64).unwrap(), MidiVelocityByte::MAX)
+        .unwrap();
     blocks(&mut plan, 1);
-    plan.add_key(MidiNote::new(67).unwrap()).unwrap();
+    plan.add_key(MidiNote::new(67).unwrap(), MidiVelocityByte::MAX)
+        .unwrap();
     plan.interrupt().unwrap();
 }
 
@@ -270,4 +278,18 @@ fn map_velocity_selects_the_same_layer_as_the_audition_key() {
     assert_eq!(byte(0.001).unwrap().as_u8(), 1);
     assert!(play(byte(0.4).unwrap()));
     assert!(!play(MidiVelocityByte::MAX));
+}
+
+#[test]
+fn chord_press_keeps_its_own_velocity() {
+    let mut plan = held(&snapshot(None));
+    let soft = perty_project::notes::NoteVelocity::new(
+        perty_project::sampling::UnitValue::try_from(0.25).unwrap(),
+    );
+    plan.add_key(
+        MidiNote::new(67).unwrap(),
+        MidiVelocityByte::from_note_velocity(soft).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(plan.waiting.back(), Some(&[0x90, 67, 32]));
 }

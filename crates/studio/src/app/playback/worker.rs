@@ -23,6 +23,29 @@ use std::{
 
 mod transport;
 
+pub(super) fn chord_edge(
+    plan: &mut Audition,
+    key: perty_core::midi::MidiNote,
+    velocity: Option<perty_project::notes::NoteVelocity>,
+) -> Result<Option<String>, JobError> {
+    let Some(velocity) = velocity else {
+        plan.drop_key(key)?;
+        return Ok(None);
+    };
+    let Some(byte) =
+        perty_render::owned_patch::jobs::MidiVelocityByte::from_note_velocity(velocity)
+    else {
+        return Ok(Some(format!(
+            "{} is silent · zero velocity",
+            note_name(key)
+        )));
+    };
+    Ok(plan
+        .add_key(key, byte)
+        .err()
+        .map(|reason| format!("{} is silent · {reason}", note_name(key))))
+}
+
 fn send(ui: &UiSender<Report>, mut report: Report) -> bool {
     loop {
         match ui.send(report) {
@@ -360,10 +383,8 @@ fn render(
             for step in keys {
                 match step {
                     sequence::Step::Key(sequence::Input { key, velocity, .. }) => {
-                        if velocity.is_none() {
-                            plan.drop_key(key)?;
-                        } else if let Err(reason) = plan.add_key(key) {
-                            refused = Some(format!("{} is silent · {reason}", note_name(key)));
+                        if let Some(reason) = chord_edge(&mut plan, key, velocity)? {
+                            refused = Some(reason);
                         }
                     }
                     sequence::Step::ReleaseAll(_) => plan.release_keys()?,
