@@ -338,3 +338,49 @@ fn tracker_curve_click_drag_bend_and_cancel() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn shift_changes_only_new_motion_during_a_tracker_curve_drag() -> TestResult {
+    for editor in EDITORS {
+        let (mut lab, node) = in_lane(editor)?;
+        keys(
+            &mut lab,
+            &[
+                KeyCode::Minus,
+                KeyCode::Digit5,
+                KeyCode::Digit0,
+                KeyCode::Enter,
+            ],
+        )?;
+        let r = lab.ui.bounds(&node)?.ok_or("tracker bounds")?;
+        let start = Point::new(r.x() + 191., r.y() + 34.5)?;
+        let middle = start.offset(23., 0.)?;
+        let right = start.offset(46., 0.)?;
+        let before = lab.revision();
+        pointer(
+            &mut lab.ui,
+            start,
+            PointerKind::Press(PointerButton::Primary),
+        )?;
+        pointer(&mut lab.ui, middle, PointerKind::Move)?;
+        lab.ui.native_modifiers(pert_ui::Modifiers {
+            shift: true,
+            ..Default::default()
+        })?;
+        pointer(&mut lab.ui, right, PointerKind::Move)?;
+        lab.ui.native_modifiers(pert_ui::Modifiers::default())?;
+        pointer(&mut lab.ui, right, PointerKind::Move)?;
+        assert_eq!(before, lab.revision());
+        // +25%, +2.5% and -50% leave a nonzero change even back at the press.
+        pointer(
+            &mut lab.ui,
+            start,
+            PointerKind::Release(PointerButton::Primary),
+        )?;
+        Driver::new(&mut lab.ui).settle()?;
+        assert!((read(&lab)[0].1 - 0.025).abs() < 0.00001);
+        lab.history(pert_ui::KeyChord::primary('z'))?;
+        assert_eq!(read(&lab), [(0, 0.25)]);
+    }
+    Ok(())
+}

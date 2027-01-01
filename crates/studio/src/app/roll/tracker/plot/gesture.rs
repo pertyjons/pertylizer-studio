@@ -2,7 +2,7 @@ use super::*;
 use crate::{app::curves::SLIP, document::Error};
 
 impl Pull {
-    fn update(&mut self, lane: &RowLane, at: Point) -> Result<(), RuntimeError> {
+    fn update(&mut self, lane: &RowLane, at: Point, fine: bool) -> Result<(), RuntimeError> {
         let grid = self.grid;
         let dx = at.x() - self.start.x();
         let dy = at.y() - self.start.y();
@@ -12,12 +12,16 @@ impl Pull {
         } else {
             grid.tick(at.y()) - grid.tick(self.start.y())
         };
-        let pull = if dx.abs() < SLIP {
+        let pull = if self.previous_x.is_none() && dx.abs() < SLIP {
             0.
         } else if lane.stepped() {
             grid.level(at.x()) - grid.level(self.start.x()).round()
         } else {
-            dx / grid.width * if self.fine { 0.1 } else { 1. }
+            // Shift scales only new travel, even when crossing the press position again.
+            let previous = self.previous_x.replace(at.x()).unwrap_or(self.start.x());
+            let distance = f64::from(at.x()) - f64::from(previous);
+            self.travel += distance * if fine { 0.1 } else { 1. };
+            self.travel as f32 / grid.width
         };
         self.preview = lane
             .preview(self.handle, ticks, grid.step, pull)
@@ -57,7 +61,7 @@ impl Roll {
             }
             t.plot.hover = Some(at);
             let lane = &t.automation.lanes[drag.slot];
-            drag.update(lane, at)?;
+            drag.update(lane, at, cx.modifiers().shift)?;
             if kind == PointerKind::Release(PointerButton::Primary) {
                 cx.release_pointer();
                 let edit = lane.finish(&drag.preview);
@@ -105,7 +109,6 @@ impl Roll {
         if button != PointerButton::Primary {
             return Ok(false);
         }
-        let fine = cx.modifiers().shift;
         if let Some(handle) = hit {
             t.plot.clicks.reset();
             cx.capture_pointer()?;
@@ -114,10 +117,11 @@ impl Roll {
                 handle,
                 grid,
                 start: at,
-                fine,
+                previous_x: None,
+                travel: 0.,
                 preview: lane.clone(),
             });
-        } else if !fine && t.plot.clicks.press_event(cx, event) == Some(2) {
+        } else if !cx.modifiers().shift && t.plot.clicks.press_event(cx, event) == Some(2) {
             t.plot.clicks.reset();
             let edit = lane.add_point(grid.tick(at.y()), grid.step, grid.level(at.x()));
             self.plot_edit(edit)?;

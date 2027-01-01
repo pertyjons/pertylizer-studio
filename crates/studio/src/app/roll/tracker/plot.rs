@@ -24,7 +24,8 @@ struct Pull {
     handle: Handle,
     start: Point,
     grid: Grid,
-    fine: bool,
+    previous_x: Option<f32>,
+    travel: f64,
     preview: RowLane,
 }
 

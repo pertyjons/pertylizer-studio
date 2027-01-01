@@ -1015,9 +1015,10 @@ that editor. Edits to a linked source affect all its placements.
    Hover over the graph to read the curve between points. The cursor also shows the value at
    the start of an empty row after the first point. Compact hides the lanes.
    Double-click in the graph to add a point snapped to **Rows**. Drag a dot sideways to
-   change its value or up and down to move it in time. Hold Shift when starting a drag
-   for finer value changes. Drag a hollow circle sideways to bend a linear or exponential
-   segment. Right-click a dot to delete it. Escape cancels a drag. Ctrl+Z undoes it in one step.
+   change its value or up and down to move it in time. Hold Shift at any time during a drag
+   for one tenth of the usual horizontal sensitivity. Release Shift to resume normal movement.
+   Drag a hollow circle sideways to bend a linear or exponential segment.
+   Right-click a dot to delete it. Escape cancels a drag. Ctrl+Z undoes it in one step.
    Type a decimal number on the scale of the Automation panel, and Enter. It changes the
    row's point, or adds one at the start of the row. Plus and minus move a point by 1% of the
    range. Where values can be negative, as in Pan, the first minus is a sign and more of them move
