@@ -266,3 +266,39 @@ fn a_script_can_hear_itself() -> Test {
     assert!(heard[0] != heard[1]);
     Ok(())
 }
+
+/// The route that closes the circle is heard one quantum late.
+#[test]
+fn a_script_can_steer_the_lfo_that_it_reads() -> Test {
+    let mut song = patch(
+        &[
+            ("60", script("control", "out = in1", 61)),
+            (
+                "62",
+                json!({"mod_matrix": {"next_slot": 1, "slots": [{
+                    "position": 0, "enabled": true, "amount": 0.5,
+                    "source": {"signal": {"node": "60", "port": "out"}},
+                    "destination": {"node": LFO, "parameter": {"native": "rate"}},
+                    "script": null,
+                }]}}),
+            ),
+        ],
+        &[],
+        &[(63, (LFO, "out"), ("60", "in1"))],
+    )?;
+    let by_cable = play_in_blocks(&song)?;
+
+    let graph = &mut song["instruments"][0]["patch"]["graph"];
+    let edges = graph["edges"].as_array_mut().ok_or("edges")?;
+    edges.retain(|edge| edge["id"] != "63");
+    let nodes = graph["nodes"].as_array_mut().ok_or("nodes")?;
+    let found = nodes.iter_mut().find(|node| node["id"] == "60");
+    let named = &mut found.ok_or("script")?["definition"]["script"];
+    named["source"] = json!("src level = lfo-1.out\nout = level");
+    named["bindings"]["rows"] = json!([{
+        "selector": {"module": "lfo", "instance": 1, "member": "out"},
+        "target": {"signal": {"node": LFO, "port": "out"}},
+    }]);
+    assert!(play_in_blocks(&song)? == by_cable);
+    Ok(())
+}

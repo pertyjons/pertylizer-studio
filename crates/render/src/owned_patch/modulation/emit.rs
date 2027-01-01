@@ -4,12 +4,14 @@ use crate::owned_patch::{driven::Players, order::SameQuantum, scripts::SharedSou
 use perty_engine::ir::{GraphIrBuilder, ModulationTiming};
 
 /// Adds the routes, and says which route each modulation comes from. `prepass` says whether
-/// the signal of a module is there before the modules that it modulates.
+/// the signal of a module is there before the modules that it modulates, and `order` what the
+/// Scripts read.
 pub(in super::super) fn emit(
     mut builder: GraphIrBuilder,
     routes: &[Route],
     players: Players<'_>,
     shared: &SharedSources,
+    mut order: SameQuantum<CoreNode>,
     prepass: impl Fn(NodeId) -> bool,
 ) -> Result<(GraphIrBuilder, Vec<NativeModulationIdentity>)> {
     let core = |place: Place| {
@@ -17,7 +19,6 @@ pub(in super::super) fn emit(
         player.ok_or_else(|| unsupported(place.node, "execution address"))
     };
     // Modules that steer each other hear what the other gave in the quantum before.
-    let mut order = SameQuantum::default();
     let mut current = |source, target| {
         if order.reads_late(source, target) {
             ModulationTiming::PreviousQuantum

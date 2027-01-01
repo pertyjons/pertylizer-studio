@@ -166,6 +166,7 @@ pub(super) fn compile_script(
     core_id: CoreNode,
     def: &ScriptDefinition,
     prepared: PreparedScriptSource,
+    order: &mut order::SameQuantum<CoreNode>,
 ) -> Result<(ScriptProgram, bool)> {
     let ScriptGraph {
         snapshot,
@@ -374,6 +375,10 @@ pub(super) fn compile_script(
                 return Err(unsupported(script_id, "script source input"));
             }
         };
+        if let ScriptSource::Signal { node, .. } = source {
+            // A cable that closes a circle arrives through a sum, so this never does.
+            let _closes = order.reads_late(node, core_id);
+        }
         bindings.push(ScriptBinding {
             input: input.clone(),
             source,

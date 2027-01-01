@@ -737,6 +737,7 @@ fn lower_rows(
     // Compile and install every active standalone and hosted Script after fan-in sum synthesis.
     let players = driven::Players::new(snapshot, &authored, &derived);
     let mut script_prepass_safe: Vec<(NodeId, bool)> = Vec::new();
+    let mut order = order::SameQuantum::default();
     for (script_id, core_id, def, prepared) in prepared_scripts {
         let (program, prepass_safe) = scripts::compile_script(
             scripts::ScriptGraph {
@@ -751,6 +752,7 @@ fn lower_rows(
             core_id,
             def,
             prepared,
+            &mut order,
         )?;
         script_prepass_safe.push((script_id, prepass_safe));
         builder = builder.script(program, ExecutionScope::Voice);
@@ -760,7 +762,7 @@ fn lower_rows(
             || (script_prepass_safe.iter()).any(|&(id, safe)| id == node && safe)
     };
     let identities;
-    (builder, identities) = modulation::emit(builder, &routes, players, &shared, prepass)?;
+    (builder, identities) = modulation::emit(builder, &routes, players, &shared, order, prepass)?;
     let outputs = outputs(graph)?;
     let mut voice_outputs = outputs.iter().filter_map(|(node, _)| graph.node(*node));
     if voice_outputs.any(|node| simple.drives_control(node)) {
