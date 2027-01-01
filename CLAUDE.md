@@ -44,14 +44,15 @@ meet, and remove what nothing uses.
 | Decisions: why | [docs/decisions/README.md](docs/decisions/README.md) |
 | Roadmap | [plans/ROADMAP.md](plans/ROADMAP.md) |
 | Active Studio plans | [plans/studio/NEXT.md](plans/studio/NEXT.md) |
-| Checks before a commit | [docs/workflow/gates.md](docs/workflow/gates.md) |
+| Checks before a push | [docs/workflow/gates.md](docs/workflow/gates.md) |
 | Independent review | [docs/workflow/review.md](docs/workflow/review.md) |
 
 ## Checks
 
-While you work, run only the tests that cover the change. Before a commit, look at `git status` and
-the diff, and run `scripts/gate.sh studio` when only `crates/studio` changed, otherwise
-`scripts/gate.sh full`. Stage only what belongs to the change, and leave other changes in the
+While you develop, also before a commit and a local merge, run only the tests that cover the change.
+Before a push, run `scripts/gate.sh full`. Do not run it earlier unless the user asks.
+
+Before a commit, look at `git status` and the diff. Stage only what belongs to the change, and leave other changes in the
 worktree alone. When a change makes a rule or another document untrue, correct it in the same
 commit.
 

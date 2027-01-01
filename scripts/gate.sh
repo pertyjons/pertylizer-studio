@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The checks before a commit. See docs/workflow/gates.md.
+# The checks before a push. See docs/workflow/gates.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
