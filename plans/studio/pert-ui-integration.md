@@ -556,7 +556,10 @@ VizScene primitives from perty-render with the facade Painter. The waveform
 and spectrogram use PlotMapping for pan and zoom. Studio maps pointer positions
 to capture frames for stereo playback, selection and fault markers. Check
 `time_tools_select_zoom_pan_and_find_faults_in_capture_coordinates` for gestures
-and cursor sharing.
+and cursor sharing. The minimap uses the same waveform buckets as the detail
+view. PlotLink keeps the visible window and cursor in sync while Studio draws
+the selection handles and maps their positions to capture frames. Check
+`overview_ruler_and_handles_share_the_inspected_interval` for both tabs.
 The feature shares thiserror with document and adds no dependency edge.
 
 ## Patch monitor cards

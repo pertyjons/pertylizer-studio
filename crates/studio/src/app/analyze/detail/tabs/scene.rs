@@ -1,4 +1,16 @@
+mod navigation;
+mod paint;
 use super::*;
+use crate::components::interval::MAP_HEIGHT;
+
+fn map_height(height: f32) -> f32 {
+    if height >= 80. + MAP_HEIGHT {
+        MAP_HEIGHT
+    } else {
+        0.
+    }
+}
+
 pub(super) struct Scene {
     pub(super) kind: &'static str,
     pub(super) original: VizScene,
@@ -6,7 +18,7 @@ pub(super) struct Scene {
     pub(super) time: Option<Timeline>,
     pub(super) cursor: Option<f64>,
     pub(super) range: Option<Range<usize>>,
-    pub(super) anchor: Option<usize>,
+    pub(super) drag: Option<navigation::Drag>,
     pub(super) delta: bool,
     pub(super) data: VizScene,
     pub(super) size: std::cell::Cell<Option<Size>>,
@@ -110,52 +122,15 @@ impl Component for Scene {
         }
         let width = size.width() - 16.;
         let x = ((pos.x() - 8.) / width).clamp(0., 1.);
-        let y = 1. - ((pos.y() - 26.) / (size.height() - 48.)).clamp(0., 1.);
+        let top = if self.time.is_some() {
+            map_height(size.height())
+        } else {
+            0.
+        };
+        let y = 1. - ((pos.y() - top - 26.) / (size.height() - top - 48.)).clamp(0., 1.);
         let t = self.interval.0 + f64::from(x) * (self.interval.1 - self.interval.0);
-        if let Some(time) = &self.time {
-            let at = time.audio.frame(t);
-            match event.kind() {
-                PointerKind::Scroll(delta) if self.anchor.is_none() => {
-                    let (pan, zoom) = if cx.modifiers().primary() {
-                        (0., (-f64::from(delta.y()) / 200.).clamp(-24., 24.).exp2())
-                    } else {
-                        (
-                            f64::from(if delta.x() == 0. {
-                                delta.y()
-                            } else {
-                                delta.x()
-                            }),
-                            1.,
-                        )
-                    };
-                    return time.navigate(width, pos.x() - 8., pan, zoom);
-                }
-                PointerKind::Pinch(amount) if self.anchor.is_none() => {
-                    return time.navigate(width, pos.x() - 8., 0., amount.get().into());
-                }
-                PointerKind::Press(PointerButton::Primary) => {
-                    cx.capture_pointer()?;
-                    self.anchor = Some(at);
-                    time.link.set_cursor(Some(time.audio.seconds(at)))?;
-                    return Ok(InputOutcome::Handled);
-                }
-                PointerKind::Release(PointerButton::Primary) if self.anchor.is_some() => {
-                    cx.release_pointer();
-                    if let Some(first) = self.anchor.take() {
-                        time.range
-                            .set((first != at).then_some(first.min(at)..first.max(at) + 1))?;
-                    }
-                    return Ok(InputOutcome::Handled);
-                }
-                PointerKind::Move if !event.is_refresh() => {
-                    if let Some(first) = self.anchor {
-                        time.range
-                            .set_changed(Some(first.min(at)..first.max(at) + 1))?;
-                    }
-                    time.link.set_cursor(Some(time.audio.seconds(at)))?;
-                }
-                _ => return Ok(InputOutcome::Ignored),
-            }
+        if self.time.is_some() && self.time_input(cx, event, pos, size, t)? {
+            return Ok(InputOutcome::Handled);
         }
         if event.kind() != PointerKind::Move {
             return Ok(InputOutcome::Ignored);
@@ -186,9 +161,23 @@ impl Component for Scene {
         self.readout.set(text)?;
         Ok(InputOutcome::Ignored)
     }
+    fn focusable(&self) -> bool {
+        self.time.is_some()
+    }
+    fn cursor(&self, at: Point) -> Option<CursorIcon> {
+        self.time_cursor(at)
+    }
+    fn keyboard_event(
+        &mut self,
+        cx: &mut EventContext,
+        event: KeyEvent,
+        keyboard: &KeyboardState,
+    ) -> Result<InputOutcome, RuntimeError> {
+        self.time_key(cx, event, keyboard)
+    }
     fn cancel_input(&mut self, cx: &mut EventContext) {
-        if self.anchor.take().is_some() {
-            cx.release_pointer();
+        if let Err(error) = self.restore(cx) {
+            eprintln!("Cannot restore analysis view: {error}");
         }
     }
     fn arrange(&self, _: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
@@ -197,103 +186,18 @@ impl Component for Scene {
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let (width, height) = (p.size().width(), p.size().height());
-        crate::app::analyze::display::paint_scene(p, &self.data, 0., height, true)?;
-        if !matches!(self.kind, "interval-wave" | "waterfall") || width < 200. || height < 80. {
-            return Ok(());
-        }
-        self.overlay(p, width - 16., height - 48.)?;
-        // The first and last fifth keep clear of the edges.
-        for at in 1..5_u8 {
-            let part = f32::from(at) / 5.;
-            let time = self.interval.0 + f64::from(part) * (self.interval.1 - self.interval.0);
-            p.text(&format!("{time:.4} s"), None, pert_ui::TextStyle::Caption)?
-                .paint(
-                    p,
-                    Point::new(8. + part * (width - 16.) - 16., height - 21.)?,
-                    p.color(pert_ui::ColorRole::OnSurface),
-                )?;
-        }
-        Ok(())
-    }
-}
-
-impl Scene {
-    fn overlay(&self, p: &mut Painter, width: f32, height: f32) -> Result<(), DrawError> {
-        use pert_ui::ColorRole::{Error, OnSurface, Primary, Warning};
-        let Some(time) = &self.time else {
-            return Ok(());
+        let top = if self.time.is_some() {
+            map_height(height)
+        } else {
+            0.
         };
-        let audio = &time.audio;
-        let (start, end) = self.interval;
-        let x = |t: f64| 8. + width * ((t - start) / (end - start)).clamp(0., 1.) as f32;
-        if let Some(range) = &self.range {
-            let left = x(audio.seconds(range.start));
-            let right = x(audio.seconds(range.end));
-            if right > left {
-                p.fill_rect(
-                    Rect::new(left, 26., right - left, height)?,
-                    p.color(Primary).with_alpha(0.23)?,
-                );
-                for at in [left, right] {
-                    p.fill_line(Rect::new(at, 26., 1., height)?, p.color(Primary));
-                }
-            }
-        }
-        if self.waveform.is_some() && !self.delta {
-            let faults = &audio.faults;
-            let mut first = faults.partition_point(|&(i, _)| audio.seconds(i) < start);
-            while let Some(&(i, kind)) = faults.get(first) {
-                let t = audio.seconds(i);
-                if t >= end {
-                    break;
-                }
-                let at = x(t);
-                let role = if kind == Fault::Jump { Warning } else { Error };
-                p.fill_line(Rect::new(at, 26., 2., height)?, p.color(role));
-                // One mark per pixel even on sustained distortion.
-                first += faults[first..].partition_point(|&(i, _)| x(audio.seconds(i)) < at + 1.);
-            }
-        }
-        if let Some(t) = self.cursor.filter(|&t| t >= start && t <= end) {
-            p.fill_line(Rect::new(x(t), 26., 1., height)?, p.color(OnSurface));
-            if self.waveform.is_some() {
-                let at = audio.frame(t);
-                let mut text = audio.reading(at, self.delta);
-                if !self.delta {
-                    let i = audio.faults.partition_point(|&(frame, _)| frame < at);
-                    for &(_, kind) in audio.faults[i..]
-                        .iter()
-                        .take_while(|&&(frame, _)| frame == at)
-                    {
-                        text.push_str(match kind {
-                            Fault::Jump => " · Jump",
-                            Fault::Clip => " · Clipping",
-                        });
-                    }
-                }
-                let label = p.text(&text, Some(width), pert_ui::TextStyle::Caption)?;
-                p.fill_rect(
-                    Rect::new(8., 1., width, 24.)?,
-                    p.color(pert_ui::ColorRole::SurfaceContainer),
-                );
-                label.paint(p, Point::new(8., 2.)?, p.color(OnSurface))?;
-            }
+        crate::app::analyze::display::paint_scene(p, &self.data, top, height - top, true)?;
+        if let Some(time) = &self.time
+            && width >= 100.
+            && height >= 80.
+        {
+            self.overlay(p, time, width - 16., height - top - 48., top)?;
         }
         Ok(())
-    }
-}
-
-impl Timeline {
-    fn navigate(
-        &self,
-        width: f32,
-        anchor: f32,
-        pan: f64,
-        zoom: f64,
-    ) -> Result<InputOutcome, RuntimeError> {
-        let map = self.link.window().get()?.map(width.into())?;
-        let window = map.navigate(self.link.limits(), pan, zoom, anchor.into())?;
-        self.link.set_window(window)?;
-        Ok(InputOutcome::Handled)
     }
 }

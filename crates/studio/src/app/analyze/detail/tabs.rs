@@ -113,7 +113,7 @@ impl Details {
                     time: matches!(key, "interval-wave" | "waterfall").then(|| time.clone()),
                     range: None,
                     cursor: None,
-                    anchor: None,
+                    drag: None,
                     delta: false,
                     data: s.clone(),
                     size: Default::default(),
@@ -182,18 +182,21 @@ impl Details {
                             ),
                         })
                         .key("pitch-readout"),
-                        Label::new(time.range.read_only().map(|range| {
-                            range.as_ref().map_or_else(
-                                || "Drag to select".to_owned(),
-                                |r| {
-                                    format!(
-                                        "Frames {}–{} · {} selected",
-                                        r.start,
-                                        r.end - 1,
-                                        r.len()
-                                    )
-                                },
-                            )
+                        Label::new(time.range.read_only().map({
+                            let audio = time.audio.clone();
+                            move |range| {
+                                range.as_ref().map_or_else(
+                                    || "Drag to select".to_owned(),
+                                    |r| {
+                                        format!(
+                                            "Frames {}–{} · {:.3} ms",
+                                            r.start,
+                                            r.end - 1,
+                                            1000. * audio.seconds(r.len())
+                                        )
+                                    },
+                                )
+                            }
                         })?)
                         .key("time-cursor"),
                     ])

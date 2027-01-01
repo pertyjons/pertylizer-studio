@@ -73,7 +73,12 @@ impl Selection {
             levels.primitives.clear();
         }
         Ok(Details {
-            timeline: Arc::new(timeline::Audio::new(self, &readings)?),
+            timeline: Arc::new(timeline::Audio::new(
+                self,
+                &readings,
+                &mipmap,
+                spec.target_buckets,
+            )?),
             waveform: (mipmap, spec),
             wave,
             waterfall,

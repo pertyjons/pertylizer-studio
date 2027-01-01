@@ -238,3 +238,85 @@ fn time_tools_select_zoom_pan_and_find_faults_in_capture_coordinates() -> Result
     );
     Ok(())
 }
+
+#[test]
+fn overview_ruler_and_handles_share_the_inspected_interval() -> Result<(), Error> {
+    use pert_ui::{
+        KeyAction, KeyCode, Point, PointerButton, PointerKind, Viewport, testing::Driver,
+    };
+    let details = passage([1., 0.], None).inspect()?;
+    let mut ui = crate::test_runtime();
+    ui.set_viewport(Viewport::new(1024., 640., 1.)?)?;
+    let shared = tabs::SharedTime::default();
+    let player = timeline::Player {
+        controller: std::rc::Weak::new(),
+        notice: ui.signal(Message::info("Ready")),
+    };
+    for (tab, key) in [("time", "interval-wave"), ("spectrogram", "waterfall")] {
+        let view = details.tab(&ui, tab, &shared, &player)?;
+        let root = ui.mount_tree(view)?;
+        Driver::new(&mut ui).settle()?;
+        let time = shared.borrow().clone().ok_or("time")?;
+        let wave = ui.find_descendant(&root, key)?.ok_or("scene")?;
+        let r = ui.bounds(&wave)?.ok_or("bounds")?;
+        assert!(r.height() >= 110.);
+        let at = |x: f32, y: f32| Point::new(r.x() + 8. + (r.width() - 16.) * x, r.y() + y);
+        let body = |x| at(x, r.height() / 2.);
+        let map = |x| at(x, 15.);
+        let ruler = |x| at(x, r.height() - 10.);
+        let bounds = || time.link.window().get().map(|axis| axis.bounds());
+        let click = |ui: &mut Runtime, key: &str| -> Result<(), Error> {
+            let item = ui.find_descendant(&root, key)?.ok_or("tool")?;
+            Driver::new(ui).click(&item)?;
+            Driver::new(ui).settle()?;
+            Ok(())
+        };
+        if tab == "time" {
+            Driver::new(&mut ui).drag(body(0.25)?, body(0.75)?)?;
+            Driver::new(&mut ui).settle()?;
+            Driver::new(&mut ui).drag(body(0.25)?, body(0.5)?)?;
+            Driver::new(&mut ui).settle()?;
+            assert_eq!(time.range.get()?, Some(24000..33601));
+            click(&mut ui, "time-zoom")?;
+            assert_eq!(bounds()?, (0.5, time.audio.seconds(33601)));
+            click(&mut ui, "time-fit")?;
+        }
+        assert_eq!(bounds()?, (0.1, 0.9));
+        assert_eq!(time.range.get()?, Some(24000..33601));
+        let base = ruler(0.5)?;
+        Driver::new(&mut ui).drag(base, base.offset(0., -80.)?)?;
+        Driver::new(&mut ui).settle()?;
+        assert!((bounds()?.0 - 0.3).abs() < 1e-6);
+        Driver::new(&mut ui).click_at(map(0.94)?)?;
+        Driver::new(&mut ui).settle()?;
+        assert!((bounds()?.0 - 0.5).abs() < 1e-6);
+        Driver::new(&mut ui).drag(map(0.75)?, map(0.5)?)?;
+        Driver::new(&mut ui).settle()?;
+        assert!((bounds()?.0 - 0.3).abs() < 1e-6);
+        let before = bounds()?;
+        let mut d = Driver::new(&mut ui);
+        d.pointer(map(0.5)?, PointerKind::Press(PointerButton::Primary))?;
+        d.pointer(map(0.6)?, PointerKind::Move)?;
+        assert_ne!(before, bounds()?);
+        d.key(KeyCode::Escape)?;
+        d.pointer(map(0.6)?, PointerKind::Release(PointerButton::Primary))?;
+        assert_eq!(before, bounds()?);
+        d.key(KeyCode::Home)?;
+        d.settle()?;
+        assert_eq!(bounds()?, (0.1, 0.9));
+        d.pointer(body(0.5)?, PointerKind::Press(PointerButton::Primary))?;
+        d.pointer(body(0.85)?, PointerKind::Move)?;
+        assert_eq!(time.range.get()?, Some(33600..37441));
+        d.key(KeyCode::Escape)?;
+        d.pointer(body(0.85)?, PointerKind::Release(PointerButton::Primary))?;
+        assert_eq!(time.range.get()?, Some(24000..33601));
+        ui.key_input(KeyCode::primary(), KeyAction::Press)?;
+        ui.key_input(KeyCode::Equal, KeyAction::Press)?;
+        ui.key_input(KeyCode::Equal, KeyAction::Release)?;
+        ui.key_input(KeyCode::primary(), KeyAction::Release)?;
+        assert!((bounds()?.0 - 0.3).abs() < 1e-6);
+        Driver::new(&mut ui).key(KeyCode::Home)?;
+        ui.unmount(&root)?;
+    }
+    Ok(())
+}

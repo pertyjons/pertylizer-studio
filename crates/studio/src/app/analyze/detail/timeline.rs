@@ -13,10 +13,17 @@ pub(super) struct Audio {
     pub(super) selection: Selection,
     pub(super) faults: Vec<(usize, Fault)>,
     pub(super) delta: Option<WaveformMipmap>,
+    overview: Vec<WaveformBucket>,
+    delta_overview: Option<Vec<WaveformBucket>>,
 }
 
 impl Audio {
-    pub(super) fn new(selection: &Selection, readings: &readings::Readings) -> Result<Self, Error> {
+    pub(super) fn new(
+        selection: &Selection,
+        readings: &readings::Readings,
+        wave: &WaveformMipmap,
+        resolution: WaveformBucketCount,
+    ) -> Result<Self, Error> {
         let samples = selection.samples()?;
         let mut faults = Vec::new();
         if !selection.clip.control() {
@@ -48,11 +55,32 @@ impl Audio {
         } else {
             None
         };
+        let overview = |wave: &WaveformMipmap| -> Result<_, Error> {
+            let mut buckets = Vec::new();
+            wave.query_range(
+                0,
+                0,
+                wave.total_frames(),
+                resolution.as_usize(),
+                &mut buckets,
+            )?;
+            Ok(buckets)
+        };
         Ok(Self {
+            overview: overview(wave)?,
+            delta_overview: delta.as_ref().map(overview).transpose()?,
             selection: selection.clone(),
             faults,
             delta,
         })
+    }
+
+    pub(super) fn overview(&self, delta: bool) -> &[WaveformBucket] {
+        if delta && let Some(map) = &self.delta_overview {
+            map
+        } else {
+            &self.overview
+        }
     }
 
     pub(super) fn seconds(&self, frame: usize) -> f64 {
@@ -183,6 +211,32 @@ impl Timeline {
             }),
             "Show the complete interval and clear the selection and cursor",
         )]);
+        let fit = self.link.clone();
+        let zoom = self.clone();
+        tools = tools.group([
+            toolbar::explained(
+                "time-fit",
+                Button::new("Fit", move |_| {
+                    fit.set_window(fit.limits())?;
+                    Ok(())
+                }),
+                "Show the whole interval and keep the selection (Home)",
+            ),
+            toolbar::explained(
+                "time-zoom",
+                Button::new("Zoom to selection", move |_| {
+                    if let Some(range) = zoom.range.get()? {
+                        zoom.link.set_window(PlotAxis::linear(
+                            zoom.audio.seconds(range.start),
+                            zoom.audio.seconds(range.end),
+                        )?)?;
+                    }
+                    Ok(())
+                })
+                .enabled(self.range.read_only().map(Option::is_some)?),
+                "Fill the view with the selected audio",
+            ),
+        ]);
         if !self.audio.faults.is_empty() {
             let mut items = Vec::new();
             for (key, name, forward) in [
