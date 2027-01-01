@@ -1,5 +1,6 @@
 //! Cold-path field metadata, native value reads and revision comparisons.
 use super::*;
+use crate::owned_patch::driven;
 
 // The field identifier is also the canonical path segment. Keep the typed
 // transfer next to the read so unsupported differences survive classification.
@@ -15,7 +16,8 @@ macro_rules! live_fields {
         }
 
         /// Physical value of a static live field, before plan-specific checks.
-        /// Dynamic Script values and defaults belong to their declaration.
+        /// Dynamic Script values and defaults belong to their declaration. A setting that
+        /// every source can move has none: a write of it reaches the plan as new settings.
         #[must_use]
         pub fn static_live_value(def: &NodeDefinition, path: &str) -> Option<ParameterValue> {
             match (def, path) {
@@ -121,6 +123,7 @@ pub fn is_live_candidate(def: &NodeDefinition, path: &str) -> bool {
             .any(|entry| path == format!("/parameters/{}", entry.id.as_u16()));
     }
     bindings(def).iter().any(|(key, _)| *key == path)
+        || driven::is_driven(def, path.trim_start_matches('/'))
 }
 
 impl LiveParameterTable {
@@ -160,6 +163,8 @@ impl LiveParameterTable {
     ) {
         self.entries.entry(target).or_insert(LiveEntry {
             slots: vec![slot],
+            settings: Vec::new(),
+            written: None,
             unit,
             nyquist_guarded,
             native_range,
@@ -176,6 +181,21 @@ impl LiveParameterTable {
         let Some(&core_node) = authored.get(&node.id) else {
             return;
         };
+        let all = std::iter::once(&core_node).chain(copies);
+        let playing: Vec<CoreNode> = all.filter(|node| plan.plays(**node)).copied().collect();
+        let fields = (!playing.is_empty()).then(|| driven::fields(&node.definition));
+        for (name, parameter, unit) in fields.into_iter().flatten() {
+            let target = LiveParameterTarget::node_field(node, &format!("/{name}"));
+            let entry = LiveEntry {
+                slots: Vec::new(),
+                settings: playing.iter().map(|node| (*node, parameter)).collect(),
+                written: None,
+                unit,
+                nyquist_guarded: false,
+                native_range: None,
+            };
+            self.entries.insert(target, entry);
+        }
         let mut bind = |path: &str, param_id| {
             if let Some(slot) = plan.resolve_parameter(core_node, param_id)
                 && let Some(unit) = is_live_eligible(plan, slot)

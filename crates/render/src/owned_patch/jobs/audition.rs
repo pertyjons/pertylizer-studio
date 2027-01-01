@@ -6,7 +6,7 @@ mod render;
 mod samplers;
 use super::{
     JobError, JobStage, grid_refusal,
-    live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue},
+    live_parameters::{Dial, LiveParameterTable, LiveParameterTarget, ParameterValue},
     observation::ObservationMap,
     offline_export, preparation,
     settings::SettingsBase,

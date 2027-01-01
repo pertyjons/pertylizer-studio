@@ -126,12 +126,19 @@ const fn control<Q: Quantity>(index: u8, name: &'static str) -> ControlSpec<'sta
     }
 }
 
-/// The parameter behind a setting of a module, and what its values are.
-#[must_use]
-pub fn field(kind: NodeKindId, name: &str) -> Option<(ParameterId, ParameterUnit)> {
-    let mut controls = hot::controls(kind).iter();
-    let control = controls.find(|control| control.name == name)?;
-    Some((control.parameter, control.default.unit()))
+/// The control behind a parameter that [`fields`] named.
+pub(crate) fn control_of(parameter: ParameterId) -> Option<ControlIndex> {
+    let index = parameter.as_raw().checked_sub(FIRST_PARAMETER)?;
+    Some(ControlIndex::driven(u8::try_from(index).ok()?))
+}
+
+/// The settings of a module that every source can move: the name, the parameter behind it
+/// and what its values are.
+pub fn fields(
+    kind: NodeKindId,
+) -> impl Iterator<Item = (&'static str, ParameterId, ParameterUnit)> {
+    (hot::controls(kind).iter())
+        .map(|control| (control.name, control.parameter, control.default.unit()))
 }
 
 #[cfg(test)]

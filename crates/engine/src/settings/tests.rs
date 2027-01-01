@@ -92,6 +92,14 @@ impl Playing {
             .unwrap();
     }
 
+    /// A dial in the hand.
+    fn hold(&mut self, parameter: crate::ir::ParameterId, value: Option<f32>) {
+        let value = value.map(|value| crate::quantities::ParameterValue::new(value).unwrap());
+        let mut taken = false;
+        let count = count_allocs(|| taken = self.renderer.hold_setting(SUBJECT, parameter, value));
+        assert!(taken && count == 0);
+    }
+
     fn start(ir: &GraphIr) -> Self {
         let plan = Arc::new(compile(ir, &config()).into_plan().unwrap());
         let anchor = StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO);
@@ -133,6 +141,12 @@ fn eq(mid: f32) -> IrNodeKind {
     settings.mid_frequency = Hertz::new(mid).unwrap();
     settings.mid_gain = Decibels::new(12.0).unwrap();
     kind
+}
+
+/// The parameter behind a setting of the equalizer.
+fn eq_field(name: &str) -> crate::ir::ParameterId {
+    let mut fields = crate::node::driven::fields(crate::node::NodeKindId::Eq);
+    fields.find(|(field, ..)| *field == name).unwrap().1
 }
 
 fn delay(feedback: f32, mix: f32) -> IrNodeKind {
@@ -299,8 +313,7 @@ fn an_equalizer_whose_frequency_jumps_does_not_run_away() {
         panic!("an equalizer");
     };
     settings.mid_q = crate::quantities::Resonance::new(32.0).unwrap();
-    let field = crate::node::driven::field(crate::node::NodeKindId::Eq, "mid_frequency");
-    let (parameter, _) = field.unwrap();
+    let parameter = eq_field("mid_frequency");
     let mut playing = Playing::start(&moving(sine(), kind, &[parameter]));
     let _ = playing.render(1);
     let mut peak = 0.0_f32;
@@ -316,8 +329,7 @@ fn an_equalizer_whose_frequency_jumps_does_not_run_away() {
 #[test]
 fn the_snapshots_of_an_edge_are_charged() {
     use crate::{ir::parameters, report::ResourceField, script::ParameterRead};
-    let mix = crate::node::driven::field(crate::node::NodeKindId::Eq, "mix");
-    let mix = mix.unwrap().0;
+    let mix = eq_field("mix");
     let first = PortId::FIRST;
     let charged = |read| {
         let ir = GraphIr::builder()
@@ -451,11 +463,7 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
 
 #[test]
 fn a_setting_has_a_place_only_where_something_moves_it() {
-    let field = |name| {
-        let field = crate::node::driven::field(crate::node::NodeKindId::Eq, name);
-        field.unwrap().0
-    };
-    let (frequency, gain) = (field("mid_frequency"), field("mid_gain"));
+    let (frequency, gain) = (eq_field("mid_frequency"), eq_field("mid_gain"));
     let resting = Playing::start(&chain(sine(), eq(440.0)));
     let one = moving(sine(), eq(440.0), &[frequency]);
     let mut playing = Playing::start(&one);
@@ -562,4 +570,80 @@ fn the_tables_are_the_same_where_the_check_says_so() {
         assert!(tables[0].1 == tables[1].1, "{kind:?}");
     }
     assert_eq!(covered, 3);
+}
+
+/// With nothing that moves the setting, and with a lane that could.
+#[test]
+fn a_held_dial_sounds_as_if_its_value_were_the_setting_and_lets_go() {
+    let mut covered = 0;
+    for kind in every_kind() {
+        let Some(declared) = crate::node::descriptor(kind) else {
+            continue;
+        };
+        let driven = |spec: &crate::node::ControlSpec<'_>| spec.control.as_driven().is_some();
+        for spec in declared.controls.iter().filter(driven) {
+            covered += 1;
+            for lanes in [&[][..], &[spec.parameter]] {
+                let ir = moving(sine(), kind, lanes);
+                let mut resting = Playing::start(&ir);
+                let mut playing = Playing::start(&ir);
+                let step = resting.plan.step_of(SUBJECT).unwrap();
+                let stored = resting.plan.prepared_nodes()[step.prepared().index()];
+                let base = crate::node::driven::hot::base(&stored, spec.control).unwrap();
+                playing.hold(spec.parameter, Some(base.as_f32() * 0.5 + 0.1));
+                playing.hold(spec.parameter, None);
+                assert_eq!(resting.render(40), playing.render(40), "{}", spec.name);
+            }
+        }
+    }
+    assert_eq!(covered, 40);
+
+    let (before, after) = (chain(sine(), eq(440.0)), chain(sine(), eq(3000.0)));
+    let mut held = Playing::start(&before);
+    let mut fresh = Playing::start(&after);
+    held.hold(eq_field("mid_frequency"), Some(3000.0));
+    assert_eq!(held.render(40), fresh.render(40));
+    // The project takes the value, and then another that no dial holds.
+    held.change(&after);
+    assert_eq!(held.render(40), fresh.render(40));
+    held.change(&before);
+    fresh.change(&before);
+    assert_eq!(held.render(40), fresh.render(40));
+}
+
+#[test]
+fn two_held_dials_of_a_module_are_both_heard() {
+    let (gain, frequency) = (eq_field("mid_gain"), eq_field("mid_frequency"));
+    let mut after = eq(3000.0);
+    let IrNodeKind::Eq { settings } = &mut after else {
+        panic!("an equalizer");
+    };
+    settings.mid_gain = Decibels::new(-6.0).unwrap();
+    let mut fresh = Playing::start(&chain(sine(), after));
+    let mut held = Playing::start(&moving(sine(), eq(440.0), &[gain]));
+    held.hold(frequency, Some(3000.0));
+    held.hold(gain, Some(-6.0));
+    assert_eq!(held.render(40), fresh.render(40));
+}
+
+#[test]
+fn a_held_dial_goes_over_the_lane_until_it_is_let_go() {
+    let gain = eq_field("mid_gain");
+    let ir = moving(sine(), eq(440.0), &[gain]);
+    let mut lane = Playing::start(&ir);
+    let mut held = Playing::start(&ir);
+    let mut still = Playing::start(&ir);
+    let _ = (lane.render(1), held.render(1), still.render(1));
+    held.hold(gain, Some(12.0));
+    still.hold(gain, Some(12.0));
+    for playing in [&mut lane, &mut held] {
+        playing.write(gain, true, 3.0);
+    }
+    let _ = still.render(1);
+    assert_eq!(held.render(8), still.render(8));
+    held.hold(gain, None);
+    let _ = (held.render(400), lane.render(408));
+    for (held, lane) in held.render(8).iter().zip(lane.render(8)) {
+        assert!((held - lane).abs() < 1e-5, "{held} {lane}");
+    }
 }

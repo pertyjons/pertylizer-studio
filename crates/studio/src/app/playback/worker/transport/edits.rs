@@ -6,11 +6,7 @@ use live_edit::{Phase, Publication};
 pub(super) trait LiveParameters {
     fn has_target(&self, target: &LiveParameterTarget) -> bool;
     fn applied(&self, target: &LiveParameterTarget) -> Option<UpdateVersion>;
-    fn set(
-        &mut self,
-        target: &LiveParameterTarget,
-        value: ParameterValue,
-    ) -> Result<UpdateVersion, JobError>;
+    fn set(&mut self, edit: &live_edit::Edit) -> Result<UpdateVersion, JobError>;
 }
 
 impl LiveParameters for ArrangementPlayback {
@@ -22,12 +18,8 @@ impl LiveParameters for ArrangementPlayback {
         self.applied_parameter(target)
     }
 
-    fn set(
-        &mut self,
-        target: &LiveParameterTarget,
-        value: ParameterValue,
-    ) -> Result<UpdateVersion, JobError> {
-        self.set_parameter(target, value)
+    fn set(&mut self, edit: &live_edit::Edit) -> Result<UpdateVersion, JobError> {
+        self.set_parameter(&edit.target, edit.value, edit.dial())
     }
 }
 
@@ -120,7 +112,7 @@ impl Edits {
         } else if edit.phase == Phase::Committed && edit.revision.ordinal() <= ordinal {
             return Ok(Carried::Settled);
         }
-        match parameters.set(&edit.target, edit.value) {
+        match parameters.set(edit) {
             Ok(version) => Ok(Carried::Waiting(publication, version)),
             Err(JobError::Execution { .. }) => {
                 self.previews.remove(&edit.target);

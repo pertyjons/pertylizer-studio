@@ -164,6 +164,16 @@ impl PreparedPlanReplacement {
             .parameters
             .prepare(self.audio.renderer.plan(), slots, ceiling)
     }
+    /// As [`SessionAudio::hold_setting`], from the first quantum of the successor.
+    pub fn hold_setting(
+        &mut self,
+        node: crate::ir::NodeId,
+        parameter: crate::ir::ParameterId,
+        value: Option<crate::quantities::ParameterValue>,
+    ) -> bool {
+        self.audio.hold_setting(node, parameter, value)
+    }
+
     /// Atomically seed the slots of a live override onto a fresh, playing running-reset
     /// successor before installation, so that it is heard from quantum 1. Fails without mutating any slot if the group cannot
     /// be admitted in full for quantum 1.

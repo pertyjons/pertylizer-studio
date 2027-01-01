@@ -127,9 +127,9 @@ impl ArrangementPlayback {
                 // Target no longer exists in the structurally edited arrangement.
                 continue;
             }
-            let (_, param_value) = new_params.validate_value(target, value)?;
-            next_active_overrides.insert(target.clone(), ActiveOverride::seeded(param_value));
-            validated_overrides.push((target.clone(), param_value));
+            new_params.validate_value(target, value)?;
+            next_active_overrides.insert(target.clone(), ActiveOverride::seeded(value));
+            validated_overrides.push((target.clone(), value));
         }
 
         let at = SampleTime::new(align_up_quantum(self.audio.clock().as_u64())?);
@@ -171,10 +171,7 @@ impl ArrangementPlayback {
                     "Live arrangement parameters unavailable after edit: {error}"
                 ));
             } else {
-                for (target, param_value) in validated_overrides {
-                    let Some(entry) = new_params.entry(&target) else {
-                        continue;
-                    };
+                for (target, value) in validated_overrides {
                     let version = match next_version(planned_version) {
                         Ok(version) => version,
                         Err(error) => {
@@ -182,13 +179,12 @@ impl ArrangementPlayback {
                             return Err(error);
                         }
                     };
-                    match candidate.seed_parameters(&entry.slots, version, param_value) {
+                    match new_params.seed(&mut candidate, &target, value, Dial::Held, version) {
                         Ok(()) => {
                             planned_version = Some(version);
                         }
                         Err(LiveInputError::Capacity) => {
-                            deferred_overrides
-                                .insert(target, DeferredOverride::Unversioned(param_value));
+                            deferred_overrides.insert(target, DeferredOverride::Unversioned(value));
                         }
                         Err(error) => {
                             let _ = self.control.cancel_replacement(candidate);
@@ -298,13 +294,7 @@ impl ArrangementPlayback {
                             (next_version(self.version)?, value, true)
                         }
                     };
-                    let (slots, param_value) = self.params.validate_value(&target, value)?;
-                    for &slot in slots {
-                        let _superseded = self
-                            .audio
-                            .update_parameter(slot, version, param_value)
-                            .map_err(rendering)?;
-                    }
+                    (self.params).write(&mut self.audio, &target, value, Dial::Held, version)?;
                     if advance_owner {
                         self.version = Some(version);
                     }

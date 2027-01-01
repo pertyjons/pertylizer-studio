@@ -819,6 +819,8 @@ pub struct PreparedRenderer {
     driven_rows: Vec<DrivenRow>,
     /// Where each node's run of [`Self::driven_rows`] starts, plus a terminator.
     driven_starts: Vec<usize>,
+    /// What replaces a prepared record of the plan while one of its dials is in the hand.
+    held: Vec<Option<crate::node::kernels::PreparedNode>>,
     /// One owned history buffer per scheduled state record. Preparation allocates
     /// payloads off-thread; compatible readmission transfers each owner in O(1).
     history: Vec<Box<[f32]>>,
@@ -1169,6 +1171,7 @@ impl PreparedRenderer {
             ramp_starts,
             driven_rows,
             driven_starts,
+            held: vec![None; plan.prepared_nodes().len()],
             modulated,
             delayed_modulations: vec![0.0; plan.delayed_modulation_voices().len()],
             prepass_resets,
@@ -1246,8 +1249,8 @@ impl PreparedRenderer {
         }
     }
 
-    /// The bytes preparation holds for the parameter slots and their control buffers, for
-    /// the test that compares the charge with what is held.
+    /// The bytes preparation holds for the parameter slots, their control buffers and the
+    /// records of held dials, for the test that compares the charge with what is held.
     #[cfg(test)]
     pub(crate) fn slot_bytes_held(&self) -> usize {
         self.parameter_slots
@@ -1266,6 +1269,7 @@ impl PreparedRenderer {
                     .len()
                     .saturating_mul(size_of::<crate::script::ParameterLayers>()),
             )
+            .saturating_add(size_of_val(self.held.as_slice()))
     }
 
     /// One tap's samples as the last rendered quantum left them: the region the tapped
@@ -1451,6 +1455,8 @@ impl PreparedRenderer {
 /// call, a logging macro, a panicking accessor, or an allocating construct — none of
 /// which the counting-allocator test can see for the three that do not allocate.
 mod hot;
+
+mod held;
 
 /// The exchange of settings, in the scanned region too.
 mod settings_hot;

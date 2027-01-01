@@ -111,7 +111,7 @@ pub use offline_export::{
 };
 pub mod live_parameters;
 pub use crate::owned_patch::driven::is_driven;
-pub use live_parameters::{LiveParameterTarget, ParameterValue, SendParameter};
+pub use live_parameters::{Dial, LiveParameterTarget, ParameterValue, SendParameter};
 pub mod observation;
 pub use observation::{ObservationMap, ObservationTarget, ObserverNodeIntent, mod_grid_signals};
 pub mod observation_hub;

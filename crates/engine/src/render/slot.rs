@@ -60,6 +60,8 @@ pub(crate) struct SlotState {
     /// A value that no timeline wrote, such as a held dial. It masks the override and leaves
     /// it in place.
     setting: Option<ParameterValue>,
+    /// A dial in the hand. It masks both until the dial is let go or the base is replaced.
+    held: Option<ParameterValue>,
     /// The declared controller replacement, masking the override until explicitly cleared.
     controller: Option<ParameterValue>,
     /// The modulation sum `m`, in the law's units; the law's identity until a modulator
@@ -84,7 +86,7 @@ impl SlotState {
         self.base
     }
     pub(crate) fn automated(&self) -> ParameterValue {
-        self.setting.or(self.override_value).unwrap_or(self.base)
+        (self.held.or(self.setting).or(self.override_value)).unwrap_or(self.base)
     }
 
     /// A slot at rest: base in place, no override, the law's identity as its sum, and the
@@ -108,6 +110,7 @@ impl SlotState {
             base,
             override_value: None,
             setting: None,
+            held: None,
             controller: None,
             modulation: law.identity(),
             expression: law.identity(),
@@ -138,10 +141,17 @@ impl SlotState {
         self.retarget()
     }
 
+    /// A dial in the hand, or `None` when it is let go.
+    pub(crate) fn hold(&mut self, value: Option<ParameterValue>) {
+        self.held = value;
+        let _current = self.retarget();
+    }
+
     /// Replace the stored base. Automation still masks it.
     pub(crate) fn set_base(&mut self, base: ParameterValue) {
         self.base = base;
         self.setting = None;
+        self.held = None;
         let _current = self.retarget();
     }
 

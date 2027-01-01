@@ -15,6 +15,10 @@ use crate::owned_patch::send_chains;
 use perty_core::units::DeviceSampleRate;
 pub use perty_engine::quantities::ParameterValue;
 use perty_engine::{
+    host::{
+        live::{LiveInputError, LiveInputStream, UpdateVersion},
+        session::transfer::{SessionAudio, replacement::PreparedPlanReplacement},
+    },
     ir::{NodeId as CoreNode, ParameterId, parameters},
     node::ParameterUnit,
     plan::{CompiledPlan, ControlRate, ParameterSlot, ParameterWritePolicy},
@@ -33,6 +37,11 @@ pub use target::{LiveParameterTarget, SendParameter};
 #[derive(Debug, Clone)]
 pub(super) struct LiveEntry {
     pub(super) slots: Vec<ParameterSlot>,
+    /// A setting that its modules read from their records. It has no slots here, and it is
+    /// heard from the next quantum.
+    pub(super) settings: Vec<(CoreNode, ParameterId)>,
+    /// The last write. Only `settings` need it: a player knows when it applies a slot.
+    written: Option<UpdateVersion>,
     pub(super) unit: ParameterUnit,
     pub(super) nyquist_guarded: bool,
     /// Optional native authored bounds tighter than the Core `ParameterUnit`
@@ -46,6 +55,58 @@ pub(super) struct LiveParameterTable {
     flat_slots: Vec<ParameterSlot>,
     rate: Option<DeviceSampleRate>,
 }
+
+/// Whether a value comes from a dial that is still in the hand, which goes over automation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dial {
+    Held,
+    LetGo,
+}
+
+/// A player that takes live values.
+pub(super) trait LiveSink {
+    fn update(
+        &mut self,
+        slot: ParameterSlot,
+        version: UpdateVersion,
+        value: ParameterValue,
+    ) -> Result<Option<UpdateVersion>, LiveInputError>;
+    fn hold(
+        &mut self,
+        node: CoreNode,
+        parameter: ParameterId,
+        value: Option<ParameterValue>,
+    ) -> bool;
+    fn applied(&self, slot: ParameterSlot) -> Option<UpdateVersion>;
+}
+
+macro_rules! live_sink {
+    ($($player:ty)+) => {$(
+        impl LiveSink for $player {
+            fn update(
+                &mut self,
+                slot: ParameterSlot,
+                version: UpdateVersion,
+                value: ParameterValue,
+            ) -> Result<Option<UpdateVersion>, LiveInputError> {
+                self.update_parameter(slot, version, value)
+            }
+            fn hold(
+                &mut self,
+                node: CoreNode,
+                parameter: ParameterId,
+                value: Option<ParameterValue>,
+            ) -> bool {
+                self.hold_setting(node, parameter, value)
+            }
+            fn applied(&self, slot: ParameterSlot) -> Option<UpdateVersion> {
+                self.applied_parameter(slot)
+            }
+        }
+    )+};
+}
+
+live_sink! { LiveInputStream SessionAudio }
 
 fn rendering(reason: impl std::fmt::Display) -> JobError {
     JobError::Execution {
@@ -227,11 +288,85 @@ impl LiveParameterTable {
         self.flat_slots = flat;
     }
 
+    /// Checks a value and gives it to the player of this table.
+    pub(super) fn write(
+        &mut self,
+        player: &mut impl LiveSink,
+        target: &LiveParameterTarget,
+        value: ParameterValue,
+        dial: Dial,
+        version: UpdateVersion,
+    ) -> Result<(), JobError> {
+        self.validate_value(target, value)?;
+        let Some(entry) = self.entries.get_mut(target) else {
+            return Ok(());
+        };
+        for &slot in &entry.slots {
+            let _superseded = player.update(slot, version, value).map_err(rendering)?;
+        }
+        let held = (dial == Dial::Held).then_some(value);
+        for &(node, parameter) in &entry.settings {
+            if !player.hold(node, parameter, held) {
+                return Err(rendering("The plan does not have this setting"));
+            }
+        }
+        entry.written = Some(version);
+        Ok(())
+    }
+
+    /// Gives a validated value to a successor that is not heard yet, from its first quantum.
+    pub(super) fn seed(
+        &mut self,
+        successor: &mut PreparedPlanReplacement,
+        target: &LiveParameterTarget,
+        value: ParameterValue,
+        dial: Dial,
+        version: UpdateVersion,
+    ) -> Result<(), LiveInputError> {
+        let Some(entry) = self.entries.get_mut(target) else {
+            return Ok(());
+        };
+        if entry.settings.is_empty() {
+            return successor.seed_parameters(&entry.slots, version, value);
+        }
+        let held = (dial == Dial::Held).then_some(value);
+        for &(node, parameter) in &entry.settings {
+            if !successor.hold_setting(node, parameter, held) {
+                return Err(LiveInputError::Identity);
+            }
+        }
+        entry.written = Some(version);
+        Ok(())
+    }
+
+    /// Whether `target` is a setting that its modules read from their records.
+    pub(super) fn is_setting(&self, target: &LiveParameterTarget) -> bool {
+        (self.entries.get(target)).is_some_and(|entry| !entry.settings.is_empty())
+    }
+
+    /// The newest version that is heard in every place of `target`.
+    pub(super) fn applied(
+        &self,
+        player: &impl LiveSink,
+        target: &LiveParameterTarget,
+    ) -> Option<UpdateVersion> {
+        let entry = self.entries.get(target)?;
+        if !entry.settings.is_empty() {
+            return entry.written;
+        }
+        let mut earliest = None;
+        for &slot in &entry.slots {
+            let applied = player.applied(slot)?;
+            earliest = Some(earliest.map_or(applied, |found: UpdateVersion| found.min(applied)));
+        }
+        earliest
+    }
+
     pub(super) fn validate_value(
         &self,
         target: &LiveParameterTarget,
         value: ParameterValue,
-    ) -> Result<(&[ParameterSlot], ParameterValue), JobError> {
+    ) -> Result<(), JobError> {
         let entry = self
             .entries
             .get(target)
@@ -242,8 +377,8 @@ impl LiveParameterTable {
             if raw >= rate.as_f32() / 2.0 {
                 return Err(rendering("Cutoff reaches or exceeds Nyquist"));
             }
-            let cutoff = CutoffFrequency::new(raw).map_err(rendering)?;
-            return Ok((&entry.slots, ParameterValue::from_cutoff(cutoff)));
+            let _cutoff = CutoffFrequency::new(raw).map_err(rendering)?;
+            return Ok(());
         }
         let valid = match entry.unit {
             ParameterUnit::Hertz | ParameterUnit::LinearAmplitude | ParameterUnit::LinearGain => {
@@ -264,7 +399,7 @@ impl LiveParameterTable {
                 "Value {raw} outside native parameter range {min}..={max}"
             )));
         }
-        Ok((&entry.slots, value))
+        Ok(())
     }
 }
 

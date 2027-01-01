@@ -15,9 +15,9 @@ fn read_node_field(node: &GraphNode, path: &str) -> Option<f32> {
     }
 }
 
-/// Resolve a Script parameter's effective value (stored value or declaration default)
-/// and whether it lies within the active declaration's range.
-pub(super) fn script_field_value(
+/// The value of a field, which for a Script parameter can be the default of its declaration,
+/// and whether the declaration admits it.
+pub(super) fn field_value(
     snapshot: &ProjectSnapshot,
     node: perty_project::identity::NodeId,
     path: &str,
@@ -51,8 +51,8 @@ pub(in crate::app::playback) fn read_target_value(
         LiveParameterTarget::NodeField { node, path } => {
             data.dsp_nodes().find(|n| n.id == *node).and_then(|n| {
                 read_node_field(n, path).or_else(|| {
-                    matches!(n.definition, NodeDefinition::Script(_))
-                        .then(|| script_field_value(snapshot, *node, path).map(|(v, _)| v))
+                    live_parameters::is_live_candidate(&n.definition, path)
+                        .then(|| field_value(snapshot, *node, path).map(|(v, _)| v))
                         .flatten()
                 })
             })?

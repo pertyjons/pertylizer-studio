@@ -136,6 +136,37 @@ impl State {
         self.show_rejections()
     }
 
+    /// Plays on with the dials whose value `after` took, until its settings arrive. The end of
+    /// the drag would put the old value back.
+    pub(super) fn commit_drafts(
+        &self,
+        press: &Press,
+        before: &ProjectSnapshot,
+        after: &ProjectSnapshot,
+    ) {
+        if self.available.borrow().is_none() {
+            return;
+        }
+        let nyquist = self.rate.get().as_f32() / 2.0;
+        self.drafts.borrow_mut().retain(|target, _| {
+            let value = live_edit::read_target_value(after, target);
+            let Some(value) = value.filter(|value| {
+                live_edit::read_target_value(before, target) != Some(*value)
+                    && (target.cutoff_node().is_none() || value.as_f32() < nyquist)
+            }) else {
+                return true;
+            };
+            let edit = live_edit::Edit {
+                phase: live_edit::Phase::Committed,
+                revision: after.revision(),
+                target: target.clone(),
+                value,
+            };
+            // A draft that is not sent goes back when the drag ends.
+            press.controls.publish(edit).is_err()
+        });
+    }
+
     /// Sends every dial that is held to a plan that does not have its value.
     pub(super) fn hold_drafts(&self, press: &Press) -> Result<(), RuntimeError> {
         if self.available.borrow().is_none() {

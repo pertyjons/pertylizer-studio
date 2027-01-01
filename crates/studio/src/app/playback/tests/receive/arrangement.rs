@@ -769,3 +769,41 @@ fn the_end_never_says_that_the_mix_continues() -> TestResult {
     );
     Ok(())
 }
+
+/// The new settings take a moment. Until then the song plays the value that was let go, and
+/// the end of the drag does not put the old one back.
+#[test]
+fn a_dial_that_is_let_go_keeps_its_value_until_the_settings_arrive() -> TestResult {
+    let mut song = arranged()?;
+    song.apply(crate::app::mixer::returns::draft(
+        &song.core.snapshot(),
+        Some(("eq", "EQ")),
+    )?)?;
+    let before = song.core.snapshot();
+    let node = before.document().data().returns[0].effects.nodes[0].id;
+    let dial = |path: &str| LiveParameterTarget::NodeField {
+        node,
+        path: path.into(),
+    };
+    let (taken, held) = (dial("/mid_gain"), dial("/mix"));
+    let rig = Rig::new(&before, source(&before), false)?;
+    let state = rig.state();
+    let targets = BTreeSet::from([taken.clone(), held.clone()]);
+    state.available.replace(Some(targets));
+    rig.draft(taken.clone(), 0.)?;
+    rig.draft(held.clone(), 1.)?;
+
+    song.write_field_json(before.revision().expected(), node, "/mid_gain", "-6")?;
+    let after = song.core.snapshot();
+    rig.controller.changed(&after)?;
+    assert_eq!(pushed(&rig)?, Some(after.revision()));
+    let left: Vec<_> = state.drafts.borrow().keys().cloned().collect();
+    assert_eq!(left, [held]);
+    let sent = rig.press.controls.take()?;
+    assert_eq!(sent.len(), 1);
+    let edit = &sent[0].edit;
+    assert_eq!((&edit.target, edit.value.as_f32()), (&taken, -6.));
+    assert_eq!(edit.phase, Phase::Committed);
+    assert_eq!(edit.revision, after.revision());
+    Ok(())
+}

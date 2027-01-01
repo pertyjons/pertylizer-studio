@@ -559,6 +559,17 @@ impl SessionControl {
 }
 
 impl SessionAudio {
+    /// Plays on from the next quantum with a dial in the hand at `value`. `None` lets it go, and
+    /// so do new settings. Returns whether the plan has the setting.
+    pub fn hold_setting(
+        &mut self,
+        node: crate::ir::NodeId,
+        parameter: crate::ir::ParameterId,
+        value: Option<crate::quantities::ParameterValue>,
+    ) -> bool {
+        self.renderer.hold_setting(node, parameter, value)
+    }
+
     /// Resolve an address off-callback; later writes use the compiled slot only.
     pub fn resolve_parameter(
         &self,

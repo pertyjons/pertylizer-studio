@@ -28,6 +28,7 @@ impl PreparedRenderer {
                 values.automated = slot.automated();
             }
         }
+        self.held.fill(None);
         for record in update.states.iter().copied() {
             if let Some(state) = self.node_states.get_mut(record) {
                 state.settings_changed();

@@ -88,7 +88,7 @@ fn script(
     for entry in r.parameter_state().values() {
         if left_vals.get(&entry.id) != Some(&entry.value) {
             let path = format!("/parameters/{}", entry.id.as_u16());
-            let in_range = script_field_value(after, node, &path).is_some_and(|(_, ok)| ok);
+            let in_range = field_value(after, node, &path).is_some_and(|(_, ok)| ok);
             let Some(value) = in_range.then(|| pv(entry.value.as_f32())).flatten() else {
                 valid = false;
                 break;

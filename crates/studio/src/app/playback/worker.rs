@@ -398,7 +398,12 @@ fn render(
             }
         }
         let sounding = plan.settings_revision();
-        live_edit::Lane::submit(dials, sounding, |t, v| plan.set_parameter(t, v), &mut batch)?;
+        live_edit::Lane::submit(
+            dials,
+            sounding,
+            |edit| plan.set_parameter(&edit.target, edit.value, edit.dial()),
+            &mut batch,
+        )?;
         let began = Instant::now();
         plan.render(&mut buffer)?;
         press.load.record(began.elapsed(), period);

@@ -1963,8 +1963,12 @@ impl PreparedRenderer {
                 // know what kind of node it just ran, which is ADR-0004 — adding
                 // a node adds a kernel and a registry entry, and adds nothing here.
                 PlanOp::Node(step) => {
-                    let Some(prepared) = self.plan.prepared_nodes().get(step.prepared().index())
-                    else {
+                    let record = step.prepared().index();
+                    let prepared = match self.held.get(record) {
+                        Some(Some(held)) => Some(held),
+                        _ => self.plan.prepared_nodes().get(record),
+                    };
+                    let Some(prepared) = prepared else {
                         continue;
                     };
                     let node = step.node().index();

@@ -619,6 +619,8 @@ fn the_slots_the_renderer_holds_are_charged_to_the_mutable_state_row() {
             crate::node::slot_payload_bytes(node.kind()) * instances
         })
         .sum();
+    let dials = plan.prepared_nodes().len() as u64 * crate::node::held_bytes_per_record();
+    let slot_term = slot_term + dials;
     assert_eq!(
         slot_term, held as u64,
         "the slot storage charged against what is held"

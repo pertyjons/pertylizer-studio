@@ -1,5 +1,5 @@
 use super::*;
-use crate::owned_patch::jobs::offline_export;
+use crate::owned_patch::jobs::{is_driven, offline_export};
 use crate::owned_patch::{GraphRoute, MixPolicy, compile_route};
 use perty_project::archive::{self, ArchiveLimits, DecodedArchive};
 use std::io::Cursor;
@@ -78,6 +78,7 @@ fn static_live_fields_agree_with_native_edits_and_reads() {
             assert_eq!(
                 initial.is_some(),
                 is_live_candidate(&before.definition, path)
+                    && !is_driven(&before.definition, path.trim_start_matches('/'))
             );
             let Some(initial) = initial else { continue };
             let (token, expected) = match path {

@@ -8219,6 +8219,12 @@ pub const fn history_table_bytes_per_record() -> u64 {
     size_of::<Box<[f32]>>() as u64
 }
 
+/// The place for one prepared record with a dial in the hand.
+#[must_use]
+pub const fn held_bytes_per_record() -> u64 {
+    size_of::<Option<kernels::PreparedNode>>() as u64
+}
+
 /// The mutable payload one kind carries, for the same attribution and by the same rule.
 #[must_use]
 pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {

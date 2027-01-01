@@ -110,6 +110,7 @@ impl Controller {
                         }
                     }
                 }
+                self.state.commit_drafts(&press, &before, snapshot);
                 match updates.push(snapshot.clone()) {
                     Ok(()) => return self.state.show_updating(),
                     Err(message) => reason = message.to_owned(),

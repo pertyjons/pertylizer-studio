@@ -1157,7 +1157,7 @@ struct Lowered {
     fault: Option<CompileError>,
     prepared_nodes: Vec<PreparedNode>,
     node_timings: Vec<(NodeId, crate::node::NodeTiming)>,
-    non_voice_state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
+    state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
     parameter_targets: Vec<ParameterTarget>,
     parameter_addresses: Vec<ParameterAddress>,
     taps: Vec<crate::plan::TapTarget>,
@@ -1230,7 +1230,7 @@ impl Lowered {
             self.regions,
             self.prepared_nodes,
             self.node_timings,
-            self.non_voice_state_nodes,
+            self.state_nodes,
             self.parameter_targets,
             self.parameter_addresses,
             self.taps,
@@ -2145,10 +2145,9 @@ fn lower(
         }
     }
 
-    let non_voice_state_nodes = node_slots
+    let state_nodes = node_slots
         .iter()
         .filter_map(|(id, slot)| Some((*id, ir.scope_of(*id)?, *slot)))
-        .filter(|(_, scope, _)| !scope.is_voice())
         .collect();
 
     Lowered {
@@ -2160,7 +2159,7 @@ fn lower(
         fault,
         prepared_nodes: state.prepared_nodes,
         node_timings,
-        non_voice_state_nodes,
+        state_nodes,
         instance_groups,
         instance_group_owners,
         sum_groups,

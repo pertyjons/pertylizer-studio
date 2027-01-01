@@ -32,14 +32,10 @@ impl LiveParameters for Plan {
         self.applied
     }
 
-    fn set(
-        &mut self,
-        _: &LiveParameterTarget,
-        value: ParameterValue,
-    ) -> Result<UpdateVersion, JobError> {
+    fn set(&mut self, edit: &Edit) -> Result<UpdateVersion, JobError> {
         match self.refusal {
             None => {
-                self.set.push(value.as_f32());
+                self.set.push(edit.value.as_f32());
                 UpdateVersion::new(9).map_err(|_| JobError::State)
             }
             Some(Refusal::Value) => Err(JobError::Execution {

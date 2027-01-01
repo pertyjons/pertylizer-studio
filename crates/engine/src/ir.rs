@@ -2718,7 +2718,11 @@ impl GraphIr {
         let table = records
             .saturating_add(1)
             .saturating_mul(crate::node::ramp_table_bytes_per_record())
-            .saturating_add(records.saturating_mul(crate::node::history_table_bytes_per_record()));
+            .saturating_add(records.saturating_mul(crate::node::history_table_bytes_per_record()))
+            .saturating_add(
+                u64::from(self.scheduled_records(inserted).get())
+                    .saturating_mul(crate::node::held_bytes_per_record()),
+            );
         // The history a kind declares (`SOUND-INV-033`): the frames of signal it keeps between
         // quanta, which the renderer allocates once per scheduled step of it — per instance
         // where the node is in the voice scope — at its output port's width. A function of

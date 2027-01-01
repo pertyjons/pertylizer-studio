@@ -20,8 +20,18 @@ macro_rules! modules {
 
 include!("driven/modules.rs");
 
+/// The settings of a module that every source can move.
+pub(super) fn fields(
+    node: &NodeDefinition,
+) -> impl Iterator<Item = (&'static str, ParameterId, ParameterUnit)> {
+    kind(node)
+        .into_iter()
+        .flat_map(|(_, kind)| driven::fields(kind))
+}
+
 pub(super) fn field(node: &NodeDefinition, key: &str) -> Option<(ParameterId, ParameterUnit)> {
-    driven::field(kind(node)?.1, key)
+    let (_, parameter, unit) = fields(node).find(|(name, ..)| *name == key)?;
+    Some((parameter, unit))
 }
 
 /// Whether every source can move this setting while it plays.

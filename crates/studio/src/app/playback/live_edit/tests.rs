@@ -159,7 +159,7 @@ fn batch_confirms_both_filters_and_acknowledges_by_revision() -> Result<(), crat
     Lane::submit(
         lane.take()?,
         sounding,
-        |t, v| plan.set_parameter(t, v),
+        |edit| plan.set_parameter(&edit.target, edit.value, edit.dial()),
         &mut batch,
     )?;
     assert_eq!(batch.len(), 2);
@@ -431,5 +431,27 @@ fn submit_arrangement_ignores_out_of_band_restore_and_clears_override()
     let outcome = lane.submit_arrangement(&mut playback, &snap, &mut overrides, &mut in_flight)?;
     assert_eq!(outcome.rejected_commit, None);
     playback.stop()?;
+    Ok(())
+}
+
+/// A write of it reaches the plan as new settings, but the dial is heard before that.
+#[test]
+fn a_setting_without_a_live_edit_can_be_dragged_and_put_back() -> Result<(), crate::document::Error>
+{
+    let mut song = crate::app::arrangement_lab()?;
+    let effect = Some(("eq", "EQ"));
+    let draft = crate::app::mixer::returns::draft(&song.core.snapshot(), effect)?;
+    song.apply(draft)?;
+    let before = song.core.snapshot();
+    let node = before.document().data().returns[0].effects.nodes[0].id;
+    song.write_field_json(before.revision().expected(), node, "/mid_gain", "3.5")?;
+    let after = song.core.snapshot();
+    assert!(classify(&before, &after, Scope::Arrangement).is_none());
+    song.dial_preview = Some(std::rc::Rc::new(|_, _, _| {}));
+    let (_, target) = song.patch_preview(node, "/mid_gain").ok_or("preview")?;
+    assert_eq!(
+        read_target_value(&after, &target).map(ParameterValue::as_f32),
+        Some(3.5)
+    );
     Ok(())
 }

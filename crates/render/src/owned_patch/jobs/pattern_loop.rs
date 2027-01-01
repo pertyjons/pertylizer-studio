@@ -47,7 +47,7 @@ pub use schedule::{OverlayNote, OverlayTakeId};
 
 use super::{
     JobError, JobStage, MidiVelocityByte, grid_refusal,
-    live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue},
+    live_parameters::{Dial, LiveParameterTable, LiveParameterTarget, ParameterValue},
     loop_record::{
         ActiveLoopRecorder, CaptureEventDisposition, CaptureSourceEvent, CaptureSourceInitialState,
         CapturedInputOutcome, LiveTakePreview, LoopRecordConfig, LoopRecordSealReason,

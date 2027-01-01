@@ -108,7 +108,8 @@ are explained in the [glossary](../architecture/glossary.md). `Q` is the quantum
   boundaries. For the settings with a `moved_range` in the parameter table, which their kernel
   reads from the prepared record, a moved parameter gives one voice a record of its own for the quantum, made
   from one value of each slot. At rest it reads the shared record. Such a setting has a slot
-  only in a plan where an edge, a script or the schedule names it.
+  only in a plan where an edge, a script or the schedule names it. While its knob is dragged, the
+  value of the knob replaces automation too, until the project has it or the drag is cancelled.
 - **SOUND-INV-024 — Ramps.** A ramp is a straight line from the current value to the target. Its
   last frame is exactly the target. A new write starts from the current value. A gate and a seek
   never ramp. Only `VOICE_AMPLIFIER_LEVEL` is smoothed, over 64 frames.

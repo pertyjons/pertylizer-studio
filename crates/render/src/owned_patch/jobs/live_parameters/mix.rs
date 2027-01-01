@@ -124,6 +124,8 @@ impl LiveParameterTable {
                             },
                             LiveEntry {
                                 slots,
+                                settings: Vec::new(),
+                                written: None,
                                 unit,
                                 nyquist_guarded: false,
                                 native_range,

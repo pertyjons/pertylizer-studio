@@ -9,7 +9,7 @@ use perty_project::{
     identity::{InstrumentId, NodeId},
 };
 use perty_render::owned_patch::jobs::{
-    LiveParameterTarget, ParameterValue,
+    Dial, LiveParameterTarget, ParameterValue,
     audition::{Audition, CutoffControls},
 };
 use serde_json::{Value, json};
@@ -28,7 +28,7 @@ use crate::song::saw_project;
 
 fn set_cutoff(plan: &mut Audition, node: NodeId, hertz: f32) -> Result<UpdateVersion, Error> {
     let target = LiveParameterTarget::filter_cutoff(node);
-    Ok(plan.set_parameter(&target, ParameterValue::new(hertz)?)?)
+    Ok(plan.set_parameter(&target, ParameterValue::new(hertz)?, Dial::Held)?)
 }
 
 fn snapshot(project: Value) -> Result<ProjectSnapshot, Error> {

@@ -43,34 +43,20 @@ impl Audition {
         &mut self,
         target: &LiveParameterTarget,
         value: ParameterValue,
+        dial: Dial,
     ) -> Result<UpdateVersion, JobError> {
-        let (slots, param_value) = self.params.validate_value(target, value)?;
         let next = self
             .version
             .map_or(0, UpdateVersion::as_u64)
             .checked_add(1)
             .ok_or(JobError::Limit("preview parameter version"))?;
         let version = UpdateVersion::new(next).map_err(rendering)?;
-        for &slot in slots {
-            let _superseded = self
-                .stream
-                .update_parameter(slot, version, param_value)
-                .map_err(rendering)?;
-        }
+        (self.params).write(&mut self.stream, target, value, dial, version)?;
         self.version = Some(version);
         Ok(version)
     }
 
     pub fn applied_parameter(&self, target: &LiveParameterTarget) -> Option<UpdateVersion> {
-        let entry = self.params.entry(target)?;
-        let mut earliest: Option<UpdateVersion> = None;
-        for &slot in &entry.slots {
-            let applied = self.stream.applied_parameter(slot)?;
-            earliest = Some(match earliest {
-                Some(current) => current.min(applied),
-                None => applied,
-            });
-        }
-        earliest
+        self.params.applied(&self.stream, target)
     }
 }

@@ -1513,8 +1513,9 @@ pub struct CompiledPlan {
     /// ascending node identity (`SOUND-INV-033`) — the diagnostics reader of the
     /// declaration's timing fields.
     node_timings: Vec<(crate::ir::NodeId, crate::node::NodeTiming)>,
-    /// Stable authored non-voice identity and exact scope to runtime state.
-    non_voice_state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
+    /// Stable authored identity and exact scope to runtime state, of the first voice where
+    /// there are more.
+    state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
     parameter_targets: Vec<ParameterTarget>,
     parameter_addresses: Vec<ParameterAddress>,
     /// `SOUND-INV-022`'s taps, derived from the nodes' declarations; indexed by [`TapSlot`].
@@ -1696,11 +1697,11 @@ impl CompiledPlan {
             .ok()?,
         )?;
         bytes = bytes.checked_add(
-            u64::try_from(
-                self.non_voice_state_nodes
-                    .capacity()
-                    .checked_mul(size_of::<(NodeId, crate::ir::ExecutionScope, NodeSlot)>())?,
-            )
+            u64::try_from(self.state_nodes.capacity().checked_mul(size_of::<(
+                NodeId,
+                crate::ir::ExecutionScope,
+                NodeSlot,
+            )>())?)
             .ok()?,
         )?;
         bytes = bytes.checked_add(
@@ -1897,7 +1898,7 @@ impl CompiledPlan {
         regions: Vec<BufferRegion>,
         prepared_nodes: Vec<PreparedNode>,
         node_timings: Vec<(crate::ir::NodeId, crate::node::NodeTiming)>,
-        non_voice_state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
+        state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
         parameter_targets: Vec<ParameterTarget>,
         parameter_addresses: Vec<ParameterAddress>,
         taps: Vec<TapTarget>,
@@ -1945,7 +1946,7 @@ impl CompiledPlan {
             prepared_scripts: Vec::new(),
             prepared_nodes,
             node_timings,
-            non_voice_state_nodes,
+            state_nodes,
             parameter_targets,
             parameter_addresses,
             taps,
@@ -2178,8 +2179,8 @@ impl CompiledPlan {
         self.id
     }
 
-    pub(crate) fn non_voice_state_nodes(&self) -> &[(NodeId, crate::ir::ExecutionScope, NodeSlot)] {
-        &self.non_voice_state_nodes
+    pub(crate) fn state_nodes(&self) -> &[(NodeId, crate::ir::ExecutionScope, NodeSlot)] {
+        &self.state_nodes
     }
 
     /// The operations, in execution order.
@@ -2191,6 +2192,21 @@ impl CompiledPlan {
     pub(crate) fn prepared_for_node(&self, node: NodeSlot) -> Option<&PreparedNode> {
         self.prepared_nodes
             .get(self.prepared_slot_for_node(node)?.index())
+    }
+
+    /// Whether a node is part of what plays.
+    #[must_use]
+    pub fn plays(&self, node: NodeId) -> bool {
+        self.step_of(node).is_some()
+    }
+
+    /// The step of a node, in the first voice where it has more than one.
+    pub(crate) fn step_of(&self, node: NodeId) -> Option<&NodeStep> {
+        let &(_, _, state) = self.state_nodes.iter().find(|(id, ..)| *id == node)?;
+        self.ops.iter().find_map(|op| match op {
+            PlanOp::Node(step) if step.node() == state => Some(step),
+            _ => None,
+        })
     }
 
     /// Host-only operation scan; audio-thread bindings are resolved during lowering.
