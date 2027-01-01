@@ -174,12 +174,8 @@ impl Sections {
     }
 
     pub fn remove(&self) -> Result<(), RuntimeError> {
-        let Some(id) = self.chosen()? else {
-            return Ok(());
-        };
-        if self
-            .marks
-            .apply(|_| Ok(Op::Delete(DeleteEntity::Section(id))))?
+        if let Some(id) = self.chosen()?
+            && (self.marks).apply(|_| Ok(Op::Delete(DeleteEntity::Section(id))))?
         {
             self.marks.inspector.leave_mark()?;
         }

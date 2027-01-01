@@ -42,7 +42,7 @@ fn a_point_stays_between_its_neighbours() -> Result<(), Error> {
         point(4, 90., TempoShape::Step)?,
         point(8, 120., TempoShape::Step)?,
     ];
-    for (to, expected) in [(7, 7), (8, 7), (12, 7), (0, 7), (1, 1)] {
+    for (to, expected) in [(7, 7), (2, 2), (12, 7), (0, 1), (8, 7)] {
         place(&mut points, 1, point(to, 90., TempoShape::Step)?.at);
         assert_eq!(points[1], point(expected, 90., TempoShape::Step)?);
     }

@@ -1,6 +1,6 @@
 //! Paints the row, and says what it shows.
 use super::*;
-use crate::components::{inspection::object, interval::Geometry};
+use crate::components::inspection::object;
 use pert_ui::{InspectValue as Value, StrokeStyle, TextOverflow, TextStyle};
 
 /// The line lies below the numbers.
@@ -66,7 +66,7 @@ impl Timeline {
         if let Some(at) = self.playhead
             && let Ok((tempo, _)) = heard(points, SongTick::new(at.as_u64()))
         {
-            let text = format!("{} BPM", super::label(tempo));
+            let text = format!("{} BPM", label(tempo));
             (p.text(&text, None, style)?).paint(p, Point::new(8., TOP + 22.)?, ink)?;
         }
         let (left, right) = (g.body.x(), g.body.x() + g.body.width());
@@ -81,8 +81,8 @@ impl Timeline {
             let stroke = StrokeStyle::new(Length::from(2));
             p.stroke_polyline(&line(g, scale, points)?, stroke, color)?;
             for (index, point) in points.iter().enumerate() {
-                let x = g.x(bars(point.at.as_u64()));
-                let end = (points.get(index + 1)).map_or(right, |next| g.x(bars(next.at.as_u64())));
+                let end = (points.get(index + 1)).map_or(right, |next| x(g, next));
+                let x = x(g, point);
                 if end < left || x > right {
                     continue;
                 }
@@ -94,7 +94,7 @@ impl Timeline {
                 // The number of a point that is out of view stays at the edge.
                 let from = (x + 4.).max(left + 4.);
                 if end - from > 20. {
-                    let text = super::label(point.bpm);
+                    let text = label(point.bpm);
                     let ink = if here { ink } else { muted };
                     p.fitted_text(&text, end - from, style, TextOverflow::Ellipsis)?
                         .layout()
@@ -114,7 +114,7 @@ impl Timeline {
                 ("bpm", Value::Number(point.bpm.as_f64())),
                 ("ramp", Value::Bool(point.shape == TempoShape::LinearPeriod)),
                 ("selected", Value::Bool(chosen == Some(index))),
-                ("x", Value::from(g.x(bars(point.at.as_u64())))),
+                ("x", Value::from(x(g, point))),
                 ("y", Value::from(scale.y(point.bpm))),
             ])
         });
@@ -129,13 +129,13 @@ impl Timeline {
 fn line(g: Geometry, scale: Scale, points: &[TempoChange]) -> Result<Vec<Point>, DrawError> {
     let mut line = Vec::new();
     for (index, point) in points.iter().enumerate() {
-        let (x, y) = (g.x(bars(point.at.as_u64())), scale.y(point.bpm));
-        line.push(Point::new(x, y)?);
+        let (start, y) = (x(g, point), scale.y(point.bpm));
+        line.push(Point::new(start, y)?);
         let Some(next) = points.get(index + 1) else {
-            line.push(Point::new(x.max(g.body.x() + g.body.width()), y)?);
+            line.push(Point::new(start.max(g.body.x() + g.body.width()), y)?);
             break;
         };
-        let end = g.x(bars(next.at.as_u64()));
+        let end = x(g, next);
         if point.shape == TempoShape::Step {
             line.push(Point::new(end, y)?);
             continue;
@@ -144,7 +144,7 @@ fn line(g: Geometry, scale: Scale, points: &[TempoChange]) -> Result<Vec<Point>,
             let part = f32::from(part) / f32::from(PARTS);
             let tempo = point.bpm.on_ramp(next.bpm, f64::from(part));
             let y = scale.y(tempo.unwrap_or(point.bpm));
-            line.push(Point::new(x + (end - x) * part, y)?);
+            line.push(Point::new(start + (end - start) * part, y)?);
         }
     }
     Ok(line)

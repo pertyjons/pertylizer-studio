@@ -1,14 +1,8 @@
 //! Properties of one point in the tempo of the song.
 use super::*;
-use crate::{
-    app::arrangement::{bars, tempo},
-    components::toolbar,
-};
-use perty_project::{
-    automation::SongTick,
-    transport::{TempoBpm, TempoShape},
-};
-use std::{cell::Cell, rc::Rc};
+use crate::app::arrangement::{bars, tempo};
+use perty_project::transport::{TempoBpm, TempoShape};
+use std::cell::Cell;
 
 fn bpm(text: &str, own: TempoBpm) -> Result<TempoBpm, Error> {
     let value: f64 = text.trim().parse()?;
@@ -73,7 +67,7 @@ impl Form {
                     place.set(to);
                     Ok(vec![tempo::changed(s, at, |point| point.at = to)?])
                 },
-                move |form| form.inspector.tempo(moved.get()),
+                move |form| form.inspector.tempo_moved(at, moved.get()),
             ));
         }
         Ok(titled("Tempo".to_owned(), grid(rows), tempo::page_key(at)))

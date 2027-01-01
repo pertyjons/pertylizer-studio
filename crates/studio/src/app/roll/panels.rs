@@ -224,7 +224,7 @@ pub(in crate::app) enum Editor {
         roll: ReadSignal<bool>,
         mini: ReadSignal<bool>,
         /// Whether the timeline has a row for the tempo.
-        tempo: Signal<bool>,
+        tempo: ReadSignal<bool>,
         curves: ReadSignal<bool>,
     },
 }
@@ -274,7 +274,7 @@ impl Component for EditorSpace {
             roll, mini, tempo, ..
         } = &self.editor
         {
-            let shown = cx.read(&tempo.read_only())?;
+            let shown = cx.read(tempo)?;
             if self.tempo_shown != shown {
                 self.tempo_shown = shown;
                 cx.request_layout();

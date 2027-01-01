@@ -1,6 +1,5 @@
 //! Adds, moves and tunes points. Release makes one edit.
 use super::*;
-use crate::components::interval::Geometry;
 
 /// How far from a point a press still takes it.
 const REACH: f32 = 7.;
@@ -40,21 +39,26 @@ pub(super) fn take(
     match points.binary_search_by_key(&at, |point| point.at) {
         Ok(index) => Ok((index, false)),
         Err(index) => {
-            let (tempo, shape) = heard(points, at)?;
-            let bpm = TempoBpm::try_from((tempo.as_f64() * 100.).round() / 100.)?;
+            let (bpm, shape) = heard(points, at)?;
             points.insert(index, TempoChange { at, bpm, shape });
             Ok((index, true))
         }
     }
 }
 
-/// Gives a point another place, if it stays between its neighbours.
+/// Gives a point another place, or the nearest beat that is free between its neighbours.
 pub(super) fn place(points: &mut [TempoChange], index: usize, to: SongTick) {
-    let after = index.checked_sub(1).and_then(|last| points.get(last));
-    let free = after.is_some_and(|last| last.at < to)
-        && points.get(index + 1).is_none_or(|next| to < next.at);
-    if let Some(point) = points.get_mut(index).filter(|_| free) {
-        point.at = to;
+    let beat = SongTick::TICKS_PER_QUARTER;
+    // The first point stays at the start of the song.
+    let Some(last) = index.checked_sub(1).and_then(|last| points.get(last)) else {
+        return;
+    };
+    let least = (last.at.as_u64() / beat + 1) * beat;
+    let most = points.get(index + 1).map_or(u64::MAX, |next| {
+        (next.at.as_u64().div_ceil(beat) - 1) * beat
+    });
+    if let Some(point) = points.get_mut(index).filter(|_| least <= most) {
+        point.at = SongTick::new(to.as_u64().clamp(least, most));
     }
 }
 
@@ -62,20 +66,20 @@ impl Drag {
     fn follow(&mut self, at: Point) {
         let (right, up) = (at.x() - self.pressed.x(), self.pressed.y() - at.y());
         if self.along.is_none() && at.distance(self.pressed) >= pert_ui::DRAG_THRESHOLD {
-            let time = self.index > 0 && right.abs() > up.abs();
+            let time = right.abs() > up.abs();
             self.along = Some(if time { Along::Time } else { Along::Tempo });
         }
         match self.along {
             Some(Along::Time) => {
                 let g = self.grid;
-                let x = g.x(bars(self.from.at.as_u64())) + right;
+                let x = x(g, &self.from) + right;
                 let x = x.clamp(g.body.x(), g.body.x() + g.body.width() - 0.01);
                 place(&mut self.points, self.index, beat(g.column(x)));
             }
             Some(Along::Tempo) => {
                 // A pixel is one beat per minute, also outside the row.
                 let (least, most) = range(self.from.bpm);
-                let tempo = (self.from.bpm.as_f64() + f64::from(up)).round();
+                let tempo = self.from.bpm.as_f64() + f64::from(up).round();
                 if let Some(point) = self.points.get_mut(self.index)
                     && let Ok(bpm) = TempoBpm::try_from(tempo.clamp(least, most))
                 {
@@ -98,7 +102,7 @@ impl Timeline {
     }
 
     fn tempo_point_at(&self, g: Geometry, at: Point) -> Option<SongTick> {
-        let away = |point: &TempoChange| (g.x(bars(point.at.as_u64())) - at.x()).abs();
+        let away = |point: &TempoChange| (x(g, point) - at.x()).abs();
         let nearest = (self.tempo.points.iter()).min_by(|a, b| away(a).total_cmp(&away(b)))?;
         (self.in_tempo_row(g, at) && away(nearest) <= REACH).then_some(nearest.at)
     }
@@ -115,7 +119,7 @@ impl Timeline {
         at: Option<Point>,
     ) -> Result<bool, RuntimeError> {
         let context = cx.command_context(pert_ui::CommandSource::Menu);
-        if let Some(menu) = self.tempo.tempo.opener.get()
+        if let Some(menu) = self.tempo.actions.opener.get()
             && self.tempo.shown
             && self.inspector.chosen_tempo()?.is_some()
         {
@@ -160,7 +164,7 @@ impl Timeline {
                 if twice && !new {
                     self.clicks.reset();
                     self.inspector.tempo(place)?;
-                    self.tempo.tempo.edit(cx)?;
+                    self.tempo.actions.edit(cx)?;
                     return Ok(true);
                 }
                 cx.capture_pointer()?;
@@ -205,7 +209,7 @@ impl Timeline {
                 self.clicks.reset();
                 let point = drag.point();
                 let place = crate::app::phrase::position_label(point.at.as_u64());
-                let text = format!("{} BPM\n{place}", super::label(point.bpm));
+                let text = format!("{} BPM\n{place}", label(point.bpm));
                 self.tip.show(cx, at, text)?;
             }
             self.tempo.drag = Some(drag);
@@ -215,7 +219,7 @@ impl Timeline {
     }
 
     fn finish_tempo(&self, drag: Drag) -> Result<(), RuntimeError> {
-        let (point, marks) = (drag.point(), &self.tempo.tempo.marks);
+        let (point, marks) = (drag.point(), &self.tempo.actions.marks);
         let revision = self.owner.borrow().core.snapshot().revision();
         // A click on a point only chooses it.
         if drag.new || point != drag.from {
@@ -228,6 +232,6 @@ impl Timeline {
             }
         }
         // Not at the press, since Inspector can open then and move the timeline.
-        self.inspector.tempo(point.at)
+        self.inspector.tempo_moved(drag.from.at, point.at)
     }
 }

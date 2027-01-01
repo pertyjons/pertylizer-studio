@@ -244,8 +244,8 @@ impl Timeline {
             if self.tempo.shown && self.tempo.chosen.is_some() && !self.grid.panning() {
                 match key {
                     KeyCode::Escape => self.inspector.leave_mark()?,
-                    KeyCode::Delete => self.tempo.tempo.remove()?,
-                    KeyCode::Enter | KeyCode::F2 => self.tempo.tempo.edit(cx)?,
+                    KeyCode::Delete => self.tempo.actions.remove()?,
+                    KeyCode::Enter | KeyCode::F2 => self.tempo.actions.edit(cx)?,
                     _ => return self.grid.key(cx, key),
                 }
                 return Ok(InputOutcome::Handled);

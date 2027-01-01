@@ -246,6 +246,17 @@ impl Inspector {
     pub(in crate::app) fn tempo(&self, at: SongTick) -> Result<(), RuntimeError> {
         self.select(Target::Tempo(at))
     }
+    /// A tempo has another place. Inspector shows it there, also when it is pinned.
+    pub(in crate::app) fn tempo_moved(
+        &self,
+        from: SongTick,
+        to: SongTick,
+    ) -> Result<(), RuntimeError> {
+        if self.mode.get()? == Mode::Pinned(Target::Tempo(from)) {
+            self.mode.set(Mode::Pinned(Target::Tempo(to)))?;
+        }
+        self.tempo(to)
+    }
     /// The place of the tempo that was chosen since the last clip, track or note.
     pub(in crate::app) fn tempo_signal(
         &self,

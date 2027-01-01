@@ -2,7 +2,7 @@
 mod gesture;
 mod paint;
 use super::*;
-use crate::document::Error;
+use crate::{components::interval::Geometry, document::Error};
 use pert_ui::{ContextMenuController, MenuItem};
 use perty_project::transport::{TempoBpm, TempoChange, TempoShape, TransportError};
 use std::{cell::OnceCell, rc::Rc};
@@ -51,7 +51,7 @@ pub(in crate::app) fn changed(
     let point = point.ok_or(REMOVED)?;
     edit(point);
     let to = point.at;
-    if to != at && points.iter().filter(|point| point.at == to).count() > 1 {
+    if points.iter().filter(|point| point.at == to).count() > 1 {
         return Err("Another tempo change is there".into());
     }
     points.sort_by_key(|point| point.at);
@@ -80,6 +80,11 @@ fn heard(points: &[TempoChange], at: SongTick) -> Result<(TempoBpm, TempoShape),
         }
         _ => Ok((last.bpm, TempoShape::Step)),
     }
+}
+
+/// Where a point lies across the timeline.
+fn x(g: Geometry, point: &TempoChange) -> f32 {
+    g.x(bars(point.at.as_u64()))
 }
 
 /// What the row, its menu and its keys do with the chosen point.
@@ -141,7 +146,7 @@ pub(in crate::app) fn page_key(at: SongTick) -> String {
 
 /// The row in the timeline.
 pub(super) struct Row {
-    pub tempo: Tempo,
+    pub actions: Tempo,
     pub chosen_signal: ReadSignal<Option<SongTick>>,
     pub chosen: Option<SongTick>,
     pub shown: bool,
@@ -150,14 +155,14 @@ pub(super) struct Row {
 }
 
 impl Row {
-    pub fn new(tempo: Tempo) -> Result<Self, RuntimeError> {
+    pub fn new(actions: Tempo) -> Result<Self, RuntimeError> {
         Ok(Self {
-            chosen_signal: tempo.marks.inspector.tempo_signal()?,
+            chosen_signal: actions.marks.inspector.tempo_signal()?,
             chosen: None,
             shown: false,
             points: Vec::new(),
             drag: None,
-            tempo,
+            actions,
         })
     }
 

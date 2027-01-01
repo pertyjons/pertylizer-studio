@@ -14,7 +14,7 @@ impl Timeline {
         self.chosen = cx.read_paint(&self.browser.track())?;
         self.part = cx.read_paint(&self.chosen_part)?;
         self.tempo.chosen = cx.read_paint(&self.tempo.chosen_signal)?;
-        let shown = cx.read(&self.tempo.tempo.shown.read_only())?;
+        let shown = cx.read(&self.tempo.actions.shown.read_only())?;
         if self.tempo.shown != shown {
             self.tempo.shown = shown;
             self.input_reset();
@@ -32,6 +32,7 @@ impl Timeline {
             && !self.grid.panning()
             && self.drag.is_none()
             && self.part_drag.is_none()
+            && self.tempo.drag.is_none()
             && self.drop_preview == drop::Preview::Idle
         {
             if follow && cx.motion() != pert_ui::MotionPreference::Reduced {

@@ -51,10 +51,10 @@ fn points_are_added_tuned_moved_and_removed() -> TestResult {
     let [(_, start, _)] = tempos(&lab)[..] else {
         return Err("one tempo".into());
     };
-    // The row is hidden, so the press lands on a track.
-    let before = lab.snapshot();
+    // The row is hidden at first. Showing it edits nothing.
+    let revision = lab.revision();
     lab.click("tempo-row")?;
-    assert_eq!(lab.revision(), before.revision());
+    assert_eq!(lab.revision(), revision);
 
     // A new point changes nothing that is heard, and lies on a beat.
     click(&mut lab, 2.05, PointerButton::Primary)?;
@@ -86,7 +86,10 @@ fn points_are_added_tuned_moved_and_removed() -> TestResult {
     // The first one is the tempo in the toolbar, and stays at the start.
     let from = place(&lab, 0.01)?;
     let to = Point::new(from.x() + 60., from.y() - 10.)?;
+    let revision = lab.revision();
     drag_to(&mut lab, from, to)?;
+    assert_eq!(lab.revision(), revision);
+    drag_to(&mut lab, from, up(from, 10.)?)?;
     assert_eq!(tempos(&lab)[0], (0., start + 10., false));
     assert_eq!(lab.session.tempo.get()?, start + 10.);
     let revision = lab.revision();
@@ -144,5 +147,28 @@ fn a_point_is_changed_from_its_menu_and_in_inspector() -> TestResult {
     // Inspector follows it there.
     let page = lab.ui.find_descendant(&lab.root, "tempo-inspector-9600")?;
     assert!(page.is_some());
+
+    // So it does when it is pinned. A drag back to where it began changes nothing.
+    let panels = (lab.ui.find_descendant(&lab.root, "arrangement-panels")?).ok_or("panels")?;
+    let mode = (lab.ui.find_descendant(&panels, "inspector-mode")?).ok_or("mode")?;
+    let mut driver = Driver::new(&mut lab.ui);
+    let trigger = driver.exposed_part(&mode, "trigger")?;
+    let items = driver.exposed_part(&mode, "items")?;
+    driver.click(&trigger)?;
+    driver.click_item(&items, 2)?;
+    driver.settle()?;
+    let (from, to) = (place(&lab, 2.5)?, place(&lab, 1.5)?);
+    drag_to(&mut lab, from, to)?;
+    assert_eq!(tempos(&lab)[2], (1.5, 92.5, true));
+    let page = lab.ui.find_descendant(&lab.root, "tempo-inspector-5760")?;
+    assert!(page.is_some());
+    let revision = lab.revision();
+    pointer(&mut lab.ui, to, PointerKind::Press(PointerButton::Primary))?;
+    let above = Point::new(to.x(), to.y() - 20.)?;
+    pointer(&mut lab.ui, above, PointerKind::Move)?;
+    pointer(&mut lab.ui, to, PointerKind::Move)?;
+    let release = PointerKind::Release(PointerButton::Primary);
+    pointer(&mut lab.ui, to, release)?;
+    assert_eq!(lab.revision(), revision);
     Ok(())
 }

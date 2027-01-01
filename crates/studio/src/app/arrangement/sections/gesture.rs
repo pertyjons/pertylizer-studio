@@ -269,10 +269,8 @@ impl Timeline {
         match drag.gesture {
             Gesture::Create(_) => self.sections.create(start, end),
             Gesture::Edit(id, _) => {
-                let sections = &self.sections;
-                sections
-                    .marks
-                    .apply(|snapshot| placed(snapshot, id, start, end))?;
+                let marks = &self.sections.marks;
+                marks.apply(|snapshot| placed(snapshot, id, start, end))?;
                 Ok(())
             }
         }

@@ -68,7 +68,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         crate::app::mixer::mini::window(session, mini.clone(), shared.reveal_track.clone())?;
     let editor = roll::panels::Editor::Arrangement {
         mini,
-        tempo: shared.tempo.shown.clone(),
+        tempo: shared.tempo.shown.read_only(),
         roll: controller.expanded_binding(ui, roll_key)?,
         curves: controller.expanded_binding(ui, curves::KEY)?,
     };
