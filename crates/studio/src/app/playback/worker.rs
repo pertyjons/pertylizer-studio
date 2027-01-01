@@ -106,7 +106,7 @@ pub(super) fn run(
         }
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let previous = tail.take();
-            let (mut prepared, device, fresh) = match previous {
+            let (prepared, device, fresh) = match previous {
                 Some(old) if old.can_reuse(&press) => {
                     let Tail {
                         mut plan, device, ..
@@ -244,37 +244,22 @@ pub(super) fn run(
                     (plan, device, true)
                 }
             };
-            let clock = press
-                .source
-                .patch()
-                .and_then(|(id, _)| {
-                    request
-                        .snapshot
-                        .document()
-                        .data()
-                        .instruments
-                        .iter()
-                        .find(|i| i.id == id)
-                })
-                .and_then(|i| {
-                    let rate = device
-                        .as_ref()
-                        .map_or(DeviceSampleRate::DVD_QUALITY, |s| s.rate);
-                    input.key(
-                        &mut prepared,
-                        rate,
-                        i.channel.id,
-                        press.source.patch()?.1,
-                        fresh,
-                        format!(
-                            "Instrument {} · channel {} · {}",
-                            i.id.as_u64(),
-                            i.channel.id.as_u64(),
-                            press.source.label()
-                        ),
-                    )
-                });
-            render(&press, prepared, device, &incoming, &ui, clock)
+            let rate = device
+                .as_ref()
+                .map_or(DeviceSampleRate::DVD_QUALITY, |sink| sink.rate);
+            let observe = |plan: &mut Audition, fresh| {
+                let (id, key) = press.source.patch()?;
+                let data = request.snapshot.document().data();
+                let i = data.instruments.iter().find(|i| i.id == id)?;
+                let label = format!(
+                    "Instrument {} · channel {} · {}",
+                    i.id.as_u64(),
+                    i.channel.id.as_u64(),
+                    press.source.label()
+                );
+                input.key(plan, rate, i.channel.id, key, fresh, label)
+            };
+            render(&press, prepared, device, &incoming, &ui, observe, fresh)
         }));
         press.source.close(if press.stopped() {
             "Playback stopped before recording"
@@ -321,7 +306,8 @@ fn render(
     mut device: Option<Device>,
     incoming: &Receiver<Request>,
     ui: &UiSender<Report>,
-    mut clock: Option<crate::app::analyze::Clock>,
+    observe: impl Fn(&mut Audition, bool) -> Option<crate::app::analyze::Clock>,
+    fresh: bool,
 ) -> Result<Option<(Request, Tail)>, JobError> {
     let report = |event| {
         send(
@@ -335,11 +321,15 @@ fn render(
     let rate = device
         .as_ref()
         .map_or(DeviceSampleRate::DVD_QUALITY, |sink| sink.rate);
-    if !report(Event::Prepared(
-        rate,
-        plan.live_targets().cloned().collect(),
-        plan.live_warning().map(str::to_owned),
-    )) {
+    let prepared = |plan: &Audition| {
+        Event::Prepared(
+            rate,
+            plan.live_targets().cloned().collect(),
+            plan.live_warning().map(str::to_owned),
+        )
+    };
+    let mut clock = observe(&mut plan, fresh);
+    if !report(prepared(&plan)) {
         drop(device);
         retire(plan);
         return Ok(None);
@@ -352,6 +342,7 @@ fn render(
     let mut heads = std::collections::VecDeque::new();
     let mut showing = false;
     let mut reported_release = false;
+    let mut refused = false;
     let mut signal_seen = false;
     let mut started = false;
     let mut released = false;
@@ -424,9 +415,25 @@ fn render(
         }
         let dials = press.controls.take()?;
         if let Some(snapshot) = press.controls.take_settings()? {
-            plan.change_settings(&snapshot)?;
-            revision = snapshot.revision();
-            if !report(Event::SettingsTaken(snapshot)) {
+            let program = plan.plan().id();
+            let mut fresh = std::mem::take(&mut refused);
+            let told = match plan.change_settings(&snapshot) {
+                Ok(()) => {
+                    revision = snapshot.revision();
+                    Event::SettingsTaken(snapshot)
+                }
+                // The key goes on as it was, until the next edit.
+                Err(error) => {
+                    refused = true;
+                    Event::SettingsRefused(error.to_string())
+                }
+            };
+            if plan.plan().id() != program {
+                clock = observe(&mut plan, true);
+                fresh = true;
+            }
+            // This takes back the reason of a refusal too.
+            if (fresh && !report(prepared(&plan))) || !report(told) {
                 drop(device);
                 retire(plan);
                 return Ok(None);

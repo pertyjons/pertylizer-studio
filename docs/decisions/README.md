@@ -83,9 +83,10 @@ and its older decisions are in `pertylizer@3363410e`.
 
 - **ADR-0009, ADR-0082, ADR-0115 — An edit while playing starts a new plan**, unless it only
   changes values that the running plan can take. The old plan fades out
-  over 64 frames and its notes end. Carrying voices over was built and removed: it was a lot of code
-  for a small gain.
-- **ADR-0111 — Global LFOs run on** through such an edit, because a restart was clearly heard.
+  over 64 frames and its notes end. A loop and a held key do the same, and start their notes again.
+  Carrying voices over was built and removed: it was a lot of code for a small gain.
+- **ADR-0111 — Effects and Mod Grids run on** through such an edit, because a restart was clearly
+  heard. Their state is copied, since the old plan still plays while it fades out.
 - **ADR-0114 — Written notes or live notes.** One stream has one kind, never both.
 - **ADR-0061, ADR-0064 — Two halves.** A session has a half that prepares and a half that renders.
   Nothing is allocated, freed or locked on the audio thread.

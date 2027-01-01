@@ -9,9 +9,9 @@ use crate::{
     diagnostics::CompileError,
     ir::GraphIr,
     node::kernels::{NodeState, PreparedNode, history_frames},
-    plan::{CompiledPlan, ControlRate, PlanOp, VoiceInstanceIndex},
+    plan::{CompiledPlan, ControlRate, NodeSlot, NodeStep, PlanOp, VoiceInstanceIndex},
 };
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 use thiserror::Error;
 
 /// Why an edit needs a new plan instead of new settings.
@@ -147,6 +147,36 @@ fn check_node(old: &PreparedNode, new: &PreparedNode) -> Result<(), SettingsRefu
         return Err(SettingsRefusal::State(NodeName::of(new)));
     }
     Ok(())
+}
+
+/// The states outside the voices that `new` takes over from `old`: those that both plans have
+/// and that mean the same in both. Everything else starts afresh.
+pub(crate) fn lasting_states(old: &CompiledPlan, new: &CompiledPlan) -> Vec<(NodeSlot, NodeSlot)> {
+    let (before, after) = (steps(old), steps(new));
+    let found: BTreeMap<_, _> = old.lasting().iter().copied().collect();
+    let serves = |from: NodeSlot, into: NodeSlot| {
+        let (a, b) = (before.get(&from.index())?, after.get(&into.index())?);
+        let was = old.prepared_nodes().get(a.prepared().index())?;
+        let is = new.prepared_nodes().get(b.prepared().index())?;
+        // The registers of a script belong to its own program.
+        let same = a.out_layout() == b.out_layout()
+            && a.processing_rate == b.processing_rate
+            && !matches!(is, PreparedNode::Script { .. })
+            && check_node(was, is).is_ok();
+        same.then_some((from, into))
+    };
+    let pairs = new.lasting().iter();
+    pairs
+        .filter_map(|(identity, into)| serves(*found.get(identity)?, *into))
+        .collect()
+}
+
+fn steps(plan: &CompiledPlan) -> BTreeMap<usize, &NodeStep> {
+    let nodes = plan.ops().iter().filter_map(|op| match op {
+        PlanOp::Node(step) => Some((step.node().index(), step)),
+        _ => None,
+    });
+    nodes.collect()
 }
 
 /// The state of the second voice, which also shows a seed that only later voices use.

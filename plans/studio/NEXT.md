@@ -377,10 +377,6 @@ a format change and needs approval.
   reads it again. Studio does not yet show what a compiled Script computes.
 - **Optional dial work.** Other open-ended times (envelope and MSEG times,
   glide, delay) could join `PROGRESSIVE`.
-- **Structural live reload.** The arrangement plays on through every edit: settings
-  are exchanged in the running plan, and module, cable and note edits fade in a new plan,
-  which restarts the notes that sound. Carrying voices over was built and removed again, see
-  the [decisions](../../docs/decisions/README.md).
 - **Render budgets.** [Settings → Audio](settings-plan.md) controls Linux
   output device, sample rate and period. Exposing Core V2
   admission budgets (such as voice and `max_observation_taps` limits) remains

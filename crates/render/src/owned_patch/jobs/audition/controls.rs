@@ -1,4 +1,5 @@
 //! Live parameters.
+use super::super::expression::note_on;
 use super::*;
 
 /// Whether dials can move the sound while it plays.
@@ -14,11 +15,37 @@ impl Audition {
         self.settings.revision()
     }
 
-    /// Plays on with the settings of `next`. An error leaves the preview as it was. A dial
-    /// that is held must be sent again.
+    /// Plays on with the settings of `next`. An edit of modules or cables makes a new program,
+    /// which starts the held keys again. An error leaves the preview as it was. A dial that is
+    /// held must be sent again.
     pub fn change_settings(&mut self, next: &ProjectSnapshot) -> Result<(), JobError> {
-        let prepared = self.settings.prepare(next)?;
-        self.settings.play(&mut self.stream, prepared)
+        self.settings.admits(next)?;
+        let prepared = self.settings.prepare_graph(next);
+        prepared
+            .and_then(|prepared| self.settings.play(&mut self.stream, prepared))
+            .or_else(|_| self.rebuild(next))
+    }
+
+    fn rebuild(&mut self, after: &ProjectSnapshot) -> Result<(), JobError> {
+        let (instrument, rate, controls) = (self.instrument, self.rate, LiveControls::On);
+        let mut next =
+            Self::prepare_with_control_budget(after, instrument, None, rate, controls, HOST_BYTES)?;
+        next.key = self.key;
+        if self.held {
+            next.press_at(self.channel, self.velocity)?;
+            next.chorded = self.chorded;
+        }
+        for (&(channel, key), &velocity) in &self.chord {
+            next.waiting.push_back(note_on(channel, key, velocity));
+        }
+        next.handover = Some(Handover::between(&mut self.stream, &mut next.stream)?);
+        next.chord = std::mem::take(&mut self.chord);
+        next.version = self.version;
+        // Nobody waits for what became of the old keys.
+        (self.onset, self.release) = (None, None);
+        self.extras.clear();
+        *self = next;
+        Ok(())
     }
 
     pub fn live_warning(&self) -> Option<&str> {

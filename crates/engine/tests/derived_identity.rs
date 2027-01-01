@@ -97,11 +97,11 @@ fn roles_owner_kinds_and_send_targets_are_distinct_and_cross_namespace_sends_ref
             output: PortId::FIRST,
             track: Some(track),
         },
-        DerivedNodeRole::ModGridLfo {
+        DerivedNodeRole::ModGridModule {
             owner: node,
             track: None,
         },
-        DerivedNodeRole::ModGridLfo {
+        DerivedNodeRole::ModGridModule {
             owner: node,
             track: Some(track),
         },
@@ -162,7 +162,7 @@ fn roles_owner_kinds_and_send_targets_are_distinct_and_cross_namespace_sends_ref
         Err(DerivedIdentityError::CrossNamespaceTrack)
     );
     assert_eq!(
-        DerivedNodeIdentity::new(DerivedNodeRole::ModGridLfo {
+        DerivedNodeIdentity::new(DerivedNodeRole::ModGridModule {
             owner: node,
             track: Some(elsewhere),
         }),

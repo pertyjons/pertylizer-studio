@@ -10,12 +10,11 @@ use crate::{
             transfer::{SessionAudio, SessionControl, SessionSnapshot, SessionTransferLimits},
         },
     },
-    ir::{ExecutionScope, NodeId},
-    node::kernels::PreparedNode,
     plan::{CompiledPlan, NodeSlot},
     profile::HostProfile,
     quantities::{EventCount, PreparedBytes},
     schedule::AdmittedCompiledStream,
+    settings::lasting_states,
     time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime, StreamAnchor},
 };
 
@@ -66,51 +65,8 @@ pub(super) struct RunningReset {
     pub(super) stage: RunningStage,
     pub(super) faded: FrameCount,
     pub(super) scratch: Vec<f32>,
-    /// What this replacement may still use of its metadata allowance.
-    pub(super) spare: PreparedBytes,
-    /// LFOs of the outgoing plan and their successors, which take over their state at B.
-    /// `None` until the caller has named them.
-    pub(super) lfos: Option<Box<[(NodeSlot, NodeSlot)]>>,
-}
-
-/// The slot of a global LFO, and what it is prepared as.
-fn global_lfo(plan: &CompiledPlan, id: NodeId) -> Option<(NodeSlot, &PreparedNode)> {
-    let &(_, scope, slot) =
-        (plan.state_nodes().iter()).find(|(candidate, _, _)| *candidate == id)?;
-    let prepared = plan.prepared_for_node(slot)?;
-    (scope == ExecutionScope::Global && matches!(prepared, PreparedNode::Lfo { .. }))
-        .then_some((slot, prepared))
-}
-
-/// Whether the state of one LFO means the same in the other. Rate, depth, polarity and
-/// phase offset are applied where the state is read, so they may differ.
-fn lfo_state_carries(old: &PreparedNode, new: &PreparedNode) -> bool {
-    let (
-        PreparedNode::Lfo {
-            assignment_scope: old_scope,
-            waveform: old_waveform,
-            seed: old_seed,
-            synced_cycles_per_frame: old_sync,
-            sync_division: old_division,
-            ..
-        },
-        PreparedNode::Lfo {
-            assignment_scope,
-            waveform,
-            seed,
-            synced_cycles_per_frame,
-            sync_division,
-            ..
-        },
-    ) = (old, new)
-    else {
-        return false;
-    };
-    old_scope == assignment_scope
-        && old_waveform == waveform
-        && old_seed == seed
-        && old_sync == synced_cycles_per_frame
-        && old_division == sync_division
+    /// States of the outgoing plan and the ones that take them over at B.
+    pub(super) lasting: Vec<(NodeSlot, NodeSlot)>,
 }
 
 /// On error the complete unpublished pair ends, including its private credit ledger.
@@ -156,16 +112,18 @@ fn initialize_at(
     Ok(())
 }
 
-fn scratch_layout(
+fn scratch_samples(
     request: RunningReplacementRequest,
     controller_bytes: PreparedBytes,
-) -> Result<(usize, PreparedBytes), PlanReplacementError> {
+    lasting: &[(NodeSlot, NodeSlot)],
+) -> Result<usize, PlanReplacementError> {
     let samples = (QUANTUM_FRAMES as usize)
         .checked_mul(request.profile.capabilities().channel_layout().channels())
         .ok_or(PlanReplacementError::RunningBytes)?;
     let bytes = samples
         .checked_mul(size_of::<f32>())
         .and_then(|bytes| bytes.checked_add(size_of::<RunningReset>()))
+        .and_then(|bytes| bytes.checked_add(size_of_val(lasting)))
         .and_then(|bytes| u64::try_from(bytes).ok())
         .ok_or(PlanReplacementError::RunningBytes)?;
     // Envelope shells are charged by control.bytes; this payload is separate.
@@ -173,19 +131,14 @@ fn scratch_layout(
         .transfer
         .control_bytes
         .get()
-        .checked_sub(controller_bytes.get())
-        .ok_or(PlanReplacementError::RunningBytes)?;
-    let spare = allowance
-        .checked_sub(bytes)
-        .ok_or(PlanReplacementError::RunningBytes)?;
-    Ok((samples, PreparedBytes::measured(spare)))
+        .checked_sub(controller_bytes.get());
+    if allowance.is_none_or(|allowance| bytes > allowance) {
+        return Err(PlanReplacementError::RunningBytes);
+    }
+    Ok(samples)
 }
 
-fn prepare_scratch(
-    request: RunningReplacementRequest,
-    controller_bytes: PreparedBytes,
-) -> Result<(Vec<f32>, PreparedBytes), PlanReplacementError> {
-    let (samples, spare) = scratch_layout(request, controller_bytes)?;
+fn prepare_scratch(samples: usize) -> Result<Vec<f32>, PlanReplacementError> {
     let mut scratch = Vec::new();
     scratch
         .try_reserve_exact(samples)
@@ -194,7 +147,7 @@ fn prepare_scratch(
         return Err(PlanReplacementError::RunningBytes);
     }
     scratch.resize(samples, 0.0);
-    Ok((scratch, spare))
+    Ok(scratch)
 }
 
 fn boundary_anchor(
@@ -226,60 +179,6 @@ fn boundary_anchor(
 }
 
 impl SessionControl {
-    /// Let global LFOs of the playing plan run on through a prepared running reset.
-    ///
-    /// `pairs` holds the node of an LFO in the playing plan and the node of the same
-    /// authored LFO in the candidate. The caller owns that identity, since node ids are
-    /// local to a plan. An LFO whose shape, seed or sync changed starts fresh, as does one
-    /// that is not listed. Everything else is reset as before. The pairs are charged to the
-    /// metadata allowance of the replacement. The first
-    /// accepted list is final, also when none of its pairs carries.
-    ///
-    /// # Errors
-    /// Refuses a candidate that is not a waiting running reset of this session, a node that
-    /// is no global LFO of its plan, a successor that is listed twice, and a list that
-    /// exceeds the allowance.
-    pub fn carry_lfos(
-        &self,
-        candidate: &mut PreparedPlanReplacement,
-        pairs: &[(NodeId, NodeId)],
-    ) -> Result<(), PlanReplacementError> {
-        self.replacement_credit(candidate)?;
-        let reset = &mut candidate.running;
-        if candidate.outcome.is_some() || reset.stage != RunningStage::Ready || reset.lfos.is_some()
-        {
-            return Err(PlanReplacementError::State);
-        }
-        let successor = candidate.audio.renderer.plan();
-        let spare = usize::try_from(reset.spare.get()).unwrap_or(usize::MAX);
-        let most = spare / size_of::<(NodeSlot, NodeSlot)>();
-        if pairs.len() > most {
-            return Err(PlanReplacementError::RunningBytes);
-        }
-        let mut lfos = Vec::new();
-        lfos.try_reserve_exact(pairs.len())
-            .map_err(|_| PlanReplacementError::RunningAllocation)?;
-        if lfos.capacity() > most {
-            return Err(PlanReplacementError::RunningBytes);
-        }
-        for (at, &(old, new)) in pairs.iter().enumerate() {
-            let (Some((from, before)), Some((into, after))) = (
-                global_lfo(self.control.plan(), old),
-                global_lfo(successor, new),
-            ) else {
-                return Err(PlanReplacementError::Lfo);
-            };
-            if pairs.iter().take(at).any(|&(_, taken)| taken == new) {
-                return Err(PlanReplacementError::Lfo);
-            }
-            if lfo_state_carries(before, after) {
-                lfos.push((from, into));
-            }
-        }
-        reset.lfos = Some(lfos.into_boxed_slice());
-        Ok(())
-    }
-
     fn check_running_input(
         &self,
         plan: &CompiledPlan,
@@ -322,6 +221,7 @@ impl SessionControl {
     }
 
     /// Prepare a running edit off-thread: a fresh owner with its initial activation collected.
+    /// At the boundary it takes over the states outside the voices that serve both plans.
     /// The boundary chooser runs after pair preparation. A late publication
     /// must be collected/destroyed, never retimed in place.
     pub fn prepare_running_replacement(
@@ -370,7 +270,8 @@ impl SessionControl {
         if control.control.has_replacement_obligations() {
             return Err(PlanReplacementError::NoteObligations);
         }
-        let (scratch, spare) = prepare_scratch(request, control.bytes)?;
+        let lasting = lasting_states(self.control.plan(), control.control.plan());
+        let scratch = prepare_scratch(scratch_samples(request, control.bytes, &lasting)?)?;
         let boundary =
             choose_boundary(expected_anchor).ok_or(PlanReplacementError::RunningBoundary)?;
         let anchor = boundary_anchor(expected_anchor, boundary, self.acknowledged.clock)?;
@@ -394,8 +295,7 @@ impl SessionControl {
                 stage: RunningStage::Ready,
                 faded: FrameCount::new(0),
                 scratch,
-                spare,
-                lfos: None,
+                lasting,
             },
         });
         self.replacement = Some(id);
