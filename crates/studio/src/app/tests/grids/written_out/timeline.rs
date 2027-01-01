@@ -233,16 +233,17 @@ fn cases() -> Vec<Case> {
     ]
 }
 
+// Two full passes and two thirds of the third.
+const REPEATED: Stage<'static> = Stage {
+    clip: Clip::repeated(PERIOD, 480, 2 * PERIOD + 960),
+    tempo: &[],
+    blocks: 230,
+};
+
 #[test]
 fn every_pass_starts_its_grid_over() -> Checked {
-    // Two whole passes and two thirds of a third.
-    let stage = Stage {
-        clip: Clip::repeated(PERIOD, 480, 2 * PERIOD + 960),
-        tempo: &[],
-        blocks: 230,
-    };
     for (name, rack, source, pass) in cases() {
-        stage.plays(name, &rack, &source, &stage.clip.write_out(&pass))?;
+        REPEATED.plays(name, &rack, &source, &REPEATED.clip.write_out(&pass))?;
     }
     Ok(())
 }
@@ -313,12 +314,7 @@ fn a_probability_gate_repeats_its_choices_in_every_pass() -> Checked {
 #[test]
 fn script_draws_a_new_velocity_in_each_pass() -> Checked {
     let script = Rack::of([json!({"script":{"source":"out.vel = rand(0.25, 0.95)"}})]);
-    Stage {
-        clip: Clip::repeated(PERIOD, 480, 2 * PERIOD + 960),
-        tempo: &[],
-        blocks: 230,
-    }
-    .plays(
+    REPEATED.plays(
         "Script rand",
         &script,
         &RANDOM_SOURCE,
@@ -335,7 +331,7 @@ fn script_draws_a_new_velocity_in_each_pass() -> Checked {
 /// Everything that counts in ticks moves with the tempo.
 #[test]
 fn musical_steps_follow_the_tempo() -> Checked {
-    let clip = Clip::repeated(PERIOD, 480, 2 * PERIOD + 960);
+    let clip = REPEATED.clip;
     let step: &[Tempo] = &[(1000, 90., "step")];
     let ramp: &[Tempo] = &[(0, 120., "linear_period"), (2400, 60., "step")];
     for (kind, tempo, blocks) in [("step", step, 290), ("ramp", ramp, 385)] {
