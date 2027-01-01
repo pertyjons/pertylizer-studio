@@ -17,6 +17,14 @@ impl RowLane {
         Some(self.number(if self.stepped() { level.round() } else { level }))
     }
 
+    /// Include the preceding point when the first segment enters from above.
+    fn first_segment(&self, from: f64) -> usize {
+        self.lane
+            .points
+            .partition_point(|p| (p.at.as_u64() as f64) < from)
+            .saturating_sub(1)
+    }
+
     pub fn trace(&self, from: f64, to: f64) -> Vec<(f64, f32)> {
         let trace = if self.stepped() {
             shape::switches
@@ -25,9 +33,7 @@ impl RowLane {
         };
         // Keep both neighbours for segments crossing the viewport.
         let points = &self.lane.points;
-        let start = points
-            .partition_point(|p| (p.at.as_u64() as f64) < from)
-            .saturating_sub(1);
+        let start = self.first_segment(from);
         let end = points.partition_point(|p| p.at.as_u64() as f64 <= to);
         trace(&points[start..(end + 1).min(points.len())], from, to)
     }
@@ -39,9 +45,7 @@ impl RowLane {
         min_span: f64,
     ) -> impl Iterator<Item = (Handle, f64, f32)> + '_ {
         let points = &self.lane.points;
-        let first = points
-            .partition_point(|p| (p.at.as_u64() as f64) < from)
-            .saturating_sub(1);
+        let first = self.first_segment(from);
         points
             .iter()
             .enumerate()
@@ -70,14 +74,8 @@ impl RowLane {
             return Err("There is already a point at this time".into());
         };
         let curve = lane::shape_after(&points[..index], self.stepped());
-        points.insert(
-            index,
-            Knot {
-                at,
-                value: self.scale.value(level)?,
-                curve,
-            },
-        );
+        let value = self.scale.value(level)?;
+        points.insert(index, Knot { at, value, curve });
         self.save(&points)
     }
 
@@ -102,7 +100,7 @@ impl RowLane {
         let points = &mut preview.lane.points;
         match handle {
             Handle::Knot(i) => {
-                let origin = points.get(i).ok_or("Select the point again")?;
+                let origin = self.lane.points.get(i).ok_or("Select the point again")?;
                 let group = Group::from([i]);
                 let time = if ticks == 0. {
                     origin.at
@@ -110,11 +108,10 @@ impl RowLane {
                     let wanted = lane::snapped(origin.at.as_u64() as f64 + ticks, step);
                     lane::between(points, &group, i, wanted, step, self.end)
                 };
-                let level = shape::level(origin) + pull;
                 let point = &mut points[i];
                 point.at = time;
                 if pull != 0. {
-                    point.value = self.scale.value(level)?;
+                    point.value = self.scale.value(shape::level(origin) + pull)?;
                 }
             }
             Handle::Bend(_) if pull == 0. => {}

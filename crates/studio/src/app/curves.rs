@@ -6,7 +6,7 @@
 pub(super) mod bindings;
 mod clipboard;
 mod editor;
-pub(super) use editor::{BEND_SPAN, Handle};
+pub(super) use editor::{BEND_SPAN, Handle, SLIP};
 mod lane;
 mod notice;
 mod picked;

@@ -16,6 +16,8 @@ use std::rc::Rc;
 
 /// Space above and below the curve, so that a handle at either end stays whole.
 const INSET: f32 = 9.;
+/// A shorter move in pixels is a slip of the hand.
+pub(in crate::app) const SLIP: f32 = 3.;
 /// A narrower segment shows no handle for its bend.
 pub(in crate::app) const BEND_SPAN: f32 = 36.;
 

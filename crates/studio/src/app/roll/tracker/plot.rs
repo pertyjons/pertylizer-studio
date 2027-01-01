@@ -45,15 +45,12 @@ impl Grid {
         }
         let top = t.top(bar);
         // Grid ticks line up with the centres of their text rows.
-        let from = t.tick(top).as_u64() as f64 - t.spacing.as_u64() as f64 * 0.5;
+        let half_row = t.spacing.as_u64() as f64 * 0.5;
+        let from = t.tick(top).as_u64() as f64 - half_row;
         let end = bar.length.as_u64() as f64;
         let next = t.tick(top + t.rows.get()).as_u64() as f64;
         // Only the final page includes the boundary beyond the last row.
-        let to = if next >= end {
-            end
-        } else {
-            next - t.spacing.as_u64() as f64 * 0.5
-        };
+        let to = if next >= end { end } else { next - half_row };
         Some(Self {
             left: x + LABEL + INSET,
             width,
@@ -69,6 +66,10 @@ impl Grid {
 
     fn tick(self, y: f32) -> f64 {
         self.from + f64::from((y - ROW) / ROW) * self.step.as_u64() as f64
+    }
+
+    fn level(self, x: f32) -> f32 {
+        (x - self.left) / self.width
     }
 
     fn contains(self, at: Point) -> bool {
@@ -108,9 +109,7 @@ impl Grid {
             .into_iter()
             .map(|(tick, v)| Point::new(self.left + self.width * v, self.y(tick)))
             .collect::<Result<Vec<_>, _>>()?;
-        if line.len() > 1
-            && let (Some(first), Some(last)) = (line.first(), line.last())
-        {
+        if let [first, .., last] = line.as_slice() {
             let mut path = PathBuilder::new().move_to(Point::new(self.left, first.y())?);
             for &at in &line {
                 path = path.line_to(at);
@@ -150,12 +149,12 @@ impl Tracker {
         self.plot.drag.is_some()
     }
 
+    fn pull_in(&self, slot: usize) -> Option<&Pull> {
+        self.plot.drag.as_ref().filter(|drag| drag.slot == slot)
+    }
+
     pub(super) fn plotted<'a>(&'a self, slot: usize, lane: &'a RowLane) -> &'a RowLane {
-        self.plot
-            .drag
-            .as_ref()
-            .filter(|d| d.slot == slot)
-            .map_or(lane, |d| &d.preview)
+        self.pull_in(slot).map_or(lane, |drag| &drag.preview)
     }
 
     pub(super) fn label(&self, bar: &Bar, x: f32, width: f32, y: f32) -> (f32, Option<f64>) {
@@ -177,12 +176,7 @@ impl Tracker {
                 continue;
             };
             let hover = self.plot.hover.filter(|at| grid.contains(*at));
-            let held = self
-                .plot
-                .drag
-                .as_ref()
-                .filter(|d| d.slot == slot)
-                .map(|d| d.handle);
+            let held = self.pull_in(slot).map(|drag| drag.handle);
             let area = Rect::new(x + LABEL, ROW, w - LABEL, grid.y(grid.to) - ROW)?;
             p.with_clip(area, |p| {
                 grid.draw(p, self.plotted(slot, lane), hover, held)

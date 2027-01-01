@@ -1,5 +1,30 @@
 use super::*;
-use crate::document::Error;
+use crate::{app::curves::SLIP, document::Error};
+
+impl Pull {
+    fn update(&mut self, lane: &RowLane, at: Point) -> Result<(), RuntimeError> {
+        let grid = self.grid;
+        let dx = at.x() - self.start.x();
+        let dy = at.y() - self.start.y();
+        // Ignore small slips on the other axis while moving a point.
+        let ticks = if dy.abs() < SLIP {
+            0.
+        } else {
+            grid.tick(at.y()) - grid.tick(self.start.y())
+        };
+        let pull = if dx.abs() < SLIP {
+            0.
+        } else if lane.stepped() {
+            grid.level(at.x()) - grid.level(self.start.x()).round()
+        } else {
+            dx / grid.width * if self.fine { 0.1 } else { 1. }
+        };
+        self.preview = lane
+            .preview(self.handle, ticks, grid.step, pull)
+            .map_err(pert_ui::ApplicationError::from)?;
+        Ok(())
+    }
+}
 
 impl Roll {
     fn plot_edit(&self, edit: Result<Option<Op>, Error>) -> Result<(), RuntimeError> {
@@ -32,25 +57,7 @@ impl Roll {
             }
             t.plot.hover = Some(at);
             let lane = &t.automation.lanes[drag.slot];
-            let grid = drag.grid;
-            let dx = at.x() - drag.start.x();
-            let dy = at.y() - drag.start.y();
-            let ticks = if dy.abs() < 3. {
-                0.
-            } else {
-                grid.tick(at.y()) - grid.tick(drag.start.y())
-            };
-            let pull = if dx.abs() < 3. {
-                0.
-            } else if lane.stepped() {
-                (at.x() - grid.left) / grid.width
-                    - ((drag.start.x() - grid.left) / grid.width).round()
-            } else {
-                dx / grid.width * if drag.fine { 0.1 } else { 1. }
-            };
-            drag.preview = lane
-                .preview(drag.handle, ticks, grid.step, pull)
-                .map_err(pert_ui::ApplicationError::from)?;
+            drag.update(lane, at)?;
             if kind == PointerKind::Release(PointerButton::Primary) {
                 cx.release_pointer();
                 let edit = lane.finish(&drag.preview);
@@ -112,11 +119,7 @@ impl Roll {
             });
         } else if !fine && t.plot.clicks.press_event(cx, event) == Some(2) {
             t.plot.clicks.reset();
-            let edit = lane.add_point(
-                grid.tick(at.y()),
-                grid.step,
-                (at.x() - grid.left) / grid.width,
-            );
+            let edit = lane.add_point(grid.tick(at.y()), grid.step, grid.level(at.x()));
             self.plot_edit(edit)?;
             return Ok(true);
         }

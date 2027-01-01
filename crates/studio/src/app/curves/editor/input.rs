@@ -2,9 +2,6 @@
 use super::*;
 use crate::app::curves::lane::{between, shape_after, shifted, snapped};
 
-/// A shorter move, in pixels, is a slip of the hand.
-const SLIP: f32 = 3.;
-
 impl Editor {
     pub(super) fn pointer_gesture(
         &mut self,
