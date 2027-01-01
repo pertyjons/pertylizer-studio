@@ -78,6 +78,8 @@ impl Reader {
         self,
         stop: &AtomicBool,
         events: &pert_ui::UiSender<Note>,
+        destination: &Destination,
+        monitor: &mut monitor::Monitor,
     ) -> Result<(), String> {
         let mut input = self.seq.input();
         let mut counts = Counts::default();
@@ -107,10 +109,16 @@ impl Reader {
             if event.get_source() != self.route.sender {
                 continue;
             }
-            if let Some(note) = decode(&event, &mut counts) {
+            if let Some(mut note) = decode(&event, &mut counts) {
+                note.monitored = monitor.deliver(destination, note.input)?;
+                if matches!(note.input, Message::Control(..)) {
+                    continue;
+                }
+                let monitored = note.monitored.is_some();
                 match events.send(note) {
                     Ok(()) => {}
                     Err(pert_ui::SendError::Closed(_)) => break,
+                    Err(pert_ui::SendError::Full(_)) if monitored => continue,
                     Err(pert_ui::SendError::Full(_)) => return Err("MIDI input full".into()),
                 }
             }
@@ -121,6 +129,21 @@ impl Reader {
 
 fn decode(event: &Event<'_>, counts: &mut Counts) -> Option<Note> {
     let status = match event.get_type() {
+        EventType::Controller
+        | EventType::Pitchbend
+        | EventType::Chanpress
+        | EventType::Keypress => {
+            let Some(input) = control(event) else {
+                counts.invalid = counts.invalid.saturating_add(1);
+                return None;
+            };
+            return Some(Note {
+                monitored: None,
+                input,
+                at: Instant::now(),
+                counts: *counts,
+            });
+        }
         EventType::Noteon => 0x90,
         EventType::Noteoff => 0x80,
         _ => {
@@ -133,7 +156,8 @@ fn decode(event: &Event<'_>, counts: &mut Counts) -> Option<Note> {
         && let Ok(input) = Midi1Input::from_bytes([status | data.channel, data.note, data.velocity])
     {
         return Some(Note {
-            input,
+            monitored: None,
+            input: Message::Key(input),
             at: std::time::Instant::now(),
             counts: *counts,
         });
@@ -144,3 +168,47 @@ fn decode(event: &Event<'_>, counts: &mut Counts) -> Option<Note> {
 
 #[cfg(test)]
 mod tests;
+
+fn control(event: &Event<'_>) -> Option<Message> {
+    let (channel, status, data1, data2) = if event.get_type() == EventType::Keypress {
+        let d = event.get_data::<EvNote>()?;
+        (d.channel, 0xa0, d.note, d.velocity)
+    } else {
+        let d = event.get_data::<alsa::seq::EvCtrl>()?;
+        match event.get_type() {
+            EventType::Controller => (
+                d.channel,
+                0xb0,
+                u8::try_from(d.param).ok()?,
+                u8::try_from(d.value).ok()?,
+            ),
+            EventType::Chanpress => (d.channel, 0xd0, u8::try_from(d.value).ok()?, 0),
+            EventType::Pitchbend => {
+                let raw = d.value.checked_add(8192)?;
+                (
+                    d.channel,
+                    0xe0,
+                    u8::try_from(raw & 127).ok()?,
+                    u8::try_from(raw >> 7).ok()?,
+                )
+            }
+            _ => return None,
+        }
+    };
+    if data1 > 127 || data2 > 127 {
+        return None;
+    }
+    let ch = MidiChannel::from_zero_based(channel).ok()?;
+    let event = if status == 0xb0 && data1 == 64 {
+        CaptureSourceEvent::SustainPedal {
+            pressed: data2 >= 64,
+        }
+    } else {
+        CaptureSourceEvent::UnsupportedMidi {
+            status: status | channel,
+            data1,
+            data2,
+        }
+    };
+    Some(Message::Control(ch, event))
+}

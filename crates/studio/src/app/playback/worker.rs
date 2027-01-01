@@ -401,6 +401,10 @@ fn render(
                         plan.release_keys()?;
                     }
                     // A first key is never recorded.
+                    #[cfg(any(test, target_os = "linux"))]
+                    sequence::Step::Control(..) | sequence::Step::MidiLost => {
+                        return Err(JobError::State);
+                    }
                     sequence::Step::Stop => {}
                 }
             }

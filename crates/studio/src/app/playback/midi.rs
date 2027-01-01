@@ -1,5 +1,7 @@
 //! One ALSA input for this Studio session. Each connection owns its mailboxes.
 mod linux;
+mod monitor;
+pub(super) use monitor::Destination;
 mod route;
 use super::*;
 use crate::app::Session;
@@ -13,8 +15,18 @@ struct Counts {
     invalid: u64,
 }
 
+use perty_core::midi::MidiChannel;
+use perty_render::owned_patch::jobs::CaptureSourceEvent;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Message {
+    Key(Midi1Input),
+    Control(MidiChannel, CaptureSourceEvent),
+}
+
 struct Note {
-    input: Midi1Input,
+    monitored: Option<&'static str>,
+    input: Message,
     at: Instant,
     counts: Counts,
 }
@@ -84,22 +96,33 @@ impl Midi {
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = stop.clone();
         let owner = Rc::downgrade(self);
+        let session = Rc::new(session);
+        let destination = session()?.audition.coordinator.midi.clone();
         let notes = ui.mailbox(Capacity::new(128)?, move |_, note: Note| {
             if !stopped.load(Ordering::Acquire)
                 && let Some(midi) = owner.upgrade()
             {
                 let current = session()?;
+                if let Some(report) = note.monitored {
+                    return midi.activity.set(report.into());
+                }
                 if note.at.elapsed() > std::time::Duration::from_secs(1) {
+                    current.audition.midi_lost();
                     return midi.disconnect("MIDI delivery stalled · Reconnect".into());
                 }
-                let message = midi.held.borrow_mut().play(&current, note.input)?;
+                let input = match note.input {
+                    Message::Key(input) => input,
+                    Message::Control(..) => return Ok(()),
+                };
+                let message = midi.held.borrow_mut().play(&current, input)?;
                 let Some(message) = message else {
+                    current.audition.midi_lost();
                     return midi.disconnect("MIDI key capacity exceeded · Reconnect".into());
                 };
                 let counts = note.counts;
                 midi.activity.set(format!(
                     "Ch {} · {message} · {} ignored · {} invalid",
-                    note.input.channel().as_u8(),
+                    input.channel().as_u8(),
                     counts.unsupported,
                     counts.invalid
                 ))?;
@@ -123,10 +146,17 @@ impl Midi {
         let events = notes.sender();
         let failure = fault.sender();
         let cancelled = stop.clone();
+        let (activate, ready) = mpsc::channel();
         let worker = std::thread::Builder::new()
             .name("studio-midi".into())
             .spawn(move || {
-                if let Err(reason) = reader.run(&cancelled, &events) {
+                // Only one reader may deliver to the loop, including during port changes.
+                if ready.recv().is_err() {
+                    return;
+                }
+                let mut monitor = monitor::Monitor::default();
+                if let Err(reason) = reader.run(&cancelled, &events, &destination, &mut monitor) {
+                    monitor.lost(&destination);
                     cancelled.store(true, Ordering::Release);
                     // Only one error per connection. A closed mailbox belongs to a retired input.
                     match failure.send(reason) {
@@ -134,6 +164,7 @@ impl Midi {
                         | Err(pert_ui::SendError::Closed(_) | pert_ui::SendError::Full(_)) => {}
                     }
                 }
+                monitor.reset(&destination);
             })
             .map_err(pert_ui::ApplicationError::new)?;
         let connection = Connection {
@@ -142,7 +173,13 @@ impl Midi {
             _notes: notes,
             _fault: fault,
         };
-        self.disconnect(format!("Connected · {}", port.label))?;
+        if let Err(error) = self.disconnect(format!("Connected · {}", port.label)) {
+            drop(activate);
+            return Err(error);
+        }
+        if activate.send(()).is_err() {
+            return self.status.set("MIDI reader could not start".into());
+        }
         self.connection.replace(Some(connection));
         Ok(())
     }

@@ -31,3 +31,9 @@ count-in, recording starts at a loop start at least three beats ahead. A key mor
 late, or an overflow of the queue of 128 keys, ends the recording, and the
 take counts as incomplete. The loop goes on
 after recording stops.
+
+On Linux the connected MIDI input follows the loop instrument. Its channel
+filter is fixed when Record is armed. The input worker samples consumed
+frames when it queues keys, just as the UI does. Simultaneous physical
+presses use separate recording sources, even at the same pitch. Losing
+the port stops capture before its open keys are released. The loop continues.

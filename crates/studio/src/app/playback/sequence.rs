@@ -55,6 +55,8 @@ struct Waiting {
 pub(super) struct Sequence {
     id: PatternId,
     monitor: Keys,
+    #[cfg(target_os = "linux")]
+    pub frozen_channel: Mutex<Option<perty_project::document::MidiChannelSelection>>,
     pub played: Played,
     seek: Mutex<Option<perty_project::notes::ClipTick>>,
     next: Mutex<Next>,
@@ -75,6 +77,8 @@ impl Sequence {
         Self {
             id: bar.id,
             monitor: Default::default(),
+            #[cfg(target_os = "linux")]
+            frozen_channel: Default::default(),
             played: Played::default(),
             seek: Default::default(),
             next: Mutex::new(Next {
@@ -134,7 +138,7 @@ impl Sequence {
     }
     /// Begins a take, with what waited before it. Those steps do not belong to the take.
     /// A seek that still waits comes first, since a take drops it.
-    pub fn take_arm(&self) -> Result<Option<(Arm, Vec<Step>)>, JobError> {
+    pub fn take_arm(&self) -> Result<Option<(Arm, Vec<Step>, bool)>, JobError> {
         let mut queue = self.monitor.0.lock().map_err(|_| JobError::Poisoned)?;
         let mut waiting = self.arm.lock().map_err(|_| JobError::Poisoned)?;
         // Read under the lock of the request, so a seek made before it is always seen.
@@ -143,7 +147,7 @@ impl Sequence {
         }
         Ok(waiting.arm.take().map(|arm| {
             queue.recording = true;
-            (*arm, std::mem::take(&mut queue.steps))
+            (*arm, std::mem::take(&mut queue.steps), queue.sustain)
         }))
     }
 
@@ -249,8 +253,24 @@ const MONITOR_CAPACITY: usize = 128;
 /// Why a take ends when it has recorded its last pass.
 pub(super) const PASSES_USED: &str = "All passes are used. Recording stopped";
 
+/// One concurrent physical press. Reuse its slot only after key-up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[must_use]
+pub(super) struct MidiSlot(u8);
+
+#[cfg(any(test, target_os = "linux"))]
+impl MidiSlot {
+    pub fn available(mut used: impl FnMut(Self) -> bool) -> Option<Self> {
+        (0..=u8::MAX)
+            .take(MONITOR_CAPACITY)
+            .map(Self)
+            .find(|slot| !used(*slot))
+    }
+}
+
 /// One key press, or a release when there is no velocity.
 pub(super) struct Input {
+    pub lane: Option<MidiSlot>,
     pub key: MidiNote,
     pub velocity: Option<NoteVelocity>,
     /// The loop frames played when the key arrived, if a loop was sounding.
@@ -264,6 +284,13 @@ pub(super) enum Step {
     ReleaseAll(Option<FrameCount>),
     /// Keys were lost, so every key is released. With the time of the first of them.
     Overflow(Option<FrameCount>),
+    #[cfg(any(test, target_os = "linux"))]
+    Control(
+        perty_render::owned_patch::jobs::CaptureSourceEvent,
+        Option<FrameCount>,
+    ),
+    #[cfg(any(test, target_os = "linux"))]
+    MidiLost,
     /// The recording ends here.
     Stop,
 }
@@ -273,6 +300,7 @@ struct Queue {
     steps: Vec<Step>,
     /// A take has begun and no stop has been asked for.
     recording: bool,
+    sustain: bool,
 }
 
 /// Keys played beside a loop or a first key, on their way to the worker.
@@ -292,16 +320,18 @@ impl Keys {
         let steps = &mut self.queue().steps;
         let event = event();
         let open = after_stop(steps);
-        if matches!(steps.get(open), Some(Step::Overflow(_))) {
+        if matches!(steps.last(), Some(Step::Overflow(_))) {
             return;
         }
         if steps.len() - open >= MONITOR_CAPACITY {
             let first = steps[open..].iter().find_map(|step| match step {
                 Step::Key(key) => key.at,
                 Step::ReleaseAll(at) => *at,
-                Step::Overflow(_) | Step::Stop => None,
+                #[cfg(any(test, target_os = "linux"))]
+                Step::Control(_, at) => *at,
+                _ => None,
             });
-            steps.truncate(open);
+            retain_controls(steps, open);
             steps.push(Step::Overflow(first.or(event.at)));
         } else {
             steps.push(Step::Key(event));
@@ -315,11 +345,16 @@ impl Keys {
         let recording = queue.recording;
         let steps = &mut queue.steps;
         let open = after_stop(steps);
-        if matches!(steps.get(open), Some(Step::Overflow(_))) {
+        if matches!(steps.last(), Some(Step::Overflow(_))) {
             return;
         }
         if !recording {
-            steps.truncate(open);
+            let mut index = 0;
+            steps.retain(|step| {
+                let keep = index < open || matches!(step, Step::Key(Input { lane: Some(_), .. }));
+                index += 1;
+                keep
+            });
         }
         if !matches!(steps.last(), Some(Step::ReleaseAll(_))) {
             steps.push(Step::ReleaseAll(at));
@@ -346,11 +381,30 @@ impl Keys {
     }
 }
 
+fn retain_controls(steps: &mut Vec<Step>, open: usize) {
+    #[cfg(any(test, target_os = "linux"))]
+    {
+        let mut index = 0;
+        steps.retain(|step| {
+            let keep = index < open || matches!(step, Step::Control(..));
+            index += 1;
+            keep
+        });
+    }
+    #[cfg(not(any(test, target_os = "linux")))]
+    steps.truncate(open);
+}
+
 /// Where the steps after a stop begin. What the stop has closed off is safe from them.
 fn after_stop(steps: &[Step]) -> usize {
     steps
         .iter()
-        .rposition(|step| matches!(step, Step::Stop))
+        .rposition(|step| match step {
+            Step::Stop => true,
+            #[cfg(any(test, target_os = "linux"))]
+            Step::MidiLost => true,
+            _ => false,
+        })
         .map_or(0, |stop| stop + 1)
 }
 
@@ -362,10 +416,60 @@ impl Sequence {
         device: Option<&super::output::Gate>,
     ) {
         self.monitor.push(|| Input {
+            lane: None,
             key,
             velocity,
             at: self.played.now(device),
         });
+    }
+
+    #[cfg(any(test, target_os = "linux"))]
+    pub fn midi(
+        &self,
+        lane: MidiSlot,
+        key: MidiNote,
+        velocity: Option<NoteVelocity>,
+        device: Option<&super::output::Gate>,
+    ) {
+        self.monitor.push(|| Input {
+            lane: Some(lane),
+            key,
+            velocity,
+            at: self.played.now(device),
+        });
+    }
+    #[cfg(any(test, target_os = "linux"))]
+    pub fn controller(
+        &self,
+        event: perty_render::owned_patch::jobs::CaptureSourceEvent,
+        device: Option<&super::output::Gate>,
+    ) {
+        let mut queue = self.monitor.queue();
+        if let perty_render::owned_patch::jobs::CaptureSourceEvent::SustainPedal { pressed } = event
+        {
+            queue.sustain = pressed;
+        }
+        if !queue.recording || matches!(queue.steps.last(), Some(Step::Overflow(_))) {
+            return;
+        }
+        let open = after_stop(&queue.steps);
+        let at = self.played.now(device);
+        let full = queue.steps.len() - open >= MONITOR_CAPACITY;
+        if full {
+            retain_controls(&mut queue.steps, open);
+        }
+        queue.steps.push(Step::Control(event, at));
+        if full {
+            queue.steps.push(Step::Overflow(at));
+        }
+    }
+    #[cfg(any(test, target_os = "linux"))]
+    pub fn midi_lost(&self) {
+        self.withdraw("MIDI input lost before recording", false);
+        let mut queue = self.monitor.queue();
+        if std::mem::take(&mut queue.recording) {
+            queue.steps.push(Step::MidiLost);
+        }
     }
 
     pub fn release_keys(&self, device: Option<&super::output::Gate>) {
@@ -489,7 +593,7 @@ pub(super) struct Cursor {
     keys: input::Placement,
     /// Keys that are down, whether or not they have a place in the loop.
     /// With the time of the press, where it is known.
-    down: BTreeMap<MidiNote, Option<FrameCount>>,
+    down: BTreeMap<(Option<MidiSlot>, MidiNote), Option<FrameCount>>,
     layer: Option<Layer>,
     /// The next notes take the place of the layer.
     adopting: bool,
@@ -603,12 +707,12 @@ impl Cursor {
         // Place the key first. A silent key was still played.
         self.keys.place(plan.clock(), event);
         if event.velocity.is_some() {
-            self.down.insert(event.key, event.at);
+            self.down.insert((event.lane, event.key), event.at);
         } else {
-            self.down.remove(&event.key);
+            self.down.remove(&(event.lane, event.key));
         }
         let result = if let Some(active) = &mut self.recording {
-            let (sounded, end) = active.key(plan, event.key, event.velocity, event.at)?;
+            let (sounded, end) = active.key(plan, event)?;
             if let Some(reason) = end {
                 self.finish(source, plan, reason)?;
             }
@@ -752,14 +856,14 @@ impl Cursor {
         if !plan.clock().hears_latest_segment() {
             return Ok(());
         }
-        if let Some((arm, before)) = source.take_arm()? {
+        if let Some((arm, before, sustain)) = source.take_arm()? {
             self.steps(source, before, plan)?;
             self.recording = Active::start(
                 arm,
                 plan,
                 &self.installed,
                 source.id(),
-                self.down.keys().copied().collect(),
+                (self.down.keys().copied().collect(), sustain),
                 || source.monitor.recording_ended(),
             );
         }
@@ -776,6 +880,7 @@ impl Cursor {
             .iter()
             .rposition(|step| matches!(step, Step::ReleaseAll(_) | Step::Overflow(_)))
             .unwrap_or(0);
+        let reset_all = matches!(steps.get(released), Some(Step::Overflow(_)));
         for (index, step) in steps.into_iter().enumerate() {
             if let Step::Key(Input {
                 velocity: Some(_),
@@ -787,7 +892,10 @@ impl Cursor {
                 self.end_passes_before(source, plan, *at)?;
                 // The take can end while its keys wait. A press that is released again
                 // already is then for nobody, and a one-shot sound would not stop with the key.
-                if index < released && self.recording.is_none() {
+                if index < released
+                    && self.recording.is_none()
+                    && (matches!(&step, Step::Key(Input { lane: None, .. })) || reset_all)
+                {
                     continue;
                 }
             }
@@ -810,7 +918,7 @@ impl Cursor {
     ) -> Result<(), JobError> {
         match step {
             Step::Key(event) => self.key(source, plan, &event),
-            Step::ReleaseAll(at) => self.release_all(source, plan, at),
+            Step::ReleaseAll(at) => self.release_all(source, plan, at, false),
             Step::Overflow(first) => {
                 self.end_passes_before(source, plan, first)?;
                 // Before the releases, which must not end the take as complete.
@@ -820,7 +928,25 @@ impl Cursor {
                 }
                 self.warnings
                     .insert("Monitor input full · released all keys");
-                self.release_all(source, plan, None)
+                self.release_all(source, plan, None, true)
+            }
+            #[cfg(any(test, target_os = "linux"))]
+            Step::Control(event, at) => {
+                self.end_passes_before(source, plan, at)?;
+                if let Some(active) = &mut self.recording
+                    && active.control(plan, event, at)?
+                {
+                    self.warnings.insert("Controller data blocks Apply");
+                }
+                Ok(())
+            }
+            #[cfg(any(test, target_os = "linux"))]
+            Step::MidiLost => {
+                if let Some(active) = &mut self.recording {
+                    active.lost_input();
+                    self.finish(source, plan, "MIDI input lost. Recording stopped")?;
+                }
+                Ok(())
             }
             Step::Stop => self.finish(source, plan, ""),
         }
@@ -846,10 +972,18 @@ impl Cursor {
         source: &Sequence,
         plan: &mut PatternLoopPlayback,
         at: Option<FrameCount>,
+        panic_all: bool,
     ) -> Result<(), JobError> {
-        self.keys.end(plan.clock())?;
-        for (key, pressed) in std::mem::take(&mut self.down) {
+        if panic_all {
+            self.keys.end(plan.clock())?;
+        }
+        for ((lane, key), pressed) in std::mem::take(&mut self.down) {
+            if !panic_all && lane.is_some() {
+                self.down.insert((lane, key), pressed);
+                continue;
+            }
             let release = Input {
+                lane,
                 key,
                 velocity: None,
                 // The clock here can be behind the press, or ahead of the same key played
@@ -858,7 +992,9 @@ impl Cursor {
             };
             self.key(source, plan, &release)?;
         }
-        plan.monitor_panic()?;
+        if self.down.is_empty() {
+            plan.monitor_panic()?;
+        }
         Ok(())
     }
 

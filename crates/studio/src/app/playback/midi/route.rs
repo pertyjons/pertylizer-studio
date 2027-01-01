@@ -28,27 +28,22 @@ impl Held {
         if press.stopped() || press.released() {
             return;
         }
-        match &press.source {
-            Source::Pattern(_, _, sequence) => {
-                sequence.monitor(down.key, None, press.output.as_deref())
+        if let Source::Key(_, _, Some(_)) = &press.source {
+            let mut others = self
+                .0
+                .iter()
+                .filter(|d| d.target.ptr_eq(&down.target))
+                .peekable();
+            if others.peek().is_none() {
+                press.release.store(true, Ordering::Release);
+            } else if !others.any(|d| d.key == down.key) {
+                press.keys.push(|| sequence::Input {
+                    lane: None,
+                    key: down.key,
+                    velocity: None,
+                    at: None,
+                });
             }
-            Source::Key(_, _, Some(_)) => {
-                let mut others = self
-                    .0
-                    .iter()
-                    .filter(|d| d.target.ptr_eq(&down.target))
-                    .peekable();
-                if others.peek().is_none() {
-                    press.release.store(true, Ordering::Release);
-                } else if !others.any(|d| d.key == down.key) {
-                    press.keys.push(|| sequence::Input {
-                        key: down.key,
-                        velocity: None,
-                        at: None,
-                    });
-                }
-            }
-            _ => {}
         }
     }
 
@@ -81,7 +76,7 @@ impl Held {
                 !p.released() && !p.stopped() && !matches!(p.source, Source::MapKey(..))
             });
         let target = match current.as_deref().map(|p| &p.source) {
-            Some(Source::Pattern(id, ..)) => Some(*id),
+            Some(Source::Pattern(..)) => return Ok(Some("Loop changed".into())),
             Some(Source::Arrangement { .. }) => return Ok(Some("Arrangement playing".into())),
             Some(Source::Key(_, _, Some(_))) | None => session.instruments.target().get()?,
             _ => return Ok(Some("Another preview is active".into())),
@@ -107,11 +102,11 @@ impl Held {
             return Ok(None);
         }
         self.0.push(Down {
-            key,
             channel,
+            key,
             target: Default::default(),
         });
-        if !player.audio().get()? {
+        if !player.audio().get()? && !player.taking() {
             return Ok(Some("Audio output off".into()));
         }
         let Ok(value) = UnitValue::try_from(velocity.as_f32()) else {
@@ -121,17 +116,12 @@ impl Held {
         let reason = player.refusal(id, key);
         if let Some(press) = current.as_ref() {
             match &press.source {
-                Source::Pattern(_, _, sequence) => {
-                    if player.taking() {
-                        return Ok(Some("MIDI recording unavailable".into()));
-                    }
-                    sequence.monitor(key, Some(velocity), press.output.as_deref());
-                }
                 Source::Key(active, _, Some(_)) if *active == id => {
                     if let Some(reason) = reason {
                         return Ok(Some(reason));
                     }
                     press.keys.push(|| sequence::Input {
+                        lane: None,
                         key,
                         velocity: Some(velocity),
                         at: None,

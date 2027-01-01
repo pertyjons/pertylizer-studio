@@ -93,6 +93,7 @@ impl Controller {
             && (velocity.is_some() || !press.latch)
         {
             press.keys.push(|| sequence::Input {
+                lane: None,
                 key: note,
                 velocity,
                 at: None,
@@ -268,6 +269,8 @@ impl Controller {
         }) {
             Ok(()) => {
                 accepted = true;
+                #[cfg(target_os = "linux")]
+                self.coordinator.midi.update(&press, &running_snapshot);
                 if replacing_preview {
                     // The single worker retires the old stream before opening
                     // the next request, which has its own output gate.

@@ -875,3 +875,134 @@ fn applied_notes_may_overlap_at_one_pitch_without_hanging() -> Result<(), Error>
     assert!((loudest(&played) - loudest(&expected)).abs() < 0.1 * loudest(&expected));
     Ok(())
 }
+
+#[test]
+fn midi_and_ui_unisons_keep_independent_lengths() -> Result<(), Error> {
+    let mut bench = Bench::new(DeviceSampleRate::DVD_QUALITY, 120., 256, TAKE_NOTES, false)?;
+    let a = MidiSlot::available(|_| false).ok_or("first slot")?;
+    let b = MidiSlot::available(|s| s == a).ok_or("second slot")?;
+    let key = MidiNote::C4;
+    let soft = NoteVelocity::new(UnitValue::try_from(0.25)?);
+    for (tick, lane, velocity) in [
+        (240, None, Some(soft)),
+        (480, Some(a), Some(soft)),
+        (720, Some(b), Some(soft)),
+        (960, Some(b), None),
+        (1200, None, None),
+        (1440, Some(a), None),
+    ] {
+        bench.hear(bench.frame(tick)?)?;
+        if let Some(slot) = lane {
+            bench.sequence.midi(slot, key, velocity, None);
+        } else {
+            bench.sequence.monitor(key, velocity, None);
+        }
+    }
+    assert!(!bench.end()?);
+    let mut notes: Vec<_> = bench
+        .projection()?
+        .segments
+        .iter()
+        .map(|s| (s.start.as_u64(), s.end.as_u64()))
+        .collect();
+    notes.sort_unstable();
+    assert_eq!(notes, [(240, 1200), (480, 1440), (720, 960)]);
+    Ok(())
+}
+
+#[test]
+fn midi_loss_seals_open_notes_and_preserves_a_controller_refusal() -> Result<(), Error> {
+    let mut bench = Bench::new(DeviceSampleRate::DVD_QUALITY, 120., 256, TAKE_NOTES, false)?;
+    bench.hear(bench.frame(240)?)?;
+    let slot = MidiSlot::available(|_| false).ok_or("slot")?;
+    bench.sequence.midi(
+        slot,
+        MidiNote::C4,
+        Some(NoteVelocity::new(UnitValue::MAX)),
+        None,
+    );
+    bench
+        .sequence
+        .controller(CaptureSourceEvent::SustainPedal { pressed: true }, None);
+    bench.hear(bench.frame(720)?)?;
+    bench.sequence.midi_lost();
+    assert!(bench.end()?);
+    let projection = bench.projection()?;
+    assert!(projection.controllers);
+    assert_eq!(projection.segments.len(), 1);
+    assert_eq!(projection.segments[0].end.as_u64(), 720);
+    assert!(bench.plan.is_playing());
+    Ok(())
+}
+
+#[test]
+fn midi_pedal_edges_do_not_merge_and_focus_loss_only_releases_ui_keys() -> Result<(), Error> {
+    let mut bench = Bench::new(DeviceSampleRate::DVD_QUALITY, 120., 256, TAKE_NOTES, false)?;
+    let slot = MidiSlot::available(|_| false).ok_or("slot")?;
+    bench.hear(bench.frame(240)?)?;
+    bench.sequence.midi(
+        slot,
+        MidiNote::C4,
+        Some(NoteVelocity::new(UnitValue::MAX)),
+        None,
+    );
+    bench.key(72, true)?;
+    bench.hear(bench.frame(480)?)?;
+    bench.sequence.release_keys(None);
+    for pressed in [false, true, false] {
+        bench
+            .sequence
+            .controller(CaptureSourceEvent::SustainPedal { pressed }, None);
+    }
+    bench.hear(bench.frame(960)?)?;
+    bench.sequence.midi(slot, MidiNote::C4, None, None);
+    assert!(!bench.end()?);
+    let take = bench.projection()?;
+    assert!(take.controllers);
+    assert_eq!(
+        take.segments
+            .iter()
+            .find(|s| s.pitch == MidiNote::C4)
+            .ok_or("MIDI")?
+            .end
+            .as_u64(),
+        960
+    );
+    assert_eq!(
+        take.segments
+            .iter()
+            .find(|s| s.pitch.as_u8() == 72)
+            .ok_or("UI")?
+            .end
+            .as_u64(),
+        480
+    );
+    Ok(())
+}
+
+#[test]
+fn midi_pedal_already_down_at_arm_blocks_apply() -> Result<(), Error> {
+    let mut bench = Bench::new(DeviceSampleRate::DVD_QUALITY, 120., 256, TAKE_NOTES, false)?;
+    bench.cursor.finish(&bench.sequence, &mut bench.plan, "")?;
+    bench
+        .sequence
+        .controller(CaptureSourceEvent::SustainPedal { pressed: true }, None);
+    let (source, handoff) = handoff(bench._done.sender());
+    bench.source = source;
+    bench.sequence.arm(Arm {
+        count_in: false,
+        max_notes: TAKE_NOTES,
+        handoff,
+    })?;
+    bench.cursor.begin(&bench.sequence, &mut bench.plan)?;
+    bench.hear(bench.frame(240)?)?;
+    bench.key(72, true)?;
+    bench
+        .sequence
+        .controller(CaptureSourceEvent::SustainPedal { pressed: false }, None);
+    bench.hear(bench.frame(480)?)?;
+    bench.key(72, false)?;
+    assert!(!bench.end()?);
+    assert!(bench.projection()?.controllers);
+    Ok(())
+}

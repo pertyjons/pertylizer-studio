@@ -398,6 +398,7 @@ fn a_stop_without_a_take_leaves_nothing_behind() -> Result<(), Error> {
     let keys = Keys::default();
     let press = || -> Result<Input, Error> {
         Ok(Input {
+            lane: None,
             key: MidiNote::new(60)?,
             velocity: None,
             at: None,
@@ -434,6 +435,7 @@ fn the_time_of_a_key_is_read_while_the_worker_cannot_take_the_queue() -> Result<
     keys.push(|| {
         held += u8::from(keys.0.try_lock().is_err());
         Input {
+            lane: None,
             key,
             velocity: None,
             at: None,
@@ -472,6 +474,7 @@ fn a_loss_of_warnings_or_shown_keys_is_told() -> Result<(), Error> {
     let mut cursor = Cursor::new(&snapshot);
     for count in 1..=MONITOR_CAPACITY + 1 {
         let input = Input {
+            lane: None,
             key: MidiNote::C4,
             velocity: Some(NoteVelocity::new(perty_project::sampling::UnitValue::MAX)),
             at: Some(FrameCount::ZERO),

@@ -2,7 +2,7 @@
 //!
 //! Core owns capture, pass boundaries and note lengths. This only decides when
 //! recording starts and ends, and hands the finished take to the recorder.
-use super::sequence::PASSES_USED;
+use super::sequence::{Input, MidiSlot, PASSES_USED};
 use super::take::Part;
 use crate::app::phrase::Tone;
 use perty_core::midi::MidiNote;
@@ -26,6 +26,7 @@ use perty_render::owned_patch::jobs::{
     LoopRecordConfig, MonitorDispatchOutcome, PatternLoopPlayback, RecordingSourceId,
     SealedLoopTake,
 };
+use std::collections::BTreeMap;
 use std::{
     collections::BTreeSet,
     sync::{Arc, Mutex},
@@ -38,6 +39,7 @@ pub(in crate::app) const PASSES: usize = 32;
 /// one in every later pass, so this covers full chords.
 pub(in crate::app) const TAKE_NOTES: RecordedNoteCount = RecordedNoteCount::new(2048);
 
+type Sources = (RecordingSourceId, BTreeMap<MidiSlot, RecordingSourceId>);
 type Shared = Arc<Mutex<Option<Finished>>>;
 
 /// A take that has ended.
@@ -125,6 +127,7 @@ pub(in crate::app) struct Arm {
 /// Recording on the worker.
 pub(super) struct Active {
     source: RecordingSourceId,
+    midi: BTreeMap<MidiSlot, RecordingSourceId>,
     max_notes: RecordedNoteCount,
     /// The first loop frame that is recorded.
     origin: FrameCount,
@@ -152,12 +155,13 @@ impl Active {
         plan: &mut PatternLoopPlayback,
         base: &ProjectSnapshot,
         pattern: PatternId,
-        held_keys: BTreeSet<MidiNote>,
+        held_keys: (BTreeSet<(Option<MidiSlot>, MidiNote)>, bool),
         // Runs before a refusal is told.
         refused: impl FnOnce(),
     ) -> Option<Self> {
         match Self::prepare(&arm, plan, base, pattern, held_keys) {
-            Ok((source, origin, beat)) => Some(Self {
+            Ok(((source, midi), origin, beat)) => Some(Self {
+                midi,
                 source,
                 max_notes: arm.max_notes,
                 origin,
@@ -178,8 +182,8 @@ impl Active {
         plan: &mut PatternLoopPlayback,
         base: &ProjectSnapshot,
         pattern: PatternId,
-        held_keys: BTreeSet<MidiNote>,
-    ) -> Result<(RecordingSourceId, FrameCount, FrameCount), JobError> {
+        held_keys: (BTreeSet<(Option<MidiSlot>, MidiNote)>, bool),
+    ) -> Result<(Sources, FrameCount, FrameCount), JobError> {
         let refused = |error: &dyn std::fmt::Display| JobError::Preparation(error.to_string());
         let clock = plan.clock();
         let window = clock.window();
@@ -219,8 +223,25 @@ impl Active {
             count_in_frames: lead,
         })?;
         let origin = plan.recording_origin().ok_or(JobError::State)?;
-        // A computer keyboard has no pedal.
-        let source = plan.bind_recording_source(CaptureSourceInitialState::known(held_keys, false));
+        let (held_keys, sustain) = held_keys;
+        let source = (|| {
+            let mut midi = BTreeMap::new();
+            let mut ui = BTreeSet::new();
+            for (slot, key) in held_keys {
+                if let Some(slot) = slot {
+                    let source = plan.bind_recording_source(CaptureSourceInitialState::known(
+                        BTreeSet::from([key]),
+                        false,
+                    ))?;
+                    midi.insert(slot, source);
+                } else {
+                    ui.insert(key);
+                }
+            }
+            let source =
+                plan.bind_recording_source(CaptureSourceInitialState::known(ui, sustain))?;
+            Ok((source, midi))
+        })();
         match source {
             Ok(source) => Ok((source, origin, beat)),
             Err(error) => {
@@ -240,18 +261,33 @@ impl Active {
     pub fn key(
         &mut self,
         plan: &mut PatternLoopPlayback,
-        key: MidiNote,
-        velocity: Option<NoteVelocity>,
-        at: Option<FrameCount>,
+        input: &Input,
     ) -> Result<(Option<MonitorDispatchOutcome>, Option<&'static str>), JobError> {
+        let Input {
+            lane,
+            key,
+            velocity,
+            at,
+        } = *input;
+        let source = if let Some(slot) = lane {
+            match self.midi.entry(slot) {
+                std::collections::btree_map::Entry::Occupied(e) => *e.get(),
+                std::collections::btree_map::Entry::Vacant(e) => {
+                    *e.insert(plan.bind_recording_source(CaptureSourceInitialState::known(
+                        BTreeSet::new(),
+                        false,
+                    ))?)
+                }
+            }
+        } else {
+            self.source
+        };
         let event = velocity.map_or(CaptureSourceEvent::NoteOff { key }, |velocity| {
             CaptureSourceEvent::NoteOn { key, velocity }
         });
         let outcome = match at {
-            Some(at) => {
-                plan.push_recording_input(self.source, SampleTime::new(at.as_u64()), event)?
-            }
-            None => plan.push_live_recording_input(self.source, event)?,
+            Some(at) => plan.push_recording_input(source, SampleTime::new(at.as_u64()), event)?,
+            None => plan.push_live_recording_input(source, event)?,
         };
         let end = match outcome.capture {
             // Nothing before this key was lost, so the take is complete up to here.
@@ -274,6 +310,36 @@ impl Active {
             _ => None,
         };
         Ok((outcome.monitor, end))
+    }
+
+    #[cfg(any(test, target_os = "linux"))]
+    pub fn control(
+        &mut self,
+        plan: &mut PatternLoopPlayback,
+        event: CaptureSourceEvent,
+        at: Option<FrameCount>,
+    ) -> Result<bool, JobError> {
+        let outcome = match at {
+            Some(at) => {
+                plan.push_recording_input(self.source, SampleTime::new(at.as_u64()), event)?
+            }
+            None => plan.push_live_recording_input(self.source, event)?,
+        };
+        if matches!(
+            outcome.capture,
+            CaptureEventDisposition::RefusedUnknownSource
+        ) {
+            return Err(JobError::State);
+        }
+        Ok(matches!(
+            outcome.capture,
+            CaptureEventDisposition::RefusedUnsupportedData { .. }
+        ) || matches!(event, CaptureSourceEvent::SustainPedal { pressed: true })
+            && !matches!(
+                outcome.capture,
+                CaptureEventDisposition::CountInIgnored
+                    | CaptureEventDisposition::RefusedBeforeWindow
+            ))
     }
 
     pub fn lost_input(&mut self) {

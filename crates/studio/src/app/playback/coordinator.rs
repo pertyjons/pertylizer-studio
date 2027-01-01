@@ -31,6 +31,8 @@ struct Probe {
 }
 
 pub(crate) struct Coordinator {
+    #[cfg(target_os = "linux")]
+    pub(super) midi: super::midi::Destination,
     pub(in crate::app) storage: RefCell<Storage>,
     pub(in crate::app) working: Signal<bool>,
     pub(in crate::app) choices: Signal<Option<Vec<Output>>>,
@@ -43,6 +45,8 @@ pub(crate) struct Coordinator {
 impl Coordinator {
     pub(in crate::app) fn new(ui: &Runtime, console: Console) -> Rc<Self> {
         Rc::new(Self {
+            #[cfg(target_os = "linux")]
+            midi: Default::default(),
             storage: RefCell::new(Storage::load(None).0),
             working: ui.signal(false),
             choices: ui.signal(None),

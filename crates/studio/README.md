@@ -14,8 +14,10 @@ and play the keyboard target or the instrument of a running pattern loop.
 The input follows the instrument's channel selection. Check the activity
 line for filtering or disabled output. Use **Disconnect** to release MIDI
 keys. Connections last until disconnect, device loss or exit.
-MIDI currently monitors notes outside recording. Stop recording before
-changing ports.
+Record captures notes and velocity on the instrument channels selected at
+arming. A pedal press, wheel movement or other controller data during
+recording blocks Apply. Stop recording before changing ports. If the device
+disappears, review the incomplete take before applying or discarding it.
 
 ## UI foundation
 

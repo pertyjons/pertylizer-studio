@@ -57,11 +57,36 @@ impl Controller {
 
     /// Starts recording over the running loop, once it sounds.
     pub(in crate::app) fn arm(&self, arm: capture::Arm) -> Result<(), RuntimeError> {
+        #[cfg(target_os = "linux")]
+        if let Some(press) = self.state.current.borrow().as_ref()
+            && let Source::Pattern(id, _, sequence) = &press.source
+        {
+            let channel = self
+                .state
+                .snapshot
+                .borrow()
+                .document()
+                .data()
+                .instruments
+                .iter()
+                .find(|i| i.id == *id)
+                .map(|i| i.performance.midi_channel);
+            *sequence
+                .frozen_channel
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = channel;
+        }
         self.with_loop(|sequence| sequence.arm(arm))
             .unwrap_or(Ok(()))
             .map_err(|error| pert_ui::ApplicationError::new(error).into())
     }
 
+    #[cfg(target_os = "linux")]
+    pub(super) fn midi_lost(&self) {
+        if self.taking() {
+            self.with_loop(Sequence::midi_lost);
+        }
+    }
     pub(in crate::app) fn disarm(&self) {
         let _no_loop = self.with_loop(Sequence::disarm);
     }

@@ -140,6 +140,9 @@ impl State {
             }
             Event::Failed(reason) => {
                 eprintln!("[studio] preview failed ({note} · Instrument {id}): {reason}");
+                if matches!(press.source, Source::Pattern(..)) {
+                    press.stop.store(true, Ordering::Release);
+                }
                 self.failed_key.replace(Arc::downgrade(press));
                 self.current.take();
                 self.waiting.set(None);

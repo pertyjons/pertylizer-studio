@@ -5,6 +5,10 @@ impl Controller {
     pub(in crate::app) fn changed(&self, snapshot: &ProjectSnapshot) -> Result<(), RuntimeError> {
         self.analyze.changed(snapshot)?;
         let before = self.state.snapshot.replace(snapshot.clone());
+        #[cfg(target_os = "linux")]
+        if let Some(press) = self.state.current.borrow().as_ref() {
+            self.coordinator.midi.update(press, snapshot);
+        }
         self.analyze.check_wiring(&before, snapshot);
         self.state.finish_cancel(false)?;
         let current = self.state.current.borrow().clone();

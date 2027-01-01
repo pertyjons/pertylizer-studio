@@ -62,7 +62,7 @@ impl Recorder {
             toolbar::explained(
                 "record-start",
                 start,
-                "Record the keys you play over the pattern loop",
+                "Record keys over the loop. MIDI pedal and controller data block Apply.",
             ),
             toolbar::explained(
                 "record-apply",

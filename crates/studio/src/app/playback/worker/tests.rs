@@ -208,6 +208,7 @@ fn chord_keys_join_a_held_key_and_leave_with_it() -> Result<(), Box<dyn std::err
     for key in 61..=76 {
         let key = note(key)?;
         press.keys.push(|| sequence::Input {
+            lane: None,
             key,
             velocity,
             at: None,
@@ -215,6 +216,7 @@ fn chord_keys_join_a_held_key_and_leave_with_it() -> Result<(), Box<dyn std::err
     }
     let key = note(61)?;
     press.keys.push(|| sequence::Input {
+        lane: None,
         key,
         velocity: None,
         at: None,
