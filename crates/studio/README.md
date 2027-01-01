@@ -456,6 +456,24 @@ Pitch uses the strongest 100 ms block. THD estimates H2–10 around a confident
 pitch and is unavailable for unresolved harmonics. Overview compares individual
 FFT windows. Spectrum averages power across the interval and shows peak hold.
 
+In **Time**, move over the waveform to read the frame number and the selected
+channel's value. Drag in either direction to select audio, or click to clear
+the selection. The spectrogram shares the selection. Use Ctrl/Cmd + wheel to
+zoom under the pointer and the wheel alone to pan. The level and balance plots
+share the window and cursor. **Reset** clears the selection and shows the
+whole inspected interval. Measurements still cover that interval.
+
+Amber marks show jumps in B and red marks show the start of each run of
+clipped samples on either channel. The **Fault** buttons show 100 ms around
+the previous or next mark, wrapping at the ends. A jump can be intentional.
+
+**Play B** plays the selection in stereo, or the whole inspected interval if
+nothing is selected. Enable **Loop** before starting to repeat it until
+**Stop**. For the same rendered note or bars with matching sample rates and
+frame bounds, **Show B − A** replaces the waveform with the difference.
+Use **Play A**, **Play B** and **Play B − A** to audition the same range.
+Each button starts at the beginning of the range. Control signals are silent.
+
 **Render** in Analyze also renders bars of the arrangement without playing them.
 Choose the first bar and the number of bars, at most 120 seconds, and press
 **Render bars**. **Source** chooses the whole mix, one channel or return, or one Mod

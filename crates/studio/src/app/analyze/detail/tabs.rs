@@ -1,158 +1,20 @@
 use super::*;
 use pert_ui::{Tab, Tabs, component::*};
 use pert_ui_extras::plot::*;
+use timeline::{Fault, Player, Timeline};
 
-pub(super) type SharedTime = std::rc::Rc<std::cell::RefCell<Option<PlotLink>>>;
+pub(super) type SharedTime = std::rc::Rc<std::cell::RefCell<Option<Timeline>>>;
 /// The lowest level that the RMS plot shows, in dBFS.
 const LOW: f64 = -80.;
-struct Scene {
-    kind: &'static str,
-    original: VizScene,
-    waveform: Option<(Arc<WaveformMipmap>, WaveformViewSpec)>,
-    link: Option<PlotLink>,
-    data: VizScene,
-    size: std::cell::Cell<Option<Size>>,
-    readout: Signal<String>,
-    interval: (f64, f64),
-}
-impl Component for Scene {
-    fn inspect(&self) -> pert_ui::ComponentDetails {
-        traces::details(&[&self.data])
-    }
-    fn take_children(&mut self) -> Vec<Element> {
-        Vec::new()
-    }
-    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        if let Some(link) = &self.link {
-            let (a, b) = link.limits().bounds();
-            let (start, end) = cx.read(&link.window())?.bounds();
-            self.interval = (start, end);
-            self.data = self.original.clone();
-            let lo = ((start - a) / (b - a)) as f32;
-            let hi = ((end - a) / (b - a)) as f32;
-            if hi <= lo || (lo == 0. && hi == 1.) {
-                return Ok(());
-            }
-            if let Some((mipmap, spec)) = &self.waveform {
-                let len = mipmap.total_frames();
-                let first = ((lo * len as f32).floor() as usize).min(len - 1);
-                let last = ((hi * len as f32).ceil() as usize).clamp(first + 1, len);
-                let view = WaveformViewSpec {
-                    start_frame: WaveformFrame::new(first),
-                    end_frame: WaveformFrame::new(last),
-                    ..*spec
-                };
-                build_waveform_overview_scene(mipmap, &view, &mut self.data);
-            }
-            self.data.title = format!("{start:.4}–{end:.4} s · zoom");
-            for primitive in &mut self.data.primitives {
-                if let VizPrimitive::Heatmap2D { width, values, .. } = primitive
-                    && *width > 0
-                {
-                    let from = ((lo * *width as f32).floor() as usize).min(*width - 1);
-                    let to = ((hi * *width as f32).ceil() as usize).clamp(from + 1, *width);
-                    *values = values
-                        .chunks(*width)
-                        .flat_map(|row| row[from..to].iter().copied())
-                        .collect();
-                    *width = to - from;
-                }
-            }
-        }
-        Ok(())
-    }
-    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
-        // The waveform shares its tab with a plot that asks for more.
-        let height = if self.kind == "interval-wave" {
-            215.
-        } else {
-            140.
-        };
-        // These share a row with the balance over time.
-        let width = if matches!(self.kind, "stereo-image" | "level-bars") {
-            220.
-        } else {
-            440.
-        };
-        Ok(Size::new(width, height)?)
-    }
-    fn hit_test_foreground(&self, _: Point) -> bool {
-        true
-    }
-    fn pointer_input(
-        &mut self,
-        cx: &mut EventContext,
-        event: PointerEvent,
-    ) -> Result<InputOutcome, RuntimeError> {
-        let (Some(size), Some(pos), PointerKind::Move) =
-            (self.size.get(), cx.to_local(event.position()), event.kind())
-        else {
-            return Ok(InputOutcome::Ignored);
-        };
-        if size.width() <= 16. || size.height() <= 48. {
-            return Ok(InputOutcome::Ignored);
-        }
-        let x = ((pos.x() - 8.) / (size.width() - 16.)).clamp(0., 1.);
-        let y = 1. - ((pos.y() - 26.) / (size.height() - 48.)).clamp(0., 1.);
-        let t = self.interval.0 + f64::from(x) * (self.interval.1 - self.interval.0);
-        let text = if self.kind == "waterfall" {
-            if !self
-                .data
-                .primitives
-                .iter()
-                .any(|p| matches!(p, VizPrimitive::Heatmap2D { .. }))
-            {
-                return Ok(InputOutcome::Ignored);
-            }
-            format!(
-                "≈ {t:.3} s · {:.1} Hz",
-                SpectrogramViewSpec::default().freq_scale.norm_to_hz(y)
-            )
-        } else if self.kind == "interval-wave" {
-            format!("{t:.3} s")
-        } else if self.kind == "mean-spectrum" {
-            let spec = SpectrumViewSpec::default();
-            format!(
-                "Cursor · {:.1} Hz · {:.1} dB",
-                spec.freq_scale.norm_to_hz(x),
-                spec.db_scale.norm_to_db(y)
-            )
-        } else {
-            return Ok(InputOutcome::Ignored);
-        };
-        self.readout.set(text)?;
-        Ok(InputOutcome::Ignored)
-    }
-    fn arrange(&self, _: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        self.size.set(Some(size));
-        Ok(())
-    }
-    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        let (width, height) = (p.size().width(), p.size().height());
-        super::super::display::paint_scene(p, &self.data, 0., height, true)?;
-        if !matches!(self.kind, "interval-wave" | "waterfall") || width < 200. || height < 80. {
-            return Ok(());
-        }
-        // The first and last fifth keep clear of the edges.
-        for at in 1..5_u8 {
-            let part = f32::from(at) / 5.;
-            let time = self.interval.0 + f64::from(part) * (self.interval.1 - self.interval.0);
-            p.text(&format!("{time:.2} s"), None, pert_ui::TextStyle::Caption)?
-                .paint(
-                    p,
-                    Point::new(8. + part * (width - 16.) - 16., height - 21.)?,
-                    p.color(pert_ui::ColorRole::OnSurface),
-                )?;
-        }
-        Ok(())
-    }
-}
-
+mod scene;
+use scene::Scene;
 impl Inspector {
     pub(in crate::app::analyze) fn tabs(
         &self,
         overview: Element,
         icons: &crate::icons::Icons,
+        session: &crate::app::Session,
+        notice: &Signal<Message>,
     ) -> Element {
         let mut tabs = vec![
             Tab::new("overview", "Overview", overview)
@@ -167,6 +29,10 @@ impl Inspector {
             ("stereo", "Stereo & Levels", icons.goniometer.clone()),
         ] {
             let shared = shared.clone();
+            let player = Player {
+                controller: std::rc::Rc::downgrade(&session.audition),
+                notice: notice.clone(),
+            };
             let tab = Dynamic::new(self.report.read_only(), move |cx, report| {
                 let error = |s: String| Label::new(s).key("detail-notice");
                 match report.0.as_deref() {
@@ -175,7 +41,7 @@ impl Inspector {
                     ),
                     Some(Err(e)) => error(e.clone()),
                     Some(Ok(details)) => details
-                        .tab(cx, key, &shared)
+                        .tab(cx, key, &shared, &player)
                         .unwrap_or_else(|e| error(e.to_string())),
                 }
             })
@@ -219,21 +85,24 @@ impl Details {
         ui: &impl pert_ui::StateOwner,
         key: &str,
         shared: &SharedTime,
+        player: &Player,
     ) -> Result<Element, Error> {
         let readout = ui.signal(String::new());
-        let link = {
+        let time = {
             let mut slot = shared.borrow_mut();
             if slot
                 .as_ref()
-                .is_none_or(|link| link.limits().bounds() != self.interval)
+                .is_none_or(|t| !Arc::ptr_eq(&t.audio, &self.timeline))
             {
-                *slot = Some(PlotLink::new(
+                *slot = Some(Timeline::new(
                     ui,
+                    self.timeline.clone(),
                     PlotAxis::linear(self.interval.0, self.interval.1)?,
                 ));
             }
             slot.clone().ok_or("Missing time link")?
         };
+        let link = time.link.clone();
         let scene = |key: &'static str, s: &VizScene| {
             Element::new(
                 key.to_owned(),
@@ -241,7 +110,11 @@ impl Details {
                     kind: key,
                     waveform: (key == "interval-wave").then(|| self.waveform.clone()),
                     original: s.clone(),
-                    link: matches!(key, "interval-wave" | "waterfall").then(|| link.clone()),
+                    time: matches!(key, "interval-wave" | "waterfall").then(|| time.clone()),
+                    range: None,
+                    cursor: None,
+                    anchor: None,
+                    delta: false,
                     data: s.clone(),
                     size: Default::default(),
                     readout: readout.clone(),
@@ -253,6 +126,7 @@ impl Details {
         let mut rows = Vec::new();
         match key {
             "time" => {
+                rows.push(time.tools(ui, player)?);
                 rows.push(scene("interval-wave", &self.wave));
                 let series = PlotSeries::line(PlotSeriesId::new(), self.envelope.iter().copied())?
                     .label(if self.readings.control.is_some() {
@@ -308,7 +182,20 @@ impl Details {
                             ),
                         })
                         .key("pitch-readout"),
-                        Label::new(readout.read_only()).key("time-cursor"),
+                        Label::new(time.range.read_only().map(|range| {
+                            range.as_ref().map_or_else(
+                                || "Drag to select".to_owned(),
+                                |r| {
+                                    format!(
+                                        "Frames {}–{} · {} selected",
+                                        r.start,
+                                        r.end - 1,
+                                        r.len()
+                                    )
+                                },
+                            )
+                        })?)
+                        .key("time-cursor"),
                     ])
                     .gap(12)
                     .key("time-readouts"),
