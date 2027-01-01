@@ -144,7 +144,7 @@ pub(super) fn apply_operation(
         }
         ProjectOperation::SetTempoPoints(points) => {
             if !candidate.transport.set_tempo_points(points) {
-                let reason = "the first tempo must be at the start of the song";
+                let reason = "only the first tempo must be at the start of the song";
                 return Err(EditError::Invalid(reason));
             }
             touched.insert(EditedEntity::Song);

@@ -100,6 +100,10 @@ fn tempo_changes_are_set_together_with_undo() {
         vec![point(1, 100.0, TempoShape::Step)],
         vec![
             point(0, 100.0, TempoShape::Step),
+            point(0, 90.0, TempoShape::Step),
+        ],
+        vec![
+            point(0, 100.0, TempoShape::Step),
             point(4, 90.0, TempoShape::Step),
             point(4, 80.0, TempoShape::Step),
         ],

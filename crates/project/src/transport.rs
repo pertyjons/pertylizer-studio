@@ -174,11 +174,16 @@ impl Transport {
         }
         points
     }
-    /// Takes what [`Self::tempo_points`] gives. False if the first one is not at the start.
+    /// Takes what [`Self::tempo_points`] gives. False unless only the first one is
+    /// at the start.
     pub(crate) fn set_tempo_points(&mut self, mut points: Vec<TempoChange>) -> bool {
-        let Some(first) = points.first().filter(|first| first.at.as_u64() == 0) else {
+        let starts = |point: &TempoChange| point.at.as_u64() == 0;
+        let Some(first) = points.first().filter(|first| starts(first)) else {
             return false;
         };
+        if points.get(1).is_some_and(starts) {
+            return false;
+        }
         self.default_tempo = first.bpm;
         if first.shape == TempoShape::Step {
             // The default says the same.
