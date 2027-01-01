@@ -25,7 +25,17 @@ fn a_moved_point_stays_between_its_neighbours() {
     let points = knots(&[0, 480, 960]);
     let step = TickSpan::new(240);
     let end = TickSpan::new(3840);
-    let to = |index, at| between(&points, index, TickSpan::new(at), step, end).as_u64();
+    let to = |index, at| {
+        between(
+            &points,
+            &[index].into(),
+            index,
+            TickSpan::new(at),
+            step,
+            end,
+        )
+        .as_u64()
+    };
     assert_eq!(to(1, 720), 720);
     assert_eq!(to(1, 0), 240, "the first free step after the neighbour");
     assert_eq!(to(1, 2400), 720, "the last free step before the neighbour");
@@ -33,7 +43,7 @@ fn a_moved_point_stays_between_its_neighbours() {
     // No step lies between the neighbours, so the point keeps its own time.
     let points = knots(&[0, 100, 200]);
     assert_eq!(
-        between(&points, 1, TickSpan::new(480), step, end).as_u64(),
+        between(&points, &[1].into(), 1, TickSpan::new(480), step, end).as_u64(),
         100
     );
 }
@@ -41,7 +51,9 @@ fn a_moved_point_stays_between_its_neighbours() {
 #[test]
 fn a_neighbour_in_the_way_does_not_turn_a_move_around() {
     let (step, end) = (TickSpan::new(240), TickSpan::new(3840));
-    let to = |points: &[u64], at| between(&knots(points), 1, TickSpan::new(at), step, end).as_u64();
+    let to = |points: &[u64], at| {
+        between(&knots(points), &[1].into(), 1, TickSpan::new(at), step, end).as_u64()
+    };
     assert_eq!(to(&[0, 100, 960], 0), 100);
     assert_eq!(to(&[0, 300, 400], 480), 300);
     assert_eq!(to(&[0, 300, 960], 480), 480);
@@ -52,7 +64,15 @@ fn a_neighbour_in_the_way_does_not_turn_a_move_around() {
 fn a_point_stays_inside_an_end_that_others_lie_after() {
     let (step, end) = (TickSpan::new(240), TickSpan::new(3840));
     let to = |points: &[u64], index, at| {
-        between(&knots(points), index, TickSpan::new(at), step, end).as_u64()
+        between(
+            &knots(points),
+            &[index].into(),
+            index,
+            TickSpan::new(at),
+            step,
+            end,
+        )
+        .as_u64()
     };
     assert_eq!(to(&[0, 1920, 5760], 1, 4800), 3840);
     assert_eq!(to(&[0, 3840, 4800], 1, 4080), 3840);
@@ -60,4 +80,61 @@ fn a_point_stays_inside_an_end_that_others_lie_after() {
     assert_eq!(to(&[0, 3840, 5760], 2, 4800), 4800);
     assert_eq!(to(&[0, 5760], 1, 960), 960);
     assert_eq!(to(&[0, 5760], 1, 6000), 5760);
+}
+
+/// Several points stop where the first of them meets a point that stays.
+#[test]
+fn points_move_as_far_as_all_of_them_can() {
+    let points = knots(&[0, 480, 960, 1920, 2880]);
+    let (step, end) = (TickSpan::new(240), TickSpan::new(3840));
+    let to = |group: &[usize], index, at| {
+        let group = group.iter().copied().collect();
+        between(&points, &group, index, TickSpan::new(at), step, end).as_u64()
+    };
+    assert_eq!(to(&[1, 2], 1, 1920), 1200, "the last of them stops");
+    assert_eq!(to(&[1, 2], 2, 0), 720, "the first of them stops");
+    // The point between them stays, and stops both.
+    assert_eq!(to(&[1, 3], 1, 1920), 720);
+    assert_eq!(
+        to(&[3, 4], 3, 9600),
+        2880,
+        "the last of them reaches the end"
+    );
+    assert_eq!(
+        to(&[0, 1, 2, 3, 4], 4, 0),
+        2880,
+        "nothing goes before the start"
+    );
+}
+
+#[test]
+fn moved_points_keep_the_shape_between_them() -> Result<(), Error> {
+    let mut points = knots(&[0, 480, 960]);
+    for (point, value) in points.iter_mut().zip([0.25_f32, 0.5, 0.75]) {
+        point.value = UnitValue::try_from(value)?;
+    }
+    let group = Group::from([1, 2]);
+    let read = |points: Vec<Knot>| -> Vec<_> {
+        (points.iter())
+            .map(|point| (point.at.as_u64(), shape::level(point)))
+            .collect()
+    };
+    let to = |at, level, scale| -> Result<_, Error> {
+        let at = TickSpan::new(at);
+        Ok(read(shifted(&points, &group, 1, at, level, scale)?))
+    };
+    assert_eq!(
+        to(720, None, Scale::Percent)?,
+        [(0, 0.25), (720, 0.5), (1200, 0.75)]
+    );
+    // The higher one stops at the top, and the other with it.
+    assert_eq!(
+        to(480, Some(2.), Scale::Percent)?,
+        [(0, 0.25), (480, 0.75), (960, 1.)]
+    );
+    assert_eq!(
+        to(480, Some(-1.), Scale::Percent)?,
+        [(0, 0.25), (480, 0.), (960, 0.25)]
+    );
+    Ok(())
 }

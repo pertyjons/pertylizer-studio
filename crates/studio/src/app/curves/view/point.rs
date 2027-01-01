@@ -1,6 +1,7 @@
-//! The tools for the selected point: its exact place, its shape, and removal.
+//! The tools for the selected points: the exact place of a single one, shape and removal.
 use super::*;
 use crate::app::curves::{
+    lane::without,
     shape,
     targets::{Scale, digits, through},
 };
@@ -10,12 +11,12 @@ use pert_ui::{
 };
 use perty_project::automation::{AutomationCurve, CurveStrength};
 
-/// The point that the tools change. Without an index they are disabled.
+/// The points that the tools change. Without any they are disabled.
 pub(super) struct Selected<'a> {
     pub revision: ProjectRevision,
     pub owner: Owner,
     pub lane: &'a Lane,
-    pub index: Option<usize>,
+    pub group: Group,
     pub scale: Scale,
     /// The last time that can be typed.
     pub end: TickSpan,
@@ -113,14 +114,20 @@ impl Curves {
         ui: &impl StateOwner,
         point: &Selected<'_>,
     ) -> Result<[Element; 2], Error> {
-        let Some((index, current)) =
-            (point.index).and_then(|index| Some((index, *point.lane.points.get(index)?)))
-        else {
+        let single = (point.group.first())
+            .filter(|_| point.group.len() == 1)
+            .and_then(|index| Some((*index, *point.lane.points.get(*index)?)));
+        let Some((index, current)) = single else {
+            let reason = if point.group.is_empty() {
+                "Select a point to edit its values"
+            } else {
+                "Select a single point to edit its values"
+            };
             let empty = |key: &str, title: &str, width: &str| {
                 toolbar::explained(
                     key,
                     InlineReadout::new("–").label(title).width_hint(width),
-                    "Select a point to edit its values",
+                    reason,
                 )
             };
             return Ok([
@@ -224,53 +231,56 @@ impl Curves {
                 }
             };
             if curves.save(revision, |_| owner.update(&held, &points))? {
-                curves.point.set(Some((held.id, at)))
+                curves.picked.set(Picked::new(held.id, [at]))
             } else {
                 field.set(initial)
             }
         }
     }
 
-    /// The shape and removal of the selected point.
+    /// The shape and removal of the selected points.
     pub(super) fn point_tools(
         &self,
         ui: &impl StateOwner,
         point: &Selected<'_>,
     ) -> Result<[Element; 2], Error> {
-        let Selected {
-            revision,
-            owner,
-            lane,
-            index: selected,
-            scale,
-            ..
-        } = *point;
-        let stepped = scale.stepped();
-        let current = selected.and_then(|index| lane.points.get(index));
-        let shape = ui.signal(current.map(|point| Shape::of(point.curve)));
+        let (revision, owner, lane) = (point.revision, point.owner, point.lane);
+        let stepped = point.scale.stepped();
+        let group = Rc::new(point.group.clone());
+        let mut shapes = members(&lane.points, &point.group).map(|point| Shape::of(point.curve));
+        // Points with different shapes show none.
+        let first = shapes.next();
+        let before = first.filter(|first| shapes.all(|shape| shape == *first));
+        let shape = ui.signal(before);
         let choices = Shape::ALL.map(|(shape, name)| pert_ui::Choice::new(Some(shape), name));
         let (curves, held, reset) = (self.clone(), lane.clone(), shape.clone());
-        let before = current.map(|point| Shape::of(point.curve));
+        let chosen = group.clone();
         let select = InlineSelect::new(ui, shape, choices)?
             .label("Shape")
             .placeholder("–")
-            .enabled(current.is_some() && !stepped)
+            .enabled(!group.is_empty() && !stepped)
             .on_change(move |_, shape| {
-                let mut points = held.points.clone();
-                let point = selected.and_then(|index| points.get_mut(index));
-                let (Some(point), Some(shape)) = (point, *shape) else {
+                let Some(shape) = *shape else {
                     return Ok(());
                 };
-                if Shape::of(point.curve) == shape {
-                    return Ok(());
+                let curve = shape.curve().map_err(pert_ui::ApplicationError::from)?;
+                let mut points = held.points.clone();
+                for index in &*chosen {
+                    // A bend keeps its strength.
+                    if let Some(point) = points.get_mut(*index)
+                        && Shape::of(point.curve) != shape
+                    {
+                        point.curve = curve;
+                    }
                 }
-                point.curve = shape.curve().map_err(pert_ui::ApplicationError::from)?;
-                if !curves.save(revision, |_| owner.update(&held, &points))? {
+                if points != held.points
+                    && !curves.save(revision, |_| owner.update(&held, &points))?
+                {
                     reset.set(before)?;
                 }
                 Ok(())
             });
-        let (curves, held) = (self.clone(), lane.clone());
+        let (curves, held, some) = (self.clone(), lane.clone(), !group.is_empty());
         Ok([
             toolbar::explained(
                 "point-shape",
@@ -278,23 +288,19 @@ impl Curves {
                 if stepped {
                     "A switch holds its value until the next point"
                 } else {
-                    "How the value moves from the selected point to the next"
+                    "How the value moves from each selected point to the next"
                 },
             ),
             toolbar::action(
                 "remove-point",
                 Icon::Remove,
-                "Remove point",
-                "Remove the selected point",
-                current.is_some(),
+                "Remove points",
+                "Remove the selected points",
+                some,
                 move |_| {
-                    let mut points = held.points.clone();
-                    let Some(index) = selected.filter(|index| *index < points.len()) else {
-                        return Ok(());
-                    };
-                    points.remove(index);
+                    let points = without(&held.points, &group);
                     if curves.save(revision, |_| owner.update(&held, &points))? {
-                        curves.point.set(None)?;
+                        curves.picked.set(Picked::default())?;
                     }
                     Ok(())
                 },

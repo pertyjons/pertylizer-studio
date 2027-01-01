@@ -29,7 +29,8 @@ impl Editor {
         self.paint_scale(p, g, plot.scale)?;
         p.with_clip(g.body, |p| -> Result<(), DrawError> {
             self.paint_sheet(p, g, clip)?;
-            self.paint_line(p, g, accent)
+            self.paint_line(p, g, accent)?;
+            self.paint_band(p, accent)
         })?;
         if let Some(x) = playhead.map(|at| g.x(at))
             && (self.sheet.left..p.size().width()).contains(&x)
@@ -105,6 +106,12 @@ impl Editor {
             curve_plot::curve(p, &line, Self::y(g, 0.), accent)?;
         }
         let held = self.drag.as_ref().map(|drag| drag.handle);
+        let ringed = match &self.drag {
+            // A single point under the pointer shows that it is held.
+            Some(drag) if drag.group.len() == 1 => None,
+            Some(drag) => Some(&drag.group),
+            None => Some(&self.selected),
+        };
         let active = held.or(self.hovered);
         let visible = |place: Point| {
             place.x() > g.body.x() - 8. && place.x() < g.body.x() + g.body.width() + 8.
@@ -128,7 +135,7 @@ impl Editor {
                 continue;
             }
             let handle = Some(Handle::Knot(index));
-            if self.drag.is_none() && self.selected == Some(index) {
+            if ringed.is_some_and(|group| group.contains(&index)) {
                 p.stroke_path(
                     &pert_ui::Path::circle(place, Length::new(7.)?).map_err(DrawError::from)?,
                     outline,
@@ -138,5 +145,17 @@ impl Editor {
             curve_plot::handle(p, place, accent, active == handle, held == handle)?;
         }
         Ok(())
+    }
+
+    /// The rectangle that selects points.
+    fn paint_band(&self, p: &mut Painter, accent: Color) -> Result<(), DrawError> {
+        let Some((from, to, _)) = self.band else {
+            return Ok(());
+        };
+        p.draw_shape(
+            Rect::from_corners(from, to)?,
+            Shape::RECTANGLE,
+            ShapeStyle::fill(accent.scale_alpha(0.14)?).with_border(Length::from(1), accent),
+        )
     }
 }

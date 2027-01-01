@@ -1,15 +1,18 @@
 # Verification gates
 
-While you work, run only the tests that cover the change: `cargo test -p <pkg> --test <target>
-<filter>`, or `--lib <module>::`. Before a commit, run the gate for the change.
+While you develop, run only the tests that cover the change, so that each round is quick. That is
+enough for a commit and for a merge to the local `main`: `cargo test -p <pkg> --test <target>
+<filter>`, or `--lib <module>::`. Before a push, run the full gate.
 
 ## Gate selection
 
-| Change | Command |
+| When | Command |
 |---|---|
-| `crates/studio/` only | `scripts/gate.sh studio` |
-| Any other crate, the workspace manifest or lock file, or a merge to `main` | `scripts/gate.sh full` |
-| Documents only | `python3 -B scripts/check_docs.py` |
+| Development, a commit or a local merge | The tests that cover the change |
+| Documents | `python3 -B scripts/check_docs.py` |
+| A push | `scripts/gate.sh full` |
+
+`scripts/gate.sh studio` checks only the Studio package, for when a wider check is wanted before then.
 
 The gate checks where unit tests lie, references in documents, formatting, Clippy and tests.
 `full` does so for the whole workspace and also builds the API documentation.
