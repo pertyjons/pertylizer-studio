@@ -29,6 +29,39 @@ pub struct ReturnDraft {
     pub effects: Vec<NodeDraft>,
 }
 
+/// A named part of the song. It marks a span of time and changes nothing that is heard.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SectionDraft {
+    pub name: String,
+    pub kind: crate::transport::SectionKind,
+    pub start: SongTick,
+    pub length: crate::transport::SectionLength,
+    pub color: crate::values::ProjectColor,
+}
+impl From<&crate::transport::Section> for SectionDraft {
+    fn from(section: &crate::transport::Section) -> Self {
+        Self {
+            name: section.name.clone(),
+            kind: section.kind,
+            start: section.start,
+            length: section.length,
+            color: section.color,
+        }
+    }
+}
+impl SectionDraft {
+    pub(super) fn with_id(self, id: crate::identity::SectionId) -> crate::transport::Section {
+        crate::transport::Section {
+            id,
+            name: self.name,
+            kind: self.kind,
+            start: self.start,
+            length: self.length,
+            color: self.color,
+        }
+    }
+}
+
 /// An earlier CreateTrack or instrument factory with an explicit bound track.
 /// Forward, self and non-track outputs refuse; positions are not persisted IDs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,6 +132,11 @@ pub enum ProjectOperation {
     SetSongName(String),
     /// Set the tempo that the song starts with. Later tempo changes keep theirs.
     SetSongTempo(crate::transport::TempoBpm),
+    CreateSection(SectionDraft),
+    SetSection {
+        section: crate::identity::SectionId,
+        draft: SectionDraft,
+    },
     AddNode {
         graph: GraphTarget,
         draft: NodeDraft,

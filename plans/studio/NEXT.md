@@ -18,6 +18,18 @@ No bottom panel is planned, because the global tools are already there. Next:
 - **Add instrument** always adds the same one. A choice of sounds, or a copy of one in the
   project, could follow.
 
+## Song structure
+
+The saved format has sections, tempo changes, meter changes and a loop. Arrangement edits
+[sections](../../crates/studio/README.md#name-parts-of-the-song). Next, in this order:
+
+1. Tempo changes: a line with points, each a step or a ramp to the next.
+2. Meter changes. Arrangement, its automation and Analyze count with bars of one length, and a
+   Mod Grid that follows the bar refuses a song that changes meter.
+3. A loop over part of the song. Playback ignores the saved loop today.
+
+Moving a section together with its clips is not planned yet.
+
 ## Tracker
 
 Record works over a pattern loop: count-in, metronome, separate passes, Overdub or

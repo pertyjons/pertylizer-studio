@@ -434,7 +434,7 @@ fn track_header_changes_only_its_mix() -> TestResult {
     Driver::new(&mut lab.ui).click_at(Point::new(r.x() + arrangement::LEFT - 18., top + 10.)?)?;
     Driver::new(&mut lab.ui).click_at(Point::new(
         r.x() + 40.,
-        top + (r.height() - arrangement::TOP) / 2. - 9.,
+        top + ((r.height() - arrangement::TOP) / 2.).max(36.) - 9.,
     )?)?;
     let after = lab.snapshot();
     let mut expected = before.document().candidate();

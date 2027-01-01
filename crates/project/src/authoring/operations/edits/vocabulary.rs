@@ -210,6 +210,7 @@ pub enum DeleteEntity {
     /// A return with its effects. Sends to it must go in the same edit.
     Return(BusId),
     Placement(PlacementId),
+    Section(crate::identity::SectionId),
     Node {
         graph: GraphId,
         node: NodeId,

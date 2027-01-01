@@ -82,7 +82,7 @@ pub fn classify_pattern_update(
     }
     let old_doc = before.document().data();
     let new_doc = after.document().data();
-    if old_doc.transport != new_doc.transport {
+    if !old_doc.transport.same_time(&new_doc.transport) {
         return PatternUpdateClassification::RequiresRecompile {
             reason: "project transport or tempo changed",
         };

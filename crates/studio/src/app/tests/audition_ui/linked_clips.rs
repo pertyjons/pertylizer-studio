@@ -175,6 +175,7 @@ fn arrange_two_instruments_with_links_and_an_independent_copy() -> TestResult {
     }
     // Room for every button. In a narrow window a click first closes the More menu.
     lab.ui.set_viewport(Viewport::new(1500., 820., 1.)?)?;
+    Driver::new(&mut lab.ui).settle()?;
     lab.click("later")?;
     lab.click("remove-placement")?;
     assert_eq!(lab.revision(), after.revision(), "offscreen removal");

@@ -91,6 +91,7 @@ impl Timeline {
             }
             Ok(())
         })?;
+        self.paint_sections(p, g)?;
         p.with_clip(g.body, |p| -> Result<(), DrawError> {
             for i in g.visible_rows() {
                 let Some(row) = self.rows.get(i as usize) else {

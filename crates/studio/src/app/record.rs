@@ -327,7 +327,8 @@ impl Recorder {
             return Ok(());
         };
         let changed = base.revision() != take.arm.base.revision();
-        let tempo = base.document().data().transport != take.arm.base.document().data().transport;
+        let armed = &take.arm.base.document().data().transport;
+        let tempo = !base.document().data().transport.same_time(armed);
         let preview = self.preview(take, base.clone());
         let chosen = self.chosen.get()?;
         let mut parts = playback::parts(&projection.segments, Some(0), |pass| {

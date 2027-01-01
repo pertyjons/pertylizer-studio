@@ -88,7 +88,6 @@ These are candidates outside the six stages.
 | Patterns | Scale & Chords | Highlight scale tones for a chosen root and build chords. |
 | Patterns | Pattern Settings | Edit length, description and preview settings. |
 | Arrangement | Tracks | Browse, sort, group and hide tracks. |
-| Arrangement | Markers | Jump to song sections such as Intro, Verse and Chorus. |
 | Arrangement | Selection | Select clips by pattern, instrument or time range, then move, transpose or unlink them together. |
 | Both | Multi-selection inspector | Show shared values and apply relative edits to several notes or clips where supported. |
 

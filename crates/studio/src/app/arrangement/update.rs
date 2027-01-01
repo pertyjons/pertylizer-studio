@@ -12,6 +12,7 @@ impl Timeline {
             cx.request_layout();
         }
         self.chosen = cx.read_paint(&self.browser.track())?;
+        self.part = cx.read_paint(&self.chosen_part)?;
         let start = cx.read(&self.start)?;
         self.playhead = cx
             .read_paint(&self.position)?
@@ -22,6 +23,7 @@ impl Timeline {
             && self.jump.get().is_none()
             && !self.grid.panning()
             && self.drag.is_none()
+            && self.part_drag.is_none()
             && self.drop_preview == drop::Preview::Idle
         {
             if follow && cx.motion() != pert_ui::MotionPreference::Reduced {
@@ -55,6 +57,14 @@ impl Timeline {
             let snapshot = self.owner.borrow().core.snapshot();
             if let Some(row) = edit::tracks(&snapshot).position(|t| t.id == track) {
                 self.row.set(Some(row));
+                cx.request_layout();
+            }
+            cx.notifier().request();
+        }
+        if let Some(id) = cx.read(&self.sections.reveal.read_only())? {
+            let snapshot = self.owner.borrow().core.snapshot();
+            if let Ok(section) = sections::find(&snapshot, id) {
+                self.reveal_bar.set(Some(bars(section.start.as_u64())));
                 cx.request_layout();
             }
             cx.notifier().request();
@@ -93,16 +103,23 @@ impl Timeline {
         let snapshot = self.owner.borrow().core.snapshot();
         self.meter = edit::regular_meter(&snapshot);
         self.rows.clear();
+        let data = snapshot.document().data();
+        self.parts.clone_from(&data.transport.sections);
         if !self.meter {
             return Ok(());
         }
-        let data = snapshot.document().data();
         self.marked
             .retain(|id| data.placements.iter().any(|p| p.id() == *id));
         let mut refs = BTreeMap::new();
         let mut by_track = BTreeMap::new();
         self.columns = 16;
         self.out_of_range = false;
+        for section in &self.parts {
+            match u32::try_from(section.end().as_u64().div_ceil(BAR.as_u64())) {
+                Ok(last) => self.columns = self.columns.max(last.saturating_add(12)),
+                Err(_) => self.out_of_range = true,
+            }
+        }
         for placement in &data.placements {
             if let Placement::Pattern(p) = placement {
                 *refs.entry(p.pattern).or_insert(0usize) += 1;

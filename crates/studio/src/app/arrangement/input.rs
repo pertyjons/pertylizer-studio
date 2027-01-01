@@ -50,6 +50,9 @@ impl Timeline {
             cx.invalidate(Invalidation::Paint);
             return Ok(InputOutcome::Handled);
         }
+        if self.section_drag(cx, event)? {
+            return Ok(InputOutcome::Handled);
+        }
         if self.grid.navigate(cx, event, &self.follow, |column| {
             // Round down to the containing tick. The grid spans at most u32::MAX columns.
             let tick = SongTick::new((column * BAR.as_u64() as f64).floor() as u64);
@@ -61,6 +64,9 @@ impl Timeline {
         })? {
             self.clicks.reset();
             return Ok(InputOutcome::Handled);
+        }
+        if let Some(outcome) = self.section_press(cx, event)? {
+            return Ok(outcome);
         }
         if event.kind() == PointerKind::Press(PointerButton::Primary)
             && !event.is_outside()
@@ -121,6 +127,7 @@ impl Timeline {
             && let Some(row) = self.rows.get(index as usize)
         {
             self.patterns.set(false)?;
+            self.inspector.leave_section()?;
             let slot = Slot {
                 track: row.id,
                 start: SongTick::new(u64::from(column) * BAR.as_u64()),
@@ -212,13 +219,23 @@ impl Timeline {
     ) -> Result<InputOutcome, RuntimeError> {
         if event.transition == KeyTransition::Pressed {
             let key = keyboard.control_key(event);
-            if self.drag.is_some() {
+            if self.drag.is_some() || self.part_drag.is_some() {
                 if key == KeyCode::Escape {
                     self.cancel_input(cx);
                 }
                 return Ok(InputOutcome::Handled);
             }
             if key == KeyCode::Escape && self.inspector.transform.escape()? {
+                return Ok(InputOutcome::Handled);
+            }
+            if self.part.is_some() && !self.grid.panning() {
+                match key {
+                    KeyCode::Escape => self.inspector.leave_section()?,
+                    KeyCode::Delete => self.sections.remove()?,
+                    KeyCode::Enter => self.sections.go_to()?,
+                    KeyCode::F2 => self.sections.rename(cx)?,
+                    _ => return self.grid.key(cx, key),
+                }
                 return Ok(InputOutcome::Handled);
             }
             if !self.grid.panning() && key == KeyCode::Escape && !self.marked.is_empty() {
