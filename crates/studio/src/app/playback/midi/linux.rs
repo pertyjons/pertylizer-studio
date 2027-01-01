@@ -125,7 +125,7 @@ impl Reader {
                     },
                 },
                 (None, Message::Control(channel, event)) => {
-                    let mode = Mode::from_event(event);
+                    let mode = destination.mode(channel, event);
                     let message = expression(event);
                     if mode.is_none() {
                         let Some(message) = message else {

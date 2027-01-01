@@ -11,12 +11,10 @@ const KEYS: usize = 128;
 pub(super) struct Held {
     /// A refused key has no target. It is kept, so that its release ends no other press.
     down: Holds<Weak<Press>>,
-    pedals: BTreeSet<MidiChannel>,
     preview: Option<Target>,
 }
 impl Held {
     pub(super) fn clear(&mut self) {
-        self.pedals.clear();
         if let Some((press, _)) = self.preview.take()
             && let Some(press) = press.upgrade()
         {
@@ -44,14 +42,12 @@ impl Held {
         press.released() || press.keys.expression(message)
     }
 
-    pub(super) fn mode(&mut self, channel: MidiChannel, mode: Mode) {
+    pub(super) fn mode(&mut self, channel: MidiChannel, mode: Mode, pedal: bool) {
         if let Some((press, _)) = &self.preview
             && let Some(press) = press.upgrade()
         {
             press.keys.barrier();
         }
-        mode.apply(channel, &mut self.pedals);
-        let pedal = self.pedals.contains(&channel);
         while let Some(held) = self.down.take_ended(channel, mode, pedal) {
             self.release(&held);
         }

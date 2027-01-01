@@ -89,7 +89,8 @@ enum Delivery {
     },
     Control {
         channel: MidiChannel,
-        mode: Option<Mode>,
+        /// With whether the pedal is down after it.
+        mode: Option<(Mode, bool)>,
         pending: Option<Pending>,
     },
 }
@@ -184,7 +185,7 @@ impl Midi {
     fn control(
         &self,
         channel: MidiChannel,
-        mode: Option<Mode>,
+        mode: Option<(Mode, bool)>,
         pending: Option<Pending>,
     ) -> Result<(), RuntimeError> {
         if let Some(messages) = pending.and_then(|pending| pending.take()) {
@@ -196,8 +197,8 @@ impl Midi {
             self.activity
                 .set(format!("Ch {} · Controller", channel.as_u8()))?;
         }
-        if let Some(mode) = mode {
-            self.held.borrow_mut().mode(channel, mode);
+        if let Some((mode, pedal)) = mode {
+            self.held.borrow_mut().mode(channel, mode, pedal);
             self.activity
                 .set(format!("Ch {} · {mode}", channel.as_u8()))?;
         }

@@ -101,6 +101,14 @@ impl Destination {
     pub(super) fn controls(&self) -> Vec<MidiExpression> {
         self.state().controls.clone()
     }
+    /// The channel mode of an event, with whether the pedal is down after it.
+    pub(super) fn mode(
+        &self,
+        channel: MidiChannel,
+        event: CaptureSourceEvent,
+    ) -> Option<(Mode, bool)> {
+        Some((Mode::from_event(event)?, self.pedal(channel)))
+    }
     pub(super) fn pedal(&self, channel: MidiChannel) -> bool {
         self.state().pedals.contains(&channel)
     }
