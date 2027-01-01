@@ -114,8 +114,8 @@ fn the_tools_follow_an_opened_project() -> Checked {
     assert_eq!(before, lab.revision()?);
     let play = lab.control("play")?["id"].clone();
     lab.input(json!([{"do":"reveal","id":play}]))?;
+    // Nothing has changed in the lab, so Studio does not ask.
     lab.app.open(&mut lab.ui, path)?;
-    lab.click("accept")?;
     lab.until("opened", 10, |lab| Ok(lab.revision()? != before))?;
     let old = lab.tool("ui_input", json!({"steps":[{"do":"hover","id":play}]}))?;
     assert_eq!(old.map_err(|e| e.code()), Err("gone"));

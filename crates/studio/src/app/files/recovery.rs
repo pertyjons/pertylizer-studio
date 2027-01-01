@@ -1,15 +1,13 @@
 //! Recovery commands act on a single explicitly selected filesystem offer.
+use super::open::{Opener, Source};
 use crate::app::*;
-use crate::{document::Error, song::Song};
+use crate::document::{Error, Offer};
 use perty_project::authoring::save::RecoveryOpenMode;
-use std::cell::RefCell;
 
 pub(in crate::app) fn menu(
     owner: &SongOwner,
-    root: &Rc<RefCell<Option<WidgetId>>>,
-    endpoint: Option<Rc<crate::mcp::Endpoint>>,
+    opener: &Opener,
     status: &crate::console::Status,
-    registry: &commands::Commands,
 ) -> MenuItem {
     type Command = fn(&crate::document::Document) -> Result<String, Error>;
     let commands: [(&str, &str, Command); 6] = [
@@ -35,11 +33,14 @@ pub(in crate::app) fn menu(
     let mut items: Vec<_> = commands
         .into_iter()
         .map(|(key, label, command)| {
-            let owner = owner.clone();
-            let status = status.clone();
-            MenuItem::new(key, label, move |_| match command(&owner.borrow().core) {
-                Ok(message) => status.set(message),
-                Err(error) => status.error(format!("Recovery: {error}")),
+            let (owner, opener, status) = (owner.clone(), opener.clone(), status.clone());
+            MenuItem::new(key, label, move |_| {
+                let outcome = command(&owner.borrow().core);
+                opener.follow_offer()?;
+                match outcome {
+                    Ok(message) => status.set(message),
+                    Err(error) => status.error(format!("Recovery: {error}")),
+                }
             })
         })
         .collect();
@@ -55,70 +56,13 @@ pub(in crate::app) fn menu(
             RecoveryOpenMode::Unsaved,
         ),
     ] {
-        let owner = owner.clone();
-        let root = root.clone();
-        let endpoint = endpoint.clone();
-        let status = status.clone();
-        let registry = registry.clone();
+        let (opener, status) = (opener.clone(), status.clone());
         items.push(MenuItem::new(key, label, move |cx| {
-            let registry = registry.clone();
-            let close = owner
-                .borrow()
-                .core
-                .close_intent()
-                .map_err(crate::document::app_error)?;
-            let workspace = owner.borrow().core.workspace.clone();
-            let previous = root.borrow().clone().ok_or(RuntimeError::Unmounted)?;
-            let status = status.clone();
-            let endpoint = endpoint.clone();
-            let audio = registry.preferences.audio.clone();
-            let selected = workspace.selected();
-            let current = owner.clone();
-            let expected = owner.borrow().core.snapshot().revision();
-            cx.defer(move |ui| {
-                audio.after_stop(ui, move |ui| {
-                    let result = (|| -> Result<(), Error> {
-                        if current.borrow().core.snapshot().revision() != expected {
-                            return Err(
-                                "The project changed while recovery was waiting for audio.".into(),
-                            );
-                        }
-                        if workspace.selected()? != selected? {
-                            return Err(
-                                "The selected recovery file changed while waiting for audio."
-                                    .into(),
-                            );
-                        }
-                        let (document, warning) = workspace.recover(&close.id, mode)?;
-                        let id = document.id.clone();
-                        workspace.with_candidate(&id, true, || {
-                            let path = document.active_path()?;
-                            let key =
-                                format!("studio-{}", document.snapshot().revision().instance());
-                            let successor = Rc::new(RefCell::new(Song::from_document(document)?));
-                            mount_with_commands(
-                                ui,
-                                successor.clone(),
-                                path,
-                                endpoint,
-                                key,
-                                registry,
-                                Some((&previous, close)),
-                            )?;
-                            if let Some(warning) = warning {
-                                successor.borrow().core.report_status(warning);
-                            }
-                            Ok(())
-                        })?;
-                        Ok(())
-                    })();
-                    if let Err(error) = result {
-                        status.error(format!("Recovery open failed: {error}"))?;
-                    }
-                    Ok(())
-                })
-            })?;
-            Ok(())
+            let Some(offer) = opener.offer().get()? else {
+                return status.error("Recovery: Select a recovery file first".into());
+            };
+            let source = Source::Recovery(Offer { mode, ..offer });
+            opener.open(cx, source, Some(opener.revision()))
         }));
     }
     MenuItem::submenu("recovery", "Recovery", items)
@@ -166,7 +110,7 @@ impl Autosave {
                 return status
                     .error("Autosave unavailable. Retry allocation in File → Recovery.".into());
             }
-            if observed.dirty == perty_project::authoring::save::DirtyState::Clean {
+            if !(song.core.has_unsaved_changes()).map_err(crate::document::app_error)? {
                 return status.set(String::new());
             }
             if last_saved == Some(observed.observed_revision) {

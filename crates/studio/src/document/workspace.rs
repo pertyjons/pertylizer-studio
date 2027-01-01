@@ -4,7 +4,7 @@ use super::*;
 #[derive(Clone)]
 pub(crate) struct Workspace {
     pub(super) files: Rc<RefCell<NativeProjectFiles>>,
-    pub(super) offer: Rc<RefCell<Option<RecoveryId>>>,
+    pub(super) offer: Rc<RefCell<Option<recovery::Selected>>>,
     pub(super) feedback: Rc<RefCell<Option<crate::console::Status>>>,
     pub(super) render: Rc<RefCell<Option<render::Export>>>,
     /// A recorded take is neither applied nor discarded.
@@ -32,6 +32,12 @@ impl Workspace {
             Self::limits()?,
             root,
         )?))
+    }
+
+    /// Keeps recovery copies in `folder`, where a test may look for them.
+    #[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+    pub(crate) fn in_folder(folder: std::path::PathBuf) -> Result<Self, Error> {
+        Self::for_cache(NativeRecoveryRoot::new(folder)?)
     }
 
     #[cfg(any(not(test), all(target_os = "linux", target_arch = "x86_64")))]
@@ -109,10 +115,28 @@ impl Workspace {
             last_operation: None,
             workspace: self.clone(),
             id,
+            pristine: None,
             snapshot,
             status: None,
             projection: None,
         })
+    }
+
+    /// The content of a new project, which starts with what `edit` adds. It is written
+    /// with files of its own, so that it starts without history and leaves nothing behind.
+    pub(crate) fn new_project(edit: AtomicEdit) -> Result<LoadedProject, Error> {
+        let root = NativeRecoveryRoot::new(Self::recovery_folder()?)?;
+        let draft = Self::from_files(NativeProjectFiles::guarded(Self::limits()?, root)?);
+        let id = draft
+            .files
+            .borrow_mut()
+            .open_initial(InitialProjectIntent::New)?;
+        let mut draft = draft.document(id)?;
+        if let Some(warning) = draft.edit(edit)? {
+            return Err(warning.into());
+        }
+        let project = draft.snapshot().document().candidate();
+        Ok(LoadedProject::new(project, CanonicalAssets::default())?)
     }
 
     pub fn detached(&self, project: LoadedProject) -> Result<Document, Error> {
@@ -120,7 +144,7 @@ impl Workspace {
             .files
             .borrow_mut()
             .open_initial(InitialProjectIntent::Detached(Box::new(project)))?;
-        self.document(id)
+        self.document(id)?.pristine()
     }
 
     pub fn open(&self, path: &Path) -> Result<Document, Error> {

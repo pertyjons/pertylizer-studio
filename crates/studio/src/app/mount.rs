@@ -2,6 +2,14 @@
 use super::*;
 use crate::{components::status::Place, console::Level};
 
+/// What Studio shows first.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FirstView {
+    Start,
+    Patch,
+    Tracker,
+}
+
 pub(crate) fn mount(ui: &mut Runtime) -> Result<WidgetId, RuntimeError> {
     let song = crate::song::Song::open().map_err(pert_ui::ApplicationError::from)?;
     mount_workspace(ui, song)
@@ -21,7 +29,7 @@ pub(crate) fn mount_tracker_lab(
     endpoint: Option<Rc<crate::mcp::Endpoint>>,
 ) -> Result<WidgetId, RuntimeError> {
     let commands = commands::Commands::new(ui)?;
-    mount_startup(ui, song, None, endpoint, true, commands)
+    mount_startup(ui, song, None, endpoint, FirstView::Tracker, commands)
 }
 
 pub(crate) fn mount_native(
@@ -29,13 +37,13 @@ pub(crate) fn mount_native(
     song: crate::song::Song,
     path: Option<PathBuf>,
     endpoint: Option<Rc<crate::mcp::Endpoint>>,
-    tracker: bool,
+    view: FirstView,
     lab: bool,
 ) -> Result<Rc<preferences::Preferences>, RuntimeError> {
     let commands = commands::Commands::new(ui)?;
     let preferences = commands.preferences.clone();
     preferences.load(ui, lab);
-    mount_startup(ui, song, path, endpoint, tracker, commands)?;
+    mount_startup(ui, song, path, endpoint, view, commands)?;
     Ok(preferences)
 }
 
@@ -45,12 +53,12 @@ pub(crate) fn mount_automated(
     ui: &mut Runtime,
     song: crate::song::Song,
     path: Option<PathBuf>,
-    tracker: bool,
+    view: FirstView,
 ) -> Result<(Automation, Rc<preferences::Preferences>), RuntimeError> {
     let commands = commands::Commands::new(ui)?;
     let preferences = commands.preferences.clone();
     preferences.load(ui, true);
-    mount_startup(ui, song, path, None, tracker, commands.clone())?;
+    mount_startup(ui, song, path, None, view, commands.clone())?;
     Ok((Automation::new(commands), preferences))
 }
 
@@ -59,7 +67,7 @@ fn mount_startup(
     song: crate::song::Song,
     path: Option<PathBuf>,
     endpoint: Option<Rc<crate::mcp::Endpoint>>,
-    tracker: bool,
+    view: FirstView,
     commands: commands::Commands,
 ) -> Result<WidgetId, RuntimeError> {
     let root = mount_with_commands(
@@ -71,15 +79,16 @@ fn mount_startup(
         commands.clone(),
         None,
     )?;
-    if tracker {
-        let session = commands.session()?;
-        session.pattern_tracker.set(true)?;
-        session.nav.show(
-            ui,
-            workspace::Editor::Preview(preview::Workspace::Patterns),
-            workspace::Visit::Open,
-        )?;
-    }
+    let session = commands.session()?;
+    let editor = match view {
+        FirstView::Patch => return Ok(root),
+        FirstView::Start => workspace::Editor::Start,
+        FirstView::Tracker => {
+            session.pattern_tracker.set(true)?;
+            workspace::Editor::Preview(preview::Workspace::Patterns)
+        }
+    };
+    session.nav.show(ui, editor, workspace::Visit::Open)?;
     Ok(root)
 }
 
@@ -189,22 +198,28 @@ pub(super) fn mount_with_commands(
     let song = owner.borrow();
     let snapshot = song.core.snapshot();
     let tabs = workspace::tabs(ui, &session, patch.view, parameters)?;
-    let (mut level, mut initial_status) = match perty_render::owned_patch::jobs::inspect_arrangement(
-        &snapshot,
-        perty_core::units::DeviceSampleRate::DVD_QUALITY,
-    ) {
-        Ok(Some(missing)) => (Level::Warning, missing),
-        Ok(None) => (Level::Info, "Arrangement ready for WAV export".to_owned()),
-        Err(reason) => {
-            eprintln!("[studio] arrangement inspection failed: {reason}");
-            (Level::Warning, format!("Editing only · {reason}"))
+    let (mut level, mut initial_status) = if snapshot.document().data().placements.is_empty() {
+        (Level::Info, "The arrangement is empty".to_owned())
+    } else {
+        match perty_render::owned_patch::jobs::inspect_arrangement(
+            &snapshot,
+            perty_core::units::DeviceSampleRate::DVD_QUALITY,
+        ) {
+            Ok(Some(missing)) => (Level::Warning, missing),
+            Ok(None) => (Level::Info, "Arrangement ready for WAV export".to_owned()),
+            Err(reason) => {
+                eprintln!("[studio] arrangement inspection failed: {reason}");
+                (Level::Warning, format!("Editing only · {reason}"))
+            }
         }
     };
     if previous.is_none() && song.core.workspace.has_recovery() {
         match song.core.workspace.find_recovery() {
-            Ok(message) if song.core.workspace.has_selected_offer() => {
+            Ok(message) if song.core.workspace.offer().is_some() => {
                 level = Level::Warning;
-                initial_status.push_str(&format!(" · {message} · Open File → Recovery"))
+                initial_status.push_str(&format!(
+                    " · {message} · Answer on Start or in File → Recovery"
+                ))
             }
             Err(error) => {
                 level = Level::Error;
@@ -213,6 +228,7 @@ pub(super) fn mount_with_commands(
             _ => {}
         }
     }
+    session.opener.follow_offer()?;
     file_status.at(level, initial_status)?;
     let recovery_status = commands
         .console
@@ -230,15 +246,9 @@ pub(super) fn mount_with_commands(
         recovery_status.clone(),
         mcp_document.clone(),
     )?;
-    let mut file_items = files.menu();
+    let mut file_items = files.menu(&session.opener);
     if owner.borrow().core.workspace.has_recovery() {
-        file_items.push(files::recovery::menu(
-            &owner,
-            &session.nav.root,
-            endpoint.clone(),
-            &file_status,
-            &commands,
-        ));
+        file_items.push(files::recovery::menu(&owner, &session.opener, &file_status));
     }
 
     let messages = shell::Messages {
@@ -247,7 +257,7 @@ pub(super) fn mount_with_commands(
         recovery_status: recovery_status.binding(),
     };
     let content = shell::build(ui, &session, &commands, tabs, file_items, messages)?;
-    let element = files.wrap(ui, content, session.clone(), root_key);
+    let element = files.wrap(ui, content, session.clone(), root_key)?;
     let prior = previous.as_ref().map(|(root, _)| layout::capture(ui, root));
     let root = ui.mount_tree(element)?;
     let mut warning = None;

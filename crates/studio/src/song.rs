@@ -73,7 +73,7 @@ pub(crate) struct Song {
     pub case: Option<ConnectionCase>,
     pub core: crate::document::Document,
 }
-use perty_project::authoring::save::{DirtyState, SaveError, SaveIntent, SavePath};
+use perty_project::authoring::save::{SaveError, SaveIntent, SavePath};
 
 impl Song {
     pub(crate) fn can_redo(&self) -> Result<bool, Error> {
