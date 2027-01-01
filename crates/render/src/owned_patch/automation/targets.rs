@@ -1,317 +1,230 @@
 //! Resolves automation targets to parameter slots.
 use super::*;
 
-fn resolve_derived_slot(
-    plan: &CompiledPlan,
-    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
-    role: DerivedNodeRole,
-    param: perty_engine::ir::ParameterId,
-    owner: impl PersistentId,
-    field: &'static str,
-) -> Result<ParameterSlot> {
-    let identity = checked(DerivedNodeIdentity::new(role))?;
-    let core_node = *derived
-        .get(&identity)
-        .ok_or_else(|| unsupported(owner, field))?;
-    plan.resolve_parameter(core_node, param)
-        .ok_or_else(|| unsupported(owner, field))
+/// What a lane writes, and how its value becomes the value of each.
+type Slots = Vec<(ParameterSlot, ValueMap)>;
+
+/// Where a target is looked up.
+pub(super) struct Targets<'a> {
+    pub(super) snapshot: &'a ProjectSnapshot,
+    pub(super) plan: &'a CompiledPlan,
+    pub(super) authored: &'a BTreeMap<NodeId, CoreNode>,
+    pub(super) derived: &'a BTreeMap<DerivedNodeIdentity, CoreNode>,
 }
 
-fn push_slot(
-    out: &mut Vec<(ParameterSlot, ValueMap)>,
-    entry: (ParameterSlot, ValueMap),
-) -> Result<usize> {
-    out.push(entry);
-    Ok(1)
-}
+impl Targets<'_> {
+    /// The parameters that a lane writes.
+    pub(super) fn resolve(&self, target: ResolvedClipTarget) -> Result<Slots> {
+        match target {
+            ResolvedClipTarget::TrackMix { track, parameter } => {
+                self.track_mix(track, mix_param_key(parameter))
+            }
+            ResolvedClipTarget::ChannelMix { channel, parameter } => {
+                self.channel_mix(channel, mix_param_key(parameter))
+            }
+            ResolvedClipTarget::InstanceTrim(instance) => self.instance_trim(instance),
+            ResolvedClipTarget::PatchTrim(patch) => self.patch_trim(patch),
+            ResolvedClipTarget::Node { node, parameter } => self.node(node, &parameter),
+            ResolvedClipTarget::BoundTarget { owner, parameter } => self.bound(&owner, &parameter),
+            ResolvedClipTarget::TrackPitch(track) => {
+                Err(unsupported(track, "track pitch automation"))
+            }
+        }
+    }
 
-fn resolve_track_mix(
-    snapshot: &ProjectSnapshot,
-    plan: &CompiledPlan,
-    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
-    track_id: TrackId,
-    key: &str,
-    out: &mut Vec<(ParameterSlot, ValueMap)>,
-) -> Result<usize> {
-    let ns = namespace(snapshot);
-    let (param, map) = match key {
-        "volume" => (parameters::BALANCE_LEVEL, ValueMap::Unit),
-        "pan" => (parameters::BALANCE_PAN, ValueMap::Bipolar),
-        "mute" => (parameters::BALANCE_MUTE, ValueMap::Bool),
-        _ => return Err(unsupported(track_id, "automation track parameter")),
-    };
-    let track_role = DerivedNodeRole::TrackPerformanceMix {
-        owner: checked(LogicalTrackIdentity::new(ns, track_id.as_u64()))?,
-    };
-    let identity = checked(DerivedNodeIdentity::new(track_role))?;
-    let core_node = *derived
-        .get(&identity)
-        .ok_or_else(|| unsupported(track_id, "automation track mix outside compiled graph"))?;
-    let slot = plan
-        .resolve_parameter(core_node, param)
-        .ok_or_else(|| unsupported(track_id, "automation track mix parameter"))?;
-    push_slot(out, (slot, map))
-}
+    fn bound(&self, owner: &TargetOwner, parameter: &ParameterSelector) -> Result<Slots> {
+        match *owner {
+            TargetOwner::Node(node) => self.node(node, parameter),
+            TargetOwner::Track(track) => self.track_mix(track, native_key(track, parameter)?),
+            TargetOwner::Channel(channel) => {
+                self.channel_mix(channel, native_key(channel, parameter)?)
+            }
+            TargetOwner::Bus(bus) => self.bus(bus, native_key(bus, parameter)?),
+            TargetOwner::Instance(instance) => match native_key(instance, parameter)? {
+                "trim" | "volume" => self.instance_trim(instance),
+                _ => Err(unsupported(instance, "automation instance parameter")),
+            },
+            TargetOwner::Patch(patch) => match native_key(patch, parameter)? {
+                "trim" | "volume" => self.patch_trim(patch),
+                _ => Err(unsupported(patch, "automation patch parameter")),
+            },
+        }
+    }
 
-fn resolve_channel_mix(
-    snapshot: &ProjectSnapshot,
-    plan: &CompiledPlan,
-    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
-    channel_id: ChannelId,
-    key: &str,
-    out: &mut Vec<(ParameterSlot, ValueMap)>,
-) -> Result<usize> {
-    let ns = namespace(snapshot);
-    let data = snapshot.document().data();
-    let (param, send_param, map, is_mute) = match key {
-        "volume" => (
-            parameters::CHANNEL_FADER,
-            parameters::POST_FADER_SEND_FADER,
-            ValueMap::Unit,
-            false,
-        ),
-        "pan" => (
-            parameters::CHANNEL_PAN,
-            parameters::POST_FADER_SEND_PAN,
-            ValueMap::Bipolar,
-            false,
-        ),
-        "mute" => (
-            parameters::CHANNEL_MUTE,
-            parameters::POST_FADER_SEND_MUTE,
-            ValueMap::Bool,
-            true,
-        ),
-        _ => return Err(unsupported(channel_id, "automation channel parameter")),
-    };
-    let primary = resolve_derived_slot(
-        plan,
-        derived,
-        DerivedNodeRole::ChannelMix {
-            owner: checked(LogicalChannelIdentity::new(ns, channel_id.as_u64()))?,
-        },
-        param,
-        channel_id,
-        "automation channel mix",
-    )?;
-    let mut count = push_slot(out, (primary, map))?;
-    // Fan channel fader/pan/mute out to PostFaderSend nodes owned by this channel's track.
-    if let Some(inst) = data.instruments.iter().find(|i| i.channel.id == channel_id) {
+    fn derived_slot(
+        &self,
+        role: DerivedNodeRole,
+        param: ParameterId,
+        owner: impl PersistentId,
+        field: &'static str,
+    ) -> Result<ParameterSlot> {
+        let identity = checked(DerivedNodeIdentity::new(role))?;
+        self.derived
+            .get(&identity)
+            .and_then(|&node| self.plan.resolve_parameter(node, param))
+            .ok_or_else(|| unsupported(owner, field))
+    }
+
+    fn track_mix(&self, track_id: TrackId, key: &str) -> Result<Slots> {
+        let (param, map) = match key {
+            "volume" => (parameters::BALANCE_LEVEL, ValueMap::Unit),
+            "pan" => (parameters::BALANCE_PAN, ValueMap::Bipolar),
+            "mute" => (parameters::BALANCE_MUTE, ValueMap::Bool),
+            _ => return Err(unsupported(track_id, "automation track parameter")),
+        };
+        let ns = namespace(self.snapshot);
+        let owner = checked(LogicalTrackIdentity::new(ns, track_id.as_u64()))?;
+        let role = DerivedNodeRole::TrackPerformanceMix { owner };
+        let field = "automation track mix outside compiled graph";
+        Ok(vec![(
+            self.derived_slot(role, param, track_id, field)?,
+            map,
+        )])
+    }
+
+    fn channel_mix(&self, channel_id: ChannelId, key: &str) -> Result<Slots> {
+        let (param, send_param, map) = match key {
+            "volume" => (
+                parameters::CHANNEL_FADER,
+                parameters::POST_FADER_SEND_FADER,
+                ValueMap::Unit,
+            ),
+            "pan" => (
+                parameters::CHANNEL_PAN,
+                parameters::POST_FADER_SEND_PAN,
+                ValueMap::Bipolar,
+            ),
+            "mute" => (
+                parameters::CHANNEL_MUTE,
+                parameters::POST_FADER_SEND_MUTE,
+                ValueMap::Bool,
+            ),
+            _ => return Err(unsupported(channel_id, "automation channel parameter")),
+        };
+        let ns = namespace(self.snapshot);
+        let data = self.snapshot.document().data();
+        let owner = checked(LogicalChannelIdentity::new(ns, channel_id.as_u64()))?;
+        let role = DerivedNodeRole::ChannelMix { owner };
+        let primary = self.derived_slot(role, param, channel_id, "automation channel mix")?;
+        let mut slots = vec![(primary, map)];
+        // Fan channel fader/pan/mute out to PostFaderSend nodes owned by this channel's track.
+        let Some(inst) = data.instruments.iter().find(|i| i.channel.id == channel_id) else {
+            return Ok(slots);
+        };
         for track in &data.tracks {
-            if let Track::Instrument(t) = track
-                && t.instrument == Some(inst.id)
-            {
-                let track_owner = checked(LogicalTrackIdentity::new(ns, t.id.as_u64()))?;
-                for send in &t.sends {
-                    if send.pre_fader {
-                        continue;
-                    }
-                    // Do not unmute a disabled send when automating channel mute.
-                    if is_mute && !send.enabled {
-                        continue;
-                    }
-                    let target_owner = checked(LogicalBusIdentity::new(ns, send.target.as_u64()))?;
-                    let send_id = checked(DerivedNodeIdentity::new(DerivedNodeRole::TrackSend {
-                        owner: track_owner,
-                        target: target_owner,
-                    }))?;
-                    if let Some(&send_node) = derived.get(&send_id)
-                        && let Some(slot) = plan.resolve_parameter(send_node, send_param)
-                    {
-                        count += push_slot(out, (slot, map))?;
-                    }
+            let Track::Instrument(track) = track else {
+                continue;
+            };
+            if track.instrument != Some(inst.id) {
+                continue;
+            }
+            let owner = checked(LogicalTrackIdentity::new(ns, track.id.as_u64()))?;
+            for send in &track.sends {
+                // Do not unmute a disabled send when automating channel mute.
+                if send.pre_fader || (key == "mute" && !send.enabled) {
+                    continue;
+                }
+                let target = checked(LogicalBusIdentity::new(ns, send.target.as_u64()))?;
+                let role = DerivedNodeRole::TrackSend { owner, target };
+                let send_id = checked(DerivedNodeIdentity::new(role))?;
+                if let Some(&send_node) = self.derived.get(&send_id)
+                    && let Some(slot) = self.plan.resolve_parameter(send_node, send_param)
+                {
+                    slots.push((slot, map));
                 }
             }
         }
+        Ok(slots)
     }
-    Ok(count)
-}
 
-fn resolve_bus(
-    snapshot: &ProjectSnapshot,
-    plan: &CompiledPlan,
-    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
-    bus_id: BusId,
-    key: &str,
-    out: &mut Vec<(ParameterSlot, ValueMap)>,
-) -> Result<usize> {
-    let ns = namespace(snapshot);
-    let data = snapshot.document().data();
-    let owner = checked(LogicalBusIdentity::new(ns, bus_id.as_u64()))?;
-    if bus_id == data.master.id {
-        if key != "volume" {
-            return Err(unsupported(bus_id, "automation master parameter"));
-        }
-        let slot = resolve_derived_slot(
-            plan,
-            derived,
-            DerivedNodeRole::MasterFader { owner },
-            parameters::TRIM_LEVEL,
-            bus_id,
-            "automation master fader",
-        )?;
-        return push_slot(out, (slot, ValueMap::TrimGain));
-    }
-    let (param, map) = match key {
-        "volume" => (parameters::CHANNEL_FADER, ValueMap::Unit),
-        "pan" => (parameters::CHANNEL_PAN, ValueMap::Bipolar),
-        "mute" => (parameters::CHANNEL_MUTE, ValueMap::Bool),
-        _ => return Err(unsupported(bus_id, "automation return bus parameter")),
-    };
-    let slot = resolve_derived_slot(
-        plan,
-        derived,
-        DerivedNodeRole::ReturnMix { owner },
-        param,
-        bus_id,
-        "automation return mix",
-    )?;
-    push_slot(out, (slot, map))
-}
-
-fn resolve_instance_trim(
-    snapshot: &ProjectSnapshot,
-    plan: &CompiledPlan,
-    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
-    inst_id: InstrumentId,
-    out: &mut Vec<(ParameterSlot, ValueMap)>,
-) -> Result<usize> {
-    let ns = namespace(snapshot);
-    let slot = resolve_derived_slot(
-        plan,
-        derived,
-        DerivedNodeRole::InstanceTrim {
-            owner: checked(LogicalInstrumentIdentity::new(ns, inst_id.as_u64()))?,
-        },
-        parameters::TRIM_LEVEL,
-        inst_id,
-        "automation instance trim",
-    )?;
-    let mut count = push_slot(out, (slot, ValueMap::TrimGain))?;
-    for copy in send_chains::trims(snapshot, derived, inst_id)? {
-        let slot = plan
-            .resolve_parameter(copy, parameters::TRIM_LEVEL)
-            .ok_or_else(|| unsupported(inst_id, "automation instance trim"))?;
-        count += push_slot(out, (slot, ValueMap::TrimGain))?;
-    }
-    Ok(count)
-}
-
-fn resolve_patch_trim(
-    snapshot: &ProjectSnapshot,
-    plan: &CompiledPlan,
-    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
-    patch_id: PatchId,
-    out: &mut Vec<(ParameterSlot, ValueMap)>,
-) -> Result<usize> {
-    let ns = namespace(snapshot);
-    let slot = resolve_derived_slot(
-        plan,
-        derived,
-        DerivedNodeRole::PatchOutputTrim {
-            owner: checked(LogicalPatchIdentity::new(ns, patch_id.as_u64()))?,
-        },
-        parameters::TRIM_LEVEL,
-        patch_id,
-        "automation patch trim",
-    )?;
-    push_slot(out, (slot, ValueMap::TrimGain))
-}
-
-fn resolve_node_target(
-    snapshot: &ProjectSnapshot,
-    plan: &CompiledPlan,
-    authored: &BTreeMap<NodeId, CoreNode>,
-    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
-    node_id: NodeId,
-    selector: &ParameterSelector,
-    out: &mut Vec<(ParameterSlot, ValueMap)>,
-) -> Result<usize> {
-    let node = find_authored_node(snapshot, node_id)
-        .ok_or_else(|| unsupported(node_id, "automation node target"))?;
-    let core_node = *authored
-        .get(&node_id)
-        .ok_or_else(|| unsupported(node_id, "automation node outside compiled graph"))?;
-    let (param, mut map) = node_parameter(node, selector)?;
-    let slot = plan
-        .resolve_parameter(core_node, param)
-        .ok_or_else(|| unsupported(node_id, "automation node parameter slot"))?;
-    if matches!(node.definition, NodeDefinition::Script(_)) {
-        // Scale normalized script automation through the compiled ScriptScalar knob range.
-        match plan.parameter_targets().get(slot.index()).map(|t| t.unit) {
-            Some(perty_engine::node::ParameterUnit::ScriptScalar(range)) => {
-                map = ValueMap::LinearRange {
-                    min: range.minimum(),
-                    max: range.maximum(),
-                };
+    fn bus(&self, bus_id: BusId, key: &str) -> Result<Slots> {
+        let ns = namespace(self.snapshot);
+        let owner = checked(LogicalBusIdentity::new(ns, bus_id.as_u64()))?;
+        if bus_id == self.snapshot.document().data().master.id {
+            if key != "volume" {
+                return Err(unsupported(bus_id, "automation master parameter"));
             }
-            _ => return Err(unsupported(node_id, "automation script parameter range")),
+            let role = DerivedNodeRole::MasterFader { owner };
+            let field = "automation master fader";
+            let slot = self.derived_slot(role, parameters::TRIM_LEVEL, bus_id, field)?;
+            return Ok(vec![(slot, ValueMap::TrimGain)]);
         }
+        let (param, map) = match key {
+            "volume" => (parameters::CHANNEL_FADER, ValueMap::Unit),
+            "pan" => (parameters::CHANNEL_PAN, ValueMap::Bipolar),
+            "mute" => (parameters::CHANNEL_MUTE, ValueMap::Bool),
+            _ => return Err(unsupported(bus_id, "automation return bus parameter")),
+        };
+        let role = DerivedNodeRole::ReturnMix { owner };
+        let slot = self.derived_slot(role, param, bus_id, "automation return mix")?;
+        Ok(vec![(slot, map)])
     }
-    let mut count = push_slot(out, (slot, map))?;
-    for copy in send_chains::inserts(snapshot, derived, node_id)? {
-        let slot = plan
-            .resolve_parameter(copy, param)
-            .ok_or_else(|| unsupported(node_id, "automation node parameter slot"))?;
-        count += push_slot(out, (slot, map))?;
+
+    fn instance_trim(&self, inst_id: InstrumentId) -> Result<Slots> {
+        let ns = namespace(self.snapshot);
+        let owner = checked(LogicalInstrumentIdentity::new(ns, inst_id.as_u64()))?;
+        let role = DerivedNodeRole::InstanceTrim { owner };
+        let field = "automation instance trim";
+        let slot = self.derived_slot(role, parameters::TRIM_LEVEL, inst_id, field)?;
+        let mut slots = vec![(slot, ValueMap::TrimGain)];
+        for copy in send_chains::trims(self.snapshot, self.derived, inst_id)? {
+            let slot = self
+                .plan
+                .resolve_parameter(copy, parameters::TRIM_LEVEL)
+                .ok_or_else(|| unsupported(inst_id, field))?;
+            slots.push((slot, ValueMap::TrimGain));
+        }
+        Ok(slots)
     }
-    Ok(count)
+
+    fn patch_trim(&self, patch_id: PatchId) -> Result<Slots> {
+        let ns = namespace(self.snapshot);
+        let owner = checked(LogicalPatchIdentity::new(ns, patch_id.as_u64()))?;
+        let role = DerivedNodeRole::PatchOutputTrim { owner };
+        let field = "automation patch trim";
+        let slot = self.derived_slot(role, parameters::TRIM_LEVEL, patch_id, field)?;
+        Ok(vec![(slot, ValueMap::TrimGain)])
+    }
+
+    fn node(&self, node_id: NodeId, selector: &ParameterSelector) -> Result<Slots> {
+        let mut nodes = self.snapshot.document().data().dsp_nodes();
+        let node = nodes
+            .find(|node| node.id == node_id)
+            .ok_or_else(|| unsupported(node_id, "automation node target"))?;
+        let core_node = *self
+            .authored
+            .get(&node_id)
+            .ok_or_else(|| unsupported(node_id, "automation node outside compiled graph"))?;
+        let (param, mut map) = node_parameter(node, selector)?;
+        let slot_of = |core| {
+            self.plan
+                .resolve_parameter(core, param)
+                .ok_or_else(|| unsupported(node_id, "automation node parameter slot"))
+        };
+        let slot = slot_of(core_node)?;
+        if matches!(node.definition, NodeDefinition::Script(_)) {
+            // Scale normalized script automation through the compiled ScriptScalar knob range.
+            let target = self.plan.parameter_targets().get(slot.index());
+            let Some(ParameterUnit::ScriptScalar(range)) = target.map(|target| target.unit) else {
+                return Err(unsupported(node_id, "automation script parameter range"));
+            };
+            map = ValueMap::LinearRange {
+                min: range.minimum(),
+                max: range.maximum(),
+            };
+        }
+        let mut slots = vec![(slot, map)];
+        for copy in send_chains::inserts(self.snapshot, self.derived, node_id)? {
+            slots.push((slot_of(copy)?, map));
+        }
+        Ok(slots)
+    }
 }
 
-pub(super) fn resolve_absolute_target(
-    snapshot: &ProjectSnapshot,
-    plan: &CompiledPlan,
-    authored: &BTreeMap<NodeId, CoreNode>,
-    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
-    target: &AbsoluteTarget,
-    out: &mut Vec<(ParameterSlot, ValueMap)>,
-) -> Result<usize> {
-    match &target.owner {
-        TargetOwner::Node(node_id) => resolve_node_target(
-            snapshot,
-            plan,
-            authored,
-            derived,
-            *node_id,
-            &target.parameter,
-            out,
-        ),
-        TargetOwner::Track(track_id) => {
-            let ParameterSelector::Native(key) = &target.parameter else {
-                return Err(unsupported(*track_id, "automation parameter selector"));
-            };
-            resolve_track_mix(snapshot, plan, derived, *track_id, key.as_str(), out)
-        }
-        TargetOwner::Channel(channel_id) => {
-            let ParameterSelector::Native(key) = &target.parameter else {
-                return Err(unsupported(*channel_id, "automation parameter selector"));
-            };
-            resolve_channel_mix(snapshot, plan, derived, *channel_id, key.as_str(), out)
-        }
-        TargetOwner::Bus(bus_id) => {
-            let ParameterSelector::Native(key) = &target.parameter else {
-                return Err(unsupported(*bus_id, "automation parameter selector"));
-            };
-            resolve_bus(snapshot, plan, derived, *bus_id, key.as_str(), out)
-        }
-        TargetOwner::Instance(inst_id) => {
-            let ParameterSelector::Native(key) = &target.parameter else {
-                return Err(unsupported(*inst_id, "automation parameter selector"));
-            };
-            if !matches!(key.as_str(), "trim" | "volume") {
-                return Err(unsupported(*inst_id, "automation instance parameter"));
-            }
-            resolve_instance_trim(snapshot, plan, derived, *inst_id, out)
-        }
-        TargetOwner::Patch(patch_id) => {
-            let ParameterSelector::Native(key) = &target.parameter else {
-                return Err(unsupported(*patch_id, "automation parameter selector"));
-            };
-            if !matches!(key.as_str(), "trim" | "volume") {
-                return Err(unsupported(*patch_id, "automation patch parameter"));
-            }
-            resolve_patch_trim(snapshot, plan, derived, *patch_id, out)
-        }
+fn native_key(owner: impl PersistentId, selector: &ParameterSelector) -> Result<&str> {
+    match selector {
+        ParameterSelector::Native(key) => Ok(key.as_str()),
+        _ => Err(unsupported(owner, "automation parameter selector")),
     }
 }
 
@@ -320,65 +233,5 @@ fn mix_param_key(param: MixParameter) -> &'static str {
         MixParameter::Volume => "volume",
         MixParameter::Pan => "pan",
         MixParameter::Mute => "mute",
-    }
-}
-
-pub(super) fn resolve_clip_lane(
-    snapshot: &ProjectSnapshot,
-    plan: &CompiledPlan,
-    authored: &BTreeMap<NodeId, CoreNode>,
-    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
-    placement_id: perty_project::identity::PlacementId,
-    lane: &ClipLane,
-    out: &mut Vec<(ParameterSlot, ValueMap)>,
-) -> Result<usize> {
-    let resolution = snapshot
-        .document()
-        .resolve_clip_target(placement_id, lane.id)
-        .map_err(|_| unsupported(placement_id, "clip automation target resolution"))?;
-    let resolved = match resolution {
-        ClipTargetResolution::Resolved(target) => target,
-        ClipTargetResolution::Unavailable(_) => {
-            return Err(unsupported(
-                placement_id,
-                "unavailable clip automation target",
-            ));
-        }
-    };
-    match resolved {
-        ResolvedClipTarget::TrackMix { track, parameter } => resolve_track_mix(
-            snapshot,
-            plan,
-            derived,
-            track,
-            mix_param_key(parameter),
-            out,
-        ),
-        ResolvedClipTarget::ChannelMix { channel, parameter } => resolve_channel_mix(
-            snapshot,
-            plan,
-            derived,
-            channel,
-            mix_param_key(parameter),
-            out,
-        ),
-        ResolvedClipTarget::InstanceTrim(inst) => {
-            resolve_instance_trim(snapshot, plan, derived, inst, out)
-        }
-        ResolvedClipTarget::PatchTrim(patch) => {
-            resolve_patch_trim(snapshot, plan, derived, patch, out)
-        }
-        ResolvedClipTarget::Node { node, parameter } => {
-            resolve_node_target(snapshot, plan, authored, derived, node, &parameter, out)
-        }
-        ResolvedClipTarget::BoundTarget { owner, parameter } => resolve_absolute_target(
-            snapshot,
-            plan,
-            authored,
-            derived,
-            &AbsoluteTarget { owner, parameter },
-            out,
-        ),
-        ResolvedClipTarget::TrackPitch(track) => Err(unsupported(track, "track pitch automation")),
     }
 }

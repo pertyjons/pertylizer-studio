@@ -36,10 +36,8 @@ pub(super) struct AutomationSegment {
     pub(super) emit_end: bool,
 }
 
-#[derive(Clone, Copy)]
 pub(super) struct ExpandedLane {
-    pub(super) slot_start: usize,
-    pub(super) slot_len: usize,
+    pub(super) slots: Vec<(ParameterSlot, ValueMap)>,
     pub(super) seg_start: usize,
     pub(super) seg_len: usize,
     pub(super) phase_bucket: u64,
@@ -51,7 +49,6 @@ pub(super) struct ClipWindow {
     pub(super) clip_len: u64,
     pub(super) placed_span: u64,
     pub(super) loop_mode: LoopMode,
-    pub(super) stop_tick: Option<SongTick>,
 }
 
 pub(super) fn expand_absolute_segments(
@@ -89,8 +86,9 @@ pub(super) fn expand_absolute_segments(
 }
 
 pub(super) fn expand_clip_segments(
-    lane: &ClipLane,
+    points: &[ClipPoint],
     window: ClipWindow,
+    stop_tick: Option<SongTick>,
     out: &mut Vec<AutomationSegment>,
     limit: ExactNoteEventCount,
 ) -> Result<usize> {
@@ -99,17 +97,15 @@ pub(super) fn expand_clip_segments(
         clip_len,
         placed_span,
         loop_mode,
-        stop_tick,
     } = window;
-    if lane.points.is_empty() || placed_span == 0 || clip_len == 0 {
+    if points.is_empty() || placed_span == 0 || clip_len == 0 {
         return Ok(0);
     }
     let max_offset = effective_clip_span(start, clip_len, placed_span, loop_mode, stop_tick);
     if max_offset == 0 {
         return Ok(0);
     }
-    if lane
-        .points
+    if points
         .first()
         .is_some_and(|first| first.at.as_u64() > clip_len)
     {
@@ -124,7 +120,7 @@ pub(super) fn expand_clip_segments(
             .as_u64()
             .checked_add(cycle_start)
             .ok_or(Fault::Overflow("automation clip tick"))?;
-        for (idx, pt) in lane.points.iter().enumerate() {
+        for (idx, pt) in points.iter().enumerate() {
             let local = pt.at.as_u64();
             if local > cycle_limit {
                 break;
@@ -151,7 +147,7 @@ pub(super) fn expand_clip_segments(
                 )?;
                 break;
             }
-            match lane.points.get(idx + 1) {
+            match points.get(idx + 1) {
                 None => {
                     // Last point in the cycle holds flat until the cycle boundary; never ramp
                     // across the boundary into the next repeated cycle's first point.

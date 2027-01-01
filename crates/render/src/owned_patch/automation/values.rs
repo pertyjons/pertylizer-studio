@@ -55,24 +55,6 @@ pub(super) fn evaluate_curve(v0: f32, v1: f32, t: f64, curve: AutomationCurve) -
     (f64::from(v0) + (f64::from(v1) - f64::from(v0)) * shaped) as f32
 }
 
-pub(super) fn find_authored_node(snapshot: &ProjectSnapshot, id: NodeId) -> Option<&GraphNode> {
-    let data = snapshot.document().data();
-    for inst in &data.instruments {
-        if let Some(node) = inst.patch.graph.nodes.iter().find(|n| n.id == id) {
-            return Some(node);
-        }
-        if let Some(node) = inst.channel.inserts.nodes.iter().find(|n| n.id == id) {
-            return Some(node);
-        }
-    }
-    for bus in &data.returns {
-        if let Some(node) = bus.effects.nodes.iter().find(|n| n.id == id) {
-            return Some(node);
-        }
-    }
-    data.master.effects.nodes.iter().find(|n| n.id == id)
-}
-
 pub(super) fn node_parameter(
     node: &GraphNode,
     selector: &ParameterSelector,

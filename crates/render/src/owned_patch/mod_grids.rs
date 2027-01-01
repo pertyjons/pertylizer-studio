@@ -33,8 +33,7 @@ use refusal::{LowerError, Lowered};
 pub(super) use signals::{ModGridSignal, identity as signal_identity, signals};
 pub(super) use size::size;
 use targets::{
-    ResolvedTargetList, find_authored_node, node_mod_spec, resolve_audio_tap, resolve_mod_target,
-    unknown_parameter,
+    ResolvedTargetList, node_mod_spec, resolve_audio_tap, resolve_mod_target, unknown_parameter,
 };
 
 /// Whether a Mod Grid changes the master volume, which then needs a stage that adds it.

@@ -1937,16 +1937,11 @@ pub enum Playback {
     Fading,
 }
 
-impl NodeState {
-    /// Whether every setting in the state is read again from the slots each quantum, so
-    /// that a state begun under other settings follows new ones.
-    pub(crate) const fn follows_slots(&self) -> bool {
-        matches!(
-            self,
-            Self::Filter { .. } | Self::Distortion { .. } | Self::Delay { .. }
-        )
-    }
+/// A setting that its kernel has not read yet, below everything it can be. The first frame
+/// derives what follows from the setting.
+const NOT_READ: f32 = -1.0;
 
+impl NodeState {
     /// Whether a state begun under `old` means the same under `new`, where neither the
     /// first state nor the size of the memory tells.
     pub(crate) fn serves(old: &PreparedNode, new: &PreparedNode) -> bool {
@@ -2015,17 +2010,12 @@ impl NodeState {
                 phase: 0.0,
                 frequency: *frequency,
             },
-            PreparedNode::Filter {
-                integrator,
-                cutoff,
-                resonance,
-                ..
-            } => Self::Filter {
+            PreparedNode::Filter { .. } => Self::Filter {
                 band: 0.0,
                 low: 0.0,
-                cutoff: cutoff.as_f32(),
-                resonance: resonance.as_f32(),
-                integrator: *integrator,
+                cutoff: NOT_READ,
+                resonance: NOT_READ,
+                integrator: [0.0; 3],
             },
             PreparedNode::Envelope { .. } | PreparedNode::AuxEnvelope { .. } => Self::Envelope {
                 segment: Segment::Idle,
@@ -2211,21 +2201,21 @@ impl NodeState {
             ),
             PreparedNode::EnvelopeFollower { .. } => Self::EnvelopeFollower(Default::default()),
             PreparedNode::TiltEq { .. } => Self::TiltEq([0.0; 2]),
-            PreparedNode::Distortion { tone, rate, .. }
-            | PreparedNode::HardClipDistortion { tone, rate, .. }
-            | PreparedNode::TubeDistortion { tone, rate, .. }
-            | PreparedNode::FoldbackDistortion { tone, rate, .. }
-            | PreparedNode::BitcrushDistortion { tone, rate, .. }
-            | PreparedNode::VariableDistortion { tone, rate, .. } => Self::Distortion {
+            PreparedNode::Distortion { .. }
+            | PreparedNode::HardClipDistortion { .. }
+            | PreparedNode::TubeDistortion { .. }
+            | PreparedNode::FoldbackDistortion { .. }
+            | PreparedNode::BitcrushDistortion { .. }
+            | PreparedNode::VariableDistortion { .. } => Self::Distortion {
                 filters: [0.0; 2],
-                tone: tone.as_f32(),
-                coef: distortion_tone_coefficient(tone.as_f32(), *rate),
+                tone: NOT_READ,
+                coef: 0.0,
             },
-            PreparedNode::Delay { tone, rate, .. } => Self::Delay {
+            PreparedNode::Delay { .. } => Self::Delay {
                 write: 0,
                 filters: [0.0; 2],
-                tone: tone.as_f32(),
-                coef: delay_high_cut_coefficient(tone.as_f32(), *rate),
+                tone: NOT_READ,
+                coef: 0.0,
             },
             PreparedNode::Decimator(_) => Self::Decimator(Default::default()),
             PreparedNode::Latency { .. } => Self::Latency { write: 0, valid: 0 },
@@ -4317,7 +4307,7 @@ pub fn filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
         cutoff: authored_cutoff,
         resonance: authored_resonance,
         rate,
-        ..
+        integrator: authored_integrator,
     } = prepared
     else {
         return;
@@ -4333,25 +4323,31 @@ pub fn filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
         return;
     };
     // `P07-S002`: the corner and the quality are quantum-rate slots read per frame. The
-    // coefficients are re-derived only where the pair moves, so an unmodulated filter reads
-    // the prepared ones throughout; a pair with no usable filter — a corner at or above
-    // Nyquist, a quality not above zero, coefficients preparation would refuse — holds the
-    // coefficients in force rather than rendering a filter nobody asked for.
+    // coefficients start as the prepared ones and are derived only where the pair moves; a
+    // pair with no usable filter — a corner at or above Nyquist, a quality not above zero,
+    // coefficients preparation would refuse — holds the coefficients in force rather than
+    // rendering a filter nobody asked for.
     let (cutoffs, resonances) = (
         io.timeline.rate.ramp(io.ramps, 0),
         io.timeline.rate.ramp(io.ramps, 1),
     );
-    let (mut last_cutoff, mut last_resonance) = (*cutoff, *resonance);
-    let mut coefficients = *integrator;
+    let authored = (
+        authored_cutoff.as_f32(),
+        authored_resonance.as_f32(),
+        *authored_integrator,
+    );
+    let (mut last_cutoff, mut last_resonance, mut coefficients) = if *cutoff == NOT_READ {
+        authored
+    } else {
+        (*cutoff, *resonance, *integrator)
+    };
     let source = io.inputs[0];
     let (mut first, mut second) = (*band, *low);
     let mut due = 0_usize;
     for (index, sample) in io.out.iter_mut().enumerate() {
         // The filter declares no sample-positioned control of its own; the one control it
         // takes is the loop's reset (ADR-0058), which clears both integrators at the frame
-        // and returns the pair and coefficients to the prepared ones as the reference the
-        // slot's values are then compared against — a modulated pair re-derives at the same
-        // frame, an unmodulated one reads the prepared coefficients on.
+        // and starts the pair and coefficients again as at the first frame.
         while let Some(control) = io.controls.get(due) {
             if control.frame() != index {
                 break;
@@ -4360,17 +4356,9 @@ pub fn filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
             let Some(control) = control.scalar() else {
                 continue;
             };
-            if matches!(control.control, ControlIndex::RESET)
-                && let NodeState::Filter {
-                    cutoff: prepared_cutoff,
-                    resonance: prepared_resonance,
-                    integrator: prepared_integrator,
-                    ..
-                } = NodeState::initial(prepared)
-            {
+            if matches!(control.control, ControlIndex::RESET) {
                 (first, second) = (0.0, 0.0);
-                (last_cutoff, last_resonance) = (prepared_cutoff, prepared_resonance);
-                coefficients = prepared_integrator;
+                (last_cutoff, last_resonance, coefficients) = authored;
             }
         }
         let wanted_cutoff = control_at(cutoffs, index, authored_cutoff.as_f32());

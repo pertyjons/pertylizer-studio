@@ -151,9 +151,7 @@ fn check_node(old: &PreparedNode, new: &PreparedNode) -> Result<(), SettingsRefu
     if history_frames(old) != history_frames(new) || !crate::node::same_tables(old, new) {
         return Err(SettingsRefusal::History(NodeName::of(new)));
     }
-    let state = first_state(new);
-    let same = state == first_state(old) || state.follows_slots();
-    if !same || !NodeState::serves(old, new) {
+    if first_state(old) != first_state(new) || !NodeState::serves(old, new) {
         return Err(SettingsRefusal::State(NodeName::of(new)));
     }
     Ok(())

@@ -1,24 +1,6 @@
 //! Resolves the parameters and audio taps a Mod Grid uses.
 use super::*;
 
-pub(super) fn find_authored_node(snapshot: &ProjectSnapshot, id: NodeId) -> Option<&GraphNode> {
-    let data = snapshot.document().data();
-    for inst in &data.instruments {
-        if let Some(n) = inst.patch.graph.nodes.iter().find(|n| n.id == id) {
-            return Some(n);
-        }
-        if let Some(n) = inst.channel.inserts.nodes.iter().find(|n| n.id == id) {
-            return Some(n);
-        }
-    }
-    for bus in &data.returns {
-        if let Some(n) = bus.effects.nodes.iter().find(|n| n.id == id) {
-            return Some(n);
-        }
-    }
-    data.master.effects.nodes.iter().find(|n| n.id == id)
-}
-
 /// Names the parameter that a destination does not offer to a Mod Grid.
 pub(super) fn unknown_parameter(selector: &ParameterSelector) -> LowerError {
     ModGridRefusal::Parameter(match selector {
@@ -519,7 +501,10 @@ pub(super) fn resolve_mod_target(
                 Ok(())
             }
             TargetOwner::Node(id) => {
-                let node = find_authored_node(snapshot, *id).ok_or(ModGridRefusal::Destination)?;
+                let node = data
+                    .dsp_nodes()
+                    .find(|node| node.id == *id)
+                    .ok_or(ModGridRefusal::Destination)?;
                 let core = *authored.get(id).ok_or(ModGridRefusal::Destination)?;
                 let (param, unit, scale) = node_mod_spec(node, &abs.parameter)?;
                 for core in [core]
