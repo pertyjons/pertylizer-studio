@@ -111,6 +111,8 @@ pub struct VocalTractState {
     rng_state: u32,
     tongue: f32,
     lips: f32,
+    constriction: f32,
+    sections: usize,
     step_accum: f32,
     prev_out: f32,
     curr_out: f32,
@@ -128,6 +130,8 @@ impl Default for VocalTractState {
             rng_state: RNG_SEED,
             tongue: -1.0,
             lips: -1.0,
+            constriction: -1.0,
+            sections: 0,
             step_accum: 0.0,
             prev_out: 0.0,
             curr_out: 0.0,
@@ -159,12 +163,6 @@ pub(crate) fn prepare_anti_alias(rate: crate::quantities::SampleRate) -> Option<
     Some(stages)
 }
 impl VocalTractState {
-    /// Build the area profile again at the next frame.
-    pub(crate) const fn settings_changed(&mut self) {
-        self.tongue = -1.0;
-        self.lips = -1.0;
-    }
-
     pub(crate) fn start(&mut self) {
         *self = Self {
             playing: true,
@@ -385,18 +383,28 @@ impl<'a> Tube<'a> {
     ) -> f32 {
         let tongue = (settings.tongue.as_f32() + CV_DEPTH * cv[0]).clamp(0.0, 1.0);
         let lips = (settings.lips.as_f32() + CV_DEPTH * cv[1]).clamp(0.0, 1.0);
-        let initial = s.tongue < 0.0;
-        if initial {
+        if s.sections == 0 {
             self.nose_profile();
         }
-        if initial || (tongue - s.tongue).abs() > ARTIC_EPS || (lips - s.lips).abs() > ARTIC_EPS {
-            if initial || (tongue - s.tongue).abs() > ARTIC_EPS {
-                s.tongue = tongue;
+        let mut moved = s.sections != self.active;
+        if moved {
+            // A tract that grows is silent in its new sections.
+            self.right[self.active..].fill(0.0);
+            self.left[self.active..].fill(0.0);
+            s.sections = self.active;
+        }
+        for (held, now) in [
+            (&mut s.tongue, tongue),
+            (&mut s.lips, lips),
+            (&mut s.constriction, settings.constriction.as_f32()),
+        ] {
+            if (now - *held).abs() > ARTIC_EPS {
+                *held = now;
+                moved = true;
             }
-            if initial || (lips - s.lips).abs() > ARTIC_EPS {
-                s.lips = lips;
-            }
-            self.profile(s.tongue, s.lips, settings.constriction.as_f32());
+        }
+        if moved {
+            self.profile(s.tongue, s.lips, s.constriction);
         }
         self.velum_opening = (settings.nasality.as_f32() + CV_DEPTH * cv[2]).clamp(0.0, 1.0);
         let sr = rate.as_f32().max(1.0);

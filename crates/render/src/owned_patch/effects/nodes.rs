@@ -102,7 +102,9 @@ pub(in super::super) fn kind(
         NodeDefinition::FrequencyShifter(fx) => (
             IrNodeKind::FrequencyShifter {
                 settings: perty_engine::inserts::FrequencyShifterSettings {
-                    shift: fx.shift.as_hertz(),
+                    shift: checked(perty_engine::quantities::FrequencyOffset::new(
+                        fx.shift.as_hertz().as_f32(),
+                    ))?,
                     mix: fx.mix.as_normalized(),
                     mode: fx.mode.as_normalized(),
                 },
@@ -290,52 +292,33 @@ pub(in super::super) fn kind(
         ),
         NodeDefinition::MidSide(fx) => (
             IrNodeKind::MidSide {
-                width: fx.width.as_normalized(),
-                mid_gain: parameter(
-                    node.id,
-                    "mid_gain",
-                    perty_engine::quantities::Gain::new(
-                        10.0_f32.powf(fx.mid_gain.as_decibels().as_f32() / 20.0),
-                    ),
-                )?,
-                side_gain: parameter(
-                    node.id,
-                    "side_gain",
-                    perty_engine::quantities::Gain::new(
-                        10.0_f32.powf(fx.side_gain.as_decibels().as_f32() / 20.0),
-                    ),
-                )?,
-                rotation: fx.rotation.as_bipolar(),
-                mix: fx.mix.as_normalized(),
+                settings: perty_engine::inserts::MidSideSettings {
+                    width: fx.width.as_normalized(),
+                    mid_gain: fx.mid_gain.as_decibels(),
+                    side_gain: fx.side_gain.as_decibels(),
+                    rotation: fx.rotation.as_bipolar(),
+                    mix: fx.mix.as_normalized(),
+                },
             },
             None,
         ),
         NodeDefinition::TiltEq(fx) => (
             IrNodeKind::TiltEq {
-                tilt: fx.tilt.as_bipolar(),
-                center: parameter(
-                    node.id,
-                    "center_freq",
-                    CutoffFrequency::new(fx.center_freq.as_hertz().as_f32()),
-                )?,
-                mix: fx.mix.as_normalized(),
+                settings: perty_engine::inserts::TiltEqSettings {
+                    tilt: fx.tilt.as_bipolar(),
+                    center_freq: fx.center_freq.as_hertz(),
+                    mix: fx.mix.as_normalized(),
+                },
             },
             None,
         ),
         NodeDefinition::Distortion(fx) => {
-            let drive = fx.drive.as_normalized();
-            let tone = fx.tone.as_normalized();
-            let mix = fx.mix.as_normalized();
-            let kind = match fx.mode {
-                DistortionMode::SoftClip => IrNodeKind::Distortion { drive, tone, mix },
-                DistortionMode::HardClip => IrNodeKind::HardClipDistortion { drive, tone, mix },
-                DistortionMode::Tube => IrNodeKind::TubeDistortion { drive, tone, mix },
-                DistortionMode::Foldback => IrNodeKind::FoldbackDistortion { drive, tone, mix },
-                DistortionMode::VariableClip => IrNodeKind::VariableDistortion { drive, tone, mix },
-                DistortionMode::Bitcrush => IrNodeKind::BitcrushDistortion {
-                    drive,
-                    tone,
-                    mix,
+            let kind = IrNodeKind::Distortion {
+                mode: fx.mode,
+                settings: perty_engine::inserts::DistortionSettings {
+                    drive: fx.drive.as_normalized(),
+                    tone: fx.tone.as_normalized(),
+                    mix: fx.mix.as_normalized(),
                     bit_depth: parameter(
                         node.id,
                         "bit_depth",
@@ -373,37 +356,21 @@ pub(in super::super) fn kind(
             },
             (!fx.tempo_sync).then_some("sync_division"),
         ),
-        NodeDefinition::Compressor(fx) => {
-            let cutoff = fx.sidechain_filter.as_hertz().as_f32();
-            let (detector, dormant) = if fx.sidechain_enabled {
-                (
-                    CompressorDetector::External {
-                        cutoff: parameter(
-                            node.id,
-                            "sidechain_filter",
-                            CutoffFrequency::new(cutoff),
-                        )?,
-                    },
-                    None,
-                )
-            } else {
-                (CompressorDetector::Internal, Some("sidechain_filter"))
-            };
-            let settings = parameter(
-                node.id,
-                "compressor settings",
-                CompressorSettings::new(
-                    fx.threshold.as_decibels(),
-                    fx.ratio.as_ratio(),
-                    fx.attack.as_milliseconds(),
-                    fx.release.as_milliseconds(),
-                    fx.makeup.as_decibels(),
-                    fx.mix.as_normalized(),
-                    detector,
-                ),
-            )?;
-            (IrNodeKind::Compressor { settings }, dormant)
-        }
+        NodeDefinition::Compressor(fx) => (
+            IrNodeKind::Compressor {
+                settings: perty_engine::inserts::CompressorSettings {
+                    threshold: fx.threshold.as_decibels(),
+                    ratio: fx.ratio.as_ratio(),
+                    attack: fx.attack.as_milliseconds(),
+                    release: fx.release.as_milliseconds(),
+                    makeup: fx.makeup.as_decibels(),
+                    mix: fx.mix.as_normalized(),
+                    sidechain_enabled: fx.sidechain_enabled,
+                    sidechain_filter: fx.sidechain_filter.as_hertz(),
+                },
+            },
+            (!fx.sidechain_enabled).then_some("sidechain_filter"),
+        ),
         NodeDefinition::Oscilloscope(_)
         | NodeDefinition::SpectrumAnalyzer(_)
         | NodeDefinition::LevelMeter(_) => (IrNodeKind::StereoMonitor, None),

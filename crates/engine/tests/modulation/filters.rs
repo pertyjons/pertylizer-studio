@@ -249,9 +249,13 @@ fn the_filter_and_the_envelope_are_discoverable_with_their_new_controls() {
             "gate",
             "velocity",
             "attack",
+            "attack_curve",
             "decay",
+            "decay_curve",
             "release",
+            "release_curve",
             "sustain",
+            "time_scale",
             "velocity_sensitivity"
         ]
     );

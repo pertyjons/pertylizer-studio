@@ -552,9 +552,11 @@ fn channel_return_and_master_taps_are_stereo_lossy_and_audio_invariant() {
         (
             3,
             IrNodeKind::VoiceOutput {
-                master: NormalizedValue::FULL,
-                pan: BipolarValue::ZERO,
-                muted: false,
+                settings: crate::output::VoiceOutputSettings {
+                    level: crate::quantities::Gain::UNITY,
+                    pan: BipolarValue::ZERO,
+                    mute: false,
+                },
                 limiting: crate::output::OutputLimiting::SoftKnee,
                 dither: false,
             },
@@ -758,9 +760,11 @@ fn oversampled_voice_output_tap_reports_true_channels_and_bytes() {
             .node(
                 NodeId::new(2),
                 IrNodeKind::VoiceOutput {
-                    master: crate::quantities::NormalizedValue::FULL,
-                    pan: crate::controller::BipolarValue::ZERO,
-                    muted: false,
+                    settings: crate::output::VoiceOutputSettings {
+                        level: crate::quantities::Gain::UNITY,
+                        pan: crate::controller::BipolarValue::ZERO,
+                        mute: false,
+                    },
                     limiting: crate::output::OutputLimiting::SoftKnee,
                     dither: false,
                 },

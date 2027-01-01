@@ -9,6 +9,8 @@
 mod common;
 
 use common::{OUTPUT, SOURCE, profile};
+use perty_engine::controller::BipolarValue;
+use perty_engine::inserts::{DistortionMode, DistortionSettings, MidSideSettings, TiltEqSettings};
 use perty_engine::ir::{
     ChannelTag, ExecutionScope, GraphIr, IrNodeKind, NodeId, PlanDeclarations, PortId,
     SignalDomain, StealingPolicy,
@@ -18,8 +20,8 @@ use perty_engine::offline::{OfflineEvent, render_offline};
 use perty_engine::plan::CompiledPlan;
 use perty_engine::profile::HostProfile;
 use perty_engine::quantities::{
-    Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, NormalizedValue, ParameterValue,
-    SampleRate, Seconds,
+    Amplitude, ChannelLayout, Decibels, EventCount, HeldNoteCount, Hertz, NormalizedValue,
+    ParameterValue, SampleRate, Seconds,
 };
 use perty_engine::render::{AudioBlockMut, Renderer, TimedEvents};
 use perty_engine::schedule::CompiledPayload;
@@ -46,9 +48,13 @@ fn sine(amplitude: f32) -> IrNodeKind {
 
 fn distortion(drive: f32, tone: f32, mix: f32) -> IrNodeKind {
     IrNodeKind::Distortion {
-        drive: level(drive),
-        tone: level(tone),
-        mix: level(mix),
+        mode: DistortionMode::SoftClip,
+        settings: DistortionSettings {
+            drive: level(drive),
+            tone: level(tone),
+            mix: level(mix),
+            ..Default::default()
+        },
     }
 }
 
@@ -804,6 +810,11 @@ fn an_instrument_scope_delays_line_survives_a_stolen_voice() {
     );
 }
 
+fn close(heard: &[f32], expected: &[f32]) -> bool {
+    let mut pairs = heard.iter().zip(expected);
+    pairs.all(|(heard, expected)| (heard - expected).abs() < 1e-6)
+}
+
 #[test]
 fn tilt_eq_reset_and_in_place_processing_preserve_the_stereo_split() {
     use perty_engine::node::kernels::{
@@ -811,17 +822,28 @@ fn tilt_eq_reset_and_in_place_processing_preserve_the_stereo_split() {
         TimedControl,
     };
     use perty_engine::time::{QuantumOffset, QuantumTimeline};
-    // A +1 tilt removes the low band and doubles the high band. At coefficient
-    // 0.5 each side's impulse tail halves exactly until the reset at frame 3.
+    // A +1 tilt removes the low band and doubles the high band. At the coefficient 0.25 each
+    // side's impulse tail loses a quarter a frame until the reset at frame 3.
     let prepared = PreparedNode::TiltEq {
-        low_gain: 0.0,
-        high_gain: 2.0,
-        coefficient: 0.5,
-        mix: level(0.5),
+        settings: TiltEqSettings {
+            tilt: BipolarValue::new(1.0).unwrap(),
+            center_freq: Hertz::new(RATE / (3.0 * std::f32::consts::TAU)).unwrap(),
+            mix: level(0.5),
+        },
+        rate: SampleRate::new(RATE).unwrap(),
     };
     let input = [1.0, -0.5, 0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 0.0, 0.0];
     let expected = [
-        1.0, -0.5, -0.25, 0.125, -0.125, 0.0625, 0.5, 1.0, -0.125, -0.25,
+        1.25,
+        -0.625,
+        -0.1875,
+        0.09375,
+        -0.140625,
+        0.070_312_5,
+        0.625,
+        1.25,
+        -0.09375,
+        -0.1875,
     ];
     let reset = [TimedControl::parameter(
         QuantumOffset::new(3).unwrap(),
@@ -855,7 +877,7 @@ fn tilt_eq_reset_and_in_place_processing_preserve_the_stereo_split() {
             allocation_counter::measure(|| TILT_EQ.run(&prepared, &mut state, &mut io)).count_total,
             0
         );
-        assert_eq!(output, expected);
+        assert!(close(&output, &expected), "{output:?}");
     }
 }
 
@@ -866,12 +888,13 @@ fn mid_side_rotates_stereo_without_allocation_in_place_and_out_of_place() {
     };
     use perty_engine::time::QuantumTimeline;
     let prepared = PreparedNode::MidSide {
-        width: 2.0,
-        mid_gain: perty_engine::quantities::Gain::UNITY,
-        side_gain: perty_engine::quantities::Gain::UNITY,
-        cos: 0.0,
-        sin: 1.0,
-        mix: level(1.0),
+        settings: MidSideSettings {
+            width: level(1.0),
+            mid_gain: Decibels::ZERO,
+            side_gain: Decibels::ZERO,
+            rotation: BipolarValue::new(0.5).unwrap(),
+            mix: level(1.0),
+        },
     };
     let input = [1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, -1.0, 0.0, 0.0];
     let expected = [0.5, 1.5, -1.5, -0.5, -1.0, 1.0, 2.0, 2.0, 0.0, 0.0];
@@ -903,19 +926,21 @@ fn mid_side_rotates_stereo_without_allocation_in_place_and_out_of_place() {
                 .count_total,
             0
         );
-        assert_eq!(output, expected);
+        assert!(close(&output, &expected), "{output:?}");
     }
 }
 
 #[test]
 fn tilt_eq_declares_enough_frames_for_sixty_decibels_of_decay() {
-    use perty_engine::{controller::BipolarValue, node::timing_of, quantities::CutoffFrequency};
+    use perty_engine::node::timing_of;
     for center in [100.0, 1234.5, 8000.0] {
         for rate in [44100.0, 96000.0] {
             let kind = IrNodeKind::TiltEq {
-                tilt: BipolarValue::new(1.0).unwrap(),
-                center: CutoffFrequency::new(center).unwrap(),
-                mix: NormalizedValue::FULL,
+                settings: TiltEqSettings {
+                    tilt: BipolarValue::new(1.0).unwrap(),
+                    center_freq: Hertz::new(center).unwrap(),
+                    mix: NormalizedValue::FULL,
+                },
             };
             let frames = timing_of(kind, SampleRate::new(rate).unwrap())
                 .tail

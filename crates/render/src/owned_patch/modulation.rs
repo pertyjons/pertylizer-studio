@@ -16,8 +16,6 @@ pub(super) use targets::resolve_parameter_target;
 
 /// How far a modulation of full depth moves the pitch.
 pub(crate) const PITCH_MOD_SEMITONES: f32 = 1.0;
-pub(crate) const DETUNE_MOD_SEMITONES: f32 = 1.0;
-pub(crate) const FREQUENCY_MOD_SEMITONES: f32 = 12.0;
 pub(crate) const SAMPLER_PITCH_MOD_SEMITONES: f32 = 12.0;
 
 pub(super) fn map_parameter_layer(layer: ModulationParameterLayer) -> ParameterRead {

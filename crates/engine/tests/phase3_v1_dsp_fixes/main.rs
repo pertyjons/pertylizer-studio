@@ -5,7 +5,7 @@
 
 use perty_engine::compile::{RenderConfig, compile};
 use perty_engine::controller::BipolarValue;
-use perty_engine::dynamics::{CompressorDetector, CompressorSettings};
+use perty_engine::inserts::CompressorSettings;
 use perty_engine::inserts::{
     BbdDelaySettings, ConvolverDecay, ConvolverSettings, FftSizeOption, FlangerSettings,
     FrequencyShifterSettings, GranularFxSettings, ImpulseResponse, PhaseVocoderSettings,
@@ -128,9 +128,11 @@ fn prepare_node(
                 .node(
                     vout,
                     IrNodeKind::VoiceOutput {
-                        master: NormalizedValue::FULL,
-                        pan: BipolarValue::CENTER,
-                        muted: false,
+                        settings: perty_engine::output::VoiceOutputSettings {
+                            level: perty_engine::quantities::Gain::UNITY,
+                            pan: BipolarValue::CENTER,
+                            mute: false,
+                        },
                         limiting: OutputLimiting::Unbounded,
                         dither: false,
                     },
@@ -204,9 +206,11 @@ fn prepare_voice_control_node(
         .node(
             vout,
             IrNodeKind::VoiceOutput {
-                master: NormalizedValue::FULL,
-                pan: BipolarValue::CENTER,
-                muted: false,
+                settings: perty_engine::output::VoiceOutputSettings {
+                    level: perty_engine::quantities::Gain::UNITY,
+                    pan: BipolarValue::CENTER,
+                    mute: false,
+                },
                 limiting: OutputLimiting::Unbounded,
                 dither: false,
             },

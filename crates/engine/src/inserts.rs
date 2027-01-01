@@ -5,7 +5,8 @@ use crate::dsp::NoiseState;
 use crate::quantities::UnitError;
 
 pub use perty_core::effects::{
-    DelayMode, FftSizeOption, ImpulseResponse, ReverseGateMode, ReverseGateTrigger, WaveshaperCurve,
+    DelayMode, DistortionMode, FftSizeOption, ImpulseResponse, ReverseGateMode, ReverseGateTrigger,
+    WaveshaperCurve,
 };
 
 /// Bounded count of parallel voices or resonator modes inside an insert node.
@@ -198,7 +199,7 @@ pub struct CrossoverSplitterSettings {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FrequencyShifterSettings {
     /// Shift control.
-    pub shift: crate::quantities::Hertz,
+    pub shift: crate::quantities::FrequencyOffset,
     /// Mix control.
     pub mix: crate::quantities::NormalizedValue,
     /// Mode control.
@@ -260,7 +261,70 @@ pub struct ReverbSettings {
     pub low_cut: crate::quantities::Hertz,
 }
 
-/// What every distortion has, whatever its curve.
+/// The settings of a compressor.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CompressorSettings {
+    /// The level where it begins.
+    pub threshold: crate::quantities::Decibels,
+    /// How much of what is above it goes away.
+    pub ratio: crate::quantities::Ratio,
+    /// The time to close.
+    pub attack: crate::quantities::Milliseconds,
+    /// The time to open.
+    pub release: crate::quantities::Milliseconds,
+    /// The gain after it.
+    pub makeup: crate::quantities::Decibels,
+    /// The compressed part of the output.
+    pub mix: crate::quantities::NormalizedValue,
+    /// Listen to the second input where it has a cable.
+    pub sidechain_enabled: bool,
+    /// The low cut of the second input.
+    pub sidechain_filter: crate::quantities::Hertz,
+}
+
+impl Default for CompressorSettings {
+    fn default() -> Self {
+        use crate::quantities::{Decibels, Hertz, Milliseconds, NormalizedValue, Ratio};
+        Self {
+            threshold: Decibels::new(-20.0).unwrap_or(Decibels::ZERO),
+            ratio: Ratio::new(4.0).unwrap_or(Ratio::UNITY),
+            attack: Milliseconds::new(10.0).unwrap_or(Milliseconds::ZERO),
+            release: Milliseconds::new(100.0).unwrap_or(Milliseconds::ZERO),
+            makeup: Decibels::ZERO,
+            mix: NormalizedValue::FULL,
+            sidechain_enabled: false,
+            sidechain_filter: Hertz::new(80.0).unwrap_or(Hertz::ZERO),
+        }
+    }
+}
+
+/// The settings of a stereo tilt equalizer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TiltEqSettings {
+    /// Negative darkens and positive brightens the input.
+    pub tilt: crate::controller::BipolarValue,
+    /// Where the split is.
+    pub center_freq: crate::quantities::Hertz,
+    /// The tilted part of the output.
+    pub mix: crate::quantities::NormalizedValue,
+}
+
+/// The settings of a mid/side stage.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MidSideSettings {
+    /// One half is the width of the input.
+    pub width: crate::quantities::NormalizedValue,
+    /// The level of the middle.
+    pub mid_gain: crate::quantities::Decibels,
+    /// The level of the sides.
+    pub side_gain: crate::quantities::Decibels,
+    /// A signed part of a half turn.
+    pub rotation: crate::controller::BipolarValue,
+    /// The processed part of the output.
+    pub mix: crate::quantities::NormalizedValue,
+}
+
+/// What every source can move in a distortion.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DistortionSettings {
     /// How hard the curve is driven.
@@ -269,6 +333,20 @@ pub struct DistortionSettings {
     pub tone: crate::quantities::NormalizedValue,
     /// The distorted part of the output.
     pub mix: crate::quantities::NormalizedValue,
+    /// The steps of the bit crusher.
+    pub bit_depth: crate::quantities::BitDepth,
+}
+
+impl Default for DistortionSettings {
+    fn default() -> Self {
+        use crate::quantities::{BitDepth, NormalizedValue};
+        Self {
+            drive: NormalizedValue::ZERO,
+            tone: NormalizedValue::FULL,
+            mix: NormalizedValue::FULL,
+            bit_depth: BitDepth::DEFAULT,
+        }
+    }
 }
 
 /// The settings of a stereo delay.
@@ -307,6 +385,8 @@ pub struct LfoSettings {
     pub rate: crate::quantities::Hertz,
     /// The peak of the shape.
     pub depth: crate::quantities::NormalizedValue,
+    /// Where in the period it starts.
+    pub phase: crate::quantities::NormalizedValue,
 }
 
 /// Authored stereo chorus settings.

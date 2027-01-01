@@ -551,9 +551,11 @@ fn voice_output_24bit_noise_shaped_dither_quantizes_shapes_noise_and_resets() {
             .node(
                 stage,
                 IrNodeKind::VoiceOutput {
-                    master: NormalizedValue::FULL,
-                    pan: BipolarValue::ZERO,
-                    muted,
+                    settings: perty_engine::output::VoiceOutputSettings {
+                        level: perty_engine::quantities::Gain::UNITY,
+                        pan: BipolarValue::ZERO,
+                        mute: muted,
+                    },
                     limiting: OutputLimiting::SoftKnee,
                     dither,
                 },
@@ -661,10 +663,12 @@ fn voice_output_24bit_noise_shaped_dither_quantizes_shapes_noise_and_resets() {
 
     // 5. Non-finite guard + ControlIndex::RESET clear dither error state cleanly.
     let prepared = PreparedNode::VoiceOutput {
-        left: 1.0,
-        right: 1.0,
+        settings: perty_engine::output::VoiceOutputSettings {
+            level: perty_engine::quantities::Gain::new(1.414_213_7).unwrap(),
+            pan: perty_engine::controller::BipolarValue::CENTER,
+            mute: false,
+        },
         threshold: 1.0,
-        muted: false,
         limiting: OutputLimiting::Unbounded,
         dither: true,
     };
@@ -735,7 +739,7 @@ fn voice_output_24bit_noise_shaped_dither_quantizes_shapes_noise_and_resets() {
         history: &mut [],
     };
     voice_output(&prepared, &mut state, &mut io3);
-    assert_eq!(state, NodeState::initial(&prepared));
+    assert!(matches!(&state, NodeState::VoiceOutput(memory) if memory.is_clear()));
 }
 
 #[test]
@@ -766,9 +770,11 @@ fn voice_amplifier_auxiliary_stereo_outputs_carry_panned_left_and_right() {
         .node(
             term,
             IrNodeKind::VoiceOutput {
-                master: NormalizedValue::FULL,
-                pan: BipolarValue::ZERO,
-                muted: false,
+                settings: perty_engine::output::VoiceOutputSettings {
+                    level: perty_engine::quantities::Gain::UNITY,
+                    pan: BipolarValue::ZERO,
+                    mute: false,
+                },
                 limiting: perty_engine::output::OutputLimiting::Unbounded,
                 dither: false,
             },
@@ -844,10 +850,12 @@ fn voice_output_limits_by_its_declared_law() {
     )];
     for (limiting, law) in laws {
         let prepared = PreparedNode::VoiceOutput {
-            left: 1.0,
-            right: 1.0,
+            settings: perty_engine::output::VoiceOutputSettings {
+                level: perty_engine::quantities::Gain::new(1.414_213_7).unwrap(),
+                pan: perty_engine::controller::BipolarValue::CENTER,
+                mute: false,
+            },
             threshold: knee,
-            muted: false,
             limiting,
             dither: false,
         };

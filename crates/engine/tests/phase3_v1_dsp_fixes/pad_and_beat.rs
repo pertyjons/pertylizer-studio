@@ -364,7 +364,7 @@ fn a3_4_frequency_shifter_achieves_strong_ssb_image_rejection() {
     let sr = f64::from(rate.as_f32());
     for (mode, wanted_hz, image_hz) in [(0.0_f32, 1100.0, 900.0), (0.5_f32, 900.0, 1100.0)] {
         let settings = FrequencyShifterSettings {
-            shift: hz(100.0),
+            shift: perty_engine::quantities::FrequencyOffset::new(100.0).unwrap(),
             mix: norm(1.0),
             mode: norm(mode),
         };

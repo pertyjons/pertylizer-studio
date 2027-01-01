@@ -14,18 +14,29 @@ MODULES = ROOT / "crates/render/src/owned_patch/driven/modules.rs"
 # What a value is for the engine, by its unit in the project.
 QUANTITIES = {
     "Hz": "Hertz", "dB": "Decibels", "Q": "Resonance", "ms": "Milliseconds",
-    "s": "Seconds", "linear gain": "Gain", "cents": "PitchCents",
+    "s": "Seconds", "linear gain": "Gain", "cents": "PitchCents", "semitones": "Semitones",
+    "turns": "NormalizedValue", "bits": "BitDepth", "octaves": "Octaves",
+}
+# The same by the type in the project, where the unit says too little.
+TYPES = {
+    "bool": "bool", "CompressionRatio": "Ratio",
+    "SidFrequencyRegister": "SidFrequencyRegister",
+    "SidPulseWidthRegister": "SidPulseWidthRegister",
+    "SidSequenceLength": "SidSequenceLength", "SidSequenceRate": "SidSequenceRate",
+    "KeyboardCenter": "MidiNote",
+    "ShiftFrequency": "FrequencyOffset", "TimeMultiplier": "EnvelopeTimeScale",
+    "EuclideanSteps": "StepCount", "EuclideanPulses": "StepCount",
+    "EuclideanRotation": "StepCount",
 }
 # The kinds of the engine that play a module, where there is more than the one named as it is.
 KINDS = {
-    "distortion": [
-        "Distortion", "HardClipDistortion", "TubeDistortion", "FoldbackDistortion",
-        "BitcrushDistortion", "VariableDistortion",
-    ],
     "amplifier": ["VoiceAmplifier"],
     "envelope": ["Envelope", "AuxEnvelope"],
     "filter": ["MultimodeFilter"],
+    "mixer": ["Mixer", "ControlMixer"],
     "sampler": ["Sampler", "NoteSampler"],
+    "stereo_output": ["VoiceOutput"],
+    "wavetable_oscillator": ["Wavetable"],
 }
 
 
@@ -96,12 +107,10 @@ def playback_class_expr(key, row):
 
 
 def quantity(row):
-    if row["authored_type"] == "bool":
-        return "bool"
+    if row["authored_type"] in TYPES:
+        return TYPES[row["authored_type"]]
     if row["native_unit"] == "ratio":
         return "BipolarValue" if float(row["native_min"]) < 0 else "NormalizedValue"
-    if row["native_unit"] == "integer":
-        return row["authored_type"]
     return QUANTITIES[row["native_unit"]]
 
 

@@ -5,10 +5,13 @@ use crate::{
     inserts::{EqSections, EqSettings},
     node::kernels::{ControlIndex, PreparedNode},
     quantities::{
-        Decibels, Gain, Hertz, Milliseconds, NormalizedValue, ParameterValue, PitchCents,
-        Resonance, SampleRate, Seconds,
+        BitDepth, Decibels, FrequencyOffset, Gain, Hertz, MidiNote, Milliseconds, NormalizedValue,
+        Octaves, ParameterValue, PitchCents, Ratio, Resonance, SampleRate, Seconds, Semitones,
     },
-    voice::{PreparedMultimodeFilter, PreparedOscillator, SidPulseWidthRegister},
+    voice::{
+        EnvelopeTimeScale, PreparedMultimodeFilter, PreparedOscillator, SidFrequencyRegister,
+        SidPulseWidthRegister, SidSequenceLength, SidSequenceRate, StepCount,
+    },
 };
 
 /// The value of a slot inside what the kernel can take, or `base` where it is no number.
@@ -83,6 +86,19 @@ macro_rules! driven {
             Some(moved)
         }
 
+        /// The first setting that lies outside the range of its kernel.
+        pub(crate) fn outside(prepared: &PreparedNode) -> Option<&'static str> {
+            match prepared {
+                $(settings!($kind, settings) => {
+                    $(if !($low..=$high).contains(&settings.$field.parameter().as_f32()) {
+                        return Some(stringify!($field));
+                    })+
+                    None
+                })+
+                _ => None,
+            }
+        }
+
         /// The setting that a control rests on.
         pub(crate) fn base(
             prepared: &PreparedNode,
@@ -106,6 +122,10 @@ fn derive(node: &mut PreparedNode, rate: SampleRate) {
     match node {
         PreparedNode::Eq { settings, sections } => *sections = eq_sections(*settings, rate),
         PreparedNode::Oscillator(prepared) => prepared.derive(),
+        PreparedNode::MultimodeFilter(prepared) => prepared.derive(),
+        PreparedNode::Euclidean {
+            settings, pattern, ..
+        } => *pattern = crate::voice::euclidean_pattern(*settings),
         PreparedNode::VoiceAmplifier {
             settings, gains, ..
         } => *gains = crate::dsp_math::pan_gains(settings.pan.as_f32()),

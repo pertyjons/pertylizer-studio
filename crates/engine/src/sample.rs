@@ -39,6 +39,10 @@ pub struct SamplerSettings {
     pub level: Gain,
     /// How much the velocity scales the level.
     pub velocity_sensitivity: crate::quantities::NormalizedValue,
+    /// Where in the region a note starts, as a fraction of it.
+    pub start_offset: crate::quantities::NormalizedValue,
+    /// How far from its root a note plays the sample.
+    pub fine_tune: crate::quantities::PitchCents,
 }
 
 /// Plan-owned generic map storage and owner-checked voice cursors.

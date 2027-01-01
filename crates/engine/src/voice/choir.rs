@@ -7,7 +7,7 @@ use crate::quantities::{Hertz, NormalizedValue, SampleRate};
 const BANDS: usize = 4;
 const GRAINS: usize = 96;
 // Each subvoice owns its excitation, decorrelation and four per-band records.
-const HEADER: usize = 12;
+const HEADER: usize = 13;
 const FILTER: usize = 8;
 const GRAIN: usize = 6;
 const RING: usize = 5 + GRAINS * GRAIN;
@@ -224,7 +224,11 @@ impl Source {
                     let inc = (pitch.as_f32() * 2.0_f32.powf(semis / 12.0) * inv).max(1e-5);
                     // An unrepresentably large step advances whole cycles with zero fractional phase.
                     let inc = if inc.is_finite() { inc } else { f32::MAX };
-                    let oq = 0.3 + s.open_quotient.as_f32() * 0.6;
+                    // A cycle keeps the shape that it started with.
+                    if rec[12] == 0.0 {
+                        rec[12] = 0.3 + s.open_quotient.as_f32() * 0.6;
+                    }
+                    let oq = rec[12];
                     let t = rec[0] / oq;
                     let flow = if rec[0] >= oq {
                         0.0
@@ -258,7 +262,11 @@ impl Source {
                         band[2] = y;
                         sum += y * band[7];
                     }
-                    rec[0] = (rec[0] + inc).fract();
+                    rec[0] += inc;
+                    if rec[0] >= 1.0 {
+                        rec[0] = rec[0].fract();
+                        rec[12] = 0.0;
+                    }
                     rec[1] = (rec[1] + vib_inc * rec[7]).fract();
                     sum * state.block_norm
                 }

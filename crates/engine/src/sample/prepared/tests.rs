@@ -34,8 +34,9 @@ fn prepared(map: SamplerMapSlot) -> PreparedNode {
         settings: crate::sample::SamplerSettings {
             level: crate::quantities::Gain::UNITY,
             velocity_sensitivity: NormalizedValue::FULL,
+            start_offset: NormalizedValue::ZERO,
+            fine_tune: crate::quantities::PitchCents::ZERO,
         },
-        start_offset: NormalizedValue::ZERO,
         play_mode: SamplerPlayMode::OneShot,
         glide: crate::voice::PreparedPitchGlide::SNAP,
     }

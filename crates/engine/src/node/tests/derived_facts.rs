@@ -284,7 +284,10 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
                 )
                 | (IrNodeKind::Noise { .. }, PreparedNode::Noise { .. })
                 | (IrNodeKind::Mixer { .. }, PreparedNode::Mixer { .. })
-                | (IrNodeKind::ControlMixer { .. }, PreparedNode::Mixer { .. })
+                | (
+                    IrNodeKind::ControlMixer { .. },
+                    PreparedNode::ControlMixer { .. }
+                )
                 | (
                     IrNodeKind::AudioInput { .. },
                     PreparedNode::AudioInput { .. }
@@ -374,26 +377,6 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
                     IrNodeKind::Distortion { .. },
                     PreparedNode::Distortion { .. }
                 )
-                | (
-                    IrNodeKind::HardClipDistortion { .. },
-                    PreparedNode::HardClipDistortion { .. }
-                )
-                | (
-                    IrNodeKind::TubeDistortion { .. },
-                    PreparedNode::TubeDistortion { .. }
-                )
-                | (
-                    IrNodeKind::FoldbackDistortion { .. },
-                    PreparedNode::FoldbackDistortion { .. }
-                )
-                | (
-                    IrNodeKind::BitcrushDistortion { .. },
-                    PreparedNode::BitcrushDistortion { .. }
-                )
-                | (
-                    IrNodeKind::VariableDistortion { .. },
-                    PreparedNode::VariableDistortion { .. }
-                )
                 | (IrNodeKind::Delay { .. }, PreparedNode::Delay { .. })
                 | (IrNodeKind::Latency { .. }, PreparedNode::Latency { .. })
                 | (
@@ -464,11 +447,11 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             | IrNodeKind::Gain { .. }
             | IrNodeKind::VectorMixer { .. }
             | IrNodeKind::Waveshaper { .. }
-            | IrNodeKind::Mixer { .. }
-            | IrNodeKind::ControlMixer { .. }
             | IrNodeKind::AudioInput { .. }
             | IrNodeKind::MidSide { .. } => (true, false),
             IrNodeKind::VoiceOutput { .. }
+            | IrNodeKind::Mixer { .. }
+            | IrNodeKind::ControlMixer { .. }
             | IrNodeKind::Filter { .. }
             | IrNodeKind::VelocityScaler { .. }
             | IrNodeKind::StereoVelocityScaler { .. }
@@ -538,11 +521,6 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             | IrNodeKind::EnsembleChorus { .. }
             | IrNodeKind::TiltEq { .. }
             | IrNodeKind::Distortion { .. }
-            | IrNodeKind::HardClipDistortion { .. }
-            | IrNodeKind::TubeDistortion { .. }
-            | IrNodeKind::FoldbackDistortion { .. }
-            | IrNodeKind::BitcrushDistortion { .. }
-            | IrNodeKind::VariableDistortion { .. }
             | IrNodeKind::Delay { .. }
             | IrNodeKind::Compressor { .. }
             | IrNodeKind::VoiceAmplifier { .. }
@@ -618,11 +596,6 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
                     | IrNodeKind::MidSide { .. }
                     | IrNodeKind::TiltEq { .. }
                     | IrNodeKind::Distortion { .. }
-                    | IrNodeKind::HardClipDistortion { .. }
-                    | IrNodeKind::TubeDistortion { .. }
-                    | IrNodeKind::FoldbackDistortion { .. }
-                    | IrNodeKind::BitcrushDistortion { .. }
-                    | IrNodeKind::VariableDistortion { .. }
                     | IrNodeKind::Delay { .. }
                     | IrNodeKind::Compressor { .. }
                     | IrNodeKind::Latency { .. }

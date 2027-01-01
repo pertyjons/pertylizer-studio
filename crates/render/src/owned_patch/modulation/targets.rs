@@ -53,23 +53,12 @@ pub(in super::super) fn resolve_parameter_target(
             return script_parameter_target(owner, script, selector);
         }
         let key = native_key(owner, selector)?;
-        // Pitch destinations address note control. Their modulation law does
-        // not expose a stored detune, frequency or pitch field for Scripts.
+        // The pitch of a note is not a setting.
         return Ok(match (&node.definition, key) {
             (NodeDefinition::Oscillator(_), "pitch") => (
                 parameters::SAMPLER_PITCH,
                 ModulationUnit::Semitones,
                 PITCH_MOD_SEMITONES,
-            ),
-            (NodeDefinition::Oscillator(_), "detune") => (
-                parameters::SAMPLER_PITCH,
-                ModulationUnit::Semitones,
-                DETUNE_MOD_SEMITONES,
-            ),
-            (NodeDefinition::Oscillator(_), "frequency") => (
-                parameters::SAMPLER_PITCH,
-                ModulationUnit::Semitones,
-                FREQUENCY_MOD_SEMITONES,
             ),
             (NodeDefinition::Sampler(_), "pitch") => (
                 parameters::SAMPLER_PITCH,

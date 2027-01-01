@@ -375,12 +375,8 @@ pub enum IrNodeKind {
     },
     /// Terminating stereo output stage, before velocity and voice summation.
     VoiceOutput {
-        /// Saved master level in zero through one.
-        master: NormalizedValue,
-        /// Constant-power pan.
-        pan: crate::controller::BipolarValue,
-        /// A muted voice emits silence.
-        muted: bool,
+        /// What every source can move.
+        settings: crate::output::VoiceOutputSettings,
         /// Explicit output limiting policy.
         limiting: crate::output::OutputLimiting,
         /// Enable per-voice 24-bit first-order error-feedback noise-shaped quantization
@@ -510,23 +506,15 @@ pub enum IrNodeKind {
     /// every sample held to `[−1, 1]`, per side, with no control. Selected by the lowerer
     /// for parity and declinable, so float headroom is preserved offline unless asked for.
     HardClamp,
-    /// V1's distortion insert in its soft-clip mode as an explicit node (`P08-S003`,
-    /// `SOUND-INV-033`): each sample driven by `1 + drive² × 50`, shaped by V1's rational
-    /// `tanh`, passed through a one-pole tone filter whose corner is `200 + tone² × 15000` Hz,
-    /// and blended with the dry sample by the mix. Stereo in and out; the tone filter keeps
-    /// one state per side. Three quantum-rate controls, none smoothed, because V1 applies a
-    /// parameter change per block.
-    ///
-    /// V1's other modes — hard clip, tube, foldback, bitcrush, variable — are not carried:
-    /// the lowerer refuses them by name, and a later corpus case that needs one adds it as
-    /// its own law rather than as a mode this kernel selects between (`SOUND-INV-013`).
+    /// V1's distortion insert as an explicit node (`P08-S003`, `SOUND-INV-033`): each sample
+    /// driven by `1 + drive² × 50`, shaped by the curve of the mode, passed through a one-pole
+    /// tone filter whose corner is `200 + tone² × 15000` Hz, and blended with the dry sample by
+    /// the mix. Stereo in and out; the tone filter keeps one state per side.
     Distortion {
-        /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedValue,
-        /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedValue,
-        /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedValue,
+        /// The curve.
+        mode: crate::inserts::DistortionMode,
+        /// What every source can move.
+        settings: crate::inserts::DistortionSettings,
     },
     /// Stereo Waveshaper effect.
     Waveshaper {
@@ -640,10 +628,8 @@ pub enum IrNodeKind {
     },
     /// Four-corner equal-power mixer with bipolar XY controls.
     VectorMixer {
-        /// Horizontal position.
-        x: crate::controller::BipolarValue,
-        /// Vertical position.
-        y: crate::controller::BipolarValue,
+        /// What every source can move.
+        settings: crate::voice::VectorMixerSettings,
     },
     /// Native LadderFilter voice module.
     LadderFilter {
@@ -701,7 +687,10 @@ pub enum IrNodeKind {
         settings: crate::voice::MsegSettings,
     },
     /// Native AudioInput voice module.
-    AudioInput { settings: crate::quantities::Gain },
+    AudioInput {
+        /// What every source can move.
+        settings: crate::voice::AudioInputSettings,
+    },
     /// Native MechanicalNoise voice module.
     MechanicalNoise {
         /// Authored controls.
@@ -819,72 +808,13 @@ pub enum IrNodeKind {
     },
     /// V1 mid/side stereo field processor with independent gains and rotation.
     MidSide {
-        /// Normalized width, with one half corresponding to normal stereo.
-        width: NormalizedValue,
-        /// Linear mid gain.
-        mid_gain: crate::quantities::Gain,
-        /// Linear side gain.
-        side_gain: crate::quantities::Gain,
-        /// Signed fraction of a half turn.
-        rotation: crate::controller::BipolarValue,
-        /// Wet proportion.
-        mix: NormalizedValue,
+        /// What every source can move.
+        settings: crate::inserts::MidSideSettings,
     },
     /// Stereo spectral tilt around the authored pivot frequency.
     TiltEq {
-        /// Negative darkens and positive brightens the input.
-        tilt: crate::controller::BipolarValue,
-        /// Pivot of the one-pole split.
-        center: CutoffFrequency,
-        /// Dry/wet proportion.
-        mix: NormalizedValue,
-    },
-    /// V1 HardClipDistortion with its own fixed processing law.
-    HardClipDistortion {
-        /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedValue,
-        /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedValue,
-        /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedValue,
-    },
-    /// V1 TubeDistortion with its own fixed processing law.
-    TubeDistortion {
-        /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedValue,
-        /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedValue,
-        /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedValue,
-    },
-    /// V1 FoldbackDistortion with its own fixed processing law.
-    FoldbackDistortion {
-        /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedValue,
-        /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedValue,
-        /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedValue,
-    },
-    /// V1 BitcrushDistortion with its own fixed processing law.
-    BitcrushDistortion {
-        /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedValue,
-        /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedValue,
-        /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedValue,
-        /// Continuous, checked authored precision; changing it requires a new plan.
-        bit_depth: crate::quantities::BitDepth,
-    },
-    /// V1 VariableDistortion with its own fixed processing law.
-    VariableDistortion {
-        /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedValue,
-        /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedValue,
-        /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedValue,
+        /// What every source can move.
+        settings: crate::inserts::TiltEqSettings,
     },
     /// V1's delay insert in its mono mode as an explicit node (`P08-S003`, `SOUND-INV-033`):
     /// one line per side, `2 s` long at the stream's rate, read at each side's own time by
@@ -908,8 +838,8 @@ pub enum IrNodeKind {
     },
     /// Stereo compressor with a separately routed detector.
     Compressor {
-        /// Validated authored dynamics and detector configuration.
-        settings: crate::dynamics::CompressorSettings,
+        /// What every source can move.
+        settings: crate::inserts::CompressorSettings,
     },
     /// A declared latency and nothing else (`P08-S005`, `SOUND-INV-035`): its output at frame
     /// `n` is its input at frame `n − frames`, and it declares exactly `frames` as the latency
@@ -3098,11 +3028,6 @@ impl GraphIr {
             | IrNodeKind::SpectralBlur { .. }
             | IrNodeKind::Vocoder { .. } => 2.5,
             IrNodeKind::Distortion { .. }
-            | IrNodeKind::HardClipDistortion { .. }
-            | IrNodeKind::TubeDistortion { .. }
-            | IrNodeKind::FoldbackDistortion { .. }
-            | IrNodeKind::BitcrushDistortion { .. }
-            | IrNodeKind::VariableDistortion { .. }
             | IrNodeKind::Waveshaper { .. }
             | IrNodeKind::Phaser { .. }
             | IrNodeKind::Univibe { .. }

@@ -80,6 +80,7 @@ const REGION: &[&str] = &[
     "src/voice/oscillator.rs",
     "src/voice/filter.rs",
     "src/voice/envelope.rs",
+    "src/voice/euclidean.rs",
     "src/voice/glide.rs",
     "src/voice/mseg.rs",
     "src/voice/noise.rs",
@@ -899,6 +900,10 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
     let crate_accessors = [
         // `SettingsUpdate`: one comparison of two pointers.
         "replaces",
+        // `Octaves` is a Copy field read.
+        "as_i32",
+        // The curve of a distortion: one of the functions in `kernels.rs`.
+        "curve",
         // FftSizeOption::size is an exhaustive four-value match. Milliseconds::to_samples
         // multiplies by the stream rate and rounds to an integer sample count.
         "size",

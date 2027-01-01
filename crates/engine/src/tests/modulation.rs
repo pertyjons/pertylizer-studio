@@ -53,10 +53,10 @@ fn prepared(waveform: LfoWaveform, polarity: LfoPolarity, offset: f32) -> Prepar
         sync_division: None,
         waveform,
         polarity,
-        phase_offset: f64::from(offset),
         settings: LfoSettings {
             rate: Hertz::ONE,
             depth: NormalizedValue::FULL,
+            phase: NormalizedValue::new(offset).unwrap(),
         },
         seed: None,
     }
@@ -790,10 +790,10 @@ fn seeded_sample_and_hold_holds_per_cycle_advances_on_wrap_and_resets_determinis
         sync_division: None,
         waveform: LfoWaveform::SampleAndHold,
         polarity: LfoPolarity::Bipolar,
-        phase_offset: 0.0,
         settings: LfoSettings {
             rate: Hertz::ONE,
             depth: NormalizedValue::FULL,
+            phase: NormalizedValue::ZERO,
         },
         seed: Some(LfoSeed::new(seed)),
     };
@@ -840,10 +840,10 @@ fn seeded_smooth_random_is_c1_continuous_forward_and_backward_and_resets_determi
         sync_division: None,
         waveform: LfoWaveform::SmoothRandom,
         polarity: LfoPolarity::Bipolar,
-        phase_offset: 0.0,
         settings: LfoSettings {
             rate: Hertz::ONE,
             depth: NormalizedValue::FULL,
+            phase: NormalizedValue::ZERO,
         },
         seed: Some(LfoSeed::new(77)),
     };
@@ -903,10 +903,10 @@ fn tempo_sync_locks_to_transport_when_playing_and_transitions_smoothly_to_held()
         sync_division: Some(1.0),
         waveform: LfoWaveform::Sawtooth,
         polarity: LfoPolarity::Bipolar,
-        phase_offset: 0.0,
         settings: LfoSettings {
             rate: Hertz::new(99.0).expect("ignored under tempo_sync"),
             depth: NormalizedValue::FULL,
+            phase: NormalizedValue::ZERO,
         },
         seed: None,
     };
@@ -999,10 +999,10 @@ fn voice_instance_decorrelation_gives_distinct_deterministic_random_lfo_streams(
         sync_division: None,
         waveform: LfoWaveform::SampleAndHold,
         polarity: LfoPolarity::Bipolar,
-        phase_offset: 0.0,
         settings: LfoSettings {
             rate: Hertz::ONE,
             depth: NormalizedValue::FULL,
+            phase: NormalizedValue::ZERO,
         },
         seed: Some(LfoSeed::new(1234)),
     };

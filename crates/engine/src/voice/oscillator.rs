@@ -479,6 +479,21 @@ pub struct PreparedOscillator {
     pub(crate) unison_norm_gain: f32,
 }
 
+/// The level of each unison voice at each side, spread evenly over `spread`.
+fn unison_pans(voices: OscillatorUnisonCount, spread: f32) -> [(f32, f32); MAX_UNISON] {
+    let (left, right) = StereoBalance::CENTER.gains();
+    let mut gains = [(left.as_f32(), right.as_f32()); MAX_UNISON];
+    let n = voices.as_usize();
+    if n > 1 {
+        for (j, gain) in gains.iter_mut().take(n).enumerate() {
+            let t = (j as f32) / (n - 1) as f32 * 2.0 - 1.0;
+            let (left, right) = StereoBalance::saturating(t * spread).gains();
+            *gain = (left.as_f32(), right.as_f32());
+        }
+    }
+    gains
+}
+
 /// The frequency of each unison voice relative to the note, spread evenly over `cents`.
 fn unison_ratios(voices: OscillatorUnisonCount, cents: f32) -> [f32; MAX_UNISON] {
     let mut ratios = [1.0_f32; MAX_UNISON];
@@ -495,13 +510,6 @@ fn unison_ratios(voices: OscillatorUnisonCount, cents: f32) -> [f32; MAX_UNISON]
 }
 
 impl PreparedOscillator {
-    /// What follows from the settings that a source can move.
-    pub(crate) fn derive(&mut self) {
-        let settings = &self.settings;
-        self.unison_detune_ratios =
-            unison_ratios(settings.unison_voices, settings.unison_detune.as_f32());
-    }
-
     /// Prepare oscillator tables from validated authored settings and sample rate.
     ///
     /// Returns `Err("pitch scaling")` if derived pitch scaling leaves the finite
@@ -513,43 +521,36 @@ impl PreparedOscillator {
         rate: SampleRate,
         glide: PreparedPitchGlide,
     ) -> Result<Self, &'static str> {
-        let ref_ratio = settings.frequency.as_f32() / REFERENCE_A4_HZ;
-        let octave_mult = dsp_math::semitones_to_ratio(settings.octave);
-        let detune_mult = dsp_math::cents_to_ratio(settings.detune);
-        let pitch_scale = ref_ratio * octave_mult * detune_mult;
-        if !pitch_scale.is_finite() || pitch_scale <= 0.0 {
-            return Err("pitch scaling");
-        }
-
         let n = settings.unison_voices.as_usize();
-        let unison_detune_ratios =
-            unison_ratios(settings.unison_voices, settings.unison_detune.as_f32());
-        if (unison_detune_ratios.iter()).any(|ratio| !ratio.is_finite() || *ratio <= 0.0) {
-            return Err("unison_detune");
-        }
-        let center = StereoBalance::CENTER.gains();
-        let mut unison_pan_gains = [(center.0.as_f32(), center.1.as_f32()); MAX_UNISON];
-
-        if n > 1 {
-            let spread = settings.unison_spread.as_f32();
-            let denom = (n - 1) as f32;
-            for j in 0..n {
-                let t = (j as f32) / denom * 2.0 - 1.0;
-                let (l, r) = StereoBalance::saturating(t * spread).gains();
-                unison_pan_gains[j] = (l.as_f32(), r.as_f32());
-            }
-        }
-
-        let unison_norm_gain = if n <= 1 { 1.0 } else { 1.0 / (n as f32).sqrt() };
-        Ok(Self {
+        let mut prepared = Self {
             settings,
             rate,
-            pitch_scale,
+            pitch_scale: 1.0,
             glide,
-            unison_detune_ratios,
-            unison_pan_gains,
-            unison_norm_gain,
-        })
+            unison_detune_ratios: [1.0; MAX_UNISON],
+            unison_pan_gains: [(1.0, 1.0); MAX_UNISON],
+            unison_norm_gain: if n <= 1 { 1.0 } else { 1.0 / (n as f32).sqrt() },
+        };
+        prepared.derive();
+        if !prepared.pitch_scale.is_finite() || prepared.pitch_scale <= 0.0 {
+            return Err("pitch scaling");
+        }
+        let mut ratios = prepared.unison_detune_ratios.iter();
+        if ratios.any(|ratio| !ratio.is_finite() || *ratio <= 0.0) {
+            return Err("unison_detune");
+        }
+        Ok(prepared)
+    }
+
+    /// What follows from the settings that a source can move.
+    pub(crate) fn derive(&mut self) {
+        let settings = &self.settings;
+        self.pitch_scale = settings.frequency.as_f32() / REFERENCE_A4_HZ
+            * dsp_math::semitones_to_ratio(settings.octave)
+            * dsp_math::cents_to_ratio(settings.detune);
+        let voices = settings.unison_voices;
+        self.unison_detune_ratios = unison_ratios(voices, settings.unison_detune.as_f32());
+        self.unison_pan_gains = unison_pans(voices, settings.unison_spread.as_f32());
     }
 
     #[inline]

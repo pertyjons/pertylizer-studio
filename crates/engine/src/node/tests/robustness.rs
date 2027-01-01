@@ -187,29 +187,9 @@ fn all_stateful_voice_and_insert_kernels_survive_nonfinite_and_extreme_inputs() 
             IrNodeKind::BeatDetector { .. } => ("BeatDetector", ChannelLayout::Mono, true),
             IrNodeKind::PitchTracker { .. } => ("PitchTracker", ChannelLayout::Mono, false),
             IrNodeKind::SpatialPanner { .. } => ("SpatialPanner", ChannelLayout::Mono, true),
-            IrNodeKind::Distortion { mix, .. } => {
-                *mix = NormalizedValue::FULL;
+            IrNodeKind::Distortion { settings, .. } => {
+                settings.mix = NormalizedValue::FULL;
                 ("Distortion", ChannelLayout::Stereo, true)
-            }
-            IrNodeKind::HardClipDistortion { mix, .. } => {
-                *mix = NormalizedValue::FULL;
-                ("HardClipDistortion", ChannelLayout::Stereo, true)
-            }
-            IrNodeKind::TubeDistortion { mix, .. } => {
-                *mix = NormalizedValue::FULL;
-                ("TubeDistortion", ChannelLayout::Stereo, true)
-            }
-            IrNodeKind::FoldbackDistortion { mix, .. } => {
-                *mix = NormalizedValue::FULL;
-                ("FoldbackDistortion", ChannelLayout::Stereo, true)
-            }
-            IrNodeKind::BitcrushDistortion { mix, .. } => {
-                *mix = NormalizedValue::FULL;
-                ("BitcrushDistortion", ChannelLayout::Stereo, true)
-            }
-            IrNodeKind::VariableDistortion { mix, .. } => {
-                *mix = NormalizedValue::FULL;
-                ("VariableDistortion", ChannelLayout::Stereo, true)
             }
             IrNodeKind::Delay { settings, .. } => {
                 settings.mix = NormalizedValue::FULL;
@@ -270,8 +250,8 @@ fn all_stateful_voice_and_insert_kernels_survive_nonfinite_and_extreme_inputs() 
                 settings.mix = NormalizedValue::FULL;
                 ("EnsembleChorus", ChannelLayout::Stereo, true)
             }
-            IrNodeKind::TiltEq { mix, .. } => {
-                *mix = NormalizedValue::FULL;
+            IrNodeKind::TiltEq { settings } => {
+                settings.mix = NormalizedValue::FULL;
                 ("TiltEq", ChannelLayout::Stereo, true)
             }
             IrNodeKind::Compressor { .. } => ("Compressor", ChannelLayout::Stereo, true),
@@ -317,8 +297,8 @@ fn all_stateful_voice_and_insert_kernels_survive_nonfinite_and_extreme_inputs() 
         cases.push((name, kind, layout, require_recovery));
     }
     assert!(
-        cases.len() >= 38,
-        "expected all 25+ stateful voice/insert kernels plus distortion modes"
+        cases.len() >= 33,
+        "expected all 25+ stateful voice/insert kernels"
     );
 
     let frames = 64;

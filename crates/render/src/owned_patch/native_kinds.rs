@@ -17,8 +17,10 @@ pub(super) fn kind(
             },
         },
         NodeDefinition::VectorMixer(value) => IrNodeKind::VectorMixer {
-            x: value.x.as_bipolar(),
-            y: value.y.as_bipolar(),
+            settings: ev::VectorMixerSettings {
+                x: value.x.as_bipolar(),
+                y: value.y.as_bipolar(),
+            },
         },
         NodeDefinition::LadderFilter(value) => IrNodeKind::LadderFilter {
             settings: perty_engine::voice::LadderFilterSettings {
@@ -101,9 +103,7 @@ pub(super) fn kind(
                 position: value.position.as_normalized(),
                 glide_time: value.glide_time.as_seconds(),
                 detune: value.detune.as_cents(),
-                octave: checked(perty_engine::quantities::Semitones::new(
-                    (f64::from(value.octave.as_i32()) * 12.0) as f32,
-                ))?,
+                octave: value.octave,
             },
         },
         NodeDefinition::Mseg(value) => {
@@ -123,13 +123,15 @@ pub(super) fn kind(
                     loop_start: slot(value.loop_start())?,
                     loop_end: slot(value.loop_end())?,
                     loop_enabled: value.loop_enabled(),
-                    scale: ev::EnvelopeTimeScale::new(value.time_scale().as_f32())
+                    time_scale: ev::EnvelopeTimeScale::new(value.time_scale().as_f32())
                         .map_err(|_| unsupported(node.id, "time_scale"))?,
                 },
             }
         }
         NodeDefinition::AudioInput(value) => IrNodeKind::AudioInput {
-            settings: value.level.as_gain(),
+            settings: ev::AudioInputSettings {
+                level: value.level.as_gain(),
+            },
         },
         NodeDefinition::SignalMonitor(_) => IrNodeKind::Monitor,
         NodeDefinition::MechanicalNoise(value) => IrNodeKind::MechanicalNoise {
@@ -430,9 +432,11 @@ pub(super) fn kind(
             }
         }
         NodeDefinition::StereoOutput(output) => IrNodeKind::VoiceOutput {
-            master: checked(NormalizedValue::new(output.level.as_gain().as_f32()))?,
-            pan: output.pan.as_bipolar(),
-            muted: output.mute,
+            settings: perty_engine::output::VoiceOutputSettings {
+                level: output.level.as_gain(),
+                pan: output.pan.as_bipolar(),
+                mute: output.mute,
+            },
             limiting: if output.limiter_enabled {
                 OutputLimiting::SoftKnee
             } else {

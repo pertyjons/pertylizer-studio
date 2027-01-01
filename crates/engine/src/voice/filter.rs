@@ -124,23 +124,30 @@ impl PreparedMultimodeFilter {
         }
 
         let max_cutoff_hz = (rate_hz * 0.49).max(MIN_EFFECTIVE_CUTOFF_HZ);
-        let scaled = morph.clamp(0.0, 1.0) * 3.0;
-        let (fluid_band, t) = if scaled < 1.0 {
-            (0_u8, scaled)
-        } else if scaled < 2.0 {
-            (1_u8, scaled - 1.0)
-        } else {
-            (2_u8, (scaled - 2.0).min(1.0))
-        };
-        let angle = t * std::f32::consts::FRAC_PI_2;
-        Ok(Self {
+        let mut prepared = Self {
             settings,
             rate,
             max_cutoff_hz,
-            fluid_band,
-            fluid_cos: angle.cos(),
-            fluid_sin: angle.sin(),
-        })
+            fluid_band: 0,
+            fluid_cos: 1.0,
+            fluid_sin: 0.0,
+        };
+        prepared.derive();
+        Ok(prepared)
+    }
+
+    /// What follows from the settings that a source can move.
+    pub(crate) fn derive(&mut self) {
+        let scaled = self.settings.morph.as_f32() * 3.0;
+        let (band, t) = if scaled < 1.0 {
+            (0, scaled)
+        } else if scaled < 2.0 {
+            (1, scaled - 1.0)
+        } else {
+            (2, (scaled - 2.0).min(1.0))
+        };
+        let (sin, cos) = (t * std::f32::consts::FRAC_PI_2).sin_cos();
+        (self.fluid_band, self.fluid_cos, self.fluid_sin) = (band, cos, sin);
     }
 
     /// Stream sample rate this filter was prepared for.
@@ -178,6 +185,8 @@ pub struct MultimodeFilterState {
     velocity_multiplier: f32,
     /// Effective cutoff in Hz corresponding to `last_g` (`0.0` before first frame).
     last_cutoff_hz: f32,
+    /// The model that `last_g` was made for.
+    last_model: FilterModel,
     /// Cached cutoff coefficient: `tan(pi * fc / fs)` for TPT models, or one-pole
     /// `1 - exp(-2*pi * fc / fs)` for `Karlsen`.
     last_g: f32,
@@ -202,6 +211,7 @@ impl MultimodeFilterState {
             key_number: KEY_TRACKING_REFERENCE_NOTE,
             velocity_multiplier: 1.0,
             last_cutoff_hz: 0.0,
+            last_model: FilterModel::Standard,
             last_g: 0.0,
             last_total_st: 0.0,
             last_st_mult: 1.0,
@@ -218,11 +228,6 @@ impl MultimodeFilterState {
         self.last_g = 0.0;
         self.last_total_st = 0.0;
         self.last_st_mult = 1.0;
-    }
-
-    /// Derive the coefficient again at the next frame.
-    pub(crate) const fn settings_changed(&mut self) {
-        self.last_cutoff_hz = 0.0;
     }
 
     /// Flush decaying subnormal integrator values to zero once per quantum.
@@ -251,23 +256,18 @@ impl MultimodeFilterState {
         self.velocity_multiplier = (-4.0 * sensitivity.as_f32() * (1.0 - velocity.as_f32())).exp2();
     }
 
-    /// Return cached `tan(pi * eff_cutoff / rate_hz)`, recomputing only on movement.
+    /// The coefficient of a model at a cutoff, derived again only when one of them moves:
+    /// `1 - exp(-2*pi * cutoff / rate)` for Karlsen and `tan(pi * cutoff / rate)` otherwise.
     #[inline]
-    fn tan_coeff(&mut self, eff_cutoff: f32, rate_hz: f32) -> f32 {
-        if eff_cutoff != self.last_cutoff_hz {
+    fn coefficient(&mut self, model: FilterModel, eff_cutoff: f32, rate_hz: f32) -> f32 {
+        if eff_cutoff != self.last_cutoff_hz || model != self.last_model {
             self.last_cutoff_hz = eff_cutoff;
-            self.last_g = (std::f32::consts::PI * eff_cutoff / rate_hz).tan();
-        }
-        self.last_g
-    }
-
-    /// Return cached Karlsen one-pole `1 - exp(-2*pi * eff_cutoff / rate_hz)`.
-    #[inline]
-    fn karlsen_coeff(&mut self, eff_cutoff: f32, rate_hz: f32) -> f32 {
-        if eff_cutoff != self.last_cutoff_hz {
-            self.last_cutoff_hz = eff_cutoff;
-            self.last_g =
-                (1.0 - (-std::f32::consts::TAU * eff_cutoff / rate_hz).exp()).clamp(0.001, 0.999);
+            self.last_model = model;
+            self.last_g = if model == FilterModel::Karlsen {
+                (1.0 - (-std::f32::consts::TAU * eff_cutoff / rate_hz).exp()).clamp(0.001, 0.999)
+            } else {
+                (std::f32::consts::PI * eff_cutoff / rate_hz).tan()
+            };
         }
         self.last_g
     }
@@ -360,27 +360,13 @@ impl MultimodeFilterState {
         );
         let drive = settings.drive.as_f32();
 
+        let g = self.coefficient(settings.model, eff_cutoff, prepared.rate.as_f32());
         let out = match settings.model {
-            FilterModel::Standard => {
-                let g = self.tan_coeff(eff_cutoff, prepared.rate.as_f32());
-                self.process_standard(input, g, eff_res, drive, settings.mode)
-            }
-            FilterModel::Fluid => {
-                let g = self.tan_coeff(eff_cutoff, prepared.rate.as_f32());
-                self.process_fluid(input, g, eff_res, drive, prepared)
-            }
-            FilterModel::Screamer => {
-                let g = self.tan_coeff(eff_cutoff, prepared.rate.as_f32());
-                self.process_screamer(input, g, eff_res, drive)
-            }
-            FilterModel::Acid => {
-                let g = self.tan_coeff(eff_cutoff, prepared.rate.as_f32());
-                self.process_acid(input, g, eff_res, drive, settings.mode)
-            }
-            FilterModel::Karlsen => {
-                let cut = self.karlsen_coeff(eff_cutoff, prepared.rate.as_f32());
-                self.process_karlsen(input, cut, eff_res, drive)
-            }
+            FilterModel::Standard => self.process_standard(input, g, eff_res, drive, settings.mode),
+            FilterModel::Fluid => self.process_fluid(input, g, eff_res, drive, prepared),
+            FilterModel::Screamer => self.process_screamer(input, g, eff_res, drive),
+            FilterModel::Acid => self.process_acid(input, g, eff_res, drive, settings.mode),
+            FilterModel::Karlsen => self.process_karlsen(input, g, eff_res, drive),
         };
 
         if out.is_finite() {
@@ -403,11 +389,10 @@ impl MultimodeFilterState {
         let settings = &prepared.settings;
         let (eff_cutoff, eff_res) = self.resolve_controls(prepared, cutoff_cv, res_cv, 0.0);
         let drive = settings.drive.as_f32();
-        let rate_hz = prepared.rate.as_f32();
+        let g = self.coefficient(settings.model, eff_cutoff, prepared.rate.as_f32());
 
         match settings.model {
             FilterModel::Standard => {
-                let g = self.tan_coeff(eff_cutoff, rate_hz);
                 let k = 2.0 - 2.0 * eff_res.min(MAX_SVF_RESONANCE);
                 let a1 = 1.0 / (1.0 + g * (g + k));
                 let a2 = g * a1;
@@ -464,7 +449,6 @@ impl MultimodeFilterState {
                 self.s[1] = ic2;
             }
             FilterModel::Fluid => {
-                let g = self.tan_coeff(eff_cutoff, rate_hz);
                 let k = 2.0 - 2.0 * eff_res.min(MAX_SVF_RESONANCE);
                 let a1 = 1.0 / (1.0 + g * (g + k));
                 let a2 = g * a1;
@@ -508,7 +492,6 @@ impl MultimodeFilterState {
                 self.s[1] = ic2;
             }
             FilterModel::Karlsen => {
-                let cut = self.karlsen_coeff(eff_cutoff, rate_hz);
                 let res_scale = eff_res * 3.9;
                 let driven_mode = drive > 1.0;
                 let blend = if driven_mode { 1.0 - 1.0 / drive } else { 0.0 };
@@ -530,7 +513,7 @@ impl MultimodeFilterState {
                     let fb = (if s3 == 0.0 { s3 } else { s3.tanh() }) * res_scale;
                     let mut stage_in = driven - fb;
                     for idx in 0..4 {
-                        let next = self.s[idx] + cut * (stage_in - self.s[idx]);
+                        let next = self.s[idx] + g * (stage_in - self.s[idx]);
                         self.s[idx] = next;
                         stage_in = next;
                     }
@@ -543,7 +526,6 @@ impl MultimodeFilterState {
                 }
             }
             FilterModel::Screamer => {
-                let g = self.tan_coeff(eff_cutoff, rate_hz);
                 for (i, dst) in out.iter_mut().enumerate() {
                     let raw = match src {
                         Some(buf) => buf.get(i).copied().unwrap_or(0.0),
@@ -560,7 +542,6 @@ impl MultimodeFilterState {
                 }
             }
             FilterModel::Acid => {
-                let g = self.tan_coeff(eff_cutoff, rate_hz);
                 for (i, dst) in out.iter_mut().enumerate() {
                     let raw = match src {
                         Some(buf) => buf.get(i).copied().unwrap_or(0.0),

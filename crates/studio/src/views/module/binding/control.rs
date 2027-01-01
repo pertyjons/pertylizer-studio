@@ -62,6 +62,10 @@ pub(in crate::views::module) fn control(
         };
         bind_with_preview(ui, target, suffix, spec, initial, live, preview)
     };
+    let sink = || {
+        let owner = target.owner.borrow();
+        owner.patch_preview(target.node, &target.path)
+    };
     Ok(match &field.kind {
         Kind::Dial(travel) => Control::Dial(dial(ui, "", travel, live)?),
         Kind::Step { minimum, maximum } => {
@@ -73,16 +77,20 @@ pub(in crate::views::module) fn control(
                 (*maximum).max(initial).max(reset),
                 reset,
             )?;
-            Control::Step(bind(ui, target, "", spec, initial, live)?)
+            #[allow(clippy::cast_precision_loss)]
+            let preview = Some(Preview {
+                sink: sink(),
+                convert: |value: &i64| song::LiveGesture::preview(*value as f32),
+            });
+            Control::Step(bind_with_preview(
+                ui, target, "", spec, initial, live, preview,
+            )?)
         }
         Kind::Switch => {
             let spec = ParameterSpec::boolean(label, bool::decode(&field.reset)?)?;
             let initial = bool::decode(&field.value)?;
             let preview = Some(Preview {
-                sink: target
-                    .owner
-                    .borrow()
-                    .patch_preview(target.node, &target.path),
+                sink: sink(),
                 convert: |value: &bool| song::LiveGesture::preview(f32::from(*value)),
             });
             Control::Switch(bind_with_preview(

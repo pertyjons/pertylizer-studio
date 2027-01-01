@@ -13,10 +13,13 @@ use crate::{
     ir::ParameterId,
     node::kernels::ControlIndex,
     quantities::{
-        Amplitude, Decibels, Gain, Hertz, Milliseconds, NormalizedValue, ParameterValue,
-        PitchCents, Resonance, Seconds,
+        Amplitude, BitDepth, Decibels, FrequencyOffset, Gain, Hertz, MidiNote, Milliseconds,
+        NormalizedValue, Octaves, ParameterValue, PitchCents, Ratio, Resonance, Seconds, Semitones,
     },
-    voice::SidPulseWidthRegister,
+    voice::{
+        EnvelopeTimeScale, SidFrequencyRegister, SidPulseWidthRegister, SidSequenceLength,
+        SidSequenceRate, StepCount,
+    },
 };
 
 /// What a setting is, which decides how a source moves it.
@@ -28,126 +31,64 @@ pub(crate) trait Quantity: Copy {
     fn parameter(self) -> ParameterValue;
 }
 
-impl Quantity for Hertz {
-    const DEFAULT: ParameterDefault = ParameterDefault::Hertz(Self::A4);
-    const LAW: ModulationLaw = ModulationLaw::SemitoneAdditive;
+macro_rules! quantities {
+    ($($quantity:ident: $default:ident($rest:expr), $law:ident;)+) => {$(
+        impl Quantity for $quantity {
+            const DEFAULT: ParameterDefault = ParameterDefault::$default($rest);
+            const LAW: ModulationLaw = ModulationLaw::$law;
 
-    fn held(value: f32) -> Option<Self> {
-        Self::new(value).ok()
-    }
-    fn parameter(self) -> ParameterValue {
-        ParameterValue::from_frequency(self)
-    }
+            fn held(value: f32) -> Option<Self> {
+                Self::new(value).ok()
+            }
+            fn parameter(self) -> ParameterValue {
+                ParameterValue::saturating(self.as_f32())
+            }
+        }
+    )+};
+}
+quantities! {
+    BipolarValue: BipolarValue(Self::CENTER), BipolarAdditive;
+    BitDepth: Count(ParameterValue::ZERO), PhysicalLinearAdditive;
+    Decibels: Decibels(Self::ZERO), PhysicalLinearAdditive;
+    EnvelopeTimeScale: Count(ParameterValue::ZERO), PhysicalLinearAdditive;
+    FrequencyOffset: Count(ParameterValue::ZERO), PhysicalLinearAdditive;
+    Gain: LinearAmplitude(Amplitude::UNITY), DecibelAdditive;
+    Hertz: Hertz(Self::A4), SemitoneAdditive;
+    Milliseconds: Milliseconds(Self::ZERO), PhysicalLinearAdditive;
+    NormalizedValue: NormalizedValue(Self::FULL), NormalizedAdditive;
+    PitchCents: Cents(Self::ZERO), PhysicalLinearAdditive;
+    Ratio: Count(ParameterValue::ZERO), PhysicalLinearAdditive;
+    Resonance: QualityFactor(Self::BUTTERWORTH), PhysicalLinearAdditive;
+    Seconds: Seconds(Self::ZERO), PhysicalLinearAdditive;
+    Semitones: Count(ParameterValue::ZERO), PhysicalLinearAdditive;
 }
 
-impl Quantity for Decibels {
-    const DEFAULT: ParameterDefault = ParameterDefault::Decibels(Self::ZERO);
-    const LAW: ModulationLaw = ModulationLaw::PhysicalLinearAdditive;
+/// Whole numbers, which go to the nearest.
+macro_rules! whole_numbers {
+    ($($quantity:ident: $raw:ty, $number:ident;)+) => {$(
+        impl Quantity for $quantity {
+            const DEFAULT: ParameterDefault = ParameterDefault::Count(ParameterValue::ZERO);
+            const LAW: ModulationLaw = ModulationLaw::PhysicalLinearAdditive;
 
-    fn held(value: f32) -> Option<Self> {
-        Self::new(value).ok()
-    }
-    fn parameter(self) -> ParameterValue {
-        ParameterValue::from_decibels(self)
-    }
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            fn held(value: f32) -> Option<Self> {
+                Self::try_from(value.round() as $raw).ok()
+            }
+            #[allow(clippy::cast_precision_loss)]
+            fn parameter(self) -> ParameterValue {
+                ParameterValue::saturating(self.$number() as f32)
+            }
+        }
+    )+};
 }
-
-impl Quantity for Resonance {
-    const DEFAULT: ParameterDefault = ParameterDefault::QualityFactor(Self::BUTTERWORTH);
-    const LAW: ModulationLaw = ModulationLaw::PhysicalLinearAdditive;
-
-    fn held(value: f32) -> Option<Self> {
-        Self::new(value).ok()
-    }
-    fn parameter(self) -> ParameterValue {
-        ParameterValue::from_resonance(self)
-    }
-}
-
-impl Quantity for NormalizedValue {
-    const DEFAULT: ParameterDefault = ParameterDefault::NormalizedValue(Self::FULL);
-    const LAW: ModulationLaw = ModulationLaw::NormalizedAdditive;
-
-    fn held(value: f32) -> Option<Self> {
-        Self::new(value).ok()
-    }
-    fn parameter(self) -> ParameterValue {
-        ParameterValue::from_level(self)
-    }
-}
-
-impl Quantity for BipolarValue {
-    const DEFAULT: ParameterDefault = ParameterDefault::BipolarValue(Self::CENTER);
-    const LAW: ModulationLaw = ModulationLaw::BipolarAdditive;
-
-    fn held(value: f32) -> Option<Self> {
-        Self::new(value).ok()
-    }
-    fn parameter(self) -> ParameterValue {
-        ParameterValue::from_bipolar(self)
-    }
-}
-
-impl Quantity for Milliseconds {
-    const DEFAULT: ParameterDefault = ParameterDefault::Milliseconds(Self::ZERO);
-    const LAW: ModulationLaw = ModulationLaw::PhysicalLinearAdditive;
-
-    fn held(value: f32) -> Option<Self> {
-        Self::new(value).ok()
-    }
-    fn parameter(self) -> ParameterValue {
-        ParameterValue::from_milliseconds(self)
-    }
-}
-
-impl Quantity for Seconds {
-    const DEFAULT: ParameterDefault = ParameterDefault::Seconds(Self::ZERO);
-    const LAW: ModulationLaw = ModulationLaw::PhysicalLinearAdditive;
-
-    fn held(value: f32) -> Option<Self> {
-        Self::new(value).ok()
-    }
-    fn parameter(self) -> ParameterValue {
-        ParameterValue::from_seconds(self)
-    }
-}
-
-impl Quantity for Gain {
-    const DEFAULT: ParameterDefault = ParameterDefault::LinearAmplitude(Amplitude::UNITY);
-    const LAW: ModulationLaw = ModulationLaw::DecibelAdditive;
-
-    fn held(value: f32) -> Option<Self> {
-        Self::new(value).ok()
-    }
-    fn parameter(self) -> ParameterValue {
-        ParameterValue::from_gain(self)
-    }
-}
-
-impl Quantity for PitchCents {
-    const DEFAULT: ParameterDefault = ParameterDefault::Cents(Self::ZERO);
-    const LAW: ModulationLaw = ModulationLaw::PhysicalLinearAdditive;
-
-    fn held(value: f32) -> Option<Self> {
-        Self::new(value).ok()
-    }
-    fn parameter(self) -> ParameterValue {
-        ParameterValue::from_cents(self)
-    }
-}
-
-impl Quantity for SidPulseWidthRegister {
-    const DEFAULT: ParameterDefault = ParameterDefault::Count(ParameterValue::ZERO);
-    const LAW: ModulationLaw = ModulationLaw::PhysicalLinearAdditive;
-
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    fn held(value: f32) -> Option<Self> {
-        Self::try_from(value.round() as u32).ok()
-    }
-    #[allow(clippy::cast_precision_loss)]
-    fn parameter(self) -> ParameterValue {
-        ParameterValue::saturating(self.as_u32() as f32)
-    }
+whole_numbers! {
+    MidiNote: u8, as_u8;
+    Octaves: i32, as_i32;
+    SidFrequencyRegister: u32, as_u32;
+    SidPulseWidthRegister: u32, as_u32;
+    SidSequenceLength: u8, as_u8;
+    SidSequenceRate: u8, as_u8;
+    StepCount: u8, as_u8;
 }
 
 impl Quantity for bool {

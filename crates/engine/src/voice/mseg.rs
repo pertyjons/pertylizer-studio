@@ -39,30 +39,15 @@ pub struct MsegSettings {
     pub loop_start: MsegSlot,
     pub loop_end: MsegSlot,
     pub loop_enabled: bool,
-    pub scale: EnvelopeTimeScale,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct PreparedMseg {
-    pub(crate) segments: [Segment; 16],
-    pub(crate) active: StepCount,
-    pub(crate) sustain: MsegSlot,
-    pub(crate) loop_start: MsegSlot,
-    pub(crate) loop_end: MsegSlot,
-    pub(crate) loop_enabled: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Segment {
-    pub frames: SegmentFrames,
-    pub target: NormalizedValue,
-    pub curve: BipolarValue,
+    pub time_scale: EnvelopeTimeScale,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct MsegState {
     slot: Option<MsegSlot>,
     elapsed: SegmentFrames,
+    /// How long the segment lasts, from when it began.
+    frames: SegmentFrames,
     start: f32,
     value: f32,
     held: bool,
@@ -77,7 +62,7 @@ impl MsegState {
         self.start = self.value;
     }
 
-    pub(crate) fn update_gate(&mut self, gate: bool, trigger: bool, settings: &PreparedMseg) {
+    pub(crate) fn update_gate(&mut self, gate: bool, trigger: bool, settings: &MsegSettings) {
         if trigger || (gate && !self.held) {
             self.value = 0.0;
             self.begin(Some(MsegSlot(0)));
@@ -93,7 +78,7 @@ impl MsegState {
         self.held = gate;
     }
 
-    pub(crate) fn sample(&mut self, settings: &PreparedMseg) -> f32 {
+    pub(crate) fn sample(&mut self, settings: &MsegSettings, rate: f64) -> f32 {
         // Bound zero-duration chains and zero-duration loops within one frame.
         for _ in 0..=settings.active.as_usize() {
             let Some(slot) = self
@@ -107,7 +92,11 @@ impl MsegState {
             let Some(segment) = settings.segments.get(slot.index()) else {
                 break;
             };
-            let frames = segment.frames.get();
+            if self.elapsed == SegmentFrames::NONE {
+                let (time, scale) = (segment.time.as_f32(), settings.time_scale.as_f32());
+                self.frames = crate::node::kernels::frames_of_scaled(time, scale, rate);
+            }
+            let frames = self.frames.get();
             if frames != 0 && self.elapsed.get() < frames {
                 self.elapsed = SegmentFrames::new(self.elapsed.get() + 1);
                 let progress = (f64::from(self.elapsed.get()) / f64::from(frames)) as f32;

@@ -42,17 +42,6 @@ pub struct PreparedSamplerZone {
     gain: Gain,
 }
 impl PreparedSamplerZone {
-    pub(crate) fn prepare_with_offset(
-        sample: SampleSlot,
-        zone: &SampleZone,
-        root_frequency: Hertz,
-        node_fine: crate::quantities::Cents,
-    ) -> Self {
-        let mut prepared = Self::prepare(sample, zone, root_frequency);
-        prepared.fine_factor = 2.0_f64
-            .powf((f64::from(zone.fine_tune().as_f32()) + f64::from(node_fine.as_f32())) / 1_200.0);
-        prepared
-    }
     pub(crate) fn prepare(sample: SampleSlot, zone: &SampleZone, root_frequency: Hertz) -> Self {
         Self {
             sample,

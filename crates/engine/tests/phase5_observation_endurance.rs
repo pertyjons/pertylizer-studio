@@ -114,9 +114,11 @@ fn build_monitored_poly_plan(
         .node(
             VOICE_OUT,
             IrNodeKind::VoiceOutput {
-                master: NormalizedValue::FULL,
-                pan: BipolarValue::ZERO,
-                muted: false,
+                settings: perty_engine::output::VoiceOutputSettings {
+                    level: perty_engine::quantities::Gain::UNITY,
+                    pan: BipolarValue::ZERO,
+                    mute: false,
+                },
                 limiting: OutputLimiting::SoftKnee,
                 dither: false,
             },
@@ -125,9 +127,11 @@ fn build_monitored_poly_plan(
         .node(
             GLOBAL_MON,
             IrNodeKind::VoiceOutput {
-                master: NormalizedValue::FULL,
-                pan: BipolarValue::ZERO,
-                muted: false,
+                settings: perty_engine::output::VoiceOutputSettings {
+                    level: perty_engine::quantities::Gain::UNITY,
+                    pan: BipolarValue::ZERO,
+                    mute: false,
+                },
                 limiting: OutputLimiting::SoftKnee,
                 dither: false,
             },

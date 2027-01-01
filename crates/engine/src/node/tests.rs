@@ -125,11 +125,6 @@ fn only_the_latency_kind_declares_a_latency_and_it_is_its_authored_frames() {
             | IrNodeKind::EnsembleChorus { .. } => None,
             IrNodeKind::TiltEq { .. }
             | IrNodeKind::Distortion { .. }
-            | IrNodeKind::HardClipDistortion { .. }
-            | IrNodeKind::TubeDistortion { .. }
-            | IrNodeKind::FoldbackDistortion { .. }
-            | IrNodeKind::BitcrushDistortion { .. }
-            | IrNodeKind::VariableDistortion { .. }
             | IrNodeKind::Delay { .. } => Some(timing.tail.expect("stated")),
             IrNodeKind::Latency { frames } => Some(frames),
             _ => Some(FrameCount::ZERO),

@@ -427,14 +427,14 @@ fn an_edge_naming_a_node_the_plan_lacks_or_leaving_the_output_cannot_be_built() 
 }
 
 #[test]
-fn the_lfo_is_discoverable_with_its_two_quantum_rate_controls() {
+fn the_lfo_is_discoverable_with_its_quantum_rate_controls() {
     use perty_engine::node::{NodeKindId, catalog};
     let entry = catalog()
         .into_iter()
         .find(|entry| entry.id == NodeKindId::Lfo)
         .expect("the LFO is discoverable");
     assert_eq!(entry.name, "lfo");
-    assert_eq!(entry.parameters.len(), 2);
+    assert_eq!(entry.parameters.len(), 3);
     assert!(
         entry
             .parameters

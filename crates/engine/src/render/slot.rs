@@ -231,8 +231,9 @@ impl ParameterUnit {
                     value
                 }
             }
-            Self::Decibels => value.clamp(-48.0, 48.0),
-            Self::Hertz
+            // The range of each setting in the parameter table holds these.
+            Self::Decibels
+            | Self::Hertz
             | Self::LinearAmplitude
             | Self::LinearGain
             | Self::Cents

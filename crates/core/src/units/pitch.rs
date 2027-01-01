@@ -8,6 +8,7 @@ use std::fmt;
 use std::ops::Neg;
 
 use super::UnitError;
+use serde::{Deserialize, Serialize};
 
 /// A pitch interval in cents (`f32`, finite, signed).
 ///
@@ -198,5 +199,38 @@ impl Neg for Semitones {
 impl fmt::Display for Semitones {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} st", self.0)
+    }
+}
+
+/// Authored integer octave offset.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
+#[serde(transparent)]
+#[must_use]
+pub struct Octaves(i32);
+impl Octaves {
+    /// No transposition.
+    pub const ZERO: Self = Self(0);
+
+    /// A signed number of octaves.
+    pub const fn new(octaves: i32) -> Self {
+        Self(octaves)
+    }
+
+    /// The number of octaves.
+    #[must_use]
+    pub const fn as_i32(self) -> i32 {
+        self.0
+    }
+}
+impl From<i32> for Octaves {
+    fn from(value: i32) -> Self {
+        Self(value)
+    }
+}
+impl From<Octaves> for i32 {
+    fn from(value: Octaves) -> Self {
+        value.0
     }
 }

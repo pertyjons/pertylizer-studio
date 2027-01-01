@@ -18,6 +18,7 @@ pub struct Layout {
     ir_samples: usize,
     partitions: usize,
     variants: usize,
+    /// The longest pre-delay.
     delay: usize,
 }
 fn character(ir: ImpulseResponse) -> (f32, f32, f32) {
@@ -39,7 +40,6 @@ impl Layout {
             .min(SampleRate::MAX_SUPPORTED.as_f32());
         let max_ir_samples = (2.0 * sr).round() as usize;
         let ir_samples = ((duration * settings.decay.as_f32() * sr) as usize).min(max_ir_samples);
-        let max_delay = (0.2 * sr).ceil() as usize;
         Self {
             ir_samples,
             partitions: ir_samples.div_ceil(HALF).max(1),
@@ -48,7 +48,7 @@ impl Layout {
             } else {
                 1
             },
-            delay: ((settings.pre_delay.as_f32() * 0.001 * sr) as usize).min(max_delay),
+            delay: (0.2 * sr).ceil() as usize,
         }
     }
     fn bank_samples(self) -> usize {
@@ -172,6 +172,7 @@ pub struct State {
     valid: usize,
     delay_pos: usize,
     delay_valid: usize,
+    ahead: crate::dsp::Glide,
     dry_pos: usize,
     dry_valid: usize,
     low: [f32; 2],
@@ -270,7 +271,11 @@ pub(crate) fn process(
             (1.0 - (1.0 - brightness_48k).powf(scale)) as f32
         }
     };
+    let frames = audio.len() / 2;
+    let ahead = (settings.pre_delay.as_f32() * 0.001 * rate.as_f32()).floor();
+    let mut ahead = state.ahead.to(ahead.min(layout.delay as f32), frames);
     for frame in audio.as_chunks_mut::<2>().0 {
+        let ahead = ahead.next();
         // Older spectra are already available. Spread their products across this
         // block so only the newest partition needs to run at the FFT boundary.
         let start = 1 + state.pos * (layout.partitions - 1) / HALF;
@@ -293,9 +298,8 @@ pub(crate) fn process(
             };
             ch.dry_align[state.dry_pos] = dry_in;
             ch.delay[state.delay_pos] = dry_in;
-            let read = (state.delay_pos + 1) % ch.delay.len();
-            ch.current[state.pos] = if state.delay_valid >= layout.delay {
-                ch.delay[read]
+            ch.current[state.pos] = if state.delay_valid as f32 >= ahead {
+                crate::dsp::relative_tap(ch.delay, state.delay_pos, ahead)
             } else {
                 0.0
             };

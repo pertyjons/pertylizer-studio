@@ -108,13 +108,14 @@ are explained in the [glossary](../architecture/glossary.md). `Q` is the quantum
   reads from the prepared record, a moved parameter gives one voice a record of its own for the quantum, made
   from one value of each slot. At rest it reads the shared record. A lane from bottom to top is the
   range and the scale of the setting in that table. A source of full depth moves a frequency by 48
-  semitones, a share by 1 (pan from the centre to a side), a level by 24 dB, so that silence stays silent, and other settings by the
-  whole range. Such a setting has a slot
+  semitones, a level by 24 dB, so that silence stays silent, and other settings by the whole
+  range, or from the centre to a side where the range has both. Such a setting has a slot
   only in a plan where an edge, a script or the schedule names it. While its knob is dragged, the
   value of the knob replaces automation too, until the project has it or the drag is cancelled.
 - **SOUND-INV-024 — Ramps.** A parameter does not ramp; a module that would click moves the value
-  itself. Amplifier moves its level in a straight line over 64 frames, and the last frame is exactly
-  the new level. A taken voice starts at the level of its new note.
+  itself. Levels such as those of Amplifier, Mixer and Stereo Output, and the lengths of delays, go in
+  a straight line over 64 frames, and the last frame is exactly the new value. A taken voice starts
+  at the values of its new note.
 - **SOUND-INV-027 — Modulation edges.** An edge has a source, a target and a depth in the units
   of the target's law. Sources run before the targets of the same quantum, and the target reads
   the first frame of the source. A source marked `PreviousQuantum` is read one quantum late,

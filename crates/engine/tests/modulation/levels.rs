@@ -41,9 +41,11 @@ fn stage8_voice_amplifier_pan_and_oscillator_level_modulation() {
             .node(
                 STEREO_OUT,
                 IrNodeKind::VoiceOutput {
-                    master: NormalizedValue::FULL,
-                    pan: BipolarValue::ZERO,
-                    muted: false,
+                    settings: perty_engine::output::VoiceOutputSettings {
+                        level: perty_engine::quantities::Gain::UNITY,
+                        pan: BipolarValue::ZERO,
+                        mute: false,
+                    },
                     limiting: perty_engine::output::OutputLimiting::Unbounded,
                     dither: false,
                 },

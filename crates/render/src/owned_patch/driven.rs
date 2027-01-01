@@ -70,10 +70,16 @@ pub(super) fn modulation(
         ParameterUnit::BipolarValue => (ModulationUnit::Bipolar, 1.0),
         ParameterUnit::Gate => (ModulationUnit::Boolean, 1.0),
         ParameterUnit::LinearAmplitude => (ModulationUnit::Decibels, 24.0),
-        // The whole travel of the dial.
+        // The whole travel of the dial, or from its middle to a side.
         _ => {
             let travel = travel(node, key)?;
-            (ModulationUnit::Physical, travel.map(1.0) - travel.map(0.0))
+            let (min, max) = (travel.map(0.0), travel.map(1.0));
+            let reach = if min < 0.0 && max > 0.0 {
+                max
+            } else {
+                max - min
+            };
+            (ModulationUnit::Physical, reach)
         }
     };
     Some((parameter, unit, reach))

@@ -44,7 +44,10 @@ fn prepared_env(
             release: secs(release_frames),
             sustain: NormalizedValue::new(sustain).expect("sustain in [0, 1]"),
             velocity_sensitivity: NormalizedValue::FULL,
-            shaping,
+            time_scale: shaping.time_scale,
+            attack_curve: shaping.attack_curve,
+            decay_curve: shaping.decay_curve,
+            release_curve: shaping.release_curve,
         },
         rate: RATE,
     }

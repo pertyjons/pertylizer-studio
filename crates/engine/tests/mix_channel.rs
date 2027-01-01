@@ -711,9 +711,8 @@ fn a_channel_and_a_sum_admit_exactly_two_channels_on_every_port() {
                 NodeKindId::SoftClip => IrNodeKind::SoftClip,
                 NodeKindId::HardClamp => IrNodeKind::HardClamp,
                 NodeKindId::Distortion => IrNodeKind::Distortion {
-                    drive: perty_engine::quantities::NormalizedValue::ZERO,
-                    tone: perty_engine::quantities::NormalizedValue::FULL,
-                    mix: perty_engine::quantities::NormalizedValue::FULL,
+                    mode: perty_engine::inserts::DistortionMode::SoftClip,
+                    settings: perty_engine::inserts::DistortionSettings::default(),
                 },
                 NodeKindId::Delay => IrNodeKind::Delay {
                     sync_division: None,

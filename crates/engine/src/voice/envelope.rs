@@ -67,7 +67,10 @@ pub struct EnvelopeSettings {
     pub release: Seconds,
     /// How much the velocity scales the level.
     pub velocity_sensitivity: NormalizedValue,
-    pub shaping: EnvelopeShaping,
+    pub time_scale: EnvelopeTimeScale,
+    pub attack_curve: BipolarValue,
+    pub decay_curve: BipolarValue,
+    pub release_curve: BipolarValue,
 }
 
 impl EnvelopeShaping {
@@ -105,7 +108,6 @@ impl EnvelopeShaping {
     #[must_use]
     #[allow(clippy::cast_precision_loss)]
     pub(crate) fn segment_level(
-        self,
         start: f32,
         target: f32,
         step: f32,

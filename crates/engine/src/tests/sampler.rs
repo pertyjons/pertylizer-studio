@@ -1070,8 +1070,9 @@ fn the_kernel_alone_plays_from_the_on_edge() {
         settings: crate::sample::SamplerSettings {
             level: crate::quantities::Gain::UNITY,
             velocity_sensitivity: NormalizedValue::FULL,
+            start_offset: NormalizedValue::ZERO,
+            fine_tune: crate::quantities::PitchCents::ZERO,
         },
-        start_offset: NormalizedValue::ZERO,
         play_mode: SamplerPlayMode::Sustain,
         glide: crate::voice::PreparedPitchGlide::SNAP,
     };

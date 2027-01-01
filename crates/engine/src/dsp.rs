@@ -558,3 +558,61 @@ pub(crate) fn easing_acceleration(curve: EasingCurve, t: f32, overshoot: f32) ->
         0.0
     }
 }
+
+/// A value that goes to each new target in a straight line over one quantum, without a click.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Glide(Option<f32>);
+
+impl Glide {
+    /// The way to `target` over `frames` frames. The first target is there at once.
+    pub(crate) fn to(&mut self, target: f32, frames: usize) -> GlideLine {
+        let value = self.0.unwrap_or(target);
+        self.0 = Some(target);
+        GlideLine {
+            value,
+            step: (target - value) / frames.max(1) as f32,
+            target,
+            left: frames,
+        }
+    }
+}
+
+/// The values of a [`Glide`] over one quantum.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct GlideLine {
+    value: f32,
+    step: f32,
+    target: f32,
+    left: usize,
+}
+
+impl GlideLine {
+    /// The value at the next frame.
+    pub(crate) fn next(&mut self) -> f32 {
+        self.left = self.left.saturating_sub(1);
+        self.value = if self.left == 0 {
+            self.target
+        } else {
+            self.value + self.step
+        };
+        self.value
+    }
+
+    /// A taken voice has its new value from its first frame.
+    pub(crate) const fn settle(&mut self) {
+        self.left = 0;
+    }
+}
+
+/// Interpolate relative to the written frame so the fractional weight stays
+/// identical when the ring cursor wraps or an input is shifted in time.
+pub(crate) fn relative_tap(line: &[f32], cursor: usize, delay: f32) -> f32 {
+    let len = line.len();
+    if len == 0 {
+        return 0.0;
+    }
+    let whole = (delay as usize) % len;
+    let newer = (cursor % len + len - whole) % len;
+    let older = (newer + len - 1) % len;
+    line[newer] + (line[older] - line[newer]) * delay.fract()
+}

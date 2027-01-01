@@ -43,10 +43,12 @@ fn kernel(source: &[f32], out: &mut [f32]) -> allocation_counter::AllocationInfo
 fn voice_output_prefers_mono_sides_and_duplicates_a_single_side() {
     use InputBuffer::{Patched, Unpatched};
     let prepared = PreparedNode::VoiceOutput {
-        left: 1.0,
-        right: 1.0,
+        settings: perty_engine::output::VoiceOutputSettings {
+            level: perty_engine::quantities::Gain::new(1.414_213_7).unwrap(),
+            pan: perty_engine::controller::BipolarValue::CENTER,
+            mute: false,
+        },
         threshold: 1.0,
-        muted: false,
         limiting: perty_engine::output::OutputLimiting::Unbounded,
         dither: false,
     };

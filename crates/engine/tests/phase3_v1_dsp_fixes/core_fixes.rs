@@ -7,16 +7,12 @@ use super::*;
 #[test]
 fn a3_10_compressor_has_zero_gain_reduction_on_quiet_audio_after_startup_and_reset() {
     let rate = SampleRate::DVD_QUALITY;
-    let settings = CompressorSettings::new(
-        Decibels::new(-20.0).unwrap(),
-        Ratio::new(10.0).unwrap(),
-        ms(1.0),
-        ms(200.0),
-        Decibels::new(0.0).unwrap(),
-        norm(1.0),
-        CompressorDetector::Internal,
-    )
-    .unwrap();
+    let settings = CompressorSettings {
+        ratio: Ratio::new(10.0).unwrap(),
+        attack: ms(1.0),
+        release: ms(200.0),
+        ..Default::default()
+    };
     let (prepared, mut state, mut history) = prepare_node(
         IrNodeKind::Compressor { settings },
         rate,
@@ -120,22 +116,16 @@ fn compressor_follows_its_gain_law_with_both_detectors() {
     let level = |frame: usize| if frame < 480 { 0.8_f32 } else { 0.02 };
     let wave = |frame: usize| level(frame) * (0.2 * f32::from(u16::try_from(frame).unwrap())).sin();
     for external in [false, true] {
-        let settings = CompressorSettings::new(
-            Decibels::new(threshold).unwrap(),
-            Ratio::new(ratio).unwrap(),
-            ms(attack),
-            ms(release),
-            Decibels::new(makeup).unwrap(),
-            norm(mix),
-            if external {
-                CompressorDetector::External {
-                    cutoff: perty_engine::quantities::CutoffFrequency::new(cutoff).unwrap(),
-                }
-            } else {
-                CompressorDetector::Internal
-            },
-        )
-        .unwrap();
+        let settings = CompressorSettings {
+            threshold: Decibels::new(threshold).unwrap(),
+            ratio: Ratio::new(ratio).unwrap(),
+            attack: ms(attack),
+            release: ms(release),
+            makeup: Decibels::new(makeup).unwrap(),
+            mix: norm(mix),
+            sidechain_enabled: external,
+            sidechain_filter: Hertz::new(cutoff).unwrap(),
+        };
         let (prepared, mut state, mut history) = prepare_node(
             IrNodeKind::Compressor { settings },
             rate,
@@ -1282,12 +1272,14 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         );
     }
 
-    // 7. FoldbackDistortion folds smoothly at 51x drive (input > 33) instead of hard clipping.
+    // 7. The foldback curve folds smoothly at 51x drive (input > 33) instead of hard clipping.
     let (p_fb, mut s_fb, mut h_fb) = prepare_node(
-        IrNodeKind::FoldbackDistortion {
-            drive: norm(1.0), // 1 + 1^2 * 50 = 51x gain
-            tone: norm(1.0),
-            mix: norm(1.0),
+        IrNodeKind::Distortion {
+            mode: perty_engine::inserts::DistortionMode::Foldback,
+            settings: perty_engine::inserts::DistortionSettings {
+                drive: norm(1.0),
+                ..Default::default()
+            },
         },
         rate,
         ExecutionScope::Global,
@@ -1303,7 +1295,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
     let mut fb_out = [0.0_f32; 128];
     let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
     inputs[0] = InputBuffer::Patched(&fb_in);
-    kernels::foldback_distortion(
+    kernels::distortion(
         &p_fb,
         &mut s_fb,
         &mut NodeIo {
@@ -1325,15 +1317,17 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
     let max_fb = fb_out.iter().copied().fold(f32::NEG_INFINITY, f32::max);
     assert!(
         min_fb < -0.5 && max_fb > 0.5,
-        "FoldbackDistortion at 51x drive must oscillate across [-1, 1] instead of hard-clipping (min={min_fb}, max={max_fb})"
+        "The foldback curve at 51x drive must oscillate across [-1, 1] instead of hard-clipping (min={min_fb}, max={max_fb})"
     );
     // Large finite multiple-of-4 input (2^24) must fold to 0.0 rather than losing +1 to f32 rounding.
     {
         let (p_big, mut s_big, mut h_big) = prepare_node(
-            IrNodeKind::FoldbackDistortion {
-                drive: norm(0.0), // 1x gain
-                tone: norm(1.0),
-                mix: norm(1.0),
+            IrNodeKind::Distortion {
+                mode: perty_engine::inserts::DistortionMode::Foldback,
+                settings: perty_engine::inserts::DistortionSettings {
+                    drive: norm(0.0),
+                    ..Default::default()
+                },
             },
             rate,
             ExecutionScope::Global,
@@ -1343,7 +1337,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         let mut big_out = [0.0_f32; 128];
         let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
         inputs[0] = InputBuffer::Patched(&big_in);
-        kernels::foldback_distortion(
+        kernels::distortion(
             &p_big,
             &mut s_big,
             &mut NodeIo {
@@ -1364,7 +1358,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         let max_big = big_out.iter().fold(0.0_f32, |m, v| m.max(v.abs()));
         assert!(
             max_big < 1e-5,
-            "FoldbackDistortion on exact multiple-of-4 input 2^24 must fold to 0.0 (got max {max_big})"
+            "The foldback curve on exact multiple-of-4 input 2^24 must fold to 0.0 (got max {max_big})"
         );
     }
 

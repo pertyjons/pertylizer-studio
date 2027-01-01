@@ -434,7 +434,7 @@ fn all_oscillator_kinds_glide_and_are_partition_invariant() {
             bank: crate::voice::WavetableSelect::Basic,
             position: NormalizedValue::ZERO,
             detune: PitchCents::new(0.0).unwrap(),
-            octave: Semitones::new(0.0).unwrap(),
+            octave: crate::quantities::Octaves::ZERO,
             level: Gain::new(1.0).unwrap(),
             glide_time,
         },

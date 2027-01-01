@@ -312,6 +312,8 @@ impl LiveParameterTable {
             .ok_or_else(|| rendering(format!("Live parameter unavailable for {target:?}")))?;
         let raw = value.as_f32();
         let valid = match entry.unit {
+            // A level below zero turns the signal over, where the setting goes there.
+            ParameterUnit::LinearAmplitude if !entry.settings.is_empty() => true,
             ParameterUnit::Hertz | ParameterUnit::LinearAmplitude | ParameterUnit::LinearGain => {
                 raw >= 0.0
             }

@@ -24,7 +24,7 @@ pub use perty_core::{
     midi::{MidiChannel, MidiNote, Velocity},
     units::{
         Cents as PitchCents, Decibels, DeviceSampleRate, Gain, Hertz, Milliseconds,
-        NormalizedValue, Ratio, SampleCount, SampleRate, Seconds, Semitones, UnitError,
+        NormalizedValue, Octaves, Ratio, SampleCount, SampleRate, Seconds, Semitones, UnitError,
     },
 };
 use thiserror::Error;
@@ -532,6 +532,30 @@ impl SegmentFrames {
 impl std::fmt::Display for SegmentFrames {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{} frames", self.0)
+    }
+}
+
+/// How far a frequency shifter moves every frequency, in hertz; below zero it moves them down.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+#[must_use]
+pub struct FrequencyOffset(f32);
+
+impl FrequencyOffset {
+    /// Any finite number of hertz.
+    pub fn new(value: f32) -> Result<Self, QuantityError> {
+        if value.is_finite() {
+            Ok(Self(value))
+        } else {
+            Err(QuantityError::NotFinite {
+                quantity: "FrequencyOffset",
+                value,
+            })
+        }
+    }
+
+    /// The offset in hertz.
+    pub const fn as_f32(self) -> f32 {
+        self.0
     }
 }
 
