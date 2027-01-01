@@ -142,6 +142,9 @@ fn step_lfo(steps: &[f32], step_length: u64) -> Value {
 const PERIOD: u64 = 1440;
 const PAIR: [Written; 2] = [(0, 480, 60, 1.), (960, 480, 64, 0.5)];
 
+// The expected draws below use the Connection Lab seed and the note IDs from song().
+const RANDOM_SOURCE: [Written; 2] = [(0, 360, 60, 0.5), (960, 240, 64, 0.5)];
+
 type Case = (&'static str, Rack, Vec<Written>, Vec<Written>);
 
 /// The source and what its grid makes of it. `Clip::write_out` then leaves out
@@ -166,6 +169,12 @@ fn cases() -> Vec<Case> {
             vec![PAIR[0]],
         ),
         ("Note LFO", gated(square), PAIR.to_vec(), vec![PAIR[0]]),
+        (
+            "Humanize",
+            Rack::of([json!({"humanize":{"velocity":0.5,"gate":0.5,"seed":"1"}})]),
+            RANDOM_SOURCE.to_vec(),
+            vec![(0, 352, 60, 0.683_915_3), (960, 154, 64, 0.488_090_04)],
+        ),
         (
             "Script input",
             Rack::of([json!({"script":{"source":"out.vel = in1"}})])
@@ -298,6 +307,29 @@ fn a_probability_gate_repeats_its_choices_in_every_pass() -> Checked {
         blocks: 230,
     };
     repeated.plays("Repeated", &rack, &source, &repeated.clip.write_out(kept))
+}
+
+/// Unlike Humanize, a Script draws again for each pass of the same placement.
+#[test]
+fn script_draws_a_new_velocity_in_each_pass() -> Checked {
+    let script = Rack::of([json!({"script":{"source":"out.vel = rand(0.25, 0.95)"}})]);
+    Stage {
+        clip: Clip::repeated(PERIOD, 480, 2 * PERIOD + 960),
+        tempo: &[],
+        blocks: 230,
+    }
+    .plays(
+        "Script rand",
+        &script,
+        &RANDOM_SOURCE,
+        &[
+            (480, 360, 60, 0.317_694_4),
+            (1440, 240, 64, 0.750_332_36),
+            (1920, 360, 60, 0.320_475_28),
+            (2880, 240, 64, 0.486_013_74),
+            (3360, 360, 60, 0.496_067_23),
+        ],
+    )
 }
 
 /// Everything that counts in ticks moves with the tempo.
