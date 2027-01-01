@@ -1,14 +1,12 @@
 //! Where fields go on a card, decided from what they are.
-use super::field::{Field, Kind, Place, first_row};
+use super::field::{Field, Kind, Place};
 
 /// Repeated fields sharing a row index, such as envelope segments or steps.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Table {
     pub title: String,
     pub columns: Vec<String>,
-    /// The number shown on the first row.
-    pub first: usize,
-    /// One row per index, holding a field for each column.
+    /// One row per index, holding a field for each column. The first row is number 1.
     pub rows: Vec<Vec<Option<usize>>>,
 }
 
@@ -136,7 +134,6 @@ fn section(place: Place, fields: &[Field], members: &[usize]) -> Section {
                 _ => "Steps".into(),
             },
             columns: captions,
-            first: group.first().map_or(1, |(array, ..)| first_row(array)),
             rows,
         });
     }

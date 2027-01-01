@@ -3,6 +3,7 @@ mod cost;
 mod driven;
 mod exchange;
 mod fields;
+mod rows;
 
 use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},

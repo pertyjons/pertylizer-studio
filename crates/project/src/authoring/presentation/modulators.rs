@@ -147,7 +147,6 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
     "Routes modulation sources to parameters."
     ["modulation", "routing", "matrix"] {
         Primary "" {
-            "grid_size" "Grid size" / "Grid" "Number of positions shown. All sixteen routes are kept.";
             "slots/*/source" "Slot source" / "Source" "Signal that modulates.";
             "slots/*/destination" "Slot destination" / "Destination" "Parameter that is modulated.";
             "slots/*/amount" "Slot amount" / "Amount" "Signed strength of the route.";

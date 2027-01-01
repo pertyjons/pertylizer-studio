@@ -40,48 +40,40 @@ fn build(
                 .parameters,
             });
         }
-        "mod_matrix" => return Ok(Factory::ModMatrix(Default::default())),
+        "mod_matrix" => return Ok(Factory::ModMatrix),
         _ => {}
     }
 
     let mut config = json!({});
     for field in parameter_domains::fields(kind) {
-        let value = match field.default_value {
-            _ if let Some((path, value)) = &set
-                && *path == field.path =>
-            {
-                value.clone()
-            }
-            Some(token) => serde_json::from_str(token)?,
-            None if kind == "sampler" && field.path == "/map" => {
-                serde_json::to_value(map.ok_or("Sampler requires a sample map in this project")?)?
-            }
-            None => return Err(format!("Missing default for {kind}{}", field.path).into()),
-        };
-        let mut parts = field.path.trim_start_matches('/').split('/');
-        let name = parts.next().ok_or("Missing field name")?;
-        if let Some(index) = parts.next() {
-            let index: usize = index.parse()?;
-            let array = config
-                .as_object_mut()
-                .ok_or("Invalid configuration")?
-                .entry(name)
-                .or_insert_with(|| json!([]))
-                .as_array_mut()
-                .ok_or("Invalid array")?;
-            if array.len() <= index {
-                array.resize(index + 1, Value::Null);
-            }
-            if let Some(member) = parts.next() {
-                if kind == "mseg" {
-                    array[index]["slot"] = json!(index);
+        for position in 0..field.entries() {
+            let value = match field.default_at(position) {
+                _ if let Some((path, value)) = &set
+                    && *path == field.path =>
+                {
+                    value.clone()
                 }
-                array[index][member] = value;
-            } else {
-                array[index] = value;
+                Some(token) => serde_json::from_str(token)?,
+                None if kind == "sampler" && field.path == "/map" => serde_json::to_value(
+                    map.ok_or("Sampler requires a sample map in this project")?,
+                )?,
+                None => return Err(format!("Missing default for {kind}{}", field.path).into()),
+            };
+            let Some((list, member)) = field.path.split_once("/*") else {
+                config[&field.path[1..]] = value;
+                continue;
+            };
+            let list = &mut config[&list[1..]];
+            if list.is_null() {
+                *list = vec![Value::Null; field.entries()].into();
             }
-        } else {
-            config[name] = value;
+            let entry = &mut list[position];
+            if let Some(member) = member.strip_prefix('/') {
+                entry[member] = value;
+                entry["slot"] = json!(position);
+            } else {
+                *entry = value;
+            }
         }
     }
     // Decode from text so native numeric types see the exact JSON tokens.

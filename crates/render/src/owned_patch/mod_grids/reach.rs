@@ -1,10 +1,11 @@
 //! Answers what a Mod Grid can change or listen to without compiling the project.
 use super::{size::target_slot_count, *};
-use crate::owned_patch::{lower::active_nodes, modulation};
+use crate::owned_patch::{driven, lower::active_nodes, modulation};
 use perty_project::{
     document::InstrumentInstance,
     graph::GraphNode,
     identity::{BusId, InstrumentId},
+    mod_matrix::ModMatrixPosition,
 };
 use std::collections::BTreeSet;
 
@@ -15,6 +16,8 @@ pub struct ModGridReach<'a> {
     snapshot: &'a ProjectSnapshot,
     instruments: BTreeSet<InstrumentId>,
     nodes: BTreeSet<NodeId>,
+    /// The rows of Mod Matrices, which play one by one.
+    rows: BTreeSet<(NodeId, ModMatrixPosition)>,
 }
 
 impl<'a> ModGridReach<'a> {
@@ -40,17 +43,21 @@ impl<'a> ModGridReach<'a> {
             .chain(&data.master.effect_order)
             .copied()
             .collect();
+        let mut rows = BTreeSet::new();
         for instrument in &data.instruments {
             if instruments.contains(&instrument.id) {
                 nodes.extend(&instrument.channel.insert_order);
                 // A patch that cannot be lowered has no module that plays.
-                nodes.extend(voice_nodes(snapshot, instrument, limits).unwrap_or_default());
+                let heard = audible(snapshot, instrument, limits).unwrap_or_default();
+                nodes.extend(heard.nodes);
+                rows.extend(heard.rows);
             }
         }
         Self {
             snapshot,
             instruments,
             nodes,
+            rows,
         }
     }
 
@@ -76,9 +83,9 @@ impl<'a> ModGridReach<'a> {
             Err(LowerError::Fault(_)) => return Some(ModGridRefusal::Destination),
             Ok(_) => {}
         }
-        let owner = match target {
-            ModGridTarget::Absolute(target) => target.owner.clone(),
-            ModGridTarget::Relative(_) => TargetOwner::Track(track?),
+        let (owner, parameter) = match target {
+            ModGridTarget::Absolute(target) => (target.owner.clone(), Some(&target.parameter)),
+            ModGridTarget::Relative(_) => (TargetOwner::Track(track?), None),
         };
         let plays = match owner {
             TargetOwner::Track(id) => {
@@ -91,9 +98,19 @@ impl<'a> ModGridReach<'a> {
             TargetOwner::Instance(id) => self.instruments.contains(&id),
             TargetOwner::Patch(id) => self.plays(|instrument| instrument.patch.id == id),
             TargetOwner::Bus(_) => true,
-            TargetOwner::Node(id) => self.nodes.contains(&id),
+            TargetOwner::Node(id) => self.module(id, parameter),
         };
         (!plays).then_some(ModGridRefusal::Destination)
+    }
+
+    /// Whether a module plays, or the row of a Mod Matrix that the parameter belongs to.
+    fn module(&self, id: NodeId, parameter: Option<&ParameterSelector>) -> bool {
+        let mut nodes = self.snapshot.document().data().dsp_nodes();
+        let node = nodes.find(|node| node.id == id);
+        match (node.zip(parameter)).and_then(|(node, of)| driven::row(&node.definition, of)) {
+            Some(row) => self.rows.contains(&(id, row)),
+            None => self.nodes.contains(&id),
+        }
     }
 
     /// Why a grid cannot listen at `source`.
@@ -195,26 +212,20 @@ pub fn mod_grid_channels(
     }
 }
 
-/// The modules of a patch that reach its output, by cable or by modulation.
-fn voice_nodes(
+/// What the output of a patch hears, by cable or by modulation.
+fn audible(
     snapshot: &ProjectSnapshot,
     instrument: &InstrumentInstance,
     limits: &NativeLimits,
-) -> Result<Vec<NodeId>> {
+) -> Result<modulation::Audible> {
     let graph = &instrument.patch.graph;
-    let mut active = active_nodes(graph, limits)?;
-    let _routes = modulation::routes(
+    let (_, audible) = modulation::routes(
         graph,
-        &mut active,
+        &active_nodes(graph, limits)?,
         namespace(snapshot),
         limits,
         EdgeCount::NONE,
         &mut modulation::BrokenRows::default(),
     )?;
-    Ok(graph
-        .nodes
-        .iter()
-        .map(|node| node.id)
-        .filter(|id| active.contains(id))
-        .collect())
+    Ok(audible)
 }

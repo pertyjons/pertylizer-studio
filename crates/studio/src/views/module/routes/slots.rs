@@ -1,4 +1,4 @@
-//! Reads route slots and finds the audible nodes.
+//! Reads route slots.
 use super::*;
 
 /// The slot and the role of a matrix field, `slots/3/source`.
@@ -41,80 +41,6 @@ impl<'a> Slot<'a> {
                     .map(|state| state.base.as_str().to_owned())?,
             )),
             _ => Ok(None),
-        }
-    }
-}
-
-/// The nodes the owned-patch path counts as active: those feeding the
-/// graph's output through cables, enabled Mod Matrix routes, or active Script
-/// bindings. A graph without an output has none.
-pub(super) fn audible(graph: &GraphDefinition) -> Vec<NodeId> {
-    let mut active: Vec<NodeId> = graph.output.iter().map(|o| o.node).collect();
-    let add = |active: &mut Vec<NodeId>, id: NodeId| {
-        if !active.contains(&id) {
-            active.push(id);
-        }
-    };
-    loop {
-        let before = active.len();
-        for edge in &graph.edges {
-            if active.contains(&edge.to.node) {
-                add(&mut active, edge.from.node);
-            }
-        }
-        for node in &graph.nodes {
-            match &node.definition {
-                NodeDefinition::ModMatrix(matrix) => {
-                    for slot in matrix.slots() {
-                        if !slot.enabled {
-                            continue;
-                        }
-                        let Some(destination) = &slot.destination else {
-                            continue;
-                        };
-                        if !active.contains(&destination.node) {
-                            continue;
-                        }
-                        if let Some(hosted) = &slot.script {
-                            for target in hosted.definition().bindings().referenced_nodes() {
-                                if graph.nodes.iter().any(|n| n.id == target) {
-                                    add(&mut active, target);
-                                }
-                            }
-                            continue;
-                        }
-                        match &slot.source {
-                            Some(ModulationSource::Signal { node: id, .. }) => {
-                                if graph
-                                    .nodes
-                                    .iter()
-                                    .find(|n| n.id == *id)
-                                    .is_some_and(|n| is_control_modulation_source(&n.definition))
-                                {
-                                    add(&mut active, *id);
-                                }
-                            }
-                            Some(ModulationSource::Parameter { address, .. }) => {
-                                if graph.nodes.iter().any(|n| n.id == address.node) {
-                                    add(&mut active, address.node);
-                                }
-                            }
-                            Some(ModulationSource::Macro(_)) | None => {}
-                        }
-                    }
-                }
-                NodeDefinition::Script(script) if active.contains(&node.id) => {
-                    for target in script.bindings().referenced_nodes() {
-                        if graph.nodes.iter().any(|n| n.id == target) {
-                            add(&mut active, target);
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        if active.len() == before {
-            return active;
         }
     }
 }

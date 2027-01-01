@@ -105,6 +105,14 @@ fn roles_owner_kinds_and_send_targets_are_distinct_and_cross_namespace_sends_ref
             owner: node,
             track: Some(track),
         },
+        DerivedNodeRole::ModulationRow {
+            owner: node,
+            row: 0,
+        },
+        DerivedNodeRole::ModulationRow {
+            owner: node,
+            row: 1,
+        },
     ];
     let identities: std::collections::BTreeSet<_> = roles
         .into_iter()

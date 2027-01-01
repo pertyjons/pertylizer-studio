@@ -325,7 +325,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 101] = [
+    const DECLARED: [(&str, &str); 102] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("Lfo { .. }", "LFO"),
@@ -415,6 +415,7 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("Silence", "SILENCE"),
         ("Constant { .. }", "CONSTANT"),
         ("ControlConstant { .. }", "CONTROL_CONSTANT"),
+        ("ModulationAmount { .. }", "MODULATION_AMOUNT"),
         ("TransportClock { .. }", "TRANSPORT_CLOCK"),
         ("Impulse { .. }", "IMPULSE"),
         ("Amplifier", "AMPLIFIER"),
@@ -593,6 +594,11 @@ fn discovery_and_validation_describe_the_same_ports() {
             },
             NodeKindId::ControlConstant => IrNodeKind::ControlConstant {
                 value: perty_engine::quantities::NormalizedValue::FULL,
+            },
+            NodeKindId::ModulationAmount => IrNodeKind::ModulationAmount {
+                settings: perty_engine::voice::ModulationAmountSettings {
+                    amount: perty_engine::controller::BipolarValue::MAX,
+                },
             },
             NodeKindId::TransportClock => IrNodeKind::TransportClock {
                 source: perty_engine::ir::TransportClockSource::BeatPhase,
@@ -959,7 +965,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                 settings: perty_engine::voice::MsegSettings {
                     segments: [perty_engine::voice::MsegSegment {
                         time: perty_engine::quantities::Seconds::new(0.01).unwrap(),
-                        target: perty_engine::quantities::NormalizedValue::MAX,
+                        level: perty_engine::quantities::NormalizedValue::MAX,
                         curve: perty_engine::controller::BipolarValue::ZERO,
                     }; 16],
                     active: perty_engine::voice::StepCount::new(4),
@@ -1345,7 +1351,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        109,
+        110,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

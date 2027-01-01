@@ -127,9 +127,7 @@ fn matrix_child_parameter_is_local_but_colliding_signal_is_external() {
             bindings,
         )
     };
-    let mut slots = ModMatrixDefinition::empty(Default::default())
-        .slots()
-        .to_vec();
+    let mut slots = [0, 1].map(|row| ModMatrixSlot::empty(ModMatrixPosition::new(row)));
     slots[0].script = Some(
         ControlScriptNode::new(root, String::new(), definition(ScriptBindingTable::empty()))
             .unwrap(),
@@ -167,7 +165,7 @@ fn matrix_child_parameter_is_local_but_colliding_signal_is_external() {
     slots[1].script = Some(
         ControlScriptNode::new(2.try_into().unwrap(), String::new(), definition(bindings)).unwrap(),
     );
-    let matrix = ModMatrixDefinition::new(Default::default(), slots).unwrap();
+    let matrix = ModMatrixDefinition::new(slots.to_vec()).unwrap();
     let op = add(
         graph,
         ModGridConfig::Module {

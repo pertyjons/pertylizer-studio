@@ -1,5 +1,5 @@
 use super::*;
-use perty_core::modulation::{MacroSource, ModMatrixGridSize};
+use perty_core::modulation::MacroSource;
 use perty_project::{
     authoring::revision::{
         DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry, RevisionError,
@@ -43,9 +43,7 @@ fn edit(graph: &mut GraphDefinition, change: impl FnOnce(&mut Vec<ModMatrixSlot>
     };
     let mut slots = m.slots().to_vec();
     change(&mut slots);
-    n.definition = NodeDefinition::ModMatrix(Box::new(
-        ModMatrixDefinition::new(m.grid_size(), slots).unwrap(),
-    ));
+    n.definition = NodeDefinition::ModMatrix(Box::new(ModMatrixDefinition::new(slots).unwrap()));
 }
 fn fixture() -> (ProjectCandidate, CanonicalAssets) {
     let (candidate, assets) = full_fixture::all_fixture();
@@ -79,7 +77,7 @@ pub(super) fn enrich(
                     _ => Some(ModulationSource::Macro(MacroSource::Velocity)),
                 };
                 ModMatrixSlot {
-                    position: ModMatrixPosition::try_from(i).unwrap(),
+                    position: ModMatrixPosition::new(i),
                     source: if i == 15 { None } else { source },
                     destination: Some(ModulationParameter {
                         node: target,
@@ -118,7 +116,7 @@ pub(super) fn enrich(
             id: parent,
             description: "Owned ModMatrix".into(),
             definition: NodeDefinition::ModMatrix(Box::new(
-                ModMatrixDefinition::new(ModMatrixGridSize::Grid1x1, slots).unwrap(),
+                ModMatrixDefinition::new(slots).unwrap(),
             )),
         });
         if let Some(order) = order {

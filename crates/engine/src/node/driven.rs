@@ -18,7 +18,7 @@ use crate::{
     },
     voice::{
         EnvelopeTimeScale, SidFrequencyRegister, SidPulseWidthRegister, SidSequenceLength,
-        SidSequenceRate, StepCount,
+        SidSequenceRate, SidWaveformMask, StepCount,
     },
 };
 
@@ -88,6 +88,7 @@ whole_numbers! {
     SidPulseWidthRegister: u32, as_u32;
     SidSequenceLength: u8, as_u8;
     SidSequenceRate: u8, as_u8;
+    SidWaveformMask: u8, as_u8;
     StepCount: u8, as_u8;
 }
 

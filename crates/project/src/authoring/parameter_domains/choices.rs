@@ -25,7 +25,6 @@ macro_rules! with_choice_types {
             LfoWaveform,
             MathAlgo,
             MechanicalNoiseType,
-            ModMatrixGridSize,
             NoiseType,
             PlayDirection,
             Polarity,

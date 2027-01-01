@@ -112,7 +112,7 @@ pub(super) fn kind(
             };
             let segments = value.segments().each_ref().map(|seg| ev::MsegSegment {
                 time: seg.time.as_seconds(),
-                target: seg.level.as_normalized(),
+                level: seg.level.as_normalized(),
                 curve: seg.curve.as_bipolar(),
             });
             IrNodeKind::Mseg {

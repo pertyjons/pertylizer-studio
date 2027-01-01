@@ -18,7 +18,7 @@ pub(in crate::views::module) struct Choices {
 }
 
 impl Choices {
-    pub fn new(scope: &Scope<'_>, matrix: NodeId) -> Result<Self, Error> {
+    pub fn new(scope: &Scope<'_>) -> Result<Self, Error> {
         let none = || ChoiceOption {
             value: Value::Null,
             label: "None".into(),
@@ -43,8 +43,8 @@ impl Choices {
                 help: Some(help),
             });
         }
-        let audible = audible(scope.graph);
-        for node in scope.graph.nodes.iter().filter(|n| n.id != matrix) {
+        let audible = Audible::new(scope.graph);
+        for node in &scope.graph.nodes {
             let name = scope.names.module(node.id)?;
             if let NodeDefinition::Script(script) = &node.definition {
                 if script.domain() == ScriptDomain::Control {
@@ -66,10 +66,10 @@ impl Choices {
                         parameter: ParameterSelector::Script(id),
                     };
                     let value = serde_json::to_value(&target)?;
-                    choices.playable_parameter_sources.push(target);
-                    if audible.contains(&node.id) {
+                    if audible.hears(scope.graph, &target) {
                         choices.playable_destinations.push(value.clone());
                     }
+                    choices.playable_parameter_sources.push(target);
                     choices.group(&value, name);
                     choices.destinations.push(ChoiceOption {
                         value,
@@ -95,40 +95,38 @@ impl Choices {
                     help: Some(port.description),
                 });
             }
-            let variant = kind.variant();
-            let mut targets: Vec<(String, String, Option<&'static str>)> = Vec::new();
             // Pitch is a control of oscillators and samplers rather than a stored field.
-            if variant == "oscillator" {
-                targets.push((
-                    "pitch".into(),
-                    "Pitch".into(),
-                    Some("Pitch of the oscillator."),
-                ));
-            } else if variant == "sampler" {
-                targets.push((
-                    "pitch".into(),
-                    "Pitch".into(),
-                    Some("Pitch of the sampler."),
-                ));
-            }
-            targets.extend(
-                kind.continuous()?
-                    .into_iter()
-                    .map(|field| (field.key.to_owned(), field.label, field.help)),
-            );
-            for (key, label, help) in targets {
+            let pitch = match node.definition {
+                NodeDefinition::Oscillator(_) => Some("Pitch of the oscillator."),
+                NodeDefinition::Sampler(_) => Some("Pitch of the sampler."),
+                _ => None,
+            };
+            let pitch =
+                pitch.map(|help| ("pitch".into(), name.to_owned(), "Pitch".into(), Some(help)));
+            let settings = addressable(&node.definition)?
+                .into_iter()
+                .filter(|field| {
+                    field.shape == Shape::Dial
+                        || supports_parameter_target(&node.definition, &field.key)
+                })
+                .map(|field| {
+                    let heading = field.heading(name);
+                    (field.key, heading, field.label, field.help)
+                });
+            let targets = pitch.into_iter().chain(settings);
+            for (key, heading, label, help) in targets {
                 let target = ModulationParameter {
                     node: node.id,
                     parameter: ParameterSelector::Native(ParameterKey::try_from(key.clone())?),
                 };
                 let value = serde_json::to_value(&target)?;
                 if supports_parameter_target(&node.definition, &key) {
-                    choices.playable_parameter_sources.push(target);
-                    if audible.contains(&node.id) {
+                    if audible.hears(scope.graph, &target) {
                         choices.playable_destinations.push(value.clone());
                     }
+                    choices.playable_parameter_sources.push(target);
                 }
-                choices.group(&value, name);
+                choices.group(&value, &heading);
                 choices
                     .destinations
                     .push(ChoiceOption { value, label, help });

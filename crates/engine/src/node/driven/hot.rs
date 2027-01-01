@@ -10,7 +10,7 @@ use crate::{
     },
     voice::{
         EnvelopeTimeScale, PreparedMultimodeFilter, PreparedOscillator, SidFrequencyRegister,
-        SidPulseWidthRegister, SidSequenceLength, SidSequenceRate, StepCount,
+        SidPulseWidthRegister, SidSequenceLength, SidSequenceRate, SidWaveformMask, StepCount,
     },
 };
 
@@ -41,18 +41,18 @@ macro_rules! settings {
     };
 }
 
-/// The settings that every source can move, with one row for each: its place in the table of
-/// its kind, its field, its quantity, and the range that the kernel can take.
+/// The settings that every source can move, with one row for each: its number in its
+/// kind, its name, its place in the record, its quantity, and the range that the kernel can take.
 macro_rules! driven {
     ($($kind:ident {
-        $($index:literal $field:ident: $quantity:ty, $low:literal to $high:literal;)+
+        $($index:literal $name:ident ($($place:tt)+): $quantity:ty, $low:literal to $high:literal;)+
     })+) => {
         pub(in crate::node) const fn controls(
             kind: crate::node::NodeKindId,
         ) -> &'static [crate::node::ControlSpec<'static>] {
             match kind {
                 $(crate::node::NodeKindId::$kind => const {
-                    &[$(super::control::<$quantity>($index, stringify!($field)),)+]
+                    &[$(super::control::<$quantity>($index, stringify!($name)),)+]
                 },)+
                 _ => &[],
             }
@@ -71,7 +71,8 @@ macro_rules! driven {
                         match control.as_driven() {
                             $(Some($index) => {
                                 let value = value.as_f32();
-                                next.$field = held::<$quantity>(value, settings.$field, $low, $high);
+                                next.$($place)+ =
+                                    held::<$quantity>(value, settings.$($place)+, $low, $high);
                             })+
                             _ => {}
                         }
@@ -90,8 +91,8 @@ macro_rules! driven {
         pub(crate) fn outside(prepared: &PreparedNode) -> Option<&'static str> {
             match prepared {
                 $(settings!($kind, settings) => {
-                    $(if !($low..=$high).contains(&settings.$field.parameter().as_f32()) {
-                        return Some(stringify!($field));
+                    $(if !($low..=$high).contains(&settings.$($place)+.parameter().as_f32()) {
+                        return Some(stringify!($name));
                     })+
                     None
                 })+
@@ -106,7 +107,7 @@ macro_rules! driven {
         ) -> Option<ParameterValue> {
             match prepared {
                 $(settings!($kind, settings) => match control.as_driven() {
-                    $(Some($index) => Some(settings.$field.parameter()),)+
+                    $(Some($index) => Some(settings.$($place)+.parameter()),)+
                     _ => None,
                 },)+
                 _ => None,

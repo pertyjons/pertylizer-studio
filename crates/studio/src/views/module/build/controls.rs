@@ -81,7 +81,7 @@ impl Part {
                     .parameter
                     .snapshot()
                     .map(move |s| {
-                        let value = s.preview_or_base().to_string();
+                        let value = readout.whole(*s.preview_or_base());
                         format!("{text}\nValue: {}", readout.with_unit(&value))
                     })?
                     .into(),
@@ -258,7 +258,10 @@ impl Part {
                 match pert_ui::InlineInteger::for_parameter(bound.parameter.clone())
                     .on_range_request(move |_, value| bound.request_range(&target, value))
                 {
-                    Ok(field) => field.unit(self.readout.unit.to_string()).key("value"),
+                    Ok(field) => field
+                        .format(self.readout.inspector_whole())
+                        .unit(self.readout.unit.to_string())
+                        .key("value"),
                     Err(error) => Label::new(error.to_string()).key("range-error"),
                 }
             }

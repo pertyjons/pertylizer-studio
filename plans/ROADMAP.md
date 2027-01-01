@@ -86,15 +86,12 @@ that depends on it.
 The goal is that almost every numeric setting can be moved by its knob, automation, an LFO, a Mod Grid
 and YAMS while it plays. A setting joins with a `moved_range` in the
 [parameter table](../crates/project/src/authoring/parameter_domains/v2-parameter-domains.csv), and
-[SOUND-INV-023](../docs/specs/spec-sound-core-render-contract.md) says how it moves. Today 304 settings
-in 68 modules have one, and a test hears each of them while it moves. What remains:
+[SOUND-INV-023](../docs/specs/spec-sound-core-render-contract.md) says how it moves. Today 318 settings
+in 69 modules have one, and a test hears each of them while it moves. The rest stay as they are:
 
-- **Settings in a list:** the input levels of Mixer, the segments of MSEG, the steps of SID Oscillator
-  and the amounts of Mod Matrix. A lane or a route names a setting by a key without `/`, so a project
-  cannot name one of them. That needs a new kind of saved key, which is for the owner to decide.
-- **Settings that decide memory, latency or a table** stay as they are: buffer and window lengths,
+- **Settings that decide memory, latency or a table:** buffer and window lengths,
   FFT size, look-ahead, voice and mode counts, the decay of Convolver and the spectrum of Pad Synth.
-- **Choices and seeds** stay as they are too, and so do the glide times, which a held note never reads.
+- **Choices and seeds,** and the glide times, which a held note never reads.
 
 ## Open questions for the owner
 

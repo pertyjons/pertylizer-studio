@@ -5,7 +5,7 @@ use crate::{
         presentation::note_grid::creation_presets,
     },
     editor::CanvasPosition,
-    mod_matrix::{ControlScriptNode, ModMatrixDefinition},
+    mod_matrix::{ControlScriptNode, ModMatrixDefinition, ModMatrixPosition, ModMatrixSlot},
     script_bindings::ScriptBindingTable,
     script_parameters::ScriptParameterState,
     scripts::{ScriptDefinition, ScriptDomain},
@@ -230,12 +230,10 @@ fn hosted_scripts_allocate_fresh_entities_and_use_declared_ports() {
             .is_err()
     );
     let _result = apply_grid(&mut core, cable("out2"));
-    let mut slots = ModMatrixDefinition::empty(Default::default())
-        .slots()
-        .to_vec();
+    let mut slots = [0, 1].map(|row| ModMatrixSlot::empty(ModMatrixPosition::new(row)));
     slots[0].script =
         Some(ControlScriptNode::new(2.try_into().unwrap(), String::new(), script).unwrap());
-    let matrix = ModMatrixDefinition::new(Default::default(), slots).unwrap();
+    let matrix = ModMatrixDefinition::new(slots.to_vec()).unwrap();
     assert_eq!(
         apply_grid(&mut core, add(NodeDefinition::ModMatrix(Box::new(matrix))))
             .created()

@@ -51,12 +51,10 @@ fn registered(variant: &'static str) -> Result<Mod, PresetError> {
     let mut body = serde_json::Map::new();
     for field in parameter_domains::fields(variant) {
         let missing = PresetError::Default(variant);
-        // A path in several parts belongs to a list, which none of these modules has.
-        let key = (field.path.strip_prefix('/')).filter(|key| !key.contains('/'));
-        let (Some(key), Some(token)) = (key, field.default_value) else {
-            return Err(missing);
-        };
-        body.insert(key.to_owned(), serde_json::from_str(token)?);
+        // None of these modules has a list.
+        let token = field.default_at(0).filter(|_| !field.in_list());
+        let token = token.ok_or(missing)?;
+        body.insert(field.key.to_owned(), serde_json::from_str(token)?);
     }
     // Decode from text so native numeric types see the exact JSON tokens.
     let encoded = serde_json::json!({ variant: body }).to_string();

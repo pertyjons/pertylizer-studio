@@ -45,6 +45,7 @@ pub(super) fn declare(
     authored: &BTreeMap<NodeId, CoreNode>,
     derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
 ) -> Result<perty_engine::ir::GraphIrBuilder> {
+    let players = driven::Players::new(snapshot, authored, derived);
     for lane in lanes(snapshot)? {
         let Ok(
             ResolvedClipTarget::Node {
@@ -67,7 +68,7 @@ pub(super) fn declare(
             continue;
         };
         let copies = send_chains::inserts(snapshot, derived, id)?;
-        for core in authored.get(&id).copied().into_iter().chain(copies) {
+        for core in players.of(node, &selector).into_iter().chain(copies) {
             builder = builder.moves(core, parameter);
         }
     }

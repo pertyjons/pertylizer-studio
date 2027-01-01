@@ -1965,13 +1965,6 @@
       "decision": "0B-07",
       "v2_variant": "mod_matrix",
       "parameters": {
-        "grid_size": {
-          "role": "value",
-          "targets": [
-            "/grid_size"
-          ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
-        },
         "slot_10_amount": {
           "role": "value",
           "targets": [
@@ -2422,6 +2415,7 @@
         }
       },
       "generated_fields": [
+        "/next_slot",
         "/slots/0/position",
         "/slots/1/position",
         "/slots/2/position",

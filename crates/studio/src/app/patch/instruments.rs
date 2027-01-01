@@ -54,6 +54,7 @@ pub(super) fn mount(
                 )
                 .map_err(pert_ui::ApplicationError::from)?,
                 modules: modules.clone(),
+                entries: canvas::entries(instrument).into(),
                 memory: canvas.session(),
                 actions,
                 edit,

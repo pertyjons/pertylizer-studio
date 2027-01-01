@@ -112,6 +112,8 @@ are explained in the [glossary](../architecture/glossary.md). `Q` is the quantum
   range, or from the centre to a side where the range has both. Such a setting has a slot
   only in a plan where an edge, a script or the schedule names it. While its knob is dragged, the
   value of the knob replaces automation too, until the project has it or the drag is cancelled.
+  A setting in a list has a slot for each entry. A new time or curve of an MSEG segment applies
+  when the next segment starts.
 - **SOUND-INV-024 — Ramps.** A parameter does not ramp; a module that would click moves the value
   itself. Levels such as those of Amplifier, Mixer and Stereo Output, and the lengths of delays, go in
   a straight line over 64 frames, and the last frame is exactly the new value. A taken voice starts
@@ -119,7 +121,8 @@ are explained in the [glossary](../architecture/glossary.md). `Q` is the quantum
 - **SOUND-INV-027 — Modulation edges.** An edge has a source, a target and a depth in the units
   of the target's law. Sources run before the targets of the same quantum, and the target reads
   the first frame of the source. A source marked `PreviousQuantum` is read one quantum late,
-  which is how a circle of routes can work. A voice source cannot modulate something outside its
+  which is how a circle of routes can work. Each row of a Mod Matrix is a node of its own, which
+  multiplies its source by its amount, so a source can move the amount too. A voice source cannot modulate something outside its
   voice. An LFO with `restart_on_assignment` starts its cycle with each note; a global LFO keeps
   its clock. Random shapes need a seed.
 

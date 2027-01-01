@@ -2,7 +2,6 @@
 use super::*;
 use owned_patch::{MixPolicy, NativeLimits, SourcePassCount};
 use perty_core::{
-    modulation::ModMatrixGridSize,
     oscillator::Waveform,
     units::{DeviceSampleRate, Gain},
 };
@@ -1275,28 +1274,23 @@ pub(crate) fn modulation_storage_fixture() -> ProjectSnapshot {
     let lfo_node: GraphNode = serde_json::from_value(json!(
         {"id": lfo, "description": "", "definition": {"lfo": {"waveform": "Sine", "rate": 10.0, "depth": 0.8, "phase": 0.25, "tempo_sync": false, "sync_division": 1.0, "retrigger": false}}}
     )).unwrap();
-    let mut slots =
-        perty_project::mod_matrix::ModMatrixDefinition::empty(ModMatrixGridSize::Grid1x1)
-            .slots()
-            .to_vec();
-    slots[0].source = Some(perty_project::mod_matrix::ModulationSource::Signal {
+    let mut slot = perty_project::mod_matrix::ModMatrixSlot::empty(Default::default());
+    slot.source = Some(perty_project::mod_matrix::ModulationSource::Signal {
         node: lfo,
         port: PortKey::try_from("out".to_owned()).unwrap(),
     });
-    slots[0].destination = Some(perty_project::mod_matrix::ModulationParameter {
+    slot.destination = Some(perty_project::mod_matrix::ModulationParameter {
         node: flt,
         parameter: perty_project::parameter_reference::ParameterSelector::Native(
             perty_project::values::ParameterKey::try_from("cutoff".to_owned()).unwrap(),
         ),
     });
-    slots[0].amount = perty_project::values::BipolarAmount::try_from(0.25_f32).unwrap();
-    slots[0].enabled = true;
+    slot.amount = perty_project::values::BipolarAmount::try_from(0.25_f32).unwrap();
     let mmx_node = GraphNode {
         id: mmx,
         description: String::new(),
         definition: NodeDefinition::ModMatrix(Box::new(
-            perty_project::mod_matrix::ModMatrixDefinition::new(ModMatrixGridSize::Grid1x1, slots)
-                .unwrap(),
+            perty_project::mod_matrix::ModMatrixDefinition::new(vec![slot]).unwrap(),
         )),
     };
     data.instruments[0].patch.graph.nodes.push(lfo_node);

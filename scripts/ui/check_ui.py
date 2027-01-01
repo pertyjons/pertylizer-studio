@@ -46,10 +46,9 @@ def scene(run, gallery, row):
 
 
 def field_checks(key, result, fixed):
-    """Match actual controls, including fixed Script and the outline-only grid size."""
+    """Match actual controls, including fixed Script."""
     checks = result["checks"]
-    expected = {"tree"} if key == ("mod_matrix", "/grid_size") else {"tree", "card"}
-    if len(checks) != len(expected) or {check["side"] for check in checks} != expected:
+    if sorted(check["side"] for check in checks) != ["card", "tree"]:
         raise ValueError("Missing or repeated control")
     values = {}
     for check in checks:
@@ -121,7 +120,7 @@ def coverage(parameters, results, errors):
     modules = len({d["variant"] for d in native})
     summary = f"""<h2 id="fields">Parameter coverage</h2>
 <p>{passed}/{len(native)} native fields passed across {modules} registered modules.
-{cards} also passed from the card. The matrix grid size has only an outline row.
+{cards} also passed from the card.
 Script checks passed {dynamic}/{len(scripts)}. A fixed parameter must reject the proposed change.</p>
 <p>Isolated cards and outline rows use synthetic projects. Values below are native tokens after
 one edit from each side. Each edit starts from the same project state.

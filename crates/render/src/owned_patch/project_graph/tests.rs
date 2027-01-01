@@ -36,7 +36,7 @@ fn remint_graph(
                     "this fixture has no embedded scripts"
                 );
             }
-            **matrix = ModMatrixDefinition::new(matrix.grid_size(), slots).unwrap();
+            **matrix = ModMatrixDefinition::new(slots).unwrap();
         }
     }
     for edge in &mut graph.edges {
@@ -175,26 +175,17 @@ fn assert_reference_graph(raw: &ProjectGraphIr, snapshot: &ProjectSnapshot, poli
             }
         }
         for route in &part.modulations {
-            let actual = raw
-                .modulations
-                .iter()
-                .find(|candidate| candidate.identity() == route.identity())
-                .unwrap();
-            assert_eq!(
-                actual.ir().source_signal(),
-                route
-                    .ir()
-                    .source_signal()
-                    .map(|(node, port)| (counterpart(node).id(), port))
-            );
-            assert_eq!(
-                actual.ir().target(),
-                (
-                    counterpart(route.ir().target().0).id(),
-                    route.ir().target().1
-                )
-            );
-            assert_eq!(actual.ir().depth(), route.ir().depth());
+            let source =
+                (route.ir().source_signal()).map(|(node, port)| (counterpart(node).id(), port));
+            let (target, parameter) = route.ir().target();
+            let target = (counterpart(target).id(), parameter);
+            // One into the amount of the row, and one from it.
+            assert!(raw.modulations.iter().any(|actual| {
+                actual.identity() == route.identity()
+                    && actual.ir().source_signal() == source
+                    && actual.ir().target() == target
+                    && actual.ir().depth() == route.ir().depth()
+            }));
             expected_routes += 1;
         }
     }

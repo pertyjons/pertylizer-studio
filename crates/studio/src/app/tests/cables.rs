@@ -265,21 +265,14 @@ fn existing_matrix_routes_keep_their_marks_and_actions() -> TestResult {
             .ok_or("nodes")?;
         let lfo = perty_project::authoring::presentation::lfo::creation_preset()?;
         nodes.push(json!({"id":"60","description":"","definition":{"lfo":lfo}}));
-        let slots = (0..16)
-            .map(|position| {
-                let mut slot = json!({"position":position,"source":null,"destination":null,
-                "amount":0,"enabled":true,"script":null});
-                if position < 2 {
-                    let source = if position == 0 { "60" } else { "44" };
-                    slot["source"] = json!({"signal":{"node":source,"port":"out"}});
-                    slot["destination"] = json!({"node":"45","parameter":{"native":"pan"}});
-                }
-                slot
-            })
-            .collect::<Vec<_>>();
+        let slots = [(0, "60"), (1, "44")].map(|(position, source)| {
+            json!({"position":position,"source":{"signal":{"node":source,"port":"out"}},
+            "destination":{"node":"45","parameter":{"native":"pan"}},
+            "amount":0,"enabled":true,"script":null})
+        });
         nodes.push(
             json!({"id":"61","description":"","definition":{"mod_matrix":{
-            "grid_size":"Grid2x2","slots":slots}}}),
+            "slots":slots,"next_slot":2}}}),
         );
         project["allocation"]["high_water"] = json!("100");
         Song::of(serde_json::from_str(&project.to_string())?)
@@ -366,5 +359,15 @@ fn existing_matrix_routes_keep_their_marks_and_actions() -> TestResult {
     action(&mut ui, 1, "remove")?;
     assert_eq!(outputs(&ui, envelope)?, "");
     assert!(!pan(&ui)?.contains("matrix"));
+    // The rows are gone, and the one for the next route has a number of its own.
+    let card = ui.find_descendant(&root, matrix)?.ok_or("matrix card")?;
+    let mut shown = Vec::new();
+    for slot in 0..4 {
+        shown.push(
+            ui.find_descendant(&card, &format!("route-{slot}"))?
+                .is_some(),
+        );
+    }
+    assert_eq!(shown, [false, false, true, false]);
     Ok(())
 }

@@ -305,15 +305,15 @@ fn lower_rows(
         ExecutionScope::Global,
         namespace(snapshot),
     )?;
-    let mut active = active_nodes(graph, limits)?;
-    let routes = modulation::routes(
+    let (routes, audible) = modulation::routes(
         graph,
-        &mut active,
+        &active_nodes(graph, limits)?,
         namespace(snapshot),
         limits,
         extra_edges,
         broken,
     )?;
+    let active = audible.nodes;
     let mut dispositions = Vec::new();
     for fault in &broken.faults {
         let what = format!("a Mod Matrix row in {}", instance.name);
@@ -572,6 +572,23 @@ fn lower_rows(
         }
         pending_scripts.push((script_node, id, script_def));
     }
+    // The amount of a row is a node that every source can move.
+    for (matrix, row) in audible.rows {
+        let id = CoreNode::new(next);
+        next = next
+            .checked_add(1)
+            .ok_or(Fault::Overflow("modulation row address"))?;
+        let identity = driven::row_identity(ns, matrix, row)?;
+        let kind = IrNodeKind::ModulationAmount {
+            settings: perty_engine::voice::ModulationAmountSettings {
+                amount: driven::amount(graph, matrix, row),
+            },
+        };
+        builder = builder.derived_node(id, identity, kind, ExecutionScope::Voice);
+        if derived.insert(identity, id).is_some() {
+            return Err(unsupported(matrix, "duplicate modulation row"));
+        }
+    }
     // Prepare active script sources early so we know every MacroSource they reference.
     use perty_engine::oversampling::InstrumentRate;
     let rate = match instance.performance.oversampling {
@@ -732,6 +749,7 @@ fn lower_rows(
         }
     }
     // Compile and install every active standalone and hosted Script after fan-in sum synthesis.
+    let players = driven::Players::new(snapshot, &authored, &derived);
     let mut script_prepass_safe: Vec<(NodeId, bool)> = Vec::new();
     for (script_id, core_id, def, prepared) in prepared_scripts {
         let (program, prepass_safe) = scripts::compile_script(
@@ -739,7 +757,7 @@ fn lower_rows(
                 snapshot,
                 graph,
                 active: &active,
-                authored: &authored,
+                players,
                 macros: &macro_nodes,
                 script_input_sums: &script_input_sums,
             },
@@ -751,124 +769,12 @@ fn lower_rows(
         script_prepass_safe.push((script_id, prepass_safe));
         builder = builder.script(program, ExecutionScope::Voice);
     }
-    // Track already-emitted `CurrentQuantum` routes on the stack (zero heap allocation)
-    // so cyclic modulator routes automatically fall back to `PreviousQuantum`.
-    const MAX_TRACKED_ROUTES: usize = 256;
-    if routes.len() > MAX_TRACKED_ROUTES {
-        return Err(Fault::Overflow("modulation cycle tracking routes"));
-    }
-    let mut current_quantum = [false; MAX_TRACKED_ROUTES];
-    let creates_current_cycle = |routes: &[modulation::Route],
-                                 is_current: &[bool],
-                                 src: NodeId,
-                                 dst: NodeId|
-     -> Result<bool> {
-        if src == dst {
-            return Ok(true);
-        }
-        let mut frontier = [dst; MAX_TRACKED_ROUTES];
-        let mut len = 1_usize;
-        let mut cursor = 0_usize;
-        while cursor < len {
-            let cur = frontier[cursor];
-            cursor += 1;
-            for (prev, &emitted) in routes.iter().zip(is_current.iter()) {
-                if !emitted {
-                    continue;
-                }
-                let Some(from) = prev.signal_source_node() else {
-                    continue;
-                };
-                if from == cur {
-                    let to = prev.target;
-                    if to == src {
-                        return Ok(true);
-                    }
-                    if !frontier[..len].contains(&to) {
-                        if len >= frontier.len() {
-                            return Err(Fault::Overflow("modulation cycle search frontier"));
-                        }
-                        frontier[len] = to;
-                        len += 1;
-                    }
-                }
-            }
-        }
-        Ok(false)
+    let prepass = |node: NodeId| {
+        scripts::is_prepass_signal_node(graph, node)
+            || (script_prepass_safe.iter()).any(|&(id, safe)| id == node && safe)
     };
-    for (route_index, route) in routes.iter().enumerate() {
-        match route.source {
-            modulation::RouteSource::Signal { node, port } => {
-                let prepass_source = scripts::is_prepass_signal_node(graph, node)
-                    || script_prepass_safe
-                        .iter()
-                        .any(|&(id, safe)| id == node && safe);
-                let timing = if prepass_source
-                    && !creates_current_cycle(
-                        &routes[..route_index],
-                        &current_quantum[..route_index],
-                        node,
-                        route.target,
-                    )? {
-                    current_quantum[route_index] = true;
-                    perty_engine::ir::ModulationTiming::CurrentQuantum
-                } else {
-                    perty_engine::ir::ModulationTiming::PreviousQuantum
-                };
-                builder = builder.modulate_with_timing(
-                    (core(node)?, port),
-                    (core(route.target)?, route.parameter),
-                    route.depth,
-                    timing,
-                );
-            }
-            modulation::RouteSource::Macro(macro_source) => {
-                let macro_core = macro_nodes[scripts::macro_index(macro_source)]
-                    .ok_or_else(|| unsupported(route.matrix, "modulation macro binding"))?;
-                builder = builder.modulate_with_timing(
-                    (macro_core, PortId::FIRST),
-                    (core(route.target)?, route.parameter),
-                    route.depth,
-                    perty_engine::ir::ModulationTiming::CurrentQuantum,
-                );
-            }
-            modulation::RouteSource::Parameter {
-                node,
-                parameter,
-                read,
-            } => {
-                builder = builder.modulate_from_parameter(
-                    (core(node)?, parameter),
-                    read,
-                    (core(route.target)?, route.parameter),
-                    route.depth,
-                );
-            }
-            modulation::RouteSource::HostedScript { script_node } => {
-                let prepass_source = script_prepass_safe
-                    .iter()
-                    .any(|&(id, safe)| id == script_node && safe);
-                let timing = if prepass_source
-                    && !creates_current_cycle(
-                        &routes[..route_index],
-                        &current_quantum[..route_index],
-                        script_node,
-                        route.target,
-                    )? {
-                    current_quantum[route_index] = true;
-                    perty_engine::ir::ModulationTiming::CurrentQuantum
-                } else {
-                    perty_engine::ir::ModulationTiming::PreviousQuantum
-                };
-                builder = builder.modulate_with_timing(
-                    (core(script_node)?, PortId::FIRST),
-                    (core(route.target)?, route.parameter),
-                    route.depth,
-                    timing,
-                );
-            }
-        }
-    }
+    let identities;
+    (builder, identities) = modulation::emit(builder, &routes, players, &macro_nodes, prepass)?;
     let endpoint = graph
         .output
         .as_ref()
@@ -1136,12 +1042,12 @@ fn lower_rows(
     for edge in ir.edges() {
         lowered_edges.push(*edge);
     }
-    if routes.len() != ir.modulations().len() {
+    if identities.len() != ir.modulations().len() {
         return Err(unsupported(graph.id, "modulation record count"));
     }
     let mut modulations = Vec::new();
-    for (route, ir) in routes.iter().zip(ir.modulations()) {
-        modulations.push(LoweredModulation::new(route.identity, *ir));
+    for (identity, ir) in identities.into_iter().zip(ir.modulations()) {
+        modulations.push(LoweredModulation::new(identity, *ir));
     }
     let mut matrices = BTreeSet::new();
     for route in &routes {

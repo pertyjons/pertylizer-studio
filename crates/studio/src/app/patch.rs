@@ -102,7 +102,23 @@ pub(super) fn build(
             .map_or("No instruments", String::as_str)
             .to_owned()
     })?;
+    let queued = Rc::new(std::cell::Cell::new(false));
+    let target = Rc::new(std::cell::OnceCell::<std::rc::Weak<canvas::Palette>>::new());
+    let refresh = {
+        let (target, queued) = (target.clone(), queued.clone());
+        ui.mailbox(pert_ui::Capacity::new(1)?, move |ui, ()| {
+            queued.set(false);
+            if let Some(palette) = target.get().and_then(std::rc::Weak::upgrade) {
+                palette
+                    .follow_entries(ui)
+                    .map_err(crate::document::app_error)?;
+            }
+            Ok(())
+        })?
+    };
     let projection = Rc::new(canvas::Palette {
+        refresh,
+        queued,
         monitor,
         icons: nav.icons.clone(),
         navigation: navigation.clone(),
@@ -123,6 +139,7 @@ pub(super) fn build(
         browser: modules,
         panels,
     });
+    target.get_or_init(|| Rc::downgrade(&projection));
     let palette = (!projection.instruments.is_empty())
         .then(|| projection.clone().element(ui))
         .transpose()?;

@@ -112,9 +112,8 @@ fn script_bindings_replace_the_table_and_must_name_nodes_of_the_scripts_graph() 
 
 #[test]
 fn set_script_bindings_validates_target_ports_and_parameter_keys() {
-    use perty_core::modulation::ModMatrixGridSize;
     use perty_project::{
-        authoring::presentation,
+        authoring::{parameter_fields::FieldChange, presentation},
         mod_matrix::ModulationParameterLayer,
         script_bindings::{
             ScriptAudioChannel, ScriptAudioLayout, ScriptBinding, ScriptBindingTable,
@@ -159,12 +158,23 @@ fn set_script_bindings_validates_target_ports_and_parameter_keys() {
                 add(NativeNodeFactory::Oscillator(
                     presentation::oscillator_preset().unwrap(),
                 )),
-                add(NativeNodeFactory::ModMatrix(ModMatrixGridSize::Grid2x2)),
+                add(NativeNodeFactory::ModMatrix),
             ]),
         )
         .unwrap();
     assert_eq!(created.effect(), OperationEffect::Complete);
 
+    let snap = f.core.snapshot();
+    let nodes = &snap.document().data().instruments[0].patch.graph.nodes;
+    let matrix = (nodes.iter()).find(|n| matches!(n.definition, NodeDefinition::ModMatrix(_)));
+    let matrix = matrix.unwrap().id;
+    let rows = (0..4).map(|row| ProjectOperation::SetParameterField {
+        node: matrix,
+        change: FieldChange::new(&format!("/slots/{row}/amount"), "0.5").unwrap(),
+    });
+    let edit = AtomicEdit::new(rows.collect());
+    let rows = f.core.execute(snap.revision().expected(), edit).unwrap();
+    assert_eq!(rows.effect(), OperationEffect::Complete);
     let snap = f.core.snapshot();
     let nodes = &snap.document().data().instruments[0].patch.graph.nodes;
     let find =
@@ -176,7 +186,6 @@ fn set_script_bindings_validates_target_ports_and_parameter_keys() {
     let lfo = find(|d| matches!(d, NodeDefinition::Lfo(_)));
     let filter = find(|d| matches!(d, NodeDefinition::Filter(_)));
     let osc = find(|d| matches!(d, NodeDefinition::Oscillator(_)));
-    let matrix = find(|d| matches!(d, NodeDefinition::ModMatrix(_)));
 
     let selector = |m: &str, k: &str| {
         ScriptModuleSelector::new(
@@ -207,7 +216,7 @@ fn set_script_bindings_validates_target_ports_and_parameter_keys() {
     };
 
     // Valid output ports, audio output ports, Script domain ports, static fields, and
-    // Grid2x2-scoped matrix keys (`slot_1_amount..slot_4_amount`) succeed.
+    // the keys of the rows in use (`slot_1_amount..slot_4_amount`) succeed.
     let valid_table = ScriptBindingTable::new(vec![
         ScriptBinding {
             selector: selector("lfo", "out"),
@@ -242,10 +251,6 @@ fn set_script_bindings_validates_target_ports_and_parameter_keys() {
             selector: selector("mm", "slot_4_amount"),
             target: param(matrix, "slot_4_amount"),
         },
-        ScriptBinding {
-            selector: selector("mm", "grid_size"),
-            target: param(matrix, "grid_size"),
-        },
     ])
     .unwrap();
     let accepted = f
@@ -264,7 +269,7 @@ fn set_script_bindings_validates_target_ports_and_parameter_keys() {
     let missing_node = NodeId::try_from(999_999).unwrap();
 
     // Invalid ports, wrong Script domain ports, Native address on Script node, missing target
-    // node, and ModMatrix slots outside Grid2x2 (`slot_0_amount`, `slot_5_amount`, `slot_17_amount`)
+    // node, and ModMatrix rows that are not there (`slot_0_amount`, `slot_5_amount`, `slot_17_amount`)
     // must all be refused cleanly.
     let invalid_cases = vec![
         bind_target(
@@ -363,9 +368,7 @@ fn an_added_mod_matrix_starts_empty_and_its_routes_must_name_nodes_of_its_graph(
                 add(NativeNodeFactory::Filter(
                     presentation::filter::creation_preset().unwrap(),
                 )),
-                add(NativeNodeFactory::ModMatrix(
-                    perty_core::modulation::ModMatrixGridSize::Grid2x2,
-                )),
+                add(NativeNodeFactory::ModMatrix),
             ]),
         )
         .unwrap();
@@ -380,16 +383,7 @@ fn an_added_mod_matrix_starts_empty_and_its_routes_must_name_nodes_of_its_graph(
     let NodeDefinition::ModMatrix(definition) = &matrix.definition else {
         unreachable!()
     };
-    assert_eq!(
-        definition.grid_size(),
-        perty_core::modulation::ModMatrixGridSize::Grid2x2
-    );
-    for (index, slot) in definition.slots().iter().enumerate() {
-        assert_eq!(usize::from(slot.position.as_u8()), index);
-        assert!(slot.enabled && slot.source.is_none() && slot.destination.is_none());
-        assert!(slot.script.is_none());
-        assert_eq!(slot.amount.as_bipolar().as_f32(), 0.0);
-    }
+    assert!(definition.slots().is_empty());
     let matrix = matrix.id;
     let write = |path: &str, token: String| ProjectOperation::SetParameterField {
         node: matrix,

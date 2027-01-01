@@ -1531,6 +1531,8 @@ pub enum NodeKindId {
     Mixer,
     /// Native ControlMixer module (control domain).
     ControlMixer,
+    /// A modulation times an amount (a row of a Mod Matrix).
+    ModulationAmount,
     /// Native Wavetable module.
     Wavetable,
     /// Native Mseg module.
@@ -2576,7 +2578,7 @@ fn prepare_script_program(
 /// the declarations are `static` rather than `const`: a `const` is materialised at each
 /// use and has no single address to compare — so a kind declared but left out here cannot
 /// be discovered, and one listed here but not resolvable cannot compile.
-static DECLARED: [&NodeDeclaration; 109] = [
+static DECLARED: [&NodeDeclaration; 110] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &MONO_SUM,
@@ -2643,6 +2645,7 @@ static DECLARED: [&NodeDeclaration; 109] = [
     &NOISE,
     &MIXER,
     &CONTROL_MIXER,
+    &MODULATION_AMOUNT,
     &WAVETABLE,
     &MSEG,
     &AUDIO_INPUT,
@@ -4551,7 +4554,7 @@ static MIXER: NodeDeclaration = NodeDeclaration {
     prepare: prepare_mixer,
     timing: stateless_timing,
     prepared_bytes: size_of::<crate::voice::MixerSettings>() as u64,
-    state_bytes: size_of::<crate::dsp::Glide>() as u64,
+    state_bytes: size_of::<crate::voice::MixerState>() as u64,
 };
 static CONTROL_MIXER: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::ControlMixer,
@@ -4575,7 +4578,40 @@ static CONTROL_MIXER: NodeDeclaration = NodeDeclaration {
     prepare: prepare_controlmixer,
     timing: stateless_timing,
     prepared_bytes: size_of::<crate::voice::MixerSettings>() as u64,
-    state_bytes: size_of::<crate::dsp::Glide>() as u64,
+    state_bytes: size_of::<crate::voice::MixerState>() as u64,
+};
+fn prepare_modulationamount(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::ModulationAmount { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::ModulationAmount { settings })
+}
+static MODULATION_AMOUNT: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::ModulationAmount,
+    name: "modulation_amount",
+    kernel: kernels::MODULATION_AMOUNT,
+    ports: &[CONTROL_OUT],
+    controls: driven::controls!(ModulationAmount: ControlSpec {
+        controller: false,
+        parameter: parameters::SOURCE_VALUE,
+        name: "value",
+        default: ParameterDefault::Count(crate::quantities::ParameterValue::ZERO),
+        law: ModulationLaw::PhysicalLinearAdditive,
+        control: kernels::SOURCE_VALUE,
+        rate: ControlRate::Quantum,
+        magnitude: None,
+    }),
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_modulationamount,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::voice::ModulationAmountSettings>() as u64,
+    state_bytes: 0,
 };
 fn timing_wavetable(_: IrNodeKind, _: SampleRate) -> NodeTiming {
     NodeTiming {
@@ -5999,6 +6035,7 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::Noise { .. } => Some(&NOISE),
         IrNodeKind::Mixer { .. } => Some(&MIXER),
         IrNodeKind::ControlMixer { .. } => Some(&CONTROL_MIXER),
+        IrNodeKind::ModulationAmount { .. } => Some(&MODULATION_AMOUNT),
         IrNodeKind::Wavetable { .. } => Some(&WAVETABLE),
         IrNodeKind::Mseg { .. } => Some(&MSEG),
         IrNodeKind::AudioInput { .. } => Some(&AUDIO_INPUT),
@@ -6143,6 +6180,7 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::Noise { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Mixer { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::ControlMixer { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::ModulationAmount { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Wavetable { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Mseg { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::AudioInput { .. } => declared.map(NodeDeclaration::descriptor),
@@ -6494,6 +6532,7 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Noise { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Mixer { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::ControlMixer { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::ModulationAmount { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Wavetable { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Mseg { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::AudioInput { .. } => return declared.map_or(0, |d| d.prepared_bytes),
@@ -6659,6 +6698,7 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Noise { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Mixer { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::ControlMixer { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::ModulationAmount { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Wavetable { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Mseg { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::AudioInput { .. } => return declared.map_or(0, |d| d.state_bytes),
