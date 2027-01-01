@@ -19,15 +19,7 @@ pub(super) fn spectrum(
     let mut config = SpectrumConfig::default_for(rate);
     config.smoothing = SmoothingFactor::NONE;
     let mut analyzer = SpectrumAnalyzer::new(config)?;
-    let mono: Vec<_> = data
-        .iter()
-        .map(|&[l, r]| match channel {
-            Channel::Left => l,
-            Channel::Right => r,
-            Channel::Mid => (l + r) * 0.5,
-            Channel::Side => (l - r) * 0.5,
-        })
-        .collect();
+    let mono: Vec<_> = data.iter().map(|&pair| channel.value(pair)).collect();
     analyzer.push_mono(&mono);
     if mono.len() < config.fft_size.as_usize() {
         analyzer.flush();

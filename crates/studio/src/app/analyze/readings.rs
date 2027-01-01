@@ -351,7 +351,7 @@ impl Selection {
             let (old, new) = (against.samples()?, self.samples()?);
             let shared = old.len().min(new.len());
             let rest: Vec<_> = (old.iter().zip(new))
-                .map(|(a, b)| [b[0] - a[0], b[1] - a[1]])
+                .map(|(&a, &b)| residual(b, a))
                 .collect();
             Some(Aligned {
                 seconds: shared as f64 / self.clip.rate.as_f64(),

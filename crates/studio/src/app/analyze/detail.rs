@@ -2,6 +2,7 @@
 mod balance;
 pub(super) mod metrics;
 mod tabs;
+mod timeline;
 use super::*;
 use std::ops::Range;
 
@@ -123,6 +124,7 @@ impl Inspector {
     }
 }
 struct Details {
+    timeline: Arc<timeline::Audio>,
     wave: VizScene,
     waveform: (Arc<WaveformMipmap>, WaveformViewSpec),
     waterfall: VizScene,
