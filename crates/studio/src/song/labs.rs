@@ -1,7 +1,8 @@
 //! Bundled example projects.
 use super::*;
 
-/// The bundled Connection Lab with a chromatic saw, a release tail and no placements.
+/// The bundled Connection Lab with a chromatic saw, a release tail and no placements
+/// or sections.
 pub(crate) fn saw_project() -> Result<Value, Error> {
     use serde_json::json;
     let lab: Value = serde_json::from_str(include_str!(
@@ -33,6 +34,7 @@ pub(crate) fn saw_project() -> Result<Value, Error> {
     project["allocation"]["high_water"] = json!("54");
     project["placements"] = json!([]);
     project["tracks"] = json!([]);
+    project["transport"]["sections"] = json!([]);
     Ok(project)
 }
 

@@ -154,6 +154,16 @@ pub(in super::super) fn delete(
             candidate.placements.retain(|p| p.id() != id);
             touched.insert(EditedEntity::Placement(id));
         }
+        DeleteEntity::Section(id) => {
+            let sections = &mut candidate.transport.sections;
+            if !base.data().transport.sections.iter().any(|s| s.id == id)
+                || !sections.iter().any(|s| s.id == id)
+            {
+                return Err(EditError::Missing(EntityIdentity::of(id)));
+            }
+            sections.retain(|s| s.id != id);
+            touched.insert(EditedEntity::Section(id));
+        }
         DeleteEntity::Node { graph, node } => {
             require_node(base.data(), graph, node)?;
             require_node(candidate, graph, node)?;

@@ -105,6 +105,7 @@ pub(super) fn entities(data: &ProjectCandidate) -> BTreeSet<EditedEntity> {
             .iter()
             .map(|p| EditedEntity::Placement(p.id())),
     );
+    all.extend((data.transport.sections.iter()).map(|section| EditedEntity::Section(section.id)));
     for pattern in &data.patterns {
         all.insert(EditedEntity::Pattern(pattern.id));
         all.extend(pattern.notes.iter().map(|n| EditedEntity::Note(n.id)));
@@ -140,7 +141,7 @@ pub(super) fn entities(data: &ProjectCandidate) -> BTreeSet<EditedEntity> {
 }
 
 // Strip only records covered by the census above, then compare the complete
-// typed root. The song name, its tempo, the seed and editor intent have their own census
+// typed root. The song name, its tempo, sections, the seed and editor intent have their own census
 // records. Grid graphs own topology and metadata. Nodes and cables have their own records.
 // No serialization defines this comparison. Collection order and the uneditable
 // binding-slot records of automation clips are checked
@@ -190,6 +191,7 @@ fn unchanged_remainder(old: &ProjectCandidate, new: &ProjectCandidate) -> bool {
         .transport
         .set_start_tempo(old.transport.start_tempo());
     remainder.transport.default_tempo = old.transport.default_tempo;
+    (remainder.transport.sections).clone_from(&old.transport.sections);
     remainder.allocation = old.allocation.clone();
     remainder.sampling = old.sampling.clone();
     remainder.patterns = old.patterns.clone();

@@ -24,7 +24,7 @@ use pert_ui::{
 };
 use perty_project::{
     authoring::{operations::AtomicEdit, revision::ProjectSnapshot},
-    identity::{PlacementId, TrackId},
+    identity::{PlacementId, SectionId, TrackId},
 };
 use std::rc::Rc;
 
@@ -35,6 +35,7 @@ enum Target {
     /// Notes of this many patterns, which the inspector does not change.
     Several(usize),
     Clip(PlacementId),
+    Section(SectionId),
     Strip(StripId),
     Master,
 }
@@ -221,6 +222,31 @@ impl Inspector {
     pub(in crate::app) fn clip(&self, id: PlacementId) -> Result<(), RuntimeError> {
         self.select(Target::Clip(id))
     }
+    pub(in crate::app) fn section(&self, id: SectionId) -> Result<(), RuntimeError> {
+        self.select(Target::Section(id))
+    }
+    /// The section that was chosen since the last clip, track or note.
+    pub(in crate::app) fn section_signal(
+        &self,
+    ) -> Result<ReadSignal<Option<SectionId>>, RuntimeError> {
+        self.focus.read_only().map(|focus| match focus {
+            Some(Target::Section(id)) => Some(*id),
+            _ => None,
+        })
+    }
+    pub(in crate::app) fn chosen_section(&self) -> Result<Option<SectionId>, RuntimeError> {
+        Ok(match self.focus.get()? {
+            Some(Target::Section(id)) => Some(id),
+            _ => None,
+        })
+    }
+    /// No section is chosen. Another subject stays.
+    pub(in crate::app) fn leave_section(&self) -> Result<(), RuntimeError> {
+        if self.chosen_section()?.is_some() {
+            self.focus.set(None)?;
+        }
+        Ok(())
+    }
     /// Shows a track, which the Arrangement then edits instead of the selected clip.
     pub(in crate::app) fn track(
         &self,
@@ -273,13 +299,15 @@ impl Inspector {
                 }
                 match focus {
                     Some(Target::Notes(id, _)) if Some(*id) == *pattern => focus.clone(),
-                    Some(Target::Strip(_) | Target::Several(_)) => focus.clone(),
+                    Some(Target::Strip(_) | Target::Section(_) | Target::Several(_)) => {
+                        focus.clone()
+                    }
                     Some(Target::Clip(_)) if placement.is_some() => placement.map(Target::Clip),
                     _ => pattern.map(Target::Pattern),
                 }
             },
         )?;
-        let empty = "Select a pattern, note, clip or track.";
+        let empty = "Select a pattern, note, clip, section or track.";
         self.showing(ui, session, message, shown, empty, Workspace::Arrangement)
     }
 
@@ -357,6 +385,7 @@ impl Inspector {
             let result = match target {
                 Target::Pattern(id) => form.pattern(cx, &snapshot, *id, &desk),
                 Target::Clip(id) => form.clip(cx, &snapshot, *id),
+                Target::Section(id) => form.section(cx, &snapshot, *id),
                 Target::Strip(id) => form.strip(cx, &snapshot, *id, &desk),
                 Target::Master => form.master(cx, &snapshot, &desk),
                 Target::Several(count) => {

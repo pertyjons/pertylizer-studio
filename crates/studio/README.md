@@ -1187,6 +1187,23 @@ scrolling. **Follow clips** selects the active clip on the selected track.
 Clicking a clip manually disables automatic selection. Playback navigation
 does not add project history.
 
+### Name parts of the song
+
+The **Sections** strip between the bar numbers and the tracks names parts of the song, such
+as Intro, Verse and Chorus. A section only marks a part. Its clips stay when it is moved, and
+nothing changes in what is heard.
+
+- Drag over bars in the strip to make a section. It stops at the next one, since sections do
+  not overlap. **Add section** in the toolbar puts one of four bars after the last.
+- Drag a section to move it, or one of its edges to change its length. Escape cancels the drag.
+- Click a section to see it in the Inspector, with its name, type, color, first bar and length.
+  Without a name it shows its type. Another type brings its own color, unless you chose one.
+- Double-click a section, or press Enter, to scroll to its start. A playing arrangement goes on
+  from there.
+- Right-click it for **Go to**, **Type** and **Remove section**. Delete removes the chosen section.
+
+Each change is one undo step.
+
 ### Add an instrument
 
 **Add instrument** in the toolbar of Patch Editor and beside **Add track** in Arrangement

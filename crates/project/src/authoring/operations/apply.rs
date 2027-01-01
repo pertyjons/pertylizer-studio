@@ -142,6 +142,30 @@ pub(super) fn apply_operation(
             touched.insert(EditedEntity::Song);
             Ok(None)
         }
+        ProjectOperation::CreateSection(draft) => {
+            let id = batch.allocate()?;
+            candidate.transport.sections.push(draft.with_id(id));
+            created.push(EntityIdentity::of(id));
+            touched.insert(EditedEntity::Section(id));
+            Ok(None)
+        }
+        ProjectOperation::SetSection { section, draft } => {
+            let missing = EditError::Missing(EntityIdentity::of(section));
+            if !base
+                .data()
+                .transport
+                .sections
+                .iter()
+                .any(|s| s.id == section)
+            {
+                return Err(missing);
+            }
+            let mut sections = candidate.transport.sections.iter_mut();
+            let target = sections.find(|s| s.id == section).ok_or(missing)?;
+            *target = draft.with_id(section);
+            touched.insert(EditedEntity::Section(section));
+            Ok(None)
+        }
         ProjectOperation::CreateInstrument(draft) => {
             let track = factories::instrument(
                 candidate,

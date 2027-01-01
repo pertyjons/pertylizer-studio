@@ -165,7 +165,7 @@ pub(in crate::authoring::operations) fn changed(
 ) -> bool {
     match entity {
         EditedEntity::Song => {
-            old.metadata.name != new.metadata.name || old.transport != new.transport
+            old.metadata.name != new.metadata.name || !old.transport.same_time(&new.transport)
         }
         EditedEntity::Seed => old.seed != new.seed,
         EditedEntity::ProjectEditor => {
@@ -228,6 +228,7 @@ pub(in crate::authoring::operations) fn changed(
             old.placements.iter().find(|p| p.id() == id)
                 != new.placements.iter().find(|p| p.id() == id)
         }
+        EditedEntity::Section(id) => section(old, id) != section(new, id),
         EditedEntity::Node(id) => {
             node(old, id) != node(new, id) || GridSource::find(old, id) != GridSource::find(new, id)
         }
@@ -332,6 +333,7 @@ pub(in crate::authoring::operations) fn present(
             .any(|z| z.id() == id),
         EditedEntity::Track(id) => data.tracks.iter().any(|t| t.id() == id),
         EditedEntity::Placement(id) => data.placements.iter().any(|p| p.id() == id),
+        EditedEntity::Section(id) => section(data, id).is_some(),
         EditedEntity::Node(id) => node(data, id).is_some() || GridSource::find(data, id).is_some(),
         EditedEntity::Graph(id) => {
             graph_ref(data, id).is_some()
@@ -348,6 +350,12 @@ pub(in crate::authoring::operations) fn present(
         EditedEntity::Channel(id) => channel(data, id).is_some(),
         EditedEntity::Bus(id) => data.master.id == id || data.returns.iter().any(|b| b.id == id),
     }
+}
+fn section(
+    data: &ProjectCandidate,
+    id: crate::identity::SectionId,
+) -> Option<&crate::transport::Section> {
+    data.transport.sections.iter().find(|s| s.id == id)
 }
 fn note(data: &ProjectCandidate, id: NoteId) -> Option<(PatternId, &crate::notes::Note)> {
     data.patterns

@@ -9,6 +9,7 @@ mod music;
 mod note_labs;
 mod phrase_edits;
 mod removals;
+mod sections;
 mod settings;
 mod song_playback;
 use super::*;

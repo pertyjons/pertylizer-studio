@@ -126,6 +126,13 @@ pub struct Section {
     pub length: SectionLength,
     pub color: ProjectColor,
 }
+impl Section {
+    /// The first tick after the section.
+    pub fn end(&self) -> SongTick {
+        // A document refuses a section that ends later than this can count.
+        SongTick::new(self.start.as_u64().saturating_add(self.length.as_u64()))
+    }
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Transport {
@@ -144,6 +151,13 @@ impl Transport {
             .first()
             .filter(|change| change.at.as_u64() == 0)
             .map_or(self.default_tempo, |change| change.bpm)
+    }
+    /// Whether beats and bars fall at the same times. Sections and the loop do not count.
+    pub fn same_time(&self, other: &Self) -> bool {
+        self.default_tempo == other.default_tempo
+            && self.tempo_changes == other.tempo_changes
+            && self.default_meter == other.default_meter
+            && self.meter_changes == other.meter_changes
     }
     pub(crate) fn set_start_tempo(&mut self, tempo: TempoBpm) {
         self.default_tempo = tempo;

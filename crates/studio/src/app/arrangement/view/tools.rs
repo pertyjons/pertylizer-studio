@@ -38,7 +38,12 @@ pub(super) fn header(
         ])
         .group(source::pattern(session, shared, source, inspector)?)
         .group(source::clip(session, shared)?)
-        .secondary([earlier, later, more_tracks(session, shared)])
+        .secondary([
+            earlier,
+            later,
+            more_tracks(session, shared),
+            add_section(session, shared),
+        ])
         .group([
             toolbar::toggle(
                 "follow-song",
@@ -58,6 +63,18 @@ pub(super) fn header(
             nav.link(Editor::Preview(Workspace::Mixer)),
         ])
         .build(ui, "arrangement-tools")
+}
+
+fn add_section(session: &Session, shared: &Shared) -> Element {
+    let sections = shared.sections.clone();
+    toolbar::action(
+        "add-section",
+        session.nav.icons.timeline_marker.clone(),
+        "Add section",
+        "Add a section of four bars after the last one",
+        true,
+        move |_| sections.append(),
+    )
 }
 
 fn scroll(session: &Session, shared: &Shared) -> [Element; 2] {

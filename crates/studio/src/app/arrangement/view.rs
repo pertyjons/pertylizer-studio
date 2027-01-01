@@ -14,12 +14,21 @@ struct Shared {
     reveal_track: Signal<Option<TrackId>>,
     follow: Signal<bool>,
     patterns: Signal<bool>,
+    sections: sections::Sections,
 }
 
 pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
     let inspector = roll::inspector::Inspector::new(ui, ui.signal(false))?;
+    let message = ui.signal(Message::default());
     let shared = Shared {
-        message: ui.signal(Message::default()),
+        sections: sections::Sections {
+            owner: session.owner.clone(),
+            inspector: inspector.clone(),
+            audition: session.audition.clone(),
+            message: message.clone(),
+            reveal: ui.signal(None),
+        },
+        message,
         copy: ui.signal(false),
         start: ui.signal(0),
         offset: ui.signal(0),
@@ -30,7 +39,9 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
     let grid = IntervalGrid::default();
     let source = session.nav.objects.pattern()?;
     let header = tools::header(ui, session, &shared, grid.observer(), &source, &inspector)?;
+    let menu = shared.sections.menu();
     let timeline = timeline(ui, session, &shared, grid, &source, &inspector)?;
+    let timeline = pert_ui::ContextMenu::new(ui, Element::new("timeline", timeline), menu)?;
     let message = shared.message;
     let controller = &inspector.controller;
     let roll_key = "piano-roll-panel";
@@ -55,7 +66,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         session,
         &inspector,
         &message,
-        Element::new("timeline", timeline),
+        Element::new("timeline-menu", timeline),
         &editor,
     )?
     .center_min_width(Length::new(TIMELINE_WIDTH)?)
@@ -138,6 +149,7 @@ fn timeline(
         inspector: inspector.clone(),
         jump: std::cell::Cell::new(None),
         row: std::cell::Cell::new(None),
+        reveal_bar: std::cell::Cell::new(None),
         follow_clip,
         out_of_range: false,
         owner: session.owner.clone(),
@@ -164,6 +176,11 @@ fn timeline(
         tip: pert_ui::DragTooltip::new(ui),
         drag: None,
         drop_preview: drop::Preview::Idle,
+        sections: shared.sections.clone(),
+        parts: Vec::new(),
+        part: None,
+        chosen_part: inspector.section_signal()?,
+        part_drag: None,
         columns: 16,
         page: None,
         rows: Vec::new(),

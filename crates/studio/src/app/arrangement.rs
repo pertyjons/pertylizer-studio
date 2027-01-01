@@ -8,6 +8,7 @@ pub(super) use view::view;
 mod drag;
 mod drop;
 pub(in crate::app) mod edit;
+pub(in crate::app) mod sections;
 use super::{
     Session, SongOwner,
     objects::{Browser, Object},
@@ -31,9 +32,10 @@ use perty_project::{
         revision::{ProjectRevision, ProjectSnapshot},
     },
     automation::SongTick,
-    identity::{PatternId, PlacementId, TrackId},
+    identity::{PatternId, PlacementId, SectionId, TrackId},
     notes::TickSpan,
     timeline::{LoopMode, PatternPlacement, Placement},
+    transport::Section,
 };
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
@@ -42,10 +44,11 @@ const COLUMNS: u32 = 4;
 const ROWS: u8 = 4;
 
 const TRACK_HEIGHT: f32 = 36.;
-pub(super) const TIMELINE_HEIGHT: f32 = TOP + 2. * TRACK_HEIGHT;
+/// The least height. It shows a whole track and a part of the next, which can be scrolled to.
+pub(super) const TIMELINE_HEIGHT: f32 = TOP + 1.4 * TRACK_HEIGHT;
 pub(super) const TIMELINE_WIDTH: f32 = LEFT + 240.;
 pub(super) const LEFT: f32 = 145.;
-pub(super) const TOP: f32 = crate::components::interval::HEADER;
+pub(super) const TOP: f32 = crate::components::interval::HEADER + sections::STRIP;
 
 fn bars(ticks: u64) -> f64 {
     ticks as f64 / BAR.as_u64() as f64
@@ -123,6 +126,8 @@ struct Timeline {
     jump: std::cell::Cell<Option<PlacementId>>,
     /// The row to scroll to once the grid has the rows of the document.
     row: std::cell::Cell<Option<usize>>,
+    /// The start of a section to scroll to, in bars.
+    reveal_bar: std::cell::Cell<Option<f64>>,
     inspector: roll::inspector::Inspector,
     follow_clip: pert_ui::Mailbox<(PlacementId, PlacementId, PatternId, ProjectRevision)>,
     out_of_range: bool,
@@ -149,6 +154,12 @@ struct Timeline {
     tip: pert_ui::DragTooltip,
     drag: Option<drag::Drag>,
     drop_preview: drop::Preview,
+    sections: sections::Sections,
+    /// The sections of the song, and the one that Inspector shows.
+    parts: Vec<Section>,
+    part: Option<SectionId>,
+    chosen_part: ReadSignal<Option<SectionId>>,
+    part_drag: Option<sections::Drag>,
     columns: u32,
     offset: ReadSignal<usize>,
     reveal_track: Signal<Option<TrackId>>,
@@ -228,6 +239,11 @@ impl Timeline {
 }
 
 impl Timeline {
+    /// Whether the chosen section has been removed, also by undo.
+    fn lost_part(&self) -> bool {
+        (self.part).is_some_and(|id| !self.parts.iter().any(|section| section.id == id))
+    }
+
     /// Tells other editors which clips are selected.
     fn share(&mut self) -> Result<(), RuntimeError> {
         if self.marked != self.shared {
@@ -274,6 +290,12 @@ impl Component for Timeline {
             self.inspector.clip(id)?;
             self.browser.jump.set(None)?;
         }
+        if self.sections.reveal.get()?.is_some() {
+            self.sections.reveal.set(None)?;
+        }
+        if self.lost_part() {
+            self.sections.inspector.leave_section()?;
+        }
         self.share()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
@@ -283,7 +305,7 @@ impl Component for Timeline {
             self.shared = clips;
         }
         self.follow_inputs(cx)?;
-        if self.marked != self.shared {
+        if self.marked != self.shared || self.lost_part() {
             cx.notifier().request();
         }
         Ok(())
@@ -328,6 +350,11 @@ impl Component for Timeline {
                 }
             }
         }
+        if body.is_some()
+            && let Some(bar) = self.reveal_bar.take()
+        {
+            self.grid.reveal(bar)?;
+        }
         self.tip.arrange(cx, 0, size)
     }
     fn focusable(&self) -> bool {
@@ -336,6 +363,7 @@ impl Component for Timeline {
     fn input_reset(&mut self) {
         self.tip.reset();
         self.drag = None;
+        self.part_drag = None;
         self.drop_preview = drop::Preview::Idle;
         self.clicks.reset();
         self.grid.reset_input();
@@ -351,6 +379,9 @@ impl Component for Timeline {
         Ok(())
     }
     fn cursor(&self, at: Point) -> Option<CursorIcon> {
+        if let Some(cursor) = self.section_cursor(at) {
+            return Some(cursor);
+        }
         if let Some(g) = self.grid.get()
             && let Some((_, row)) = g.cell(at)
             && let Some(c) = self
@@ -406,6 +437,14 @@ impl Component for Timeline {
         event: KeyEvent,
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
+        if event.requests_context_menu(keyboard.modifiers()) {
+            // Only a section has a menu.
+            return Ok(if self.part.is_some() {
+                InputOutcome::Ignored
+            } else {
+                InputOutcome::Handled
+            });
+        }
         let outcome = self.timeline_key(cx, event, keyboard)?;
         self.share()?;
         Ok(outcome)

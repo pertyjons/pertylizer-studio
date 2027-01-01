@@ -1,5 +1,6 @@
 mod clips;
 pub(super) mod modulators;
+mod sections;
 mod sends;
 mod slots;
 mod strips;
