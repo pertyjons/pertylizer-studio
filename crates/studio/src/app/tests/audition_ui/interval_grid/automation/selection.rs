@@ -195,6 +195,8 @@ fn points_are_copied_to_a_lane_without_a_click_on_it() -> TestResult {
     chord(&mut lab, 'c', KeyCode::KeyC)?;
     let there = place(&lab, 0.125, 0.9)?;
     add(&mut lab, SONG, ("track", "Track"), "Pan")?;
+    let curve = part(&lab, SONG, "automation-curve")?;
+    assert_eq!(lab.ui.focused().as_ref(), Some(&curve));
     pointer(&mut lab.ui, there, PointerKind::Move)?;
     chord(&mut lab, 'v', KeyCode::KeyV)?;
     let drawn = lanes(&lab, 0)?;
@@ -205,6 +207,7 @@ fn points_are_copied_to_a_lane_without_a_click_on_it() -> TestResult {
     assert!(lanes(&lab, 0)?[1].points.is_empty());
     choose(&mut lab, SONG, "automation-lane", "Track → Volume")?;
     choose(&mut lab, SONG, "automation-lane", "Track → Pan")?;
+    assert_eq!(lab.ui.focused().as_ref(), Some(&curve));
     pointer(&mut lab.ui, there, PointerKind::Move)?;
     chord(&mut lab, 'v', KeyCode::KeyV)?;
     let drawn = lanes(&lab, 0)?;

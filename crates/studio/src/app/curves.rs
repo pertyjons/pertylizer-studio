@@ -127,8 +127,8 @@ struct Curves {
     /// The points copied last, in any of the panels.
     copied: Signal<Option<Copied>>,
     message: Signal<Message>,
-    /// A lane was chosen, and its curve has not had the keyboard yet.
-    opened: Rc<std::cell::Cell<bool>>,
+    /// The curve on screen.
+    editor: Rc<RefCell<Option<WidgetId>>>,
     /// The parameters offered last. The renderer looks through the whole song for them.
     offered: Rc<RefCell<Option<Offered>>>,
 }
@@ -160,7 +160,7 @@ impl Curves {
             snap: ui.signal(super::phrase::STEP),
             copied: session.copied_lane.clone(),
             message: host.message,
-            opened: Rc::default(),
+            editor: Rc::default(),
             offered: Rc::default(),
         }
     }
@@ -169,11 +169,16 @@ impl Curves {
         self.song.borrow().core.snapshot()
     }
 
-    /// Shows a lane that the user chose. The menu keeps the keyboard when it closes, so
-    /// the curve takes it when the pointer gets there, as copied points go to the pointer.
-    fn open(&self, lane: Option<AutomationLaneId>) -> Result<(), RuntimeError> {
-        self.opened.set(true);
-        self.lane.set(lane)
+    /// Shows a lane that the user chose, and gives its curve the keyboard. A menu takes
+    /// the keyboard back when it closes, so this waits until then.
+    fn open(&self, cx: &EventContext, lane: Option<AutomationLaneId>) -> Result<(), RuntimeError> {
+        self.lane.set(lane)?;
+        let editor = self.editor.borrow().clone();
+        cx.defer(move |ui| match editor {
+            Some(editor) if ui.can_focus(&editor)? => ui.focus(&editor),
+            _ => Ok(()),
+        })?;
+        Ok(())
     }
 
     fn sections(

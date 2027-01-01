@@ -86,9 +86,6 @@ impl Editor {
                 self.remove(&Group::from([index]))?;
             }
             PointerKind::Move | PointerKind::Leave => {
-                if self.pointer.is_some() && self.curves.opened.take() {
-                    cx.request_focus();
-                }
                 let hovered = hit.and_then(|(_, _, handle)| handle);
                 if hovered != self.hovered {
                     self.hovered = hovered;

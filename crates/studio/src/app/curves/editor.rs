@@ -207,6 +207,7 @@ impl Editor {
     }
 
     fn follow_inputs(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.curves.editor.replace(Some(cx.id()));
         self.snap = cx.read(&self.curves.snap.read_only())?;
         let inputs = Inputs {
             revision: cx.read(&self.curves.revision)?,
