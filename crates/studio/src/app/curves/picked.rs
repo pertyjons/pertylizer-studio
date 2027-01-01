@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 pub(super) type Group = BTreeSet<usize>;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[must_use]
 pub(super) struct Picked(Option<(AutomationLaneId, BTreeSet<TickSpan>)>);
 
 impl Picked {

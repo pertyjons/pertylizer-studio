@@ -166,3 +166,67 @@ fn copied_points_land_at_the_pointer() -> TestResult {
     assert_eq!(points_of(&lab)?, original);
     Ok(())
 }
+
+/// A group that is already as far as it can go stays selected after a drag.
+#[test]
+fn a_drag_that_is_stopped_keeps_the_selection() -> TestResult {
+    let mut lab = arranged()?;
+    add(&mut lab, SONG, ("track", "Track"), "Volume")?;
+    for across in [0.001, 0.25] {
+        let place = place(&lab, across, 0.5)?;
+        Driver::new(&mut lab.ui).click_at(place)?;
+        Driver::new(&mut lab.ui).settle()?;
+    }
+    chord(&mut lab, 'a', KeyCode::KeyA)?;
+    let before = lab.revision();
+    let (from, to) = (place(&lab, 0.25, 0.5)?, place(&lab, 0.1, 0.5)?);
+    Driver::new(&mut lab.ui).drag(from, to)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert_eq!(lab.revision(), before);
+    assert_eq!(selected(&lab)?, [true, true]);
+    Ok(())
+}
+
+/// The keyboard follows to a lane that is added or chosen.
+#[test]
+fn points_are_copied_to_a_lane_without_a_click_on_it() -> TestResult {
+    let mut lab = drawn()?;
+    chord(&mut lab, 'a', KeyCode::KeyA)?;
+    chord(&mut lab, 'c', KeyCode::KeyC)?;
+    let there = place(&lab, 0.125, 0.9)?;
+    add(&mut lab, SONG, ("track", "Track"), "Pan")?;
+    pointer(&mut lab.ui, there, PointerKind::Move)?;
+    chord(&mut lab, 'v', KeyCode::KeyV)?;
+    let drawn = lanes(&lab, 0)?;
+    assert_eq!(values(&drawn[1]), values(&drawn[0]));
+
+    Driver::new(&mut lab.ui).key(KeyCode::Delete)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert!(lanes(&lab, 0)?[1].points.is_empty());
+    choose(&mut lab, SONG, "automation-lane", "Track → Volume")?;
+    choose(&mut lab, SONG, "automation-lane", "Track → Pan")?;
+    pointer(&mut lab.ui, there, PointerKind::Move)?;
+    chord(&mut lab, 'v', KeyCode::KeyV)?;
+    let drawn = lanes(&lab, 0)?;
+    assert_eq!(values(&drawn[1]), values(&drawn[0]));
+    Ok(())
+}
+
+/// The last place of a pattern lies on the edge of the sheet.
+#[test]
+fn a_rectangle_reaches_the_end_of_a_pattern() -> TestResult {
+    let mut lab = patterned()?;
+    add(&mut lab, NOTES, ("track", "Track"), "Volume")?;
+    let place = |lab: &Lab, across, value| at(lab, NOTES, crate::app::roll::LEFT, across, value);
+    let (from, to) = (place(&lab, 0.8, 0.5)?, place(&lab, 1.2, 0.5)?);
+    Driver::new(&mut lab.ui).drag(from, to)?;
+    Driver::new(&mut lab.ui).settle()?;
+    Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
+    let (from, to) = (place(&lab, 0.9, 0.9)?, place(&lab, 1.05, 0.1)?);
+    shifted(&mut lab, |lab| {
+        Driver::new(&mut lab.ui).drag(from, to)?;
+        Ok(())
+    })?;
+    assert_eq!(shown(&lab, NOTES, "selected")?, [Value::Bool(true)]);
+    Ok(())
+}

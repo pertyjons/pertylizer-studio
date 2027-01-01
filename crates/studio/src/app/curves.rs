@@ -123,6 +123,8 @@ struct Curves {
     /// The points copied last, in any of the panels.
     copied: Signal<Option<Copied>>,
     message: Signal<Message>,
+    /// A lane was chosen, and its curve has not had the keyboard yet.
+    opened: Rc<std::cell::Cell<bool>>,
     /// The parameters offered last. The renderer looks through the whole song for them.
     offered: Rc<RefCell<Option<Offered>>>,
 }
@@ -154,12 +156,20 @@ impl Curves {
             snap: ui.signal(super::phrase::STEP),
             copied: session.copied_lane.clone(),
             message: host.message,
+            opened: Rc::default(),
             offered: Rc::default(),
         }
     }
 
     fn snapshot(&self) -> ProjectSnapshot {
         self.song.borrow().core.snapshot()
+    }
+
+    /// Shows a lane that the user chose. The menu keeps the keyboard when it closes, so
+    /// the curve takes it when the pointer gets there, as copied points go to the pointer.
+    fn open(&self, lane: Option<AutomationLaneId>) -> Result<(), RuntimeError> {
+        self.opened.set(true);
+        self.lane.set(lane)
     }
 
     fn sections(

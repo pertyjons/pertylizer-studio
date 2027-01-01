@@ -38,6 +38,8 @@ struct Drag {
     origin: Vec<Knot>,
     current: Vec<Knot>,
     created: bool,
+    /// It has left its place, so it is no click.
+    away: bool,
 }
 
 #[derive(PartialEq)]

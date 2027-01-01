@@ -23,6 +23,8 @@ impl Editor {
         }
         if let Some(mut drag) = self.drag.take() {
             if let Some(at) = local {
+                let (x, y) = (at.x() - drag.start.x(), at.y() - drag.start.y());
+                drag.away |= x.abs() >= 3. || y.abs() >= 3.;
                 drag.current = self.dragged(&drag, at)?;
             }
             if event.kind() == PointerKind::Release(PointerButton::Primary) {
@@ -82,6 +84,9 @@ impl Editor {
                 self.remove(&Group::from([index]))?;
             }
             PointerKind::Move | PointerKind::Leave => {
+                if self.pointer.is_some() && self.curves.opened.take() {
+                    cx.request_focus();
+                }
                 let hovered = hit.and_then(|(_, _, handle)| handle);
                 if hovered != self.hovered {
                     self.hovered = hovered;
@@ -154,6 +159,7 @@ impl Editor {
             current: points.clone(),
             origin: points,
             created,
+            away: false,
         });
         Ok(())
     }
@@ -238,6 +244,10 @@ impl Editor {
     fn commit(&mut self, drag: Drag) -> Result<(), RuntimeError> {
         let (Handle::Knot(index) | Handle::Bend(index)) = drag.handle;
         if !drag.created && drag.current == drag.origin {
+            // Points that could not move stay selected.
+            if drag.away {
+                return Ok(());
+            }
             // A click on one of several points selects it alone.
             let one = Picked::group(drag.lane, &drag.origin, &Group::from([index]));
             return self.curves.picked.set(one);
@@ -264,9 +274,14 @@ impl Editor {
             return Ok(());
         };
         let area = Rect::from_corners(from, to)?.intersection(g.body);
+        // Both edges count, because the last point of a pattern lies on the right one.
+        let inside = |at: Point| {
+            (area.x()..=area.x() + area.width()).contains(&at.x())
+                && (area.y()..=area.y() + area.height()).contains(&at.y())
+        };
         let mut group = self.selected.clone();
         for (index, point) in self.points().iter().enumerate() {
-            if area.contains(self.place(g, point)?) {
+            if inside(self.place(g, point)?) {
                 group.insert(index);
             }
         }

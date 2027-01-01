@@ -197,7 +197,7 @@ impl Curves {
         let select = InlineSelect::new(ui, current, choices)?
             .label("Lane")
             .width_hint(NAME)
-            .on_change(move |_, lane| curves.lane.set(*lane));
+            .on_change(move |_, lane| curves.open(*lane));
         Ok(toolbar::explained(
             "automation-lane",
             select,

@@ -147,7 +147,7 @@ impl Editor {
         };
         let moved = shifted(points, &self.selected, index, at, level, plot.scale)
             .map_err(pert_ui::ApplicationError::from)?;
-        if self.write(inputs.revision, &moved)? {
+        if moved != *points && self.write(inputs.revision, &moved)? {
             let picked = Picked::group(plot.lane.id, &moved, &self.selected);
             self.curves.picked.set(picked)?;
             self.show(at)?;

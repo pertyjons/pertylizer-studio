@@ -99,7 +99,7 @@ impl Curves {
             let created = (lanes.iter())
                 .find(|lane| !known.iter().any(|old| old.id == lane.id))
                 .map(|lane| lane.id);
-            curves.lane.set(created)
+            curves.open(created)
         })
         .enabled(!used)
     }
