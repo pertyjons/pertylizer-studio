@@ -16,6 +16,7 @@ pub(super) type Span = (SongTick, SongTick);
 
 pub(in crate::app::arrangement) struct Drag {
     gesture: Gesture,
+    pressed: Point,
     anchor: u32,
     target: u32,
     grid: Geometry,
@@ -146,7 +147,8 @@ impl Timeline {
             .to_local(event.position())
             .filter(|_| !event.is_outside());
         let (Some(at), Some(g), Some(page)) = (at, self.grid.get(), &self.page) else {
-            return Ok(None);
+            // Without a timeline there is no section that the menu could be for.
+            return Ok((button == PointerButton::Secondary).then_some(InputOutcome::Handled));
         };
         let revision = page.revision;
         let found = self.section_at(g, at);
@@ -190,6 +192,7 @@ impl Timeline {
         let bar = bar_at(g, at.x());
         self.part_drag = Some(Drag {
             gesture,
+            pressed: at,
             anchor: bar,
             target: bar,
             grid: g,
@@ -212,7 +215,11 @@ impl Timeline {
         let at = cx.to_local(event.position());
         if let Some(at) = at {
             let target = bar_at(drag.grid, at.x());
-            if target != drag.target {
+            // A new section can have a single bar.
+            let single = matches!(drag.gesture, Gesture::Create(_))
+                && drag.span.is_err()
+                && at.distance(drag.pressed) >= pert_ui::DRAG_THRESHOLD;
+            if target != drag.target || single {
                 self.clicks.reset();
                 drag.target = target;
                 drag.span = proposal(&self.parts, drag.gesture, drag.anchor, target);
@@ -224,7 +231,7 @@ impl Timeline {
             self.finish_section(&drag)?;
         } else {
             if let Some(at) = at
-                && (drag.target != drag.anchor || self.tip.is_visible())
+                && (drag.target != drag.anchor || drag.span.is_ok() || self.tip.is_visible())
             {
                 self.tip.show(cx, at, self.describe(&drag))?;
             }
@@ -255,15 +262,14 @@ impl Timeline {
         if let Gesture::Move(id) | Gesture::Start(id) | Gesture::End(id) = drag.gesture {
             self.sections.inspector.section(id)?;
         }
-        if drag.target == drag.anchor {
-            // A click only chooses.
-            return match drag.gesture {
-                Gesture::Create(_) => {
-                    let text = "Drag over the bars of a new section";
-                    self.message.set(text.into())
-                }
-                _ => Ok(()),
-            };
+        // A click only chooses.
+        if let Gesture::Create(_) = drag.gesture {
+            if drag.span.is_err() {
+                let text = "Drag over the bars of a new section";
+                return self.message.set(text.into());
+            }
+        } else if drag.target == drag.anchor {
+            return Ok(());
         }
         let revision = self.owner.borrow().core.snapshot().revision();
         if self.grid.get() != Some(drag.grid) || revision != drag.revision {

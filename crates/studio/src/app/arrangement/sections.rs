@@ -19,6 +19,8 @@ pub(super) use gesture::Drag;
 /// Inspector takes a number, and the timeline draws every bar up to it.
 pub(in crate::app) const SONG_BARS: u32 = 4096;
 
+const NEEDS: &str = "Sections need a track and a constant 4/4 meter";
+
 /// The height of the strip.
 pub(super) const STRIP: f32 = 22.;
 
@@ -86,6 +88,9 @@ pub(in crate::app) fn placed(
 ) -> Result<Op, Error> {
     let sections = &snapshot.document().data().transport.sections;
     let length = length(start, end)?;
+    if !edit::regular_meter(snapshot) {
+        return Err(NEEDS.into());
+    }
     if gesture::taken(sections, Some(id), start, end) {
         return Err("Another section is there".into());
     }
@@ -152,8 +157,7 @@ impl Sections {
         let data = snapshot.document().data();
         // The strip is a part of the timeline, which needs both to be drawn.
         if edit::tracks(&snapshot).next().is_none() || !edit::regular_meter(&snapshot) {
-            let text = "Sections need a track and a constant 4/4 meter";
-            return self.message.set(text.into());
+            return self.message.set(NEEDS.into());
         }
         let sections = &data.transport.sections;
         let end = sections.iter().map(|section| section.end().as_u64()).max();

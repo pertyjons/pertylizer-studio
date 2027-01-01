@@ -64,3 +64,17 @@ fn a_type_names_and_colors_a_section_that_has_neither() -> Result<(), Error> {
     assert_eq!((chorus.color, chorus.name.as_str()), (verse.color, "First"));
     Ok(())
 }
+
+#[test]
+fn bars_are_not_typed_in_another_meter() -> Result<(), Error> {
+    for (beats, accepted) in [(4, true), (3, false)] {
+        let mut data = crate::song::Song::fixture()?;
+        data["transport"]["default_meter"]["numerator"] = beats.into();
+        let song = crate::song::Song::of(serde_json::from_value(data)?)?;
+        let snapshot = song.core.snapshot();
+        let id = snapshot.document().data().transport.sections[0].id;
+        let edit = placed(&snapshot, id, SongTick::new(BARS), SongTick::new(2 * BARS));
+        assert_eq!(edit.is_ok(), accepted);
+    }
+    Ok(())
+}

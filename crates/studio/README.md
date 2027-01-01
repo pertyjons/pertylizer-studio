@@ -1193,7 +1193,7 @@ The **Sections** strip between the bar numbers and the tracks names parts of the
 as Intro, Verse and Chorus. A section only marks a part. Its clips stay when it is moved, and
 nothing changes in what is heard.
 
-- Drag over bars in the strip to make a section. It stops at the next one, since sections do
+- Drag over one or more bars in the strip to make a section. It stops at the next one, since sections do
   not overlap. **Add section** in the toolbar puts one of four bars after the last.
 - Drag a section to move it, or one of its edges to change its length. Escape cancels the drag.
 - Click a section to see it in the Inspector, with its name, type, color, first bar and length.

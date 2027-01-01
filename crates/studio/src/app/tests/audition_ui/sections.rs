@@ -80,6 +80,12 @@ fn inspected(lab: &Lab, section: &Section) -> Checked<bool> {
     Ok(lab.ui.find_descendant(&lab.root, &key)?.is_some())
 }
 
+fn menu_open(lab: &mut Lab) -> Checked<bool> {
+    let menu = (lab.ui.find_descendant(&lab.root, "timeline-menu")?).ok_or("menu")?;
+    let items = Driver::new(&mut lab.ui).exposed_part(&menu, "items")?;
+    Ok(ui_pilot::inspect(&lab.ui, &items)?.visible)
+}
+
 #[test]
 fn sections_are_drawn_moved_resized_and_removed() -> TestResult {
     let mut lab = arranged()?;
@@ -88,9 +94,9 @@ fn sections_are_drawn_moved_resized_and_removed() -> TestResult {
     click(&mut lab, 0.5, PointerButton::Primary)?;
     assert_eq!(lab.snapshot().revision(), before.revision());
     drag(&mut lab, 0.5, 1.5)?;
-    drag(&mut lab, 2.5, 2.9)?;
     assert_eq!(spans(&lab), [(0, 2)]);
-    drag(&mut lab, 2.5, 1.5)?;
+    // One bar is enough.
+    drag(&mut lab, 2.3, 2.7)?;
     // It stops at the first one.
     drag(&mut lab, 3.5, 2.5)?;
     assert_eq!(spans(&lab), [(0, 2), (2, 3), (3, 4)]);
@@ -146,7 +152,9 @@ fn a_section_has_a_menu_and_the_toolbar_adds_one() -> TestResult {
     // The new one is in view, so the strip starts at its first bar.
     let second = sections(&lab.snapshot())[1].clone();
     assert!(inspected(&lab, &second)?);
+    assert!(!menu_open(&mut lab)?);
     click(&mut lab, 1.5, PointerButton::Secondary)?;
+    assert!(menu_open(&mut lab)?);
     let menu = (lab.ui.find_descendant(&lab.root, "timeline-menu")?).ok_or("menu")?;
     let mut driver = Driver::new(&mut lab.ui);
     let items = driver.exposed_part(&menu, "items")?;
@@ -188,16 +196,24 @@ fn a_drag_survives_an_inspector_that_opens_by_itself() -> TestResult {
 }
 
 #[test]
-fn a_song_without_tracks_gets_no_hidden_sections() -> TestResult {
-    let song = arrangement::lab().map_err(app_error)?;
-    let mut data = song.core.snapshot().document().candidate();
-    data.tracks.clear();
-    let mut lab = Lab::mount(crate::song::Song::of(data).map_err(app_error)?)?;
-    lab.ui.set_viewport(Viewport::new(1920., 1000., 1.)?)?;
-    let editor = Editor::Preview(Workspace::Arrangement);
-    lab.session.nav.show(&mut lab.ui, editor, Visit::Open)?;
-    Driver::new(&mut lab.ui).settle()?;
-    lab.click("add-section")?;
-    assert_eq!(spans(&lab), []);
+fn a_song_without_a_timeline_gets_no_hidden_sections() -> TestResult {
+    for waltz in [false, true] {
+        let song = arrangement::lab().map_err(app_error)?;
+        let mut data = song.core.snapshot().document().candidate();
+        if waltz {
+            data.transport.default_meter.numerator = 3.try_into()?;
+        } else {
+            data.tracks.clear();
+        }
+        let mut lab = Lab::mount(crate::song::Song::of(data).map_err(app_error)?)?;
+        lab.ui.set_viewport(Viewport::new(1920., 1000., 1.)?)?;
+        let editor = Editor::Preview(Workspace::Arrangement);
+        lab.session.nav.show(&mut lab.ui, editor, Visit::Open)?;
+        Driver::new(&mut lab.ui).settle()?;
+        lab.click("add-section")?;
+        assert_eq!(spans(&lab), []);
+        click(&mut lab, 1.5, PointerButton::Secondary)?;
+        assert!(!menu_open(&mut lab)?, "No section to have a menu");
+    }
     Ok(())
 }
