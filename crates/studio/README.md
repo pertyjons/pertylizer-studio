@@ -456,6 +456,32 @@ Pitch uses the strongest 100 ms block. THD estimates H2–10 around a confident
 pitch and is unavailable for unresolved harmonics. Overview compares individual
 FFT windows. Spectrum averages power across the interval and shows peak hold.
 
+In **Time**, move over the waveform to read the frame number and the selected
+channel's value. Drag in either direction to select audio, pull either edge to
+adjust the range, or click away from the handles to clear it. **Zoom to selection**
+fills the view with that range. Measurements still cover the inspected interval.
+
+**Time** and **Spectrogram** share a selection, window and cursor. The level
+and balance plots use the same window and cursor. The minimap shows the whole
+inspected interval, including the selection and cursor outside the current view.
+Drag the frame to pan or click outside it to center the view there. Drag the
+bottom ruler sideways to pan or up and down to zoom. You can also pan with
+the middle button or wheel, and zoom around the pointer with a pinch or
+Ctrl/Cmd + wheel. Escape cancels a drag. With the waveform or spectrogram
+focused, Ctrl/Cmd + equals or minus zooms around the center. **Home** or
+**Fit** shows the whole interval. **Reset** also clears the selection and cursor.
+
+Amber marks show jumps in B and red marks show the start of each run of
+clipped samples on either channel. The **Fault** buttons show 100 ms around
+the previous or next mark, wrapping at the ends. A jump can be intentional.
+
+**Play B** plays the selection in stereo, or the whole inspected interval if
+nothing is selected. Enable **Loop** before starting to repeat it until
+**Stop**. For the same rendered note or bars with matching sample rates and
+frame bounds, **Show B − A** replaces the waveform with the difference.
+Use **Play A**, **Play B** and **Play B − A** to audition the same range.
+Each button starts at the beginning of the range. Control signals are silent.
+
 **Render** in Analyze also renders bars of the arrangement without playing them.
 Choose the first bar and the number of bars, at most 120 seconds, and press
 **Render bars**. **Source** chooses the whole mix, one channel or return, or one Mod

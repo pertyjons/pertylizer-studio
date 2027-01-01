@@ -40,6 +40,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+fn residual(b: [f32; 2], a: [f32; 2]) -> [f32; 2] {
+    [b[0] - a[0], b[1] - a[1]]
+}
+
 type Error = Box<dyn std::error::Error>;
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -49,6 +53,17 @@ enum Channel {
     #[default]
     Mid,
     Side,
+}
+
+impl Channel {
+    fn value(self, [l, r]: [f32; 2]) -> f32 {
+        match self {
+            Self::Left => l,
+            Self::Right => r,
+            Self::Mid => (l + r) * 0.5,
+            Self::Side => (l - r) * 0.5,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

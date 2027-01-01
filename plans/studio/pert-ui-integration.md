@@ -551,8 +551,15 @@ middle of a signed spectral difference.
 
 At `1aa24762` Studio also enables the `plot` feature of pert-ui-extras.
 [Analyze tabs](../../crates/studio/src/app/analyze/detail/tabs.rs) use PlotSeries, PlotAnnotation
-and PlotLink for the shared time window. Studio paints audio-specific
-VizScene primitives from synth_native_render with the facade Painter.
+and PlotLink for the shared time window and cursor. Studio paints audio-specific
+VizScene primitives from perty-render with the facade Painter. The waveform
+and spectrogram use PlotMapping for pan and zoom. Studio maps pointer positions
+to capture frames for stereo playback, selection and fault markers. Check
+`time_tools_select_zoom_pan_and_find_faults_in_capture_coordinates` for gestures
+and cursor sharing. The minimap uses the same waveform buckets as the detail
+view. PlotLink keeps the visible window and cursor in sync while Studio draws
+the selection handles and maps their positions to capture frames. Check
+`overview_ruler_and_handles_share_the_inspected_interval` for both tabs.
 The feature shares thiserror with document and adds no dependency edge.
 
 ## Patch monitor cards
