@@ -239,10 +239,7 @@ pub(super) fn emit(
                         continue;
                     }
                 };
-                let core_id = CoreNode::new(*next);
-                *next = next
-                    .checked_add(1)
-                    .ok_or(Fault::Overflow("mod grid node address"))?;
+                let core_id = take_address(next, "mod grid node address")?;
                 // A track that is listed again gives an equal run, which needs no identity.
                 builder = if first {
                     let id = signals::module_identity(snapshot, node.id, assigned_track)?;
@@ -252,10 +249,7 @@ pub(super) fn emit(
                 };
                 let mut heard = None;
                 if let Some(tapped) = tap_source {
-                    let downmix_id = CoreNode::new(*next);
-                    *next = next
-                        .checked_add(1)
-                        .ok_or(Fault::Overflow("mod grid downmix node address"))?;
+                    let downmix_id = take_address(next, "mod grid downmix node address")?;
                     heard = Some(downmix_id);
                     builder = builder
                         .node(

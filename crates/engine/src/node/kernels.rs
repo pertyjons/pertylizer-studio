@@ -4174,21 +4174,14 @@ pub fn stereo_to_mono(prepared: &PreparedNode, _state: &mut NodeState, io: &mut 
         io.out.fill(0.0);
         return;
     };
+    let side = match prepared {
+        PreparedNode::StereoToMono { side } => *side,
+        _ => None,
+    };
     for (frame, sample) in io.out.iter_mut().enumerate() {
         let offset = frame.saturating_mul(2);
         let left = source.get(offset).copied().unwrap_or(0.0);
         let right = source.get(offset.saturating_add(1)).copied().unwrap_or(0.0);
-        let side = match prepared {
-            PreparedNode::StereoToMono { side } => *side,
-            _ => None,
-        };
-        if let Some(side) = side {
-            *sample = match side {
-                crate::script::ScriptChannel::Left => left,
-                crate::script::ScriptChannel::Right => right,
-            };
-            continue;
-        }
         // A mean of finite f32 values is bounded by their extrema, so this
         // narrowing cannot overflow. Wider intermediates preserve subnormal ties.
         #[allow(
@@ -4196,7 +4189,11 @@ pub fn stereo_to_mono(prepared: &PreparedNode, _state: &mut NodeState, io: &mut 
             reason = "a finite f32 mean fits f32; round once"
         )]
         let mono = ((f64::from(left) + f64::from(right)) * 0.5) as f32;
-        *sample = mono;
+        *sample = match side {
+            Some(crate::script::ScriptChannel::Left) => left,
+            Some(crate::script::ScriptChannel::Right) => right,
+            None => mono,
+        };
     }
 }
 

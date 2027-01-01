@@ -14,14 +14,14 @@ pub(in super::super) struct Place {
 
 impl Place {
     fn new(graph: &GraphDefinition, node: NodeId, parameter: &ParameterSelector) -> Self {
-        let owner = graph.nodes.iter().find(|candidate| candidate.id == node);
-        let row = owner.and_then(|owner| driven::row(&owner.definition, parameter));
+        let row = (graph.node(node)).and_then(|owner| driven::row(&owner.definition, parameter));
         Self { node, row }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in super::super) enum RouteSource {
+    /// An output of a module, or of the Script in the row.
     Signal {
         node: NodeId,
         port: PortId,
@@ -31,9 +31,6 @@ pub(in super::super) enum RouteSource {
         place: Place,
         parameter: ParameterId,
         read: ParameterRead,
-    },
-    HostedScript {
-        script_node: NodeId,
     },
 }
 
@@ -131,8 +128,7 @@ impl Audible {
     /// The rows of a Mod Matrix play one by one, and the module itself not at all.
     fn listen(&mut self, graph: &GraphDefinition, place: Place) {
         let Place { node, row } = place;
-        let found = graph.nodes.iter().find(|candidate| candidate.id == node);
-        match (row, found.map(|node| &node.definition)) {
+        match (row, graph.node(node).map(|node| &node.definition)) {
             (Some(row), _) => {
                 self.rows.insert((node, row));
             }
@@ -196,7 +192,7 @@ fn audible_nodes(
             }
             match &slot.source {
                 Some(ModulationSource::Signal { node, .. }) => {
-                    if let Some(src) = graph.nodes.iter().find(|n| n.id == *node)
+                    if let Some(src) = graph.node(*node)
                         && is_control_modulation_source(&src.definition)
                     {
                         audible.nodes.insert(src.id);
@@ -292,8 +288,9 @@ fn route(
     let (parameter, unit, scale) =
         resolve_parameter_target(graph, destination.node, &destination.parameter, matrix)?;
     let source = if let Some(hosted) = &slot.script {
-        RouteSource::HostedScript {
-            script_node: hosted.id(),
+        RouteSource::Signal {
+            node: hosted.id(),
+            port: PortId::FIRST,
         }
     } else {
         let Some(src) = &slot.source else {
@@ -302,9 +299,7 @@ fn route(
         match src {
             ModulationSource::Signal { node, port } => {
                 let source_node = graph
-                    .nodes
-                    .iter()
-                    .find(|n| n.id == *node)
+                    .node(*node)
                     .ok_or_else(|| unsupported(matrix, "modulation source binding"))?;
                 if !is_control_modulation_source(&source_node.definition) {
                     return Err(unsupported(matrix, "modulation source kind"));

@@ -88,13 +88,7 @@ pub(super) fn watch(
     signal: DerivedNodeIdentity,
     derived: &mut BTreeMap<DerivedNodeIdentity, CoreNode>,
 ) -> Result<perty_engine::ir::GraphIrBuilder> {
-    let mut node = || -> Result<CoreNode> {
-        let id = CoreNode::new(*next);
-        *next = next
-            .checked_add(1)
-            .ok_or(Fault::Overflow("mod grid signal node address"))?;
-        Ok(id)
-    };
+    let mut node = || take_address(next, "mod grid signal node address");
     let (one, product, monitor) = (node()?, node()?, node()?);
     if derived.insert(signal, monitor).is_some() {
         return Err(Fault::ProjectGraph("duplicate Mod Grid signal identity"));

@@ -214,6 +214,10 @@ impl GraphDefinition {
         }
         Ok(())
     }
+    #[must_use]
+    pub fn node(&self, id: NodeId) -> Option<&GraphNode> {
+        self.nodes.iter().find(|node| node.id == id)
+    }
     /// A Script of this graph, as a module or in a row of a Mod Matrix.
     #[must_use]
     pub fn script(&self, id: NodeId) -> Option<&crate::scripts::ScriptDefinition> {

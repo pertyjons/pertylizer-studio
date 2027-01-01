@@ -1469,11 +1469,9 @@ fn lower(
                         compensation_sources.push((instance, None));
                         continue;
                     }
-                    let source = match voice_slots.get(from) {
-                        Some(per_instance) if in_voice => per_instance.get(instance).copied(),
-                        _ => slots.get(from).copied(),
-                    }
-                    .and_then(|base| ir.routed_output(*from, *outlet, base));
+                    let instance_read = in_voice.then_some(instance);
+                    let source =
+                        output_buffer(ir, &slots, &voice_slots, (*from, *outlet), instance_read);
                     if let Some(source) = source {
                         compensation_sources.push((
                             instance,
@@ -1587,15 +1585,10 @@ fn lower(
                         }
                         continue;
                     }
-                    let buffer = match voice_slots.get(from) {
-                        // Only a consumer inside the scope reads a voice-scope source
-                        // per instance; one outside it reads what the scope's outside
-                        // reads — the voice sum, which is what `slots` holds for it.
-                        Some(per_instance) if in_voice => per_instance.get(instance).copied(),
-                        _ => slots.get(from).copied(),
-                    }
-                    .and_then(|base| ir.routed_output(*from, *outlet, base));
-                    let Some(buffer) = buffer else {
+                    let instance_read = in_voice.then_some(instance);
+                    let Some(buffer) =
+                        output_buffer(ir, &slots, &voice_slots, (*from, *outlet), instance_read)
+                    else {
                         continue;
                     };
                     // `SOUND-INV-014`: a narrower signal reaching a declared wider input is
@@ -1804,12 +1797,10 @@ fn lower(
                             port: outlet,
                             timing: crate::ir::ModulationTiming::CurrentQuantum,
                         } => {
-                            let buffer = match voice_slots.get(&source) {
-                                Some(per_instance) => per_instance.get(instance).copied(),
-                                None => slots.get(&source).copied(),
-                            }
-                            .and_then(|base| ir.routed_output(source, outlet, base));
-                            let Some(buffer) = buffer else {
+                            let output = (source, outlet);
+                            let Some(buffer) =
+                                output_buffer(ir, &slots, &voice_slots, output, Some(instance))
+                            else {
                                 continue;
                             };
                             crate::plan::ModulationStep::new(
@@ -2140,12 +2131,9 @@ fn lower(
         let src_instances =
             usize::try_from(ir.scope_voice_instances(src_scope).get()).unwrap_or(usize::MAX);
         for src_inst in 0..src_instances {
-            let buffer = match voice_slots.get(&source) {
-                Some(per_instance) => per_instance.get(src_inst).copied(),
-                None => slots.get(&source).copied(),
-            }
-            .and_then(|base| ir.routed_output(source, outlet, base));
-            let Some(buffer) = buffer else {
+            let output = (source, outlet);
+            let Some(buffer) = output_buffer(ir, &slots, &voice_slots, output, Some(src_inst))
+            else {
                 fault = fault.or(Some(CompileError::DestinationWithoutSlot { node: source }));
                 continue;
             };
@@ -2167,11 +2155,7 @@ fn lower(
     // Every source has its buffer now, so the lines of the delayed cables can name theirs.
     let mut kept = Vec::new();
     for (line, from, outlet, instance) in lines {
-        let source = match (voice_slots.get(&from), instance) {
-            (Some(per_instance), Some(instance)) => per_instance.get(instance).copied(),
-            _ => slots.get(&from).copied(),
-        }
-        .and_then(|base| ir.routed_output(from, outlet, base));
+        let source = output_buffer(ir, &slots, &voice_slots, (from, outlet), instance);
         let step = state.ops.iter_mut().find_map(|op| match op {
             PlanOp::Node(step) if step.node() == line => Some(step),
             _ => None,
@@ -2200,12 +2184,12 @@ fn lower(
         }
     }
 
-    let state_nodes = node_slots.iter().map(|(id, slot)| (*id, *slot)).collect();
-
-    lasting.extend(ir.nodes().iter().filter_map(|node| {
-        let slot = (!node.scope().is_voice()).then(|| node_slots.get(&node.id()))??;
+    let shared = ir.nodes().iter().filter(|node| !node.scope().is_voice());
+    lasting.extend(shared.filter_map(|node| {
+        let slot = node_slots.get(&node.id())?;
         Some((StateIdentity::Node(node.identity()?), *slot))
     }));
+    let state_nodes = node_slots.into_iter().collect();
 
     Lowered {
         id: plan_id,
@@ -2239,6 +2223,23 @@ fn lower(
         prepass,
         delayed_modulation_voices,
     }
+}
+
+/// The buffer of one output. Only a reader inside the voice scope, which names its
+/// `instance`, reads a voice-scope source per instance; one outside it reads the voice sum,
+/// which is what `slots` holds for it.
+fn output_buffer(
+    ir: &GraphIr,
+    slots: &BTreeMap<NodeId, BufferSlot>,
+    voice_slots: &BTreeMap<NodeId, Vec<BufferSlot>>,
+    (node, port): (NodeId, PortId),
+    instance: Option<usize>,
+) -> Option<BufferSlot> {
+    let first = match (voice_slots.get(&node), instance) {
+        (Some(per_instance), Some(instance)) => per_instance.get(instance),
+        _ => slots.get(&node),
+    };
+    ir.routed_output(node, port, *first?)
 }
 
 /// One cable reaching an input port: its identity and the port it leaves.

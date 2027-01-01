@@ -29,7 +29,7 @@ impl ControlMixers for VoiceKinds {
 pub(super) fn outputs(graph: &GraphDefinition) -> Result<Vec<(NodeId, PortId)>> {
     let stereo = |node: &GraphNode| matches!(node.definition, NodeDefinition::StereoOutput(_));
     if let Some(named) = &graph.output {
-        let node = graph.nodes.iter().find(|node| node.id == named.node);
+        let node = graph.node(named.node);
         if !node.is_some_and(stereo) {
             return node
                 .and_then(|node| authored_outlet(&node.definition, named.port.as_str()))
@@ -366,60 +366,43 @@ fn lower_rows(
         })
         .map(|node| node.id);
     let mut simple = BTreeMap::new();
-    let mut gate = None;
     for node in &nodes {
-        let kind = simple_kind_with_transport(node, Some(&data.transport))?
-            .map(|mut k| {
-                if let IrNodeKind::MultimodeFilter { settings } = &mut k {
-                    settings.velocity_sensitivity = instance
-                        .performance
-                        .velocity_filter_sensitivity
-                        .as_normalized();
-                }
-                if let IrNodeKind::Euclidean { settings } = &mut k {
-                    settings.tempo = clock_tempo(&data.transport)?;
-                }
-                if let IrNodeKind::RandomGates { settings } = &mut k {
-                    settings.tempo = clock_tempo(&data.transport)?;
-                }
-                if let IrNodeKind::TuringMachine { settings } = &mut k {
-                    settings.tempo = clock_tempo(&data.transport)?;
-                }
-                Ok::<_, Fault>(k)
-            })
-            .transpose()?;
-        let kind = match kind {
-            Some(IrNodeKind::Envelope {
+        let mut kind = simple_kind_with_transport(node, Some(&data.transport))?;
+        match &mut kind {
+            Some(IrNodeKind::MultimodeFilter { settings }) => {
+                settings.velocity_sensitivity = instance
+                    .performance
+                    .velocity_filter_sensitivity
+                    .as_normalized();
+            }
+            Some(IrNodeKind::Euclidean { settings }) => {
+                settings.tempo = clock_tempo(&data.transport)?;
+            }
+            Some(IrNodeKind::RandomGates { settings }) => {
+                settings.tempo = clock_tempo(&data.transport)?;
+            }
+            Some(IrNodeKind::TuringMachine { settings }) => {
+                settings.tempo = clock_tempo(&data.transport)?;
+            }
+            &mut Some(IrNodeKind::Envelope {
                 attack,
                 decay,
                 sustain,
                 release,
                 velocity_sensitivity,
                 shaping,
-            }) => {
-                if primary_envelope == Some(node.id) {
-                    gate = Some(node.id);
-                    Some(IrNodeKind::Envelope {
-                        attack,
-                        decay,
-                        sustain,
-                        release,
-                        velocity_sensitivity,
-                        shaping,
-                    })
-                } else {
-                    Some(IrNodeKind::AuxEnvelope {
-                        attack,
-                        decay,
-                        sustain,
-                        release,
-                        velocity_sensitivity,
-                        shaping,
-                    })
-                }
+            }) if primary_envelope != Some(node.id) => {
+                kind = Some(IrNodeKind::AuxEnvelope {
+                    attack,
+                    decay,
+                    sustain,
+                    release,
+                    velocity_sensitivity,
+                    shaping,
+                });
             }
-            other => other,
-        };
+            _ => {}
+        }
         if simple.insert(node.id, kind).is_some() {
             return Err(unsupported(node.id, "duplicate executable identity"));
         }
@@ -461,7 +444,7 @@ fn lower_rows(
             ));
         }
     }
-    let gate = gate
+    let gate = primary_envelope
         .or_else(|| {
             nodes.iter().find_map(|node| {
                 matches!(node.definition, NodeDefinition::Sampler(_)).then_some(node.id)
@@ -488,10 +471,7 @@ fn lower_rows(
     let mut map_index = 0_u32;
     let mut pending_scripts = Vec::new();
     for node in &nodes {
-        let id = CoreNode::new(next);
-        next = next
-            .checked_add(1)
-            .ok_or(Fault::Overflow("execution node address"))?;
+        let id = take_address(&mut next, "execution node address")?;
         if authored.insert(node.id, id).is_some() {
             return Err(unsupported(node.id, "duplicate executable identity"));
         }
@@ -553,43 +533,27 @@ fn lower_rows(
     for sample in bank.samples() {
         builder = builder.sample(sample.clone());
     }
-    // Allocate CoreNode addresses for active hosted Mod Matrix Scripts in deterministic route order.
+    // The modules have their addresses, so a source without one is a Script in a row.
     for route in &routes {
-        let modulation::RouteSource::HostedScript { script_node } = route.source else {
+        let modulation::RouteSource::Signal { node: script, .. } = route.source else {
             continue;
         };
-        if authored.contains_key(&script_node) {
+        if authored.contains_key(&script) {
             continue;
         }
         let script_def = graph
-            .nodes
-            .iter()
-            .find_map(|candidate| match &candidate.definition {
-                NodeDefinition::ModMatrix(matrix) => matrix.slots().iter().find_map(|slot| {
-                    slot.script
-                        .as_ref()
-                        .filter(|child| child.id() == script_node)
-                        .map(|child| child.definition())
-                }),
-                _ => None,
-            })
+            .script(script)
             .ok_or_else(|| unsupported(route.matrix, "modulation script binding"))?;
-        let id = CoreNode::new(next);
-        next = next
-            .checked_add(1)
-            .ok_or(Fault::Overflow("execution node address"))?;
-        if authored.insert(script_node, id).is_some() {
-            return Err(unsupported(script_node, "duplicate executable identity"));
+        let id = take_address(&mut next, "execution node address")?;
+        if authored.insert(script, id).is_some() {
+            return Err(unsupported(script, "duplicate executable identity"));
         }
         let place = scripts::ScriptPlace::MatrixRow;
-        pending_scripts.push((script_node, id, script_def, place));
+        pending_scripts.push((script, id, script_def, place));
     }
     // The amount of a row is a node that every source can move.
     for (matrix, row) in audible.rows {
-        let id = CoreNode::new(next);
-        next = next
-            .checked_add(1)
-            .ok_or(Fault::Overflow("modulation row address"))?;
+        let id = take_address(&mut next, "modulation row address")?;
         let identity = driven::row_identity(ns, matrix, row)?;
         let kind = IrNodeKind::ModulationAmount {
             settings: perty_engine::voice::ModulationAmountSettings {
@@ -636,10 +600,7 @@ fn lower_rows(
     let mut shared = scripts::SharedSources::new();
     for (source, reader) in needed {
         let (role, kind, scope) = source.node(instance_owner, snapshot, reader)?;
-        let id = CoreNode::new(next);
-        next = next
-            .checked_add(1)
-            .ok_or(Fault::Overflow("shared source node address"))?;
+        let id = take_address(&mut next, "shared source node address")?;
         let identity = checked(DerivedNodeIdentity::new(role))?;
         builder = builder.derived_node(id, identity, kind, scope);
         if derived.insert(identity, id).is_some() {
@@ -655,7 +616,7 @@ fn lower_rows(
     };
     let late = order::late_cables(graph, &active);
     let is_stereo = |cable: &GraphEdge| {
-        let source = graph.nodes.iter().find(|node| node.id == cable.from.node);
+        let source = graph.node(cable.from.node);
         source.is_some_and(|source| {
             scripts::is_stereo_output_port(&source.definition, cable.from.port.as_str())
         })
@@ -670,9 +631,7 @@ fn lower_rows(
         .filter(|edge| active.contains(&edge.from.node) && active.contains(&edge.to.node))
     {
         let source = graph
-            .nodes
-            .iter()
-            .find(|node| node.id == edge.from.node)
+            .node(edge.from.node)
             .ok_or_else(|| unsupported(edge.id, "source"))?;
         let outlet = edge.from.port.as_str();
         let side = scripts::output_side(&source.definition, outlet);
@@ -680,10 +639,7 @@ fn lower_rows(
             let node = match sides.get(&(source.id, outlet)) {
                 Some(node) => *node,
                 None => {
-                    let node = CoreNode::new(next);
-                    next = next
-                        .checked_add(1)
-                        .ok_or(Fault::Overflow("script side node address"))?;
+                    let node = take_address(&mut next, "script side node address")?;
                     builder = builder
                         .node(
                             node,
@@ -706,9 +662,7 @@ fn lower_rows(
             (core(source.id)?, outlet)
         };
         let target = graph
-            .nodes
-            .iter()
-            .find(|node| node.id == edge.to.node)
+            .node(edge.to.node)
             .ok_or_else(|| unsupported(edge.id, "target"))?;
         if matches!(source.definition, NodeDefinition::StereoOutput(_)) {
             return Err(unsupported(edge.id, "terminating output source"));
@@ -754,10 +708,7 @@ fn lower_rows(
         let sum = match sums.iter().find(|(other, _)| *other == key) {
             Some((_, sum)) => *sum,
             None => {
-                let sum = CoreNode::new(next);
-                next = next
-                    .checked_add(1)
-                    .ok_or(Fault::Overflow("fan-in sum node address"))?;
+                let sum = take_address(&mut next, "fan-in sum node address")?;
                 let stereo = domain == SignalDomain::Audio && arriving.clone().any(is_stereo);
                 let kind = match domain {
                     SignalDomain::Audio if stereo => IrNodeKind::Mix,
@@ -811,24 +762,15 @@ fn lower_rows(
     let identities;
     (builder, identities) = modulation::emit(builder, &routes, players, &shared, prepass)?;
     let outputs = outputs(graph)?;
-    let is_control = |id| {
-        let node = graph.nodes.iter().find(|node| node.id == id);
-        node.is_some_and(|node| simple.drives_control(node))
-    };
-    if outputs.iter().any(|(node, _)| is_control(*node)) {
+    let mut voice_outputs = outputs.iter().filter_map(|(node, _)| graph.node(*node));
+    if voice_outputs.any(|node| simple.drives_control(node)) {
         return Err(unsupported(graph.id, "control output is not audio"));
     }
     let (mut previous, mut previous_port) = if let [(node, port)] = outputs[..] {
         (core(node)?, port)
     } else {
-        let sum = CoreNode::new(next);
-        let voice = CoreNode::new(
-            next.checked_add(1)
-                .ok_or(Fault::Overflow("voice sum node address"))?,
-        );
-        next = next
-            .checked_add(2)
-            .ok_or(Fault::Overflow("voice sum node address"))?;
+        let sum = take_address(&mut next, "voice sum node address")?;
+        let voice = take_address(&mut next, "voice sum node address")?;
         let role = DerivedNodeRole::InstrumentVoiceSum {
             owner: instance_owner,
         };
@@ -872,23 +814,14 @@ fn lower_rows(
         {
             // Every voice runs into one gate per track. The gate of the note's own track
             // lets it through, so each track has its own mix before the shared effects.
-            let sum = CoreNode::new(next);
-            next = next
-                .checked_add(1)
-                .ok_or(Fault::Overflow("track sum node address"))?;
+            let sum = take_address(&mut next, "track sum node address")?;
             builder = builder.node(sum, IrNodeKind::Mix, ExecutionScope::InstrumentInstance);
             // The order of the sum must not follow the order of the project.
             let mut tracks: Vec<_> = binding.tracks().collect();
             tracks.sort_unstable_by_key(|track| track.id);
             for track in tracks {
-                let gate = CoreNode::new(next);
-                let mix = CoreNode::new(
-                    next.checked_add(1)
-                        .ok_or(Fault::Overflow("track mix node address"))?,
-                );
-                next = next
-                    .checked_add(2)
-                    .ok_or(Fault::Overflow("track mix node address"))?;
+                let gate = take_address(&mut next, "track mix node address")?;
+                let mix = take_address(&mut next, "track mix node address")?;
                 let (identity, kind) = track_mix(ns, track)?;
                 builder = builder
                     .node(
@@ -1024,10 +957,7 @@ fn lower_rows(
             (builder, previous) =
                 master_effects.emit(builder, previous, &mut next, &mut authored)?;
         }
-        let id = CoreNode::new(next);
-        next = next
-            .checked_add(1)
-            .ok_or(Fault::Overflow("derived node address"))?;
+        let id = take_address(&mut next, "derived node address")?;
         let identity = checked(DerivedNodeIdentity::new(role))?;
         builder = builder.derived_node(id, identity, kind, scope).connect(
             (previous, previous_port),

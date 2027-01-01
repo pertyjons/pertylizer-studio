@@ -143,7 +143,7 @@ pub(in super::super) fn is_stereo_output_port(def: &NodeDefinition, port: &str) 
 }
 
 pub(in super::super) fn is_prepass_signal_node(graph: &GraphDefinition, node_id: NodeId) -> bool {
-    let Some(node) = graph.nodes.iter().find(|n| n.id == node_id) else {
+    let Some(node) = graph.node(node_id) else {
         return false;
     };
     let kind_runs_ahead = matches!(

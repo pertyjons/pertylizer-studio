@@ -28,14 +28,6 @@ pub(in super::super) fn emit(
     let mut identities = Vec::new();
     for route in routes {
         let target = core(route.target)?;
-        let signal = |node| core(Place { node, row: None });
-        let mut timing = |node, source, target| {
-            if prepass(node) {
-                current(source, target)
-            } else {
-                ModulationTiming::PreviousQuantum
-            }
-        };
         let row = core(Place {
             node: route.matrix,
             row: Some(route.row),
@@ -44,8 +36,12 @@ pub(in super::super) fn emit(
         let whole = checked(ModulationDepth::new(ModulationUnit::Physical, 1.0))?;
         builder = match route.source {
             RouteSource::Signal { node, port } => {
-                let source = signal(node)?;
-                let timing = timing(node, source, row);
+                let source = core(Place { node, row: None })?;
+                let timing = if prepass(node) {
+                    current(source, row)
+                } else {
+                    ModulationTiming::PreviousQuantum
+                };
                 builder.modulate_with_timing((source, port), value, whole, timing)
             }
             RouteSource::Macro(source) => {
@@ -60,11 +56,6 @@ pub(in super::super) fn emit(
                 parameter,
                 read,
             } => builder.modulate_from_parameter((core(place)?, parameter), read, value, whole),
-            RouteSource::HostedScript { script_node } => {
-                let source = signal(script_node)?;
-                let timing = timing(script_node, source, row);
-                builder.modulate_with_timing((source, PortId::FIRST), value, whole, timing)
-            }
         };
         builder = builder.modulate_with_timing(
             (row, PortId::FIRST),

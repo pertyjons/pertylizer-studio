@@ -91,6 +91,13 @@ fn clock_tempo(
     ))
 }
 
+/// The next free execution address. `what` names it when there is none left.
+fn take_address(next: &mut u32, what: &'static str) -> Result<CoreNode> {
+    let address = CoreNode::new(*next);
+    *next = next.checked_add(1).ok_or(Fault::Overflow(what))?;
+    Ok(address)
+}
+
 /// A clock that follows the song, or none for the bar in a song that changes meter.
 fn transport_clock(
     transport: &perty_project::transport::Transport,

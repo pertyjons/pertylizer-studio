@@ -49,43 +49,29 @@ pub fn resolve_control_mixers<'a, S: ControlMixers, I: Iterator<Item = Option<&'
     incoming: impl Fn(NodeId) -> I,
     state: &mut S,
 ) -> Result<(), S::Error> {
-    let is_mixer = |node: &GraphNode| matches!(node.definition, NodeDefinition::Mixer(_));
-    let mut undecided: Vec<_> = nodes.filter(|node| is_mixer(node)).collect();
-    let mut audio = BTreeSet::new();
-    loop {
-        let before = audio.len();
-        for mixer in &undecided {
-            let carries_audio = |source: Option<&GraphNode>| {
-                source.is_none_or(|source| match is_mixer(source) {
-                    true => audio.contains(&source.id),
-                    false => !is_intrinsic_control_source(&source.definition),
-                })
-            };
-            let mut sources = incoming(mixer.id).peekable();
-            if sources.peek().is_none() || sources.any(carries_audio) {
-                audio.insert(mixer.id);
-            }
-        }
-        if audio.len() == before {
-            break;
-        }
+    let mut mixers: BTreeSet<_> = nodes
+        .filter(|node| matches!(node.definition, NodeDefinition::Mixer(_)))
+        .map(|node| node.id)
+        .collect();
+    let hears_audio = |mixers: &BTreeSet<NodeId>, id| {
+        let is_audio = |source: &GraphNode| {
+            !mixers.contains(&source.id) && !is_intrinsic_control_source(&source.definition)
+        };
+        let mut sources = incoming(id).peekable();
+        sources.peek().is_none() || sources.any(|source| source.is_none_or(is_audio))
+    };
+    while let Some(id) = (mixers.iter().copied()).find(|id| hears_audio(&mixers, *id)) {
+        mixers.remove(&id);
     }
-    undecided.retain(|mixer| !audio.contains(&mixer.id));
-    loop {
-        let before = undecided.len();
-        let mut waiting = Vec::new();
-        for mixer in undecided {
-            if (incoming(mixer.id).flatten()).any(|source| state.drives_control(source)) {
-                state.promote(mixer.id)?;
-            } else {
-                waiting.push(mixer);
-            }
-        }
-        undecided = waiting;
-        if undecided.len() == before {
-            return Ok(());
-        }
+    let hears_control = |state: &S, id| {
+        let mut sources = incoming(id).flatten();
+        sources.any(|source| state.drives_control(source))
+    };
+    while let Some(id) = (mixers.iter().copied()).find(|id| hears_control(state, *id)) {
+        mixers.remove(&id);
+        state.promote(id)?;
     }
+    Ok(())
 }
 
 impl ControlMixers for BTreeSet<NodeId> {

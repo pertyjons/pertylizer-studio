@@ -120,9 +120,7 @@ fn validate_script_binding_targets_in_graph(
             ScriptBindingTarget::Constant(_) => {}
             ScriptBindingTarget::Signal { node, port } => {
                 let target_node = graph
-                    .nodes
-                    .iter()
-                    .find(|n| n.id == *node)
+                    .node(*node)
                     .ok_or(EditError::Missing(EntityIdentity::of(*node)))?;
                 if !is_valid_script_output_port(&target_node.definition, port.as_str(), false) {
                     return Err(EditError::Invalid(
@@ -132,9 +130,7 @@ fn validate_script_binding_targets_in_graph(
             }
             ScriptBindingTarget::AudioSignal { node, port, .. } => {
                 let target_node = graph
-                    .nodes
-                    .iter()
-                    .find(|n| n.id == *node)
+                    .node(*node)
                     .ok_or(EditError::Missing(EntityIdentity::of(*node)))?;
                 if !is_valid_script_output_port(&target_node.definition, port.as_str(), true) {
                     return Err(EditError::Invalid(
@@ -148,9 +144,7 @@ fn validate_script_binding_targets_in_graph(
                 }
                 ScriptParameterAddress::Native { node, parameter } => {
                     let target_node = graph
-                        .nodes
-                        .iter()
-                        .find(|n| n.id == *node)
+                        .node(*node)
                         .ok_or(EditError::Missing(EntityIdentity::of(*node)))?;
                     if matches!(target_node.definition, NodeDefinition::Script(_)) {
                         return Err(EditError::ParameterKind);
