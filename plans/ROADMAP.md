@@ -33,7 +33,7 @@ in existing editors.
 | 5, first version | Sample Map Editor | Assign samples to key and velocity ranges and audition the mapping. |
 | 6, first version | [Analyze](studio-analyze.md) | Inspect a real render in an oscilloscope and spectrum view and compare A/B references. |
 | 7, first version | [Automation](studio/NEXT.md#automation) | Edit an automation curve in Arrangement and hear the result during playback. |
-| 8, first version | Settings | Inspect and change audio device, MIDI and application settings. MIDI input is not connected yet. |
+| 8, first version | Settings | Inspect and change audio device, MIDI and application settings. [MIDI input](studio/midi-plan.md) is planned separately. |
 | 9, first version | Activity Log | Inspect and filter actual events, warnings and errors. |
 
 [Tracker](studio/tracker-plan.md) is built (T1–T9): the shared editor and step entry, loop
