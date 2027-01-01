@@ -7,13 +7,14 @@ impl PatternLoopPlayback {
         self.settings.revision()
     }
 
-    /// Exchanges the settings, or says why the edit needs another program. It is the last
-    /// step that can refuse, so a refused edit leaves the sound alone. Settings that are the
-    /// same are exchanged too, which ends a value that a dial left behind.
-    fn take_settings(&mut self, after: &ProjectSnapshot) -> Option<PatternUpdateReport> {
+    /// Exchanges the settings, or goes on in a new program when the edit needs one. It is the
+    /// last step that can refuse, so a refused edit leaves the sound alone. Settings that are
+    /// the same are exchanged too, which ends a value that a dial left behind.
+    fn take_sound(&mut self, after: &ProjectSnapshot) -> Result<(), JobError> {
         let prepared = self.settings.prepare_graph(after);
-        let taken = prepared.and_then(|next| self.settings.play(&mut self.stream, next));
-        Some(self.needs_program(taken.err()?.to_string()))
+        prepared
+            .and_then(|next| self.settings.play(&mut self.stream, next))
+            .or_else(|_| self.rebuild(after))
     }
 
     fn needs_program(&self, reason: String) -> PatternUpdateReport {
@@ -27,7 +28,8 @@ impl PatternLoopPlayback {
     /// Apply a project snapshot change mid-pass without resetting the clock when eligible.
     ///
     /// The settings of the instrument and the master are exchanged under the notes that
-    /// sound. A dial that is held must be sent again after that.
+    /// sound. An edit of modules or cables makes a new program, which starts the held notes
+    /// again. A dial that is held must be sent again after either.
     ///
     /// Verifies that `before` matches the active revision held by this player.
     /// Transactional on error: all fallible work precedes schedule installation, and any
@@ -44,9 +46,7 @@ impl PatternLoopPlayback {
         }
         match classify_pattern_update(before, after, self.pattern, self.instrument) {
             PatternUpdateClassification::EditorOnly => {
-                if let Some(refused) = self.take_settings(after) {
-                    return Ok(refused);
-                }
+                self.take_sound(after)?;
                 self.snapshot = after.clone();
                 Ok(PatternUpdateReport {
                     outcome: PatternUpdateOutcome::EditorOnlyNoOp,
@@ -65,9 +65,7 @@ impl PatternLoopPlayback {
                 let schedule = self.build_schedule(after, producer.pass, &self.overlays)?;
                 let deadlines =
                     self.compute_added_note_deadlines(producer.pass, &schedule.intervals, false)?;
-                if let Some(refused) = self.take_settings(after) {
-                    return Ok(refused);
-                }
+                self.take_sound(after)?;
                 self.snapshot = after.clone();
                 self.pass_varying = pattern_is_pass_varying(after, self.pattern);
                 self.prepared_pass = producer.pass;
@@ -160,9 +158,7 @@ impl PatternLoopPlayback {
                     producer.pass,
                     &candidate_overlays,
                 )?;
-                if let Some(refused) = self.take_settings(after) {
-                    return Ok(refused);
-                }
+                self.take_sound(after)?;
                 self.snapshot = after.clone();
                 self.overlays = candidate_overlays;
                 self.prepared_pass = producer.pass;
@@ -184,9 +180,7 @@ impl PatternLoopPlayback {
                 let schedule = self.build_schedule(after, producer.pass, &candidate_overlays)?;
                 let deadlines =
                     self.compute_added_note_deadlines(producer.pass, &schedule.intervals, true)?;
-                if let Some(refused) = self.take_settings(after) {
-                    return Ok(refused);
-                }
+                self.take_sound(after)?;
                 self.snapshot = after.clone();
                 self.pass_varying = pattern_is_pass_varying(after, self.pattern);
                 self.prepared_pass = producer.pass;

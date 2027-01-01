@@ -137,6 +137,8 @@ impl Audition {
         Ok(Self {
             stream,
             settings,
+            handover: None,
+            instrument,
             host,
             observation,
             samplers,
@@ -157,7 +159,8 @@ impl Audition {
             release: None,
             held: false,
             channel: MidiChannel::CH1,
-            chord: Vec::new(),
+            velocity: MidiVelocityByte::MAX,
+            chord: BTreeMap::new(),
             waiting: VecDeque::new(),
             extras: Vec::new(),
             chorded: false,

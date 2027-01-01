@@ -332,6 +332,13 @@ impl LiveInputStream {
         Ok(())
     }
 
+    /// Gives this stream, which has not played yet, the states of `old` that go on: those
+    /// outside the voices that both plans have.
+    pub fn take_over(&mut self, old: &Self) {
+        let pairs = crate::settings::lasting_states(old.shared_plan(), self.shared_plan());
+        self.renderer.inherit_states(&old.renderer, &pairs);
+    }
+
     /// Queue a MIDI 1 event, stamped as an arrival, with optional per-note articulation (`legato`,
     /// explicit `glide`, and `vibrato`). Resolves articulation coefficients off-thread
     /// against the target note slot's tuning and sample rate before admitting the cell.

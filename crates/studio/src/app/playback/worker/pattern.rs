@@ -24,12 +24,14 @@ pub(super) fn pattern(
     };
     let mut metronome = Metronome::new(plan.clock())?;
     let mut cursor = Cursor::new(snapshot);
-    let prepared = Event::Prepared(
-        rate,
-        plan.live_targets().cloned().collect(),
-        plan.parameter_warning().map(str::to_owned),
-    );
-    if !send(ui, report(prepared)) {
+    let prepared = |plan: &PatternLoopPlayback| {
+        report(Event::Prepared(
+            rate,
+            plan.live_targets().cloned().collect(),
+            plan.parameter_warning().map(str::to_owned),
+        ))
+    };
+    if !send(ui, prepared(&plan)) {
         return plan.interrupt();
     }
     let mut buffer = [0.; super::super::device::BLOCK * 2];
@@ -45,7 +47,14 @@ pub(super) fn pattern(
     let mut run = || -> Result<(), JobError> {
         while !press.stopped() && !ui.is_closed() {
             let dials = press.controls.take()?;
+            let program = plan.plan().id();
             cursor.follow(sequence, &mut plan)?;
+            if plan.plan().id() != program {
+                observation = analysis.transport(&mut plan, rate, "Pattern");
+                if !send(ui, prepared(&plan)) {
+                    break;
+                }
+            }
             let sounding = plan.settings_revision();
             live_edit::Lane::submit(
                 dials,

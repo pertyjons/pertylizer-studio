@@ -4,6 +4,7 @@ pub use error::{JobError, JobStage};
 mod grid_refusal;
 pub(super) use grid_refusal::compilation as explain;
 mod expression;
+mod handover;
 mod options;
 mod velocity;
 pub use expression::MidiExpression;

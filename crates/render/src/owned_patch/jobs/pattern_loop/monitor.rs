@@ -24,7 +24,8 @@ impl PatternLoopPlayback {
         let bytes = note_on(channel.unwrap_or(MidiChannel::CH1), mapped, vel_byte);
         match self.try_queue_monitor(at, channel, bytes, mapped) {
             Ok(QueueOutcome::Queued(_)) => {
-                *self.active_monitor.entry((channel, mapped)).or_insert(0) += 1;
+                let held = self.active_monitor.entry((channel, mapped)).or_default();
+                held.push(vel_byte);
                 MonitorDispatchOutcome::Queued
             }
             Ok(QueueOutcome::Capacity) => {
@@ -63,9 +64,9 @@ impl PatternLoopPlayback {
                 ));
             }
         };
-        if let Some(count) = self.active_monitor.get_mut(&held) {
-            *count = count.saturating_sub(1);
-            if *count == 0 {
+        if let Some(pressed) = self.active_monitor.get_mut(&held) {
+            pressed.pop();
+            if pressed.is_empty() {
                 self.active_monitor.remove(&held);
             }
         }
@@ -143,10 +144,9 @@ impl PatternLoopPlayback {
 
     pub(super) fn queue_all_monitored_releases(&mut self, at: SampleTime) -> Result<(), JobError> {
         let active = std::mem::take(&mut self.active_monitor);
-        for (key, count) in active {
-            for _ in 0..count {
-                self.pending_monitor_releases.push(key);
-            }
+        for (key, pressed) in active {
+            let releases = pressed.iter().map(|_| key);
+            self.pending_monitor_releases.extend(releases);
         }
         self.flush_pending_releases(at)
     }

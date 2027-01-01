@@ -392,10 +392,6 @@ a format change and needs approval.
   (such as `sampler/direction = PingPong`).
 - **Optional dial work.** Other open-ended times (envelope and MSEG times,
   glide, delay) could join `PROGRESSIVE`.
-- **Structural live reload.** The arrangement plays on through every edit: settings
-  are exchanged in the running plan, and topology, module, cable and note edits fade in
-  a new plan. Effects and Mod Grids go on through it, and voices restart. A held key or a
-  loop still stops for one.
 - **Render budgets.** [Settings → Audio](settings-plan.md) controls Linux
   output device, sample rate and period. Exposing Core V2
   admission budgets (such as voice and `max_observation_taps` limits) remains

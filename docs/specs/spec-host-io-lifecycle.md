@@ -78,6 +78,12 @@ mixer meters get new readers when the fade is over; during the fade only the mas
 plan and one live producer, and keeps track of held keys and the pedal. A newer parameter value
 replaces one that still waits. Stop and panic always have room.
 
+A preview or a pattern loop takes new settings in the running plan, as a song does. For an edit of
+modules or cables it gets a new stream. The old one fades out over `Q` frames, effects keep their
+state by the same rule as in a song, and the loop goes on from the same place. Held keys and notes
+start again there. Sustain, bend and controllers of a keyboard start from rest until they
+move again. A patch that cannot play leaves the old stream playing, with the reason shown.
+
 - **IO-INV-007** — On Linux a user can connect one ALSA Sequencer input.
   Each connection owns its event and failure mailboxes. Loss ends its held
   notes and requires an explicit reconnect. Healthy output and a playing

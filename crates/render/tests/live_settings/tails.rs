@@ -1,8 +1,23 @@
 //! What goes on through an edit that needs a new plan.
-use super::{exchange::render, *};
-use perty_core::units::DeviceSampleRate;
-use perty_project::{document::ProjectCandidate, graph::NodeDefinition, identity::NodeId};
-use perty_render::owned_patch::jobs::{ArrangementPlayback, ReplaceAttempt};
+use super::{
+    exchange::render,
+    fields::{self, editable},
+    *,
+};
+use perty_core::{
+    midi::{MidiChannel, MidiNote},
+    units::DeviceSampleRate,
+};
+use perty_project::{
+    authoring::operations::{AtomicEdit, GraphConnection, GraphEdit, ProjectOperation},
+    document::ProjectCandidate,
+    graph::NodeDefinition,
+    identity::NodeId,
+};
+use perty_render::owned_patch::jobs::{
+    ArrangementPlayback, MidiVelocityByte, ReplaceAttempt,
+    audition::{Audition, LiveControls},
+};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -32,6 +47,13 @@ fn song(effect: NodeDefinition) -> Result<ProjectCandidate, Box<dyn std::error::
     Ok(song)
 }
 
+fn delay() -> Result<NodeDefinition, serde_json::Error> {
+    serde_json::from_value(json!({ "delay": {
+        "mode": "Mono", "time_left": 0.5, "time_right": 0.5, "feedback": 0.8, "mix": 0.5,
+        "high_cut_position": 0.4, "tempo_sync": false, "sync_division": 1.0
+    }}))
+}
+
 /// Takes the filter out of the voice.
 fn without_filter(mut song: ProjectCandidate) -> ProjectCandidate {
     let edges = &mut song.instruments[0].patch.graph.edges;
@@ -42,10 +64,7 @@ fn without_filter(mut song: ProjectCandidate) -> ProjectCandidate {
 
 #[test]
 fn the_echoes_of_a_song_go_on_through_a_cable_edit_and_those_of_another_effect_do_not() -> Test {
-    let delay: NodeDefinition = serde_json::from_value(json!({ "delay": {
-        "mode": "Mono", "time_left": 0.5, "time_right": 0.5, "feedback": 0.8, "mix": 0.5,
-        "high_cut_position": 0.4, "tempo_sync": false, "sync_division": 1.0
-    }}))?;
+    let delay = delay()?;
     let reverb: NodeDefinition = serde_json::from_value(json!({ "reverb": {
         "room_size": 0.5, "pre_delay": 0.0, "damping": 0.5, "width": 1.0, "mix": 0.3,
         "decay": 0.5, "diffusion": 0.5, "low_cut": 80.0
@@ -82,5 +101,58 @@ fn the_echoes_of_a_song_go_on_through_a_cable_edit_and_those_of_another_effect_d
             .iter()
             .all(|sample| *sample == 0.0)
     );
+    Ok(())
+}
+
+/// The keys start again in the new program, and can be let go there.
+#[test]
+fn a_held_chord_goes_on_through_a_cable_edit() -> Test {
+    let mut service = editable(song(delay()?)?, Default::default())?;
+    let before = service.snapshot();
+    let data = before.document().data();
+    let (instrument, graph) = (data.instruments[0].id, &data.instruments[0].patch.graph);
+    let _edited = service.execute(
+        before.revision().expected(),
+        AtomicEdit::new(vec![
+            ProjectOperation::Graph(GraphEdit::Disconnect {
+                graph: graph.id,
+                edge: graph.edges[3].id,
+            }),
+            ProjectOperation::Graph(GraphEdit::Connect(GraphConnection {
+                graph: graph.id,
+                from: graph.edges[2].from.clone(),
+                to: graph.edges[3].to.clone(),
+            })),
+        ]),
+    )?;
+    let after = service.snapshot();
+
+    let (first, second) = (MidiNote::new(57)?, MidiNote::new(64)?);
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut keys = Audition::prepare(&before, instrument, first, rate, LiveControls::On)?;
+    keys.press()?;
+    keys.add_key(MidiChannel::CH1, second, MidiVelocityByte::MAX)?;
+    let play = |keys: &mut Audition, blocks: usize| -> Result<Vec<f32>, JobError> {
+        let mut pcm = vec![0.0; blocks * 512];
+        for block in pcm.chunks_mut(512) {
+            keys.render(block)?;
+        }
+        Ok(pcm)
+    };
+    let mut pcm = play(&mut keys, 40)?;
+    keys.change_settings(&after)?;
+    assert_eq!(keys.settings_revision(), after.revision());
+    pcm.extend(play(&mut keys, 20)?);
+    // Without the filter the sound is brighter.
+    let edge = fields::step(&pcm[39 * 512..41 * 512]);
+    assert!(edge < fields::step(&pcm[50 * 512..]), "{edge}");
+    assert!(pcm[59 * 512..].iter().any(|sample| sample.abs() > 0.05));
+
+    keys.drop_key(MidiChannel::CH1, second)?;
+    assert!(!keys.released());
+    keys.release()?;
+    let echoes = play(&mut keys, 200)?;
+    assert!(keys.released());
+    assert!(echoes[199 * 512..].iter().any(|sample| sample.abs() > 0.01));
     Ok(())
 }

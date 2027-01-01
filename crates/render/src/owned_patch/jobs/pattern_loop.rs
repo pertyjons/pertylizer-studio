@@ -17,6 +17,7 @@ mod parameters;
 mod position;
 mod prepare;
 mod queue;
+mod rebuild;
 mod recording;
 mod render;
 mod report;
@@ -49,6 +50,7 @@ use super::{
     JobError, JobStage, MidiExpression, MidiVelocityByte,
     expression::{note_off, note_on},
     grid_refusal,
+    handover::Handover,
     live_parameters::{Dial, LiveParameterTable, LiveParameterTarget, ParameterValue},
     loop_record::{
         ActiveLoopRecorder, CaptureEventDisposition, CaptureSourceEvent, CaptureSourceInitialState,
@@ -170,7 +172,9 @@ pub struct PatternLoopPlayback {
     /// events of earlier frames are before it.
     next_frame_at: SampleTime,
     sounding_seq: Vec<SoundingSeqNote>,
-    active_monitor: BTreeMap<MonitoredKey, usize>,
+    /// How hard each held key was pressed, once for each press.
+    active_monitor: BTreeMap<MonitoredKey, Vec<MidiVelocityByte>>,
+    handover: Option<Handover>,
     playing: bool,
     faulted: bool,
 }
@@ -229,7 +233,7 @@ impl PatternLoopPlayback {
     }
 
     pub fn active_monitored_notes(&self) -> usize {
-        self.active_monitor.values().sum()
+        self.active_monitor.values().map(Vec::len).sum()
     }
 
     /// Arm lock-free cross-thread telemetry streaming over this session's declared taps.

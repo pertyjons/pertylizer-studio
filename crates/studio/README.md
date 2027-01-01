@@ -842,14 +842,15 @@ already in the song.
 Loop plays note expression, ornaments, automatic lengths and Note Grids as the
 arrangement does. It needs a pattern without automation or node slots.
 A note with an automatic length lasts to the end of the loop.
-If a change cannot be played, the loop goes on with the notes from before it, and
+If a change cannot be played, the loop goes on as before it, and
 the status bar tells why. Velocity zero is silent. Notes may overlap at one
 pitch. A note that lasts past the end of the pattern is cut there. An empty
 pattern loops in silence, unless its Note Grid makes notes of its own.
 The worker preserves gate timing across repeated keys and reports short
 retrigger gaps. Changing pattern length requires restarting playback. Stop the loop before starting another preview. Replacing
-the project or changing modules, cables or the tempo stops the loop. Settings of the
-instrument and the master change while it plays.
+the project or changing the tempo stops the loop. Settings of the instrument and the
+master change while it plays. A change of modules or cables starts the sounding notes
+again, in a loop and for a held key.
 Patterns are reusable project objects. Edits affect all placements of that
 pattern. New bar creates an unplaced pattern.
 
