@@ -1,4 +1,13 @@
 use super::*;
+use pert_ui::{KeyAction, KeyCode, Point, PointerButton, PointerKind, Viewport, testing::Driver};
+
+fn test_player(ui: &Runtime) -> timeline::Player {
+    timeline::Player {
+        controller: std::rc::Weak::new(),
+        notice: ui.signal(Message::info("Ready")),
+    }
+}
+
 #[test]
 fn tone_and_antiphase_inspection() -> Result<(), Error> {
     let clip = Arc::new(Clip {
@@ -76,15 +85,7 @@ fn every_tab_shows_bars_a_note_off_and_a_reference() -> Result<(), Error> {
     details.release = Some(1.5);
     let ui = crate::test_runtime();
     for key in ["time", "spectrum", "spectrogram", "stereo"] {
-        let _tab = details.tab(
-            &ui,
-            key,
-            &tabs::SharedTime::default(),
-            &timeline::Player {
-                controller: std::rc::Weak::new(),
-                notice: ui.signal(Message::info("Ready")),
-            },
-        )?;
+        let _tab = details.tab(&ui, key, &tabs::SharedTime::default(), &test_player(&ui))?;
     }
     Ok(())
 }
@@ -125,7 +126,7 @@ fn preview_subtracts_the_selected_frames_before_resampling_and_loops_only_them()
     let delta = excerpt(Delta, true)?;
     let expected = [[0.; 2], [0.5, 0.25]].repeat(3);
     assert_eq!(delta.playback(rate).take(6).collect::<Vec<_>>(), expected);
-    assert!(audio.reading(16_000, true).contains("+0.500000"));
+    assert!(audio.cursor_label(16_000, true).contains("+0.500000"));
     let silent = passage([0.5; 2], Some(Arc::new(passage([0.5; 2], None))));
     let null = silent
         .inspect()?
@@ -157,7 +158,6 @@ fn partial_reference_has_no_difference_wave_or_preview() -> Result<(), Error> {
 
 #[test]
 fn time_tools_select_zoom_pan_and_find_faults_in_capture_coordinates() -> Result<(), Error> {
-    use pert_ui::{KeyAction, KeyCode, Point, PointerKind, Viewport, testing::Driver};
     use timeline::Fault;
     let b = passage([1., 0.], Some(Arc::new(passage([0.5; 2], None))));
     let details = b.inspect()?;
@@ -179,10 +179,7 @@ fn time_tools_select_zoom_pan_and_find_faults_in_capture_coordinates() -> Result
     );
     let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(1100., 640., 1.)?)?;
-    let player = timeline::Player {
-        controller: std::rc::Weak::new(),
-        notice: ui.signal(Message::info("Ready")),
-    };
+    let player = test_player(&ui);
     let shared = tabs::SharedTime::default();
     let tab = details.tab(&ui, "time", &shared, &player)?;
     let root = ui.mount_tree(tab)?;
@@ -241,17 +238,11 @@ fn time_tools_select_zoom_pan_and_find_faults_in_capture_coordinates() -> Result
 
 #[test]
 fn overview_ruler_and_handles_share_the_inspected_interval() -> Result<(), Error> {
-    use pert_ui::{
-        KeyAction, KeyCode, Point, PointerButton, PointerKind, Viewport, testing::Driver,
-    };
     let details = passage([1., 0.], None).inspect()?;
     let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(1024., 640., 1.)?)?;
     let shared = tabs::SharedTime::default();
-    let player = timeline::Player {
-        controller: std::rc::Weak::new(),
-        notice: ui.signal(Message::info("Ready")),
-    };
+    let player = test_player(&ui);
     for (tab, key) in [("time", "interval-wave"), ("spectrogram", "waterfall")] {
         let view = details.tab(&ui, tab, &shared, &player)?;
         let root = ui.mount_tree(view)?;

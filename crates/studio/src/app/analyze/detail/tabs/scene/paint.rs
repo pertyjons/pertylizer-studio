@@ -86,19 +86,7 @@ impl Scene {
             p.fill_line(Rect::new(x(t), body, 1., height)?, p.color(OnSurface));
             if self.waveform.is_some() {
                 let at = audio.frame(t);
-                let mut text = audio.reading(at, self.delta);
-                if !self.delta {
-                    let i = audio.faults.partition_point(|&(frame, _)| frame < at);
-                    for &(_, kind) in audio.faults[i..]
-                        .iter()
-                        .take_while(|&&(frame, _)| frame == at)
-                    {
-                        text.push_str(match kind {
-                            Fault::Jump => " · Jump",
-                            Fault::Clip => " · Clipping",
-                        });
-                    }
-                }
+                let text = audio.cursor_label(at, self.delta);
                 let label = p.text(&text, Some(width), pert_ui::TextStyle::Caption)?;
                 p.fill_rect(
                     Rect::new(8., top + 1., width, 24.)?,

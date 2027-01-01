@@ -17,6 +17,30 @@ pub(super) struct Audio {
     delta_overview: Option<Vec<WaveformBucket>>,
 }
 
+impl Selection {
+    fn faults(&self, samples: &[[f32; 2]], readings: &readings::Readings) -> Vec<(usize, Fault)> {
+        let mut faults = Vec::new();
+        if self.clip.control() {
+            return faults;
+        }
+        let threshold = LevelMeterConfig::default_for(self.clip.rate).clip_threshold;
+        let mut clipped = false;
+        for (index, pair) in samples.iter().enumerate() {
+            let next = pair.iter().any(|x| x.abs() >= threshold);
+            if next && !clipped {
+                faults.push((self.bounds.start + index, Fault::Clip));
+            }
+            clipped = next;
+        }
+        for t in &readings.jumps {
+            let index = (t * self.clip.rate.as_f64()).round() as usize;
+            faults.push((self.bounds.start + index, Fault::Jump));
+        }
+        faults.sort_unstable_by_key(|item| item.0);
+        faults
+    }
+}
+
 impl Audio {
     pub(super) fn new(
         selection: &Selection,
@@ -25,23 +49,7 @@ impl Audio {
         resolution: WaveformBucketCount,
     ) -> Result<Self, Error> {
         let samples = selection.samples()?;
-        let mut faults = Vec::new();
-        if !selection.clip.control() {
-            let threshold = LevelMeterConfig::default_for(selection.clip.rate).clip_threshold;
-            let mut clipped = false;
-            for (index, pair) in samples.iter().enumerate() {
-                let next = pair.iter().any(|x| x.abs() >= threshold);
-                if next && !clipped {
-                    faults.push((selection.bounds.start + index, Fault::Clip));
-                }
-                clipped = next;
-            }
-            for t in &readings.jumps {
-                let index = (t * selection.clip.rate.as_f64()).round() as usize;
-                faults.push((selection.bounds.start + index, Fault::Jump));
-            }
-            faults.sort_unstable_by_key(|item| item.0);
-        }
+        let faults = selection.faults(samples, readings);
         let delta = if let Some(a) = selection.against.as_deref()
             && selection.bounds == a.bounds
             && selection.aligned(a)
@@ -93,7 +101,7 @@ impl Audio {
             .clamp(bounds.start, bounds.end - 1)
     }
 
-    pub(super) fn reading(&self, at: usize, delta: bool) -> String {
+    pub(super) fn cursor_label(&self, at: usize, delta: bool) -> String {
         let s = &self.selection;
         let mut pair = s.clip.samples[at];
         if delta && let Some(a) = &s.against {
@@ -101,11 +109,24 @@ impl Audio {
         }
         let value = s.channel.value(pair);
         let source = if delta { "B − A" } else { "B" };
-        format!(
+        let mut text = format!(
             "{source} · {:.6} s · frame {at} · {:?} {value:+.6}",
             self.seconds(at),
             s.channel
-        )
+        );
+        if !delta {
+            let i = self.faults.partition_point(|&(frame, _)| frame < at);
+            for &(_, kind) in self.faults[i..]
+                .iter()
+                .take_while(|&&(frame, _)| frame == at)
+            {
+                text.push_str(match kind {
+                    Fault::Jump => " · Jump",
+                    Fault::Clip => " · Clipping",
+                });
+            }
+        }
+        text
     }
 
     pub(super) fn excerpt(
@@ -122,23 +143,17 @@ impl Audio {
         {
             return None;
         }
-        let reference = || {
-            self.delta
-                .as_ref()
-                .and(s.against.as_ref())
-                .map(|a| a.clip.clone())
+        let reference = self.delta.as_ref().and(s.against.as_ref());
+        let (clip, subtract) = match source {
+            Listen::A => (reference?.clip.clone(), None),
+            Listen::B => (s.clip.clone(), None),
+            Listen::Delta => (s.clip.clone(), Some(reference?.clip.clone())),
         };
         Some(Excerpt {
             bounds,
             repeat,
-            clip: match source {
-                Listen::A => reference()?,
-                _ => s.clip.clone(),
-            },
-            subtract: match source {
-                Listen::Delta => Some(reference()?),
-                _ => None,
-            },
+            clip,
+            subtract,
         })
     }
 }
@@ -170,6 +185,19 @@ impl Timeline {
         }
     }
 
+    pub(super) fn range_label(&self) -> Result<ReadSignal<String>, RuntimeError> {
+        let audio = self.audio.clone();
+        self.range.read_only().map(move |range| match range {
+            None => "Drag to select".to_owned(),
+            Some(r) => format!(
+                "Frames {}–{} · {:.3} ms",
+                r.start,
+                r.end - 1,
+                1000. * audio.seconds(r.len())
+            ),
+        })
+    }
+
     fn jump(&self, forward: bool) -> Result<(), RuntimeError> {
         let audio = &self.audio;
         let faults = &audio.faults;
@@ -194,15 +222,38 @@ impl Timeline {
         Ok(())
     }
 
+    fn play(&self, player: &Player, source: Listen, label: &str) -> Result<(), RuntimeError> {
+        let range = self
+            .range
+            .get()?
+            .unwrap_or_else(|| self.audio.selection.bounds.clone());
+        let Some(clip) = self.audio.excerpt(range, source, self.repeat.get()?) else {
+            return player.notice.set("No matching audio interval".into());
+        };
+        let Some(controller) = player.controller.upgrade() else {
+            return Ok(());
+        };
+        if !controller.audio().get()? {
+            return player.notice.set("Enable audio output".into());
+        }
+        player.notice.set(if controller.capture(clip)? {
+            Message::info(format!("{label} · selected interval"))
+        } else {
+            Message::error(format!(
+                "Preview unavailable · {}",
+                controller.status().get()?
+            ))
+        })
+    }
+
     pub(super) fn tools(
         &self,
         ui: &impl pert_ui::StateOwner,
         player: &Player,
     ) -> Result<Element, RuntimeError> {
-        let mut tools = toolbar::Tools::default();
         let link = self.link.clone();
         let range = self.range.clone();
-        tools = tools.essential([toolbar::explained(
+        let mut tools = toolbar::Tools::default().essential([toolbar::explained(
             "time-reset",
             Button::new("Reset", move |_| {
                 link.set_window(link.limits())?;
@@ -278,30 +329,7 @@ impl Timeline {
                 let player = player.clone();
                 items.push(toolbar::explained(
                     key,
-                    Button::new(label, move |_| {
-                        let range = timeline
-                            .range
-                            .get()?
-                            .unwrap_or_else(|| timeline.audio.selection.bounds.clone());
-                        let Some(clip) =
-                            timeline
-                                .audio
-                                .excerpt(range, source, timeline.repeat.get()?)
-                        else {
-                            return player.notice.set("No matching audio interval".into());
-                        };
-                        let Some(p) = player.controller.upgrade() else {
-                            return Ok(());
-                        };
-                        if !p.audio().get()? {
-                            return player.notice.set("Enable audio output".into());
-                        }
-                        player.notice.set(if p.capture(clip)? {
-                            Message::info(format!("{label} · selected interval"))
-                        } else {
-                            Message::error(format!("Preview unavailable · {}", p.status().get()?))
-                        })
-                    }),
+                    Button::new(label, move |_| timeline.play(&player, source, label)),
                     format!("{label} over the selection or the whole interval"),
                 ));
             }

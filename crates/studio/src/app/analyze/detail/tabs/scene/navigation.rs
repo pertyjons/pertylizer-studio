@@ -1,6 +1,6 @@
 use super::*;
 
-pub(in crate::app::analyze::detail::tabs) struct Drag {
+pub(super) struct Drag {
     window: PlotAxis,
     range: Option<Range<usize>>,
     cursor: Option<f64>,
@@ -19,6 +19,21 @@ enum Gesture {
         pressed: usize,
         resize: bool,
     },
+}
+
+impl Gesture {
+    fn overview(limits: PlotAxis, window: PlotAxis, x: f64) -> Self {
+        let (lo, hi) = limits.bounds();
+        let (a, b) = window.bounds();
+        let offset = lo + x * (hi - lo) - a;
+        // Outside the frame a click grabs its center.
+        let grab = if (0. ..=b - a).contains(&offset) {
+            offset
+        } else {
+            (b - a) / 2.
+        };
+        Self::Overview(grab)
+    }
 }
 
 impl Timeline {
@@ -47,17 +62,15 @@ impl Scene {
         let time = self.time.as_ref()?;
         let range = self.range.as_ref()?;
         let (a, b) = self.interval;
-        [(range.start, range.end - 1), (range.end, range.start)]
+        // A handle sits on a boundary but drags the adjacent included frame.
+        let first = range.start;
+        let last = range.end - 1;
+        [(range.start, last, first), (range.end, first, last)]
             .into_iter()
-            .filter_map(|(boundary, anchor)| {
+            .filter_map(|(boundary, anchor, edge)| {
                 let t = time.audio.seconds(boundary);
                 let x = 8. + (size.width() - 16.) * ((t - a) / (b - a)) as f32;
                 let distance = (x - at.x()).abs();
-                let edge = if boundary == range.end {
-                    boundary - 1
-                } else {
-                    boundary
-                };
                 ((a..=b).contains(&t) && distance <= 8.).then_some((distance, (anchor, edge)))
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
@@ -73,7 +86,7 @@ impl Scene {
                 _ => CursorIcon::Grabbing,
             });
         }
-        if at.y() < map_height(size.height()) || at.y() >= size.height() - 22. {
+        if at.y() < self.map_height(size.height()) || at.y() >= size.height() - 22. {
             return Some(CursorIcon::Move);
         }
         self.edge(at, size).map(|_| CursorIcon::ResizeHorizontal)
@@ -135,42 +148,35 @@ impl Scene {
             return Ok(false);
         };
         let width = f64::from(size.width() - 16.);
-        let x = f64::from(pos.x() - 8.) / width;
         let at = time.audio.frame(t);
-        let map = pos.y() < map_height(size.height());
+        let top = self.map_height(size.height());
+        let map = pos.y() < top;
         let ruler = pos.y() >= size.height() - 22.;
+        let x = f64::from(pos.x() - 8.) / width;
         if self.drag.is_none() {
             let window = time.link.window().get()?;
             match event.kind() {
+                PointerKind::Scroll(delta) if cx.modifiers().primary() => {
+                    let zoom = (-f64::from(delta.y()) / 200.).clamp(-24., 24.).exp2();
+                    time.navigate(window, x, 0., zoom)?;
+                }
                 PointerKind::Scroll(delta) => {
-                    let (pan, zoom) = if cx.modifiers().primary() {
-                        (0., (-f64::from(delta.y()) / 200.).clamp(-24., 24.).exp2())
+                    let amount = if delta.x().abs() > delta.y().abs() {
+                        delta.x()
                     } else {
-                        let amount = if delta.x().abs() > delta.y().abs() {
-                            delta.x()
-                        } else {
-                            delta.y()
-                        };
-                        (f64::from(amount) / width, 1.)
+                        delta.y()
                     };
-                    time.navigate(window, x, pan, zoom)?;
+                    time.navigate(window, x, f64::from(amount) / width, 1.)?;
                 }
                 PointerKind::Pinch(amount) => time.navigate(window, x, 0., amount.get().into())?,
                 PointerKind::Press(button) => {
                     let gesture = match button {
                         PointerButton::Middle => Gesture::Pan,
                         PointerButton::Primary if map => {
-                            let (lo, hi) = time.link.limits().bounds();
-                            let (a, b) = window.bounds();
-                            let offset = lo + x * (hi - lo) - a;
-                            Gesture::Overview(if (0. ..=b - a).contains(&offset) {
-                                offset
-                            } else {
-                                (b - a) / 2.
-                            })
+                            Gesture::overview(time.link.limits(), window, x)
                         }
                         PointerButton::Primary if ruler => Gesture::Ruler,
-                        PointerButton::Primary if pos.y() >= map_height(size.height()) + 26. => {
+                        PointerButton::Primary if pos.y() >= top + 26. => {
                             let edge = self.edge(pos, size);
                             let (anchor, edge_at) = edge.unwrap_or((at, at));
                             Gesture::Select {
@@ -200,61 +206,62 @@ impl Scene {
                 _ => return Ok(map || ruler),
             }
         }
-        if let Some(drag) = &self.drag {
-            let release = event.kind() == PointerKind::Release(drag.button);
-            if !release
-                && (event.is_refresh()
-                    || !matches!(event.kind(), PointerKind::Move | PointerKind::Press(_)))
-            {
-                return Ok(true);
+        let Some(drag) = &self.drag else {
+            return Ok(true);
+        };
+        let release = event.kind() == PointerKind::Release(drag.button);
+        if !release
+            && (event.is_refresh()
+                || !matches!(event.kind(), PointerKind::Move | PointerKind::Press(_)))
+        {
+            return Ok(true);
+        }
+        let anchor = f64::from(drag.press.x() - 8.) / width;
+        match drag.gesture {
+            Gesture::Overview(grab) => {
+                let (lo, hi) = time.link.limits().bounds();
+                let (a, b) = drag.window.bounds();
+                let left = (lo + x * (hi - lo) - grab).clamp(lo, (hi - (b - a)).max(lo));
+                time.link
+                    .set_window(PlotAxis::linear(left, (left + (b - a)).min(hi))?)?;
             }
-            let anchor = f64::from(drag.press.x() - 8.) / width;
-            match drag.gesture {
-                Gesture::Overview(grab) => {
-                    let (lo, hi) = time.link.limits().bounds();
-                    let (a, b) = drag.window.bounds();
-                    let left = (lo + x * (hi - lo) - grab).clamp(lo, (hi - (b - a)).max(lo));
-                    time.link
-                        .set_window(PlotAxis::linear(left, (left + (b - a)).min(hi))?)?;
-                }
-                Gesture::Ruler | Gesture::Pan => {
-                    let zoom = if matches!(drag.gesture, Gesture::Ruler) {
-                        (f64::from(drag.press.y() - pos.y()) / 80.).exp2()
-                    } else {
-                        1.
-                    };
-                    time.navigate(drag.window, anchor, anchor - x, zoom)?;
-                }
-                Gesture::Select {
-                    anchor,
-                    edge,
-                    pressed,
-                    resize,
-                } => {
-                    let moved = edge.saturating_add(at).saturating_sub(pressed);
-                    let end = if x <= 0. || x >= 1. {
-                        at
-                    } else {
-                        moved.clamp(
-                            time.audio.frame(self.interval.0),
-                            time.audio.frame(self.interval.1),
-                        )
-                    };
-                    if at != pressed {
-                        time.range
-                            .set_changed(Some(anchor.min(end)..anchor.max(end) + 1))?;
-                    } else if release && !resize {
-                        time.range.set(None)?;
-                    } else {
-                        time.range.set_changed(drag.range.clone())?;
-                    }
-                    time.link.set_cursor(Some(time.audio.seconds(end)))?;
-                }
+            Gesture::Ruler | Gesture::Pan => {
+                let zoom = if matches!(drag.gesture, Gesture::Ruler) {
+                    (f64::from(drag.press.y() - pos.y()) / 80.).exp2()
+                } else {
+                    1.
+                };
+                time.navigate(drag.window, anchor, anchor - x, zoom)?;
             }
-            if release {
-                self.drag = None;
-                cx.release_pointer();
+            Gesture::Select {
+                anchor,
+                edge,
+                pressed,
+                resize,
+            } => {
+                let moved = edge.saturating_add(at).saturating_sub(pressed);
+                let end = if x <= 0. || x >= 1. {
+                    at
+                } else {
+                    moved.clamp(
+                        time.audio.frame(self.interval.0),
+                        time.audio.frame(self.interval.1),
+                    )
+                };
+                if at != pressed {
+                    time.range
+                        .set_changed(Some(anchor.min(end)..anchor.max(end) + 1))?;
+                } else if release && !resize {
+                    time.range.set(None)?;
+                } else {
+                    time.range.set_changed(drag.range.clone())?;
+                }
+                time.link.set_cursor(Some(time.audio.seconds(end)))?;
             }
+        }
+        if release {
+            self.drag = None;
+            cx.release_pointer();
         }
         Ok(true)
     }

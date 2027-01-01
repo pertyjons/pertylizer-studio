@@ -7,7 +7,6 @@ pub(super) type SharedTime = std::rc::Rc<std::cell::RefCell<Option<Timeline>>>;
 /// The lowest level that the RMS plot shows, in dBFS.
 const LOW: f64 = -80.;
 mod scene;
-use scene::Scene;
 impl Inspector {
     pub(in crate::app::analyze) fn tabs(
         &self,
@@ -102,27 +101,8 @@ impl Details {
             }
             slot.clone().ok_or("Missing time link")?
         };
-        let link = time.link.clone();
-        let scene = |key: &'static str, s: &VizScene| {
-            Element::new(
-                key.to_owned(),
-                Scene {
-                    kind: key,
-                    waveform: (key == "interval-wave").then(|| self.waveform.clone()),
-                    original: s.clone(),
-                    time: matches!(key, "interval-wave" | "waterfall").then(|| time.clone()),
-                    range: None,
-                    cursor: None,
-                    drag: None,
-                    delta: false,
-                    data: s.clone(),
-                    size: Default::default(),
-                    readout: readout.clone(),
-                    interval: self.interval,
-                },
-            )
-            .with_grow(1)
-        };
+        let link = &time.link;
+        let scene = |kind, data: &VizScene| self.scene(kind, data, &time, &readout);
         let mut rows = Vec::new();
         match key {
             "time" => {
@@ -158,7 +138,7 @@ impl Details {
                     }
                 }
                 rows.push(
-                    Plot::new(&link, PlotAxis::linear(bottom, top)?, level)?
+                    Plot::new(link, PlotAxis::linear(bottom, top)?, level)?
                         .legend(true)
                         .key("envelope")
                         .with_label(if self.readings.control.is_some() {
@@ -182,23 +162,7 @@ impl Details {
                             ),
                         })
                         .key("pitch-readout"),
-                        Label::new(time.range.read_only().map({
-                            let audio = time.audio.clone();
-                            move |range| {
-                                range.as_ref().map_or_else(
-                                    || "Drag to select".to_owned(),
-                                    |r| {
-                                        format!(
-                                            "Frames {}–{} · {:.3} ms",
-                                            r.start,
-                                            r.end - 1,
-                                            1000. * audio.seconds(r.len())
-                                        )
-                                    },
-                                )
-                            }
-                        })?)
-                        .key("time-cursor"),
+                        Label::new(time.range_label()?).key("time-cursor"),
                     ])
                     .gap(12)
                     .key("time-readouts"),
@@ -215,7 +179,7 @@ impl Details {
                     scene("stereo-image", &self.stereo),
                     scene("level-bars", &self.levels),
                 ];
-                plots.extend(self.balance.plot(&link)?);
+                plots.extend(self.balance.plot(link)?);
                 rows.push(
                     pert_ui::Row::new(plots)
                         .align(pert_ui::Align::Stretch)
