@@ -192,4 +192,4 @@ pattern loops and arrangements. Compare device-free and offline output with
 the baseline. Record Linux Test, Apply, restart, failed switch and successful
 subsequent playback. Keep virtual-device results separate from listening on
 hardware. Run targeted tests during development and the applicable
-[repository gates](../../docs/workflow/gates.md) before committing.
+[repository gates](../../docs/workflow/gates.md) before a push.

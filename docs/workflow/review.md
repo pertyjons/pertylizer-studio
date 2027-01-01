@@ -10,7 +10,7 @@ merged. Other changes are read by their author.
    Tell it to read `AGENTS.md` first, to change nothing and to start no other reader.
 3. Ask for faults that a user could meet and for broken rules, not for style or rare cases.
 4. Read all findings before you act. Check each one against the code, fix what is real, and run
-   the gate again. Say which findings you did not follow, and why.
+   the tests that cover it. Say which findings you did not follow, and why.
 5. One round is enough. Read again only if a repair changed the real-time path, the file format
    or the conclusion.
 

@@ -4,6 +4,7 @@ use pert_ui::InspectValue as Value;
 use perty_project::automation::{AutomationCurve, TrackAutomationLane};
 
 mod rows;
+mod selection;
 
 pub(super) type Failure = Box<dyn std::error::Error>;
 

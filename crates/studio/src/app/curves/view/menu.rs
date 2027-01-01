@@ -105,7 +105,7 @@ impl Curves {
         } else {
             choice.label.clone()
         };
-        MenuItem::new(&choice.key, label, move |_| {
+        MenuItem::new(&choice.key, label, move |cx| {
             let before = curves.snapshot();
             let known = owner.lanes(before.document().data()).unwrap_or_default();
             if !curves.save(revision, |s| {
@@ -118,7 +118,7 @@ impl Curves {
             let created = (lanes.iter())
                 .find(|lane| !known.iter().any(|old| old.id == lane.id))
                 .map(|lane| lane.id);
-            curves.lane.set(created)
+            curves.open(cx, created)
         })
         .enabled(!used)
     }

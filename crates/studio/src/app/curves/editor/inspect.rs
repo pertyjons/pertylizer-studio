@@ -4,7 +4,8 @@ use crate::components::inspection::{identity, object};
 use pert_ui::{InspectValue as Value, SemanticRole, Semantics};
 
 const HELP: &str = "Click to add a point and drag it to its place. Drag a hollow handle to \
-bend the line. Right-click a point to remove it.";
+bend the line. Right-click a point to remove it. Shift-click points or Shift-drag around them \
+to select several.";
 
 impl Editor {
     pub(super) fn inspect_curve(&self) -> ComponentDetails {
@@ -31,7 +32,7 @@ impl Editor {
                     ("time", Value::Text(Self::time(point.at))),
                     ("value", Value::Text(plot.scale.text(shape::level(point)))),
                     ("curve", Value::Text(format!("{:?}", point.curve))),
-                    ("selected", Value::Bool(self.selected == Some(index))),
+                    ("selected", Value::Bool(self.selected.contains(&index))),
                     ("x", Value::from(place.x())),
                     ("y", Value::from(place.y())),
                 ]))
