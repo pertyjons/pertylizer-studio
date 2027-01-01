@@ -45,6 +45,12 @@ fn color(kind: SectionKind) -> ProjectColor {
     ProjectColor::new(found.map_or([140, 140, 140, 255], |(.., color)| color))
 }
 
+/// Where a section starts and ends, in bars.
+fn edges(section: &Section) -> (f64, f64) {
+    let [start, end] = [section.start, section.end()].map(|at| bars(at.as_u64()));
+    (start, end)
+}
+
 /// Its own name, or else its type.
 pub(in crate::app) fn title(section: &Section) -> &str {
     let kind = || kinds().find(|(kind, _)| *kind == section.kind);
@@ -91,9 +97,7 @@ pub(in crate::app) fn placed(
     if !edit::regular_meter(snapshot) {
         return Err(NEEDS.into());
     }
-    if gesture::taken(sections, Some(id), start, end) {
-        return Err("Another section is there".into());
-    }
+    gesture::check_space(sections, id, start, end)?;
     let draft = SectionDraft {
         start,
         length,
@@ -115,7 +119,11 @@ pub(super) struct Sections {
 }
 
 impl Sections {
-    fn apply(&self, edit: impl FnOnce(&ProjectSnapshot) -> Result<Op, Error>) -> Applied {
+    /// Whether the edit was accepted. The reason is shown when it was not.
+    fn apply(
+        &self,
+        edit: impl FnOnce(&ProjectSnapshot) -> Result<Op, Error>,
+    ) -> Result<bool, RuntimeError> {
         let snapshot = self.owner.borrow().core.snapshot();
         let result = edit(&snapshot).and_then(|op| self.owner.borrow_mut().apply(op));
         let accepted = result.is_ok();
@@ -154,12 +162,11 @@ impl Sections {
     /// Adds four bars after the last section and shows them.
     pub fn append(&self) -> Result<(), RuntimeError> {
         let snapshot = self.owner.borrow().core.snapshot();
-        let data = snapshot.document().data();
         // The strip is a part of the timeline, which needs both to be drawn.
         if edit::tracks(&snapshot).next().is_none() || !edit::regular_meter(&snapshot) {
             return self.message.set(NEEDS.into());
         }
-        let sections = &data.transport.sections;
+        let sections = &snapshot.document().data().transport.sections;
         let end = sections.iter().map(|section| section.end().as_u64()).max();
         let start = end.unwrap_or(0).next_multiple_of(BAR.as_u64());
         let [start, end] = [start, start.saturating_add(4 * BAR.as_u64())].map(SongTick::new);
@@ -225,9 +232,6 @@ impl Sections {
         ]
     }
 }
-
-/// Whether an edit was accepted. The reason is shown when it was not.
-type Applied = Result<bool, RuntimeError>;
 
 #[cfg(test)]
 mod tests;

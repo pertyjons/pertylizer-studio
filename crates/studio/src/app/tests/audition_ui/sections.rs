@@ -14,12 +14,17 @@ type Checked<T> = Result<T, Box<dyn std::error::Error>>;
 
 const BAR: u64 = 3840;
 
-fn arranged() -> Checked<Lab> {
-    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+fn open(song: crate::song::Song) -> Checked<Lab> {
+    let mut lab = Lab::mount(song)?;
     lab.ui.set_viewport(Viewport::new(1920., 1000., 1.)?)?;
     let editor = Editor::Preview(Workspace::Arrangement);
     lab.session.nav.show(&mut lab.ui, editor, Visit::Open)?;
     Driver::new(&mut lab.ui).settle()?;
+    Ok(lab)
+}
+
+fn arranged() -> Checked<Lab> {
+    let mut lab = open(arrangement::lab().map_err(app_error)?)?;
     toggle_inspector(&mut lab)?;
     Ok(lab)
 }
@@ -205,11 +210,7 @@ fn a_song_without_a_timeline_gets_no_hidden_sections() -> TestResult {
         } else {
             data.tracks.clear();
         }
-        let mut lab = Lab::mount(crate::song::Song::of(data).map_err(app_error)?)?;
-        lab.ui.set_viewport(Viewport::new(1920., 1000., 1.)?)?;
-        let editor = Editor::Preview(Workspace::Arrangement);
-        lab.session.nav.show(&mut lab.ui, editor, Visit::Open)?;
-        Driver::new(&mut lab.ui).settle()?;
+        let mut lab = open(crate::song::Song::of(data).map_err(app_error)?)?;
         lab.click("add-section")?;
         assert_eq!(spans(&lab), []);
         click(&mut lab, 1.5, PointerButton::Secondary)?;

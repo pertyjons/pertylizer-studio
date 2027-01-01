@@ -150,18 +150,11 @@ pub(super) fn apply_operation(
             Ok(None)
         }
         ProjectOperation::SetSection { section, draft } => {
-            let missing = EditError::Missing(EntityIdentity::of(section));
-            if !base
-                .data()
-                .transport
-                .sections
-                .iter()
-                .any(|s| s.id == section)
-            {
-                return Err(missing);
-            }
+            edits::require_section(base.data(), section)?;
             let mut sections = candidate.transport.sections.iter_mut();
-            let target = sections.find(|s| s.id == section).ok_or(missing)?;
+            let target = sections
+                .find(|s| s.id == section)
+                .ok_or(EditError::Missing(EntityIdentity::of(section)))?;
             *target = draft.with_id(section);
             touched.insert(EditedEntity::Section(section));
             Ok(None)

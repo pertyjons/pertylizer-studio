@@ -2,13 +2,12 @@
 use super::*;
 use crate::components::interval::{Geometry, HEADER, Zone};
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy)]
 pub(super) enum Gesture {
     /// From a free place.
     Create(SongTick),
-    Move(SectionId),
-    Start(SectionId),
-    End(SectionId),
+    /// Moves a section by its body, or resizes it by an edge.
+    Edit(SectionId, Zone),
 }
 
 /// Start and end, where the end is outside.
@@ -24,16 +23,18 @@ pub(in crate::app::arrangement) struct Drag {
     pub(super) span: Result<Span, &'static str>,
 }
 
-/// Whether another section than `except` has a part of this time.
-pub(super) fn taken(
+/// Refuses a time that another section than `id` has a part of.
+pub(super) fn check_space(
     sections: &[Section],
-    except: Option<SectionId>,
+    id: SectionId,
     start: SongTick,
     end: SongTick,
-) -> bool {
-    (sections.iter())
-        .filter(|section| Some(section.id) != except)
-        .any(|section| section.start < end && start < section.end())
+) -> Result<(), &'static str> {
+    let mut others = sections.iter().filter(|section| section.id != id);
+    if others.any(|section| section.start < end && start < section.end()) {
+        return Err("Another section is there");
+    }
+    Ok(())
 }
 
 /// What a drag from one bar to another makes. Drawing and resizing stop at the next
@@ -58,11 +59,6 @@ pub(super) fn proposal(
             .min()
             .unwrap_or(u64::MAX)
     };
-    let own = |id| -> Result<(u64, u64), &'static str> {
-        let found = sections.iter().find(|section| section.id == id);
-        let found = found.ok_or("Section removed")?;
-        Ok((found.start.as_u64(), found.end().as_u64()))
-    };
     let (start, end) = match gesture {
         Gesture::Create(at) => {
             let at = at.as_u64();
@@ -70,28 +66,28 @@ pub(super) fn proposal(
             let start = (first * bar).max(before(at));
             (start, ((last + 1) * bar).min(after(at)))
         }
-        Gesture::Move(id) => {
-            let (start, end) = own(id)?;
-            let to = if target >= anchor {
-                start.saturating_add((target - anchor) * bar)
-            } else {
-                start.saturating_sub((anchor - target) * bar)
-            };
-            let end = to.saturating_add(end - start);
-            if taken(sections, Some(id), SongTick::new(to), SongTick::new(end)) {
-                return Err("Another section is there");
+        Gesture::Edit(id, zone) => {
+            let own = sections.iter().find(|section| section.id == id);
+            let own = own.ok_or("Section removed")?;
+            let (start, end) = (own.start.as_u64(), own.end().as_u64());
+            match zone {
+                Zone::Body => {
+                    let to = start
+                        .saturating_add(target * bar)
+                        .saturating_sub(anchor * bar);
+                    let end = to.saturating_add(end - start);
+                    check_space(sections, id, SongTick::new(to), SongTick::new(end))?;
+                    (to, end)
+                }
+                Zone::Start => {
+                    let to = target.min((end - 1) / bar) * bar;
+                    (to.max(before(start)), end)
+                }
+                Zone::End => {
+                    let to = (target.max(start / bar) + 1) * bar;
+                    (start, to.min(after(end)))
+                }
             }
-            (to, end)
-        }
-        Gesture::Start(id) => {
-            let (start, end) = own(id)?;
-            let to = target.min((end - 1) / bar) * bar;
-            (to.max(before(start)), end)
-        }
-        Gesture::End(id) => {
-            let (start, end) = own(id)?;
-            let to = (target.max(start / bar) + 1) * bar;
-            (start, to.min(after(end)))
         }
     };
     Ok((SongTick::new(start), SongTick::new(end)))
@@ -106,23 +102,15 @@ fn bar_at(g: Geometry, x: f32) -> u32 {
 
 impl Timeline {
     /// The section in the strip at `at`, and the part of it. None beside the strip.
-    fn section_at(&self, g: Geometry, at: Point) -> Option<Option<(&Section, Zone)>> {
+    fn section_at(&self, g: Geometry, at: Point) -> Option<Option<(SectionId, Zone)>> {
         let strip = (HEADER..TOP).contains(&at.y());
         if !strip || at.x() < g.body.x() || at.x() >= g.body.x() + g.body.width() {
             return None;
         }
-        let edges = |section: &Section| {
-            let (start, end) = (section.start.as_u64(), section.end().as_u64());
-            (bars(start), bars(end))
-        };
-        let mut drawn = self.parts.iter().rev();
-        let found = drawn.find(|section| {
-            let (left, right) = edges(section);
-            g.x(left) <= at.x() && at.x() < g.x(right)
-        });
-        Some(found.map(|section| {
-            let (left, right) = edges(section);
-            (section, g.zone(at, left, right))
+        Some(self.parts.iter().rev().find_map(|section| {
+            let (start, end) = edges(section);
+            (g.x(start) <= at.x() && at.x() < g.x(end))
+                .then(|| (section.id, g.zone(at, start, end)))
         }))
     }
 
@@ -152,12 +140,11 @@ impl Timeline {
         };
         let revision = page.revision;
         let found = self.section_at(g, at);
-        let found = found.map(|found| found.map(|(section, zone)| (section.id, zone)));
         if button == PointerButton::Secondary {
             // The menu around the timeline takes what is left to it.
             return Ok(Some(match found {
                 Some(Some((id, _))) => {
-                    self.sections.inspector.section(id)?;
+                    self.inspector.section(id)?;
                     InputOutcome::Ignored
                 }
                 _ => InputOutcome::Handled,
@@ -171,19 +158,15 @@ impl Timeline {
             Some((id, zone)) => {
                 if self.clicks.press_event(cx, event) == Some(2) {
                     self.clicks.reset();
-                    self.sections.inspector.section(id)?;
+                    self.inspector.section(id)?;
                     self.sections.go_to()?;
                     return Ok(Some(InputOutcome::Handled));
                 }
-                match zone {
-                    Zone::Start => Gesture::Start(id),
-                    Zone::Body => Gesture::Move(id),
-                    Zone::End => Gesture::End(id),
-                }
+                Gesture::Edit(id, zone)
             }
             None => {
                 self.clicks.reset();
-                self.sections.inspector.leave_section()?;
+                self.inspector.leave_section()?;
                 let tick = (g.column(at.x()) * BAR.as_u64() as f64).floor() as u64;
                 Gesture::Create(SongTick::new(tick))
             }
@@ -248,8 +231,8 @@ impl Timeline {
         };
         let action = match drag.gesture {
             Gesture::Create(_) => "New section",
-            Gesture::Move(_) => "Move",
-            Gesture::Start(_) | Gesture::End(_) => "Resize",
+            Gesture::Edit(_, Zone::Body) => "Move",
+            Gesture::Edit(_, Zone::Start | Zone::End) => "Resize",
         };
         let length = end.as_u64().saturating_sub(start.as_u64());
         let [start, length] = [start.as_u64(), length].map(TickSpan::new);
@@ -258,18 +241,21 @@ impl Timeline {
     }
 
     fn finish_section(&self, drag: &Drag) -> Result<(), RuntimeError> {
-        // Not at the press, since Inspector can open then and move the timeline.
-        if let Gesture::Move(id) | Gesture::Start(id) | Gesture::End(id) = drag.gesture {
-            self.sections.inspector.section(id)?;
-        }
-        // A click only chooses.
-        if let Gesture::Create(_) = drag.gesture {
-            if drag.span.is_err() {
-                let text = "Drag over the bars of a new section";
-                return self.message.set(text.into());
+        match drag.gesture {
+            Gesture::Create(_) => {
+                if drag.span.is_err() {
+                    let text = "Drag over the bars of a new section";
+                    return self.message.set(text.into());
+                }
             }
-        } else if drag.target == drag.anchor {
-            return Ok(());
+            Gesture::Edit(id, _) => {
+                // Not at the press, since Inspector can open then and move the timeline.
+                self.inspector.section(id)?;
+                // A click only chooses.
+                if drag.target == drag.anchor {
+                    return Ok(());
+                }
+            }
         }
         let revision = self.owner.borrow().core.snapshot().revision();
         if self.grid.get() != Some(drag.grid) || revision != drag.revision {
@@ -282,7 +268,7 @@ impl Timeline {
         };
         match drag.gesture {
             Gesture::Create(_) => self.sections.create(start, end),
-            Gesture::Move(id) | Gesture::Start(id) | Gesture::End(id) => {
+            Gesture::Edit(id, _) => {
                 let sections = &self.sections;
                 sections.apply(|snapshot| placed(snapshot, id, start, end))?;
                 Ok(())

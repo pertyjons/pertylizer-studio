@@ -155,13 +155,9 @@ pub(in super::super) fn delete(
             touched.insert(EditedEntity::Placement(id));
         }
         DeleteEntity::Section(id) => {
-            let sections = &mut candidate.transport.sections;
-            if !base.data().transport.sections.iter().any(|s| s.id == id)
-                || !sections.iter().any(|s| s.id == id)
-            {
-                return Err(EditError::Missing(EntityIdentity::of(id)));
-            }
-            sections.retain(|s| s.id != id);
+            require_section(base.data(), id)?;
+            require_section(candidate, id)?;
+            candidate.transport.sections.retain(|s| s.id != id);
             touched.insert(EditedEntity::Section(id));
         }
         DeleteEntity::Node { graph, node } => {

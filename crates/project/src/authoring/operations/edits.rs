@@ -248,6 +248,14 @@ fn require_track(data: &ProjectCandidate, id: TrackId) -> Result<&Track, EditErr
         .find(|t| t.id() == id)
         .ok_or(EditError::Missing(EntityIdentity::of(id)))
 }
+pub(super) fn require_section(
+    data: &ProjectCandidate,
+    id: crate::identity::SectionId,
+) -> Result<(), EditError> {
+    probes::section(data, id)
+        .map(|_| ())
+        .ok_or(EditError::Missing(EntityIdentity::of(id)))
+}
 fn track_lanes(track: &Track) -> &[crate::automation::TrackAutomationLane] {
     match track {
         Track::Instrument(t) => &t.automation,

@@ -69,6 +69,10 @@ fn a_section_is_made_changed_and_removed_with_undo() {
         length: SectionLength::try_from(3840).unwrap(),
         color: perty_project::values::ProjectColor::new([1, 2, 3, 255]),
     };
+    let drafts = |snapshot: &ProjectSnapshot| -> Vec<_> {
+        let sections = &snapshot.document().data().transport.sections;
+        sections.iter().map(SectionDraft::from).collect()
+    };
     let verse = draft("", SectionKind::Verse, 7680);
     let intro = draft("Start", SectionKind::Intro, 0);
     let empty = core.snapshot();
@@ -80,9 +84,8 @@ fn a_section_is_made_changed_and_removed_with_undo() {
     assert_eq!((made.created().len(), made.affected().len()), (2, 2));
     let after = core.snapshot();
     // They are kept in the order of the song.
+    assert_eq!(drafts(&after), [intro, verse.clone()]);
     let sections = after.document().data().transport.sections.clone();
-    let drafts: Vec<_> = sections.iter().map(SectionDraft::from).collect();
-    assert_eq!(drafts, [intro, verse.clone()]);
     assert_eq!(sections[0].end(), SongTick::new(3840));
     assert_compound_history_round_trip(&mut core, &empty, &after);
 
@@ -98,10 +101,6 @@ fn a_section_is_made_changed_and_removed_with_undo() {
     let result = (core.execute(before.revision().expected(), edit(&moved))).unwrap();
     assert_eq!(result.affected().len(), 1);
     let after = core.snapshot();
-    let drafts = |snapshot: &ProjectSnapshot| -> Vec<_> {
-        let sections = &snapshot.document().data().transport.sections;
-        sections.iter().map(SectionDraft::from).collect()
-    };
     assert_eq!(drafts(&after), [verse.clone(), moved.clone()]);
     let equal = (core.execute(after.revision().expected(), edit(&moved))).unwrap();
     assert_unchanged(&core, &after, &equal);

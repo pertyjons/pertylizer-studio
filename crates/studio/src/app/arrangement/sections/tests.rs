@@ -2,6 +2,7 @@ use super::{
     gesture::{Gesture, proposal},
     *,
 };
+use crate::components::interval::Zone;
 
 const BARS: u64 = BAR.as_u64();
 
@@ -36,18 +37,18 @@ fn a_drag_keeps_sections_apart() -> Result<(), Error> {
         Ok((9, 12))
     );
 
-    assert_eq!(span(Gesture::Move(b), 5, 4), Ok((3, 7)));
+    assert_eq!(span(Gesture::Edit(b, Zone::Body), 5, 4), Ok((3, 7)));
     assert_eq!(
-        span(Gesture::Move(b), 5, 2),
+        span(Gesture::Edit(b, Zone::Body), 5, 2),
         Err("Another section is there")
     );
-    assert_eq!(span(Gesture::Move(a), 1, 9), Ok((8, 10)));
-    assert_eq!(span(Gesture::Move(a), 1, 0), Ok((0, 2)));
+    assert_eq!(span(Gesture::Edit(a, Zone::Body), 1, 9), Ok((8, 10)));
+    assert_eq!(span(Gesture::Edit(a, Zone::Body), 1, 0), Ok((0, 2)));
 
-    assert_eq!(span(Gesture::End(a), 1, 7), Ok((0, 4)));
-    assert_eq!(span(Gesture::End(b), 7, 0), Ok((4, 5)));
-    assert_eq!(span(Gesture::Start(b), 4, 0), Ok((2, 8)));
-    assert_eq!(span(Gesture::Start(b), 4, 11), Ok((7, 8)));
+    assert_eq!(span(Gesture::Edit(a, Zone::End), 1, 7), Ok((0, 4)));
+    assert_eq!(span(Gesture::Edit(b, Zone::End), 7, 0), Ok((4, 5)));
+    assert_eq!(span(Gesture::Edit(b, Zone::Start), 4, 0), Ok((2, 8)));
+    assert_eq!(span(Gesture::Edit(b, Zone::Start), 4, 11), Ok((7, 8)));
     Ok(())
 }
 

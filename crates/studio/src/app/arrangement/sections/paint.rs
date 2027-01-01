@@ -71,12 +71,12 @@ impl Timeline {
     pub(in crate::app::arrangement) fn inspect_sections(&self, g: Geometry) -> Value {
         let sections = self.parts.iter().filter_map(|section| {
             let (left, width) = visible(g, section)?;
-            let (start, end) = (section.start.as_u64(), section.end().as_u64());
+            let (start, _) = edges(section);
             Some(object([
                 ("section", identity(section.id.as_u64())),
                 ("name", Value::Text(title(section).to_owned())),
-                ("start_bar", Value::Number(bars(start) + 1.)),
-                ("bars", Value::Number(bars(end - start))),
+                ("start_bar", Value::Number(start + 1.)),
+                ("bars", Value::Number(bars(section.length.as_u64()))),
                 ("selected", Value::Bool(self.part == Some(section.id))),
                 ("x", Value::from(left)),
                 ("width", Value::from(width)),
@@ -92,8 +92,8 @@ impl Timeline {
 
 /// Where the visible part of a section starts, and how wide it is.
 fn visible(g: Geometry, section: &Section) -> Option<(f32, f32)> {
-    let edge = g.body.x() + g.body.width();
-    let left = g.x(bars(section.start.as_u64())).max(g.body.x());
-    let right = g.x(bars(section.end().as_u64())).min(edge);
+    let (start, end) = edges(section);
+    let left = g.x(start).max(g.body.x());
+    let right = g.x(end).min(g.body.x() + g.body.width());
     (right > left).then_some((left, right - left))
 }

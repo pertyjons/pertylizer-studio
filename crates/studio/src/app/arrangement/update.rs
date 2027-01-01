@@ -103,12 +103,11 @@ impl Timeline {
         let snapshot = self.owner.borrow().core.snapshot();
         self.meter = edit::regular_meter(&snapshot);
         self.rows.clear();
-        let transport = &snapshot.document().data().transport;
-        self.parts.clone_from(&transport.sections);
+        let data = snapshot.document().data();
+        self.parts.clone_from(&data.transport.sections);
         if !self.meter {
             return Ok(());
         }
-        let data = snapshot.document().data();
         self.marked
             .retain(|id| data.placements.iter().any(|p| p.id() == *id));
         let mut refs = BTreeMap::new();

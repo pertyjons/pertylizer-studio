@@ -294,7 +294,7 @@ impl Component for Timeline {
             self.sections.reveal.set(None)?;
         }
         if self.lost_part() {
-            self.sections.inspector.leave_section()?;
+            self.inspector.leave_section()?;
         }
         self.share()
     }

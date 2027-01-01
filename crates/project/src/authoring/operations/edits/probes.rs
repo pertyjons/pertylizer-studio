@@ -351,7 +351,7 @@ pub(in crate::authoring::operations) fn present(
         EditedEntity::Bus(id) => data.master.id == id || data.returns.iter().any(|b| b.id == id),
     }
 }
-fn section(
+pub(super) fn section(
     data: &ProjectCandidate,
     id: crate::identity::SectionId,
 ) -> Option<&crate::transport::Section> {
