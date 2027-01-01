@@ -20,14 +20,8 @@ impl PatternLoopPlayback {
         let Some(vel_byte) = MidiVelocityByte::from_note_velocity(velocity) else {
             return MonitorDispatchOutcome::Refused(MonitorRefusalReason::SilentVelocity);
         };
-        let at = self.stream.clock();
-        let bytes = note_on(channel.unwrap_or(MidiChannel::CH1), mapped, vel_byte);
-        match self.try_queue_monitor(at, channel, bytes, mapped) {
-            Ok(QueueOutcome::Queued(_)) => {
-                let held = self.active_monitor.entry((channel, mapped)).or_default();
-                held.push(vel_byte);
-                MonitorDispatchOutcome::Queued
-            }
+        match self.press_monitored(self.stream.clock(), (channel, mapped), vel_byte) {
+            Ok(QueueOutcome::Queued(_)) => MonitorDispatchOutcome::Queued,
             Ok(QueueOutcome::Capacity) => {
                 MonitorDispatchOutcome::Refused(MonitorRefusalReason::StreamCapacity)
             }
@@ -35,6 +29,22 @@ impl PatternLoopPlayback {
                 error.to_string(),
             )),
         }
+    }
+
+    /// Presses a mapped key, which is held from then on if the stream has room for it.
+    pub(super) fn press_monitored(
+        &mut self,
+        at: SampleTime,
+        (channel, key): MonitoredKey,
+        velocity: MidiVelocityByte,
+    ) -> Result<QueueOutcome, JobError> {
+        let bytes = note_on(channel.unwrap_or(MidiChannel::CH1), key, velocity);
+        let queued = self.try_queue_monitor(at, channel, bytes, key)?;
+        if matches!(queued, QueueOutcome::Queued(_)) {
+            let held = self.active_monitor.entry((channel, key)).or_default();
+            held.push(velocity);
+        }
+        Ok(queued)
     }
 
     /// Release a live monitored key press independently of sequenced pattern gates.
@@ -145,7 +155,7 @@ impl PatternLoopPlayback {
     pub(super) fn queue_all_monitored_releases(&mut self, at: SampleTime) -> Result<(), JobError> {
         let active = std::mem::take(&mut self.active_monitor);
         for (key, pressed) in active {
-            let releases = pressed.iter().map(|_| key);
+            let releases = std::iter::repeat_n(key, pressed.len());
             self.pending_monitor_releases.extend(releases);
         }
         self.flush_pending_releases(at)

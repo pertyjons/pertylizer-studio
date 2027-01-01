@@ -630,13 +630,6 @@ impl PreparedRenderer {
             } else {
                 return;
             };
-        let released = matches!(
-            event.payload,
-            EventPayload::Note {
-                edge: NoteEdge::Off,
-                ..
-            }
-        );
 
         for voice in self.performance_span(slot, identity.index()) {
             for index in 0..self.plan.note_magnitudes_of(slot).len() {
@@ -646,10 +639,7 @@ impl PreparedRenderer {
                 let crate::node::NoteMagnitude::Source(source) = target.magnitude else {
                     continue;
                 };
-                let value = if released {
-                    (source == crate::controller::NoteSource::Gate)
-                        .then_some(crate::quantities::ParameterValue::ZERO)
-                } else if let Some((key, velocity, lane, attack)) = note {
+                let value = if let Some((key, velocity, lane, attack)) = note {
                     if !attack
                         && !matches!(
                             source,
@@ -661,8 +651,12 @@ impl PreparedRenderer {
                         continue;
                     }
                     self.plan.magnitude_value(&target, key, velocity, lane)
+                } else if let Some(expression) = expression {
+                    expression.control_value(source)
                 } else {
-                    expression.and_then(|value| value.control_value(source))
+                    // The key was released.
+                    (source == crate::controller::NoteSource::Gate)
+                        .then_some(crate::quantities::ParameterValue::ZERO)
                 };
                 let Some(value) = value else {
                     continue;

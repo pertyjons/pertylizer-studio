@@ -35,9 +35,7 @@ pub(super) fn addresses(
     }
     let mut addresses = Vec::new();
     for offer in offers {
-        let Some((id, member)) = &offer.member else {
-            continue;
-        };
+        let (id, member) = &offer.member;
         // A menu target may be valid but impossible to spell in YAMS,
         // such as the "out" keyword used as a stereo module prefix.
         if let Some(&(prefix, instance)) = modules.get(id)

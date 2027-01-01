@@ -8,6 +8,26 @@ use std::{
     sync::{atomic::AtomicBool, mpsc},
 };
 
+/// A key that is let go as soon as it is pressed, without a device.
+fn pressed(
+    instrument: perty_project::identity::InstrumentId,
+    key: MidiNote,
+    revision: perty_project::authoring::revision::ProjectRevision,
+) -> Press {
+    Press {
+        missing_at_press: perty_engine::time::FrameCount::ZERO,
+        output: None,
+        source: Source::Key(instrument, key, None),
+        keys: Default::default(),
+        revision,
+        controls: live_edit::Lane::default(),
+        latch: false,
+        release: AtomicBool::new(true),
+        stop: AtomicBool::new(false),
+        load: Default::default(),
+    }
+}
+
 #[test]
 fn released_tail_with_a_temporary_cutoff_is_not_reused() -> Result<(), Box<dyn std::error::Error>> {
     let ui = crate::test_runtime();
@@ -16,20 +36,7 @@ fn released_tail_with_a_temporary_cutoff_is_not_reused() -> Result<(), Box<dyn s
     song.connect(cable).map_err(crate::document::app_error)?;
     let snapshot = song.core.snapshot();
     let instrument = perty_project::identity::InstrumentId::try_from(23)?;
-    let key = |note, revision| {
-        Arc::new(Press {
-            missing_at_press: perty_engine::time::FrameCount::ZERO,
-            keys: Default::default(),
-            output: None,
-            source: Source::Key(instrument, note, None),
-            revision,
-            controls: live_edit::Lane::default(),
-            latch: false,
-            release: AtomicBool::new(true),
-            stop: AtomicBool::new(false),
-            load: Default::default(),
-        })
-    };
+    let key = |note, revision| Arc::new(pressed(instrument, note, revision));
     let node = perty_project::identity::NodeId::try_from(43)?;
     song.write_field_json(snapshot.revision().expected(), node, "/cutoff", "900")
         .map_err(crate::document::app_error)?;
@@ -99,15 +106,8 @@ fn released_tail_with_a_temporary_cutoff_is_not_reused() -> Result<(), Box<dyn s
                 }
                 assert!(sender.send(next).is_ok());
             });
-            render(
-                &press,
-                plan,
-                None,
-                &incoming,
-                &reports.sender(),
-                |_, _| None,
-                true,
-            )
+            let ui = reports.sender();
+            render(&press, plan, None, &incoming, &ui, |_, _| None, true)
         })?
         .ok_or("missing tail")?;
         assert_eq!(tail.can_reuse(&next.press), end.is_some());
@@ -133,21 +133,11 @@ fn released_during_preload_reports_rendered_signal() -> Result<(), Box<dyn std::
     song.connect(cable).map_err(crate::document::app_error)?;
     let snapshot = song.core.snapshot();
     let gate = Arc::new(Gate::default());
+    let instrument = perty_project::identity::InstrumentId::try_from(23)?;
     let press = Arc::new(Press {
         missing_at_press: gate.missing(),
-        keys: Default::default(),
         output: Some(gate.clone()),
-        source: Source::Key(
-            perty_project::identity::InstrumentId::try_from(23)?,
-            MidiNote::new(69)?,
-            None,
-        ),
-        revision: snapshot.revision(),
-        controls: live_edit::Lane::default(),
-        latch: false,
-        release: AtomicBool::new(true),
-        stop: AtomicBool::new(false),
-        load: Default::default(),
+        ..pressed(instrument, MidiNote::new(69)?, snapshot.revision())
     });
     let mut plan = Audition::prepare(
         &snapshot,
@@ -200,18 +190,7 @@ fn chord_keys_join_a_held_key_and_leave_with_it() -> Result<(), Box<dyn std::err
     let snapshot = song.core.snapshot();
     let instrument = perty_project::identity::InstrumentId::try_from(23)?;
     let note = |key| MidiNote::new(key);
-    let press = Arc::new(Press {
-        missing_at_press: perty_engine::time::FrameCount::ZERO,
-        output: None,
-        source: Source::Key(instrument, note(60)?, None),
-        keys: Default::default(),
-        revision: snapshot.revision(),
-        controls: live_edit::Lane::default(),
-        latch: false,
-        release: AtomicBool::new(true),
-        stop: AtomicBool::new(false),
-        load: Default::default(),
-    });
+    let press = Arc::new(pressed(instrument, note(60)?, snapshot.revision()));
     let velocity = Some(NoteVelocity::new(UnitValue::MAX));
     // One more key than a chord can hold, and one that has already left.
     for key in 61..=76 {
@@ -241,15 +220,8 @@ fn chord_keys_join_a_held_key_and_leave_with_it() -> Result<(), Box<dyn std::err
     let (sender, incoming) = mpsc::channel();
     drop(sender);
     // The loop only ends when every key has been released.
-    render(
-        &press,
-        plan,
-        None,
-        &incoming,
-        &reports.sender(),
-        |_, _| None,
-        true,
-    )?;
+    let sender = reports.sender();
+    render(&press, plan, None, &incoming, &sender, |_, _| None, true)?;
     Driver::new(&mut ui).settle()?;
     let refused = refused.borrow();
     assert_eq!(refused.len(), 1, "{refused:?}");
@@ -293,18 +265,7 @@ fn a_held_key_takes_a_cable_edit_or_plays_on_without_it() -> Result<(), Box<dyn 
             });
             Ok(())
         })?;
-        let press = Arc::new(Press {
-            missing_at_press: perty_engine::time::FrameCount::ZERO,
-            output: None,
-            source: Source::Key(instrument, key, None),
-            keys: Default::default(),
-            revision: joined.revision(),
-            controls: live_edit::Lane::default(),
-            latch: false,
-            release: AtomicBool::new(true),
-            stop: AtomicBool::new(false),
-            load: Default::default(),
-        });
+        let press = Arc::new(pressed(instrument, key, joined.revision()));
         let mut plan = Audition::prepare(&joined, instrument, key, rate, LiveControls::On)?;
         plan.press()?;
         press.controls.change_settings(edit)?;

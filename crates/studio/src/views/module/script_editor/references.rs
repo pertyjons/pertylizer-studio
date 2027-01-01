@@ -13,8 +13,8 @@ use perty_render::owned_patch::script_signal_bindings;
 pub(super) struct Offer {
     pub(super) group: String,
     pub(super) leaf: String,
-    /// The node and the member that a reference to it spells, if one can.
-    pub(super) member: Option<(NodeId, String)>,
+    /// The node and the name there. A reference spells it when the node is a module.
+    pub(super) member: (NodeId, String),
     pub(super) target: ScriptBindingTarget,
 }
 
@@ -34,10 +34,7 @@ pub(super) fn offered(
     // Offers list outputs first, preserving their precedence over fields.
     offers
         .iter()
-        .find(|offer| {
-            (offer.member.as_ref())
-                .is_some_and(|(id, member)| *id == node.id && member == selector.member().as_str())
-        })
+        .find(|offer| offer.member.0 == node.id && offer.member.1 == selector.member().as_str())
         .map(|offer| offer.target.clone())
 }
 
@@ -75,14 +72,14 @@ pub(super) fn offers(
                 offers.push(Offer {
                     group: group.to_owned(),
                     leaf: format!("{name}{side}"),
-                    member: Some((node.id, key.to_owned())),
+                    member: (node.id, key.to_owned()),
                     target,
                 });
             }
         }
         match &node.definition {
             NodeDefinition::Script(other) => {
-                offers.extend(parameters(node.id, other, group, true)?);
+                offers.extend(parameters(node.id, other, group)?);
                 continue;
             }
             NodeDefinition::ModMatrix(matrix) => {
@@ -92,7 +89,7 @@ pub(super) fn offers(
                     .filter_map(|slot| slot.script.as_ref());
                 for other in rows.filter(|other| other.id() != script) {
                     let group = names.module(other.id())?;
-                    offers.extend(parameters(other.id(), other.definition(), group, false)?);
+                    offers.extend(parameters(other.id(), other.definition(), group)?);
                 }
             }
             _ => {}
@@ -107,7 +104,7 @@ pub(super) fn offers(
             offers.push(Offer {
                 group: heading,
                 leaf: field.label,
-                member: Some((node.id, member)),
+                member: (node.id, member),
                 target,
             });
         }
@@ -115,21 +112,15 @@ pub(super) fn offers(
     Ok(offers)
 }
 
-/// The parameters of another Script. A reference can spell those of a module.
-fn parameters(
-    node: NodeId,
-    script: &ScriptDefinition,
-    group: &str,
-    spelled: bool,
-) -> Result<Vec<Offer>, Error> {
-    let history = script.parameter_state().history();
-    let parameters = script_parameters(script)?.into_iter().map(|(id, label)| {
-        let mut names = history.entries().iter();
-        let name = names.find(|entry| entry.id == id).filter(|_| spelled);
-        Offer {
+/// The parameters of another Script.
+fn parameters(node: NodeId, script: &ScriptDefinition, group: &str) -> Result<Vec<Offer>, Error> {
+    let names = script.parameters().entries();
+    let offer = |(id, label)| {
+        let name = &names.iter().find(|entry| entry.id == id)?.name;
+        Some(Offer {
             group: group.to_owned(),
             leaf: label,
-            member: name.map(|entry| (node, entry.name.as_str().to_owned())),
+            member: (node, name.as_str().to_owned()),
             target: ScriptBindingTarget::Parameter {
                 address: ScriptParameterAddress::Script {
                     node,
@@ -138,9 +129,12 @@ fn parameters(
                 layer: ModulationParameterLayer::Base,
                 representation: ScriptParameterRepresentation::Physical,
             },
-        }
-    });
-    Ok(parameters.collect())
+        })
+    };
+    Ok(script_parameters(script)?
+        .into_iter()
+        .filter_map(offer)
+        .collect())
 }
 
 /// A target as a reader sees it: its module and its name there, as a closed

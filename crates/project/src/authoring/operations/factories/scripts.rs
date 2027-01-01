@@ -14,11 +14,11 @@ pub(in super::super) fn script_source(
     reserve_names: Vec<ParameterKey>,
     touched: &mut BTreeSet<EditedEntity>,
 ) -> Result<(), EditError> {
-    let missing = || EditError::Missing(EntityIdentity::of(node));
-    let target = candidate.dsp_graphs_mut().find(|g| g.id == graph);
-    let target = target.ok_or_else(missing)?;
-    let module = target.module_of_script(node).ok_or_else(missing)?;
-    let definition = target.script_mut(node).ok_or_else(missing)?;
+    let (module, definition) = candidate
+        .dsp_graphs_mut()
+        .find(|g| g.id == graph)
+        .and_then(|g| g.script_mut(node))
+        .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
     *definition = definition.stage_source(source, reserve_names)?;
     touched.insert(EditedEntity::Node(module));
     Ok(())
@@ -38,12 +38,24 @@ pub(in super::super) fn script_bindings(
         .find(|g| g.id == graph)
         .ok_or(EditError::Missing(EntityIdentity::of(graph)))?;
     validate_script_binding_targets_in_graph(target_graph, &bindings)?;
-    let missing = || EditError::Missing(EntityIdentity::of(node));
-    let module = target_graph.module_of_script(node).ok_or_else(missing)?;
-    let definition = target_graph.script_mut(node).ok_or_else(missing)?;
+    let (module, definition) = target_graph
+        .script_mut(node)
+        .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
     *definition = definition.with_bindings(bindings);
     touched.insert(EditedEntity::Node(module));
     Ok(())
+}
+
+/// A Script that has held nothing before `source`.
+pub(super) fn new_script(
+    domain: ScriptDomain,
+    state: crate::identity::ScriptStateId,
+    source: ScriptSourceText,
+    reserve_names: Vec<ParameterKey>,
+) -> Result<ScriptDefinition, EditError> {
+    let (parameters, bindings) = (ScriptParameterState::empty(), ScriptBindingTable::empty());
+    let empty = ScriptDefinition::new(domain, source.clone(), state, parameters, bindings);
+    Ok(empty.stage_source(source, reserve_names)?)
 }
 
 pub(in super::super) fn row_script(
@@ -52,14 +64,7 @@ pub(in super::super) fn row_script(
     source: ScriptSourceText,
     reserve_names: Vec<ParameterKey>,
 ) -> Result<ControlScriptNode, EditError> {
-    let definition = ScriptDefinition::new(
-        ScriptDomain::Control,
-        source.clone(),
-        state,
-        ScriptParameterState::empty(),
-        ScriptBindingTable::empty(),
-    )
-    .stage_source(source, reserve_names)?;
+    let definition = new_script(ScriptDomain::Control, state, source, reserve_names)?;
     ControlScriptNode::new(id, String::new(), definition)
         .map_err(|error| FieldError::from(error).into())
 }

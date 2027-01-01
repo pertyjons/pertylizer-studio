@@ -99,22 +99,14 @@ fn start(plan: CompiledPlan) -> (SessionControl, SessionAudio) {
     (control, audio)
 }
 
-fn candidate(
-    control: &mut SessionControl,
-    next: CompiledPlan,
-    at: SampleTime,
-) -> Box<PreparedPlanReplacement> {
-    let stream = AdmittedCompiledStream::admit(&next, &[]).unwrap();
-    control
-        .prepare_running_replacement(next.into(), stream, request(), |_| Some(at))
-        .unwrap()
-}
-
 /// The sound from the start of the fade.
 fn edited(first: CompiledPlan, next: CompiledPlan) -> Vec<f32> {
     let (mut control, mut audio) = start(first);
     let at = audio.clock();
-    let packet = candidate(&mut control, next, at);
+    let stream = AdmittedCompiledStream::admit(&next, &[]).unwrap();
+    let packet = control
+        .prepare_running_replacement(next.into(), stream, request(), |_| Some(at))
+        .unwrap();
     let carry = usize::try_from(
         audio
             .frames_until_running_boundary(&packet)

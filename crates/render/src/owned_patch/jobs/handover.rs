@@ -28,22 +28,15 @@ impl Handover {
         Ok(Self { end, played: 0 })
     }
 
-    /// Mixes the end into `samples` of the new program. Returns whether more of it is left.
-    pub(super) fn mix(&mut self, samples: &mut [f32]) -> bool {
-        let left = self
-            .end
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .enumerate()
-            .skip(self.played);
-        for ((at, old), new) in left.zip(samples.as_chunks_mut::<2>().0) {
+    /// Mixes what is left of the end into `samples` of the new program.
+    pub(super) fn mix(&mut self, samples: &mut [f32]) {
+        let frames = self.end.as_chunks::<2>().0.iter().enumerate();
+        for ((at, old), new) in frames.skip(self.played).zip(samples.as_chunks_mut::<2>().0) {
             let gain = at.saturating_sub(QUANTUM) as f32 / QUANTUM as f32;
             for (new, old) in new.iter_mut().zip(old) {
                 *new = *new * gain + old * (1.0 - gain);
             }
             self.played += 1;
         }
-        self.played < QUANTUM * 2
     }
 }

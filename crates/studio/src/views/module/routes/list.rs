@@ -75,20 +75,15 @@ pub(in crate::views::module) fn list(
         };
         let arrow = amount_state.map(|amount| if *amount < 0.0 { "↑" } else { "↓" }.to_owned())?;
         let reveal = scope.show.clone().filter(|_| used).map(|show| {
-            let button = Button::icon(Icon::Visibility, "Show route", move |_| show(position))
-                .frameless()
-                .key("button");
-            Container::new(Tooltip::new(button, "Outline the route's modules").key("tip"))
-                .key("show")
+            let button = Button::icon(Icon::Visibility, "Show route", move |_| show(position));
+            action("show", button, "Outline the route's modules")
         });
         let remove = used.then(|| {
             let rows = rows_of.clone();
             let button = Button::icon(Icon::Delete, "Remove route", move |_| {
                 rows.remove(position, script)
-            })
-            .frameless()
-            .key("button");
-            Container::new(Tooltip::new(button, "Remove route").key("tip")).key("remove")
+            });
+            action("remove", button, "Remove route")
         });
         let compute = (scope.edit.clone())
             .filter(|_| script.is_none())
@@ -96,11 +91,9 @@ pub(in crate::views::module) fn list(
                 let rows = rows_of.clone();
                 let button = Button::icon(Icon::Edit, "Use a Script", move |_| {
                     rows.add_script(position, &edit)
-                })
-                .frameless()
-                .key("button");
+                });
                 let help = "Compute this route with a Script instead of a source";
-                Container::new(Tooltip::new(button, help).key("tip")).key("compute")
+                action("compute", button, help)
             });
         let header = Row::new([
             Row::new([
@@ -173,6 +166,12 @@ pub(in crate::views::module) fn list(
     ))
 }
 
+/// A small button in the heading of a route.
+fn action(key: &str, button: Button, help: &'static str) -> Element {
+    let button = button.frameless().key("button");
+    Container::new(Tooltip::new(button, help).key("tip")).key(key)
+}
+
 /// Changes which rows a Mod Matrix has. The canvas builds the card again afterwards.
 #[derive(Clone)]
 struct Rows {
@@ -193,15 +192,17 @@ impl Rows {
             source: ROW_STARTER.to_owned().into(),
             reserve_names: Vec::new(),
         })?;
+        if !added {
+            return Ok(());
+        }
         let snapshot = self.at.owner.borrow().core.snapshot();
-        let graphs = snapshot.document().dsp_graph(self.graph);
-        let nodes = graphs.into_iter().flat_map(|graph| &graph.nodes);
-        let script = nodes
-            .filter(|node| added && node.id == self.at.node)
-            .find_map(|node| match &node.definition {
-                NodeDefinition::ModMatrix(matrix) => matrix.slot(row)?.script.as_ref(),
-                _ => None,
-            });
+        let graph = snapshot.document().dsp_graph(self.graph);
+        let node = graph.and_then(|graph| graph.nodes.iter().find(|n| n.id == self.at.node));
+        let script = match node.map(|node| &node.definition) {
+            Some(NodeDefinition::ModMatrix(matrix)) => matrix.slot(row),
+            _ => None,
+        }
+        .and_then(|slot| slot.script.as_ref());
         script.map_or(Ok(()), |script| edit(script.id()))
     }
 

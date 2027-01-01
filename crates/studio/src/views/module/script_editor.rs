@@ -165,12 +165,12 @@ fn row(
     offers: &[Offer],
     names: &PatchNames,
 ) -> Result<Element, Error> {
-    let bind = |target: Option<ScriptBindingTarget>| {
+    let bind = {
         let (bindings, selector) = (bindings.clone(), reference.selector.clone());
-        move |_: &mut EventContext| {
-            bindings.update(|map| match &target {
+        move |target: Option<ScriptBindingTarget>| {
+            bindings.update(|map| match target {
                 Some(target) => {
-                    map.insert(selector.clone(), target.clone());
+                    map.insert(selector.clone(), target);
                 }
                 None => {
                     map.remove(&selector);
@@ -184,8 +184,10 @@ fn row(
         Some(ScriptBindingTarget::Constant(value)) => Some(*value),
         _ => None,
     };
-    let kept = (reference.target.clone())
-        .filter(|target| constant.is_none() && !offers.iter().any(|o| &o.target == target));
+    let mut targets: Vec<_> = offers.iter().map(|offer| offer.target.clone()).collect();
+    targets.push(ScriptBindingTarget::Constant(
+        constant.unwrap_or(ScriptBindingConstant::ZERO),
+    ));
     let mut choices = vec![Choice::new(0, "Unbound")];
     let mut groups: Vec<(String, Vec<Choice<usize>>)> = Vec::new();
     for (index, offer) in offers.iter().enumerate() {
@@ -200,38 +202,20 @@ fn row(
             .into_iter()
             .flat_map(|(group, choices)| ChoiceGroup::new(group, choices)),
     );
-    let (fixed, other) = (offers.len() + 1, offers.len() + 2);
-    choices.push(Choice::new(fixed, "Constant"));
-    if let Some(target) = &kept {
-        choices.push(Choice::new(other, describe(target, offers, names)));
+    choices.push(Choice::new(targets.len(), "Constant"));
+    if let Some(target) = &reference.target
+        && !targets.contains(target)
+    {
+        targets.push(target.clone());
+        choices.push(Choice::new(targets.len(), describe(target, offers, names)));
     }
-    let current = match &reference.target {
-        None => 0,
-        Some(ScriptBindingTarget::Constant(_)) => fixed,
-        Some(target) => offers
-            .iter()
-            .position(|o| &o.target == target)
-            .map_or(other, |index| index + 1),
-    };
+    let current = (reference.target.as_ref())
+        .and_then(|target| targets.iter().position(|offered| offered == target))
+        .map_or(0, |index| index + 1);
     let chosen = {
-        let (bindings, selector) = (bindings.clone(), reference.selector.clone());
-        let mut targets: Vec<_> = offers.iter().map(|o| o.target.clone()).collect();
-        targets.push(ScriptBindingTarget::Constant(
-            constant.unwrap_or(ScriptBindingConstant::ZERO),
-        ));
-        targets.extend(kept);
+        let bind = bind.clone();
         move |_: &mut EventContext, index: &usize| {
-            let target = index
-                .checked_sub(1)
-                .and_then(|index| targets.get(index).cloned());
-            bindings.update(|map| match target {
-                Some(target) => {
-                    map.insert(selector.clone(), target);
-                }
-                None => {
-                    map.remove(&selector);
-                }
-            })
+            bind(index.checked_sub(1).and_then(|at| targets.get(at).cloned()))
         }
     };
     let menu = InlineSelect::new(cx, cx.signal(current), choices)?
@@ -244,15 +228,18 @@ fn row(
     let state = match (&reference.target, reference.used, proposal) {
         (None, _, Some(proposal)) => {
             let label = describe(&proposal, offers, names);
+            let bind = bind.clone();
             Row::new([
                 Label::new("Unbound")
                     .style(TextStyle::Caption)
                     .color_role(ColorRole::Warning)
                     .key("text"),
                 Tooltip::new(
-                    Button::new(format!("Use {label}"), bind(Some(proposal)))
-                        .frameless()
-                        .key("button"),
+                    Button::new(format!("Use {label}"), move |_| {
+                        bind(Some(proposal.clone()))
+                    })
+                    .frameless()
+                    .key("button"),
                     "The module of this name and number in the graph.",
                 )
                 .key("suggest"),
@@ -279,16 +266,13 @@ fn row(
         (Some(_), Use::Read | Use::Unknown, _) => Label::new("").key("bound"),
     };
     let value = constant.map(|value| {
-        let (bindings, selector) = (bindings.clone(), reference.selector.clone());
         let save = move |_: &mut EventContext, value: f64| {
             // The shortest decimal of the number, read as the f32 that the project keeps.
             let value =
                 (value.to_string().parse::<f32>()).map_err(pert_ui::ApplicationError::new)?;
             let value = ScriptBindingConstant::try_from(value);
             let value = value.map_err(pert_ui::ApplicationError::new)?;
-            bindings.update(|map| {
-                map.insert(selector.clone(), ScriptBindingTarget::Constant(value));
-            })
+            bind(Some(ScriptBindingTarget::Constant(value)))
         };
         pert_ui::InlineDecimal::new(cx.signal(f64::from(value.as_f32())))
             .label("Value")

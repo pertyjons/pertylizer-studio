@@ -1,6 +1,6 @@
 //! Note Script text not yet applied to the document.
 use crate::{
-    scripting::script::{bound, graph_of},
+    scripting::script::{bound, find},
     views::module::script_editor::Bindings,
 };
 use pert_ui::{ReadSignal, RuntimeError, Signal, StateOwner};
@@ -69,10 +69,12 @@ impl crate::song::Song {
     /// Whether the Script editor holds text for this Script that the project lacks.
     pub(crate) fn script_unapplied(&self, node: NodeId) -> Result<bool, RuntimeError> {
         let draft = self.script_draft.borrow();
-        let instrument = draft.as_ref().filter(|draft| draft.node == node);
-        instrument.map_or(Ok(false), |draft| {
-            self.script_differs(draft.instrument, &self.core.snapshot())
-        })
+        match draft.as_ref() {
+            Some(draft) if draft.node == node => {
+                self.script_differs(draft.instrument, &self.core.snapshot())
+            }
+            _ => Ok(false),
+        }
     }
 
     /// Whether the Script editor holds text for the instrument that `snapshot` lacks.
@@ -94,7 +96,7 @@ impl crate::song::Song {
 fn script(snapshot: &ProjectSnapshot, draft: &ScriptDraft) -> Option<(String, Bindings)> {
     let instruments = &snapshot.document().data().instruments;
     let instance = instruments.iter().find(|i| i.id == draft.instrument)?;
-    let script = graph_of(instance, draft.node)?.script(draft.node)?;
+    let (_, script) = find(instance, draft.node)?;
     Some((script.source().as_str().to_owned(), bound(script)))
 }
 

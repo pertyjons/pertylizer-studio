@@ -300,6 +300,21 @@ pub(crate) enum ProgramInput {
     Age,
 }
 
+impl ProgramInput {
+    /// What a program knows by itself, without a binding.
+    const fn own(context: perty_script::symbols::Context) -> Option<Self> {
+        use perty_script::symbols::Context;
+        match context {
+            Context::Sr => Some(Self::SampleRate),
+            Context::Cr => Some(Self::ControlRate),
+            Context::FirstSample => Some(Self::FirstSample),
+            Context::GateOn => Some(Self::GateOn),
+            Context::Age => Some(Self::Age),
+            _ => None,
+        }
+    }
+}
+
 /// Execution cadence and output shape, fixed by compilation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScriptDomain {
@@ -601,18 +616,11 @@ impl PreparedScriptSource {
                 ));
             }
             if !compiled.inputs.contains(&binding.input)
-                || matches!(
-                    binding.input,
-                    SourceInput::NoteField(_)
-                        | SourceInput::LocalParam(_)
-                        | SourceInput::Context(
-                            perty_script::symbols::Context::Sr
-                                | perty_script::symbols::Context::Cr
-                                | perty_script::symbols::Context::FirstSample
-                                | perty_script::symbols::Context::GateOn
-                                | perty_script::symbols::Context::Age
-                        )
-                )
+                || match binding.input {
+                    SourceInput::NoteField(_) | SourceInput::LocalParam(_) => true,
+                    SourceInput::Context(context) => ProgramInput::own(context).is_some(),
+                    _ => false,
+                }
             {
                 diagnostics.push(Diagnostic::error(
                     Span::new(0, 0),
@@ -646,20 +654,8 @@ impl PreparedScriptSource {
                     .map(|index| {
                         ProgramInput::Local(crate::node::kernels::ControlIndex::new(index))
                     }),
-                SourceInput::Context(perty_script::symbols::Context::Sr) => {
-                    Some(ProgramInput::SampleRate)
-                }
-                SourceInput::Context(perty_script::symbols::Context::Cr) => {
-                    Some(ProgramInput::ControlRate)
-                }
-                SourceInput::Context(perty_script::symbols::Context::FirstSample) => {
-                    Some(ProgramInput::FirstSample)
-                }
-                SourceInput::Context(perty_script::symbols::Context::GateOn) => {
-                    Some(ProgramInput::GateOn)
-                }
-                SourceInput::Context(perty_script::symbols::Context::Age) => {
-                    Some(ProgramInput::Age)
+                SourceInput::Context(context) if let Some(own) = ProgramInput::own(*context) => {
+                    Some(own)
                 }
                 _ => bindings
                     .iter()

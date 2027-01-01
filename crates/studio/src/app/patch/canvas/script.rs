@@ -1,6 +1,6 @@
 //! The script editor window of a patch.
 use super::*;
-use crate::scripting::script::{check, dialect, graph_of, operations};
+use crate::scripting::script::{check, dialect, find, operations};
 
 impl Palette {
     /// Writes a Script's draft and bindings as one edit, and says what the
@@ -29,8 +29,7 @@ impl Palette {
             .iter()
             .find(|i| i.id == editor.id)
             .ok_or("Instrument removed")?;
-        let graph = graph_of(instance, node).ok_or("The Script was removed")?;
-        let definition = graph.script(node).ok_or("The Script was removed")?;
+        let (graph, definition) = find(instance, node).ok_or("The Script was removed")?;
         let operations = operations(graph, node, definition, draft, bindings)?;
         if operations.is_empty() {
             return Ok("Nothing to apply.");
@@ -114,7 +113,7 @@ impl Palette {
             .iter()
             .find(|i| i.id == editor.id)
             .ok_or("Instrument removed")?;
-        let graph = graph_of(instance, target.node).ok_or("The Script was removed")?;
+        let (graph, _) = find(instance, target.node).ok_or("The Script was removed")?;
         // Cards are named over the voice and then the inserts in their order.
         let inserts = &instance.channel.inserts;
         let ordered = instance
@@ -170,7 +169,7 @@ impl Palette {
                 feedback.set(None)?;
                 let snapshot = song.borrow().core.snapshot();
                 let mut instruments = snapshot.document().data().instruments.iter();
-                if instruments.any(|entry| graph_of(entry, target.node).is_some()) {
+                if instruments.any(|entry| find(entry, target.node).is_some()) {
                     return reload();
                 }
                 // Undo or redo took the Script, so there is no source to go back to.
@@ -211,9 +210,7 @@ impl Palette {
                 .instruments
                 .iter()
                 .find(|i| i.id == editor.id)?;
-            graph_of(instance, target.node)?
-                .script(target.node)
-                .cloned()
+            find(instance, target.node).map(|(_, script)| script.clone())
         };
         let current = script(&editor.song.borrow().core.snapshot());
         if script(old) == current {

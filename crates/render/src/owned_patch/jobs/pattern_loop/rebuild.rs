@@ -10,12 +10,7 @@ impl PatternLoopPlayback {
             Self::prepare_pattern(after, self.pattern, self.instrument, self.clock.rate())?;
         for (&(channel, key), pressed) in &self.active_monitor {
             for &velocity in pressed {
-                let bytes = note_on(channel.unwrap_or(MidiChannel::CH1), key, velocity);
-                let queued = next.try_queue_monitor(SampleTime::ZERO, channel, bytes, key)?;
-                if matches!(queued, QueueOutcome::Queued(_)) {
-                    let held = next.active_monitor.entry((channel, key)).or_default();
-                    held.push(velocity);
-                }
+                next.press_monitored(SampleTime::ZERO, (channel, key), velocity)?;
             }
         }
         next.handover = Some(Handover::between(&mut self.stream, &mut next.stream)?);
@@ -27,7 +22,6 @@ impl PatternLoopPlayback {
         next.prepared_pass = self.prepared_pass;
         next.next_recording_source_gen = self.next_recording_source_gen;
         swap(&mut next.clock, &mut self.clock);
-        swap(&mut next.snapshot, &mut self.snapshot);
         swap(&mut next.overlays, &mut self.overlays);
         swap(&mut next.intervals, &mut self.intervals);
         swap(&mut next.edges, &mut self.edges);

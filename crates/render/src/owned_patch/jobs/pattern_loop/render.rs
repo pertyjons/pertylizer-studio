@@ -22,10 +22,8 @@ impl PatternLoopPlayback {
             ));
         }
         let result = self.render_inner(samples);
-        if let Some(handover) = &mut self.handover
-            && !handover.mix(samples)
-        {
-            self.handover = None;
+        if let Some(handover) = &mut self.handover {
+            handover.mix(samples);
         }
         if result.is_err() {
             self.faulted = true;

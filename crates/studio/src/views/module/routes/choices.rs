@@ -34,14 +34,7 @@ impl Choices {
         };
         for source in MacroSource::ALL {
             let (label, help) = macro_text(source);
-            let value = serde_json::to_value(ModulationSource::Macro(source))?;
-            choices.group(&value, "Macros");
-            choices.playable_sources.push(value.clone());
-            choices.sources.push(ChoiceOption {
-                value,
-                label: label.into(),
-                help: Some(help),
-            });
+            choices.source(ModulationSource::Macro(source), "Macros", label, help, true)?;
         }
         let audible = Audible::new(scope.graph);
         for node in &scope.graph.nodes {
@@ -49,17 +42,12 @@ impl Choices {
             if let NodeDefinition::Script(script) = &node.definition {
                 if script.domain() == ScriptDomain::Control {
                     for &(port, label) in crate::scripting::script::outputs(script.domain()) {
-                        let value = serde_json::to_value(ModulationSource::Signal {
+                        let signal = ModulationSource::Signal {
                             node: node.id,
                             port: PortKey::try_from(port.to_owned())?,
-                        })?;
-                        choices.group(&value, name);
-                        choices.playable_sources.push(value.clone());
-                        choices.sources.push(ChoiceOption {
-                            value,
-                            label: label.to_owned(),
-                            help: Some("Control output computed by this Script."),
-                        });
+                        };
+                        let help = "Control output computed by this Script.";
+                        choices.source(signal, name, label, help, true)?;
                     }
                 }
                 for (id, label) in script_parameters(script)? {
@@ -83,19 +71,12 @@ impl Choices {
             }
             let kind = super::super::ModuleType::of(&node.definition)?;
             for port in kind.outputs() {
-                let value = serde_json::to_value(ModulationSource::Signal {
+                let signal = ModulationSource::Signal {
                     node: node.id,
                     port: PortKey::try_from(port.key.to_owned())?,
-                })?;
-                if supports_modulation_outlet(&node.definition, port.key) {
-                    choices.playable_sources.push(value.clone());
-                }
-                choices.group(&value, name);
-                choices.sources.push(ChoiceOption {
-                    value,
-                    label: port.short_name.to_owned(),
-                    help: Some(port.description),
-                });
+                };
+                let plays = supports_modulation_outlet(&node.definition, port.key);
+                choices.source(signal, name, port.short_name, port.description, plays)?;
             }
             // Pitch is a control of oscillators and samplers rather than a stored field.
             let pitch = match node.definition {
@@ -135,6 +116,27 @@ impl Choices {
             }
         }
         Ok(choices)
+    }
+
+    fn source(
+        &mut self,
+        source: ModulationSource,
+        group: &str,
+        label: &str,
+        help: &'static str,
+        plays: bool,
+    ) -> Result<(), Error> {
+        let value = serde_json::to_value(source)?;
+        self.group(&value, group);
+        if plays {
+            self.playable_sources.push(value.clone());
+        }
+        self.sources.push(ChoiceOption {
+            value,
+            label: label.to_owned(),
+            help: Some(help),
+        });
+        Ok(())
     }
 
     fn source_playable(&self, source: &Value) -> bool {

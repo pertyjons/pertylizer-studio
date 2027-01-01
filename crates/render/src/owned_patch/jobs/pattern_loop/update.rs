@@ -7,14 +7,16 @@ impl PatternLoopPlayback {
         self.settings.revision()
     }
 
-    /// Exchanges the settings, or goes on in a new program when the edit needs one. It is the
+    /// Follows `after` with new settings, or in a new program when the edit needs one. It is the
     /// last step that can refuse, so a refused edit leaves the sound alone. Settings that are
     /// the same are exchanged too, which ends a value that a dial left behind.
     fn take_sound(&mut self, after: &ProjectSnapshot) -> Result<(), JobError> {
         let prepared = self.settings.prepare_graph(after);
         prepared
             .and_then(|next| self.settings.play(&mut self.stream, next))
-            .or_else(|_| self.rebuild(after))
+            .or_else(|_| self.rebuild(after))?;
+        self.snapshot = after.clone();
+        Ok(())
     }
 
     fn needs_program(&self, reason: String) -> PatternUpdateReport {
@@ -47,7 +49,6 @@ impl PatternLoopPlayback {
         match classify_pattern_update(before, after, self.pattern, self.instrument) {
             PatternUpdateClassification::EditorOnly => {
                 self.take_sound(after)?;
-                self.snapshot = after.clone();
                 Ok(PatternUpdateReport {
                     outcome: PatternUpdateOutcome::EditorOnlyNoOp,
                     deadlines: Vec::new(),
@@ -66,7 +67,6 @@ impl PatternLoopPlayback {
                 let deadlines =
                     self.compute_added_note_deadlines(producer.pass, &schedule.intervals, false)?;
                 self.take_sound(after)?;
-                self.snapshot = after.clone();
                 self.pass_varying = pattern_is_pass_varying(after, self.pattern);
                 self.prepared_pass = producer.pass;
                 self.install_schedule(schedule);
@@ -159,7 +159,6 @@ impl PatternLoopPlayback {
                     &candidate_overlays,
                 )?;
                 self.take_sound(after)?;
-                self.snapshot = after.clone();
                 self.overlays = candidate_overlays;
                 self.prepared_pass = producer.pass;
                 self.install_schedule(schedule);
@@ -181,7 +180,6 @@ impl PatternLoopPlayback {
                 let deadlines =
                     self.compute_added_note_deadlines(producer.pass, &schedule.intervals, true)?;
                 self.take_sound(after)?;
-                self.snapshot = after.clone();
                 self.pass_varying = pattern_is_pass_varying(after, self.pattern);
                 self.prepared_pass = producer.pass;
                 self.overlays = candidate_overlays;

@@ -1,6 +1,7 @@
 use super::*;
 use crate::scripting::script_tests::{DEPTH, Project};
 use pert_ui::{KeyChord, KeyCode, Runtime, Viewport, testing::Driver};
+use perty_project::script_bindings::{ScriptBinding, ScriptBindingTable};
 use std::cell::RefCell;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -96,23 +97,15 @@ fn a_reference_can_read_a_constant_that_is_typed() -> TestResult {
     let selector = script::check(perty_script::completion::Dialect::Control, &source)
         .references
         .remove(0);
-    let constant = |value: f32| {
-        ScriptBindingConstant::try_from(value)
-            .map(|value| Bindings::from([(selector.clone(), ScriptBindingTarget::Constant(value))]))
-    };
+    let constant =
+        |value: f32| ScriptBindingConstant::try_from(value).map(ScriptBindingTarget::Constant);
     for entry in &mut graph.nodes {
         if let NodeDefinition::Script(script) = &mut entry.definition {
-            let rows = constant(0.25)?
-                .into_iter()
-                .map(
-                    |(selector, target)| perty_project::script_bindings::ScriptBinding {
-                        selector,
-                        target,
-                    },
-                )
-                .collect();
-            let table = perty_project::script_bindings::ScriptBindingTable::new(rows)?;
-            *script = script.with_bindings(table);
+            let row = ScriptBinding {
+                selector: selector.clone(),
+                target: constant(0.25)?,
+            };
+            *script = script.with_bindings(ScriptBindingTable::new(vec![row])?);
         }
     }
     let names = PatchNames::new(&graph.nodes).map_err(|e| e.to_string())?;
@@ -144,6 +137,7 @@ fn a_reference_can_read_a_constant_that_is_typed() -> TestResult {
     driver.settle()?;
     let apply = ui.find_descendant(&root, "apply")?.ok_or("apply")?;
     Driver::new(&mut ui).click(&apply)?;
-    assert_eq!(saved.borrow().as_ref(), Some(&constant(0.7)?));
+    let typed = Bindings::from([(selector, constant(0.7)?)]);
+    assert_eq!(saved.borrow().as_ref(), Some(&typed));
     Ok(())
 }

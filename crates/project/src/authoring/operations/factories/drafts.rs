@@ -65,8 +65,7 @@ macro_rules! native_factories {
                     }
                     Self::Script {domain,source,reserve_names} => {
                         let state = batch.allocate()?;
-                        let definition = ScriptDefinition::new(domain,source.clone(),state,ScriptParameterState::empty(),ScriptBindingTable::empty())
-                            .stage_source(source,reserve_names)?;
+                        let definition = scripts::new_script(domain,state,source,reserve_names)?;
                         created.push(EntityIdentity::of(state));
                         NodeDefinition::Script(definition)
                     }

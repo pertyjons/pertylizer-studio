@@ -68,10 +68,8 @@ impl Audition {
             self.stream.render(output)
         }
         .map_err(rendering);
-        if let Some(handover) = &mut self.handover
-            && !handover.mix(samples)
-        {
-            self.handover = None;
+        if let Some(handover) = &mut self.handover {
+            handover.mix(samples);
         }
         let mut failure = None;
         // Only keys played by hand compete for voices. A sequencer must learn of a lost note.

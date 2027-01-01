@@ -97,7 +97,7 @@ impl Palette {
             // The Script of a row that an edit removed leaves the Script editor too.
             let shown = self.editing.get()?.filter(|shown| shown.instrument == *key);
             if let (Some(shown), Some(instance)) = (shown, instance)
-                && crate::scripting::script::graph_of(instance, shown.node).is_none()
+                && crate::scripting::script::find(instance, shown.node).is_none()
                 && editor.song.borrow().script_draft.borrow().is_none()
             {
                 self.close_script(&editor.song.borrow())?;

@@ -55,7 +55,7 @@ pub(crate) struct Check {
     /// parameters or references.
     pub problems: Vec<Problem>,
     pub compiled: bool,
-    /// Whether playback accepts its sources and outputs. `problems` says what it refuses.
+    /// Whether playback accepts its outputs. `problems` says what it refuses.
     pub plays: bool,
     /// The names its `param` lines declare, in source order.
     pub parameters: Vec<ParameterKey>,
@@ -76,11 +76,14 @@ pub(crate) fn dialect(graph: &GraphDefinition, node: NodeId, domain: ScriptDomai
     }
 }
 
-/// The graph of an instrument that has the Script, as a module or in a Mod Matrix row.
-pub(crate) fn graph_of(instance: &InstrumentInstance, node: NodeId) -> Option<&GraphDefinition> {
+/// A Script of an instrument, as a module or in a Mod Matrix row, after the graph that has it.
+pub(crate) fn find(
+    instance: &InstrumentInstance,
+    node: NodeId,
+) -> Option<(&GraphDefinition, &ScriptDefinition)> {
     [&instance.patch.graph, &instance.channel.inserts]
         .into_iter()
-        .find(|graph| graph.script(node).is_some())
+        .find_map(|graph| Some((graph, graph.script(node)?)))
 }
 
 /// Compiles a draft as the document's declaration reader does for the dialect.
