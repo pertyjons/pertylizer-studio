@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::{choice::choice, units::NormalizedValue};
+use crate::choice::choice;
 
 choice! {
     /// SID master clock standard — sets the accumulator clock for pitch mapping.
@@ -134,15 +134,3 @@ register!(
     /// The first state of the 23-bit noise register, which must not be zero.
     SidSeed(u32 as "u32"), as_u32, 1..=0x7F_FFFF, 0x7F_FFFF
 );
-
-impl SidPulseWidthRegister {
-    /// The register as a part of its largest value.
-    pub fn as_normalized(self) -> NormalizedValue {
-        NormalizedValue::saturating(self.0 as f32 / Self::MAX.0 as f32)
-    }
-
-    /// The nearest register step.
-    pub fn from_normalized(value: NormalizedValue) -> Self {
-        Self((value.as_f32() * Self::MAX.0 as f32).round() as u32)
-    }
-}

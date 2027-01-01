@@ -255,6 +255,10 @@ fn native_kind(document: &ProjectDocument, node: &GraphNode) -> Result<Option<Ir
         seed: None,
     }))
 }
+pub(super) fn lfo_setting(name: &str) -> Result<ParameterId, String> {
+    perty_engine::node::driven::parameter(perty_engine::node::NodeKindId::Lfo, name)
+        .ok_or_else(|| format!("no LFO setting {name:?}"))
+}
 // Closed canonical key translation. Core display names and declaration positions
 // are discovery metadata and never resolve an authored native address.
 fn native_parameter(
@@ -263,13 +267,11 @@ fn native_parameter(
     map: &LogicalNodeMap<'_>,
     key: &ParameterKey,
 ) -> Result<ParameterId, String> {
-    use perty_engine::ir::parameters;
     let installed = map
         .node(logical(document, node))
         .map_err(|error| error.to_string())?;
     match (installed.kind(), key.as_str()) {
-        (IrNodeKind::Lfo { .. }, "rate") => Ok(parameters::LFO_RATE),
-        (IrNodeKind::Lfo { .. }, "depth") => Ok(parameters::LFO_DEPTH),
+        (IrNodeKind::Lfo { .. }, name @ ("rate" | "depth")) => lfo_setting(name),
         _ => Err(format!("unqualified native parameter key {key:?}")),
     }
 }

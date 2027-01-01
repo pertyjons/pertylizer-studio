@@ -6,13 +6,13 @@ mod render;
 mod samplers;
 use super::{
     JobError, JobStage, grid_refusal,
-    live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue},
+    live_parameters::{Dial, LiveParameterTable, LiveParameterTarget, ParameterValue},
     observation::ObservationMap,
     offline_export, preparation,
     settings::SettingsBase,
 };
 use crate::owned_patch::{GraphRoute, MixPolicy, compile_route, missing, sources};
-pub use controls::CutoffControls;
+pub use controls::LiveControls;
 use perty_core::{
     midi::{MidiChannel, MidiNote},
     units::{DeviceSampleRate, Semitones},
@@ -31,7 +31,7 @@ use perty_engine::{
 };
 use perty_project::{
     authoring::revision::{ProjectRevision, ProjectSnapshot},
-    identity::{InstrumentId, NodeId},
+    identity::InstrumentId,
     sampling::KeyRange,
 };
 use prepare::{check_pitch, mapped_key};

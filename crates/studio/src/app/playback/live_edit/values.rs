@@ -1,23 +1,9 @@
 //! Reads parameter values from a snapshot.
 use super::*;
 
-fn read_node_field(node: &GraphNode, path: &str) -> Option<f32> {
-    match (&node.definition, path) {
-        (NodeDefinition::Script(s), p) => {
-            let id: u16 = p.strip_prefix("/parameters/")?.parse().ok()?;
-            s.parameter_state()
-                .values()
-                .iter()
-                .find(|entry| entry.id.as_u16() == id)
-                .map(|entry| entry.value.as_f32())
-        }
-        _ => live_parameters::static_live_value(&node.definition, path).map(|v| v.as_f32()),
-    }
-}
-
-/// Resolve a Script parameter's effective value (stored value or declaration default)
-/// and whether it lies within the active declaration's range.
-pub(super) fn script_field_value(
+/// The value of a field, which for a Script parameter can be the default of its declaration,
+/// and whether the declaration admits it.
+pub(super) fn field_value(
     snapshot: &ProjectSnapshot,
     node: perty_project::identity::NodeId,
     path: &str,
@@ -29,7 +15,10 @@ pub(super) fn script_field_value(
         .ok()?
         .into_iter()
         .find(|d| d["path"].as_str() == Some(path))?;
-    let value: f32 = serde_json::from_value(descriptor["native_value"].clone()).ok()?;
+    let value = match &descriptor["native_value"] {
+        serde_json::Value::Bool(on) => f32::from(*on),
+        value => serde_json::from_value(value.clone()).ok()?,
+    };
     let in_range = descriptor["playback_diagnostic"].is_null();
     Some((value, in_range))
 }
@@ -41,21 +30,12 @@ pub(in crate::app::playback) fn read_target_value(
 ) -> Option<ParameterValue> {
     let data = snapshot.document().data();
     let raw = match target {
-        LiveParameterTarget::FilterCutoff(node) => {
-            let n = data.dsp_nodes().find(|n| n.id == *node)?;
-            if !matches!(n.definition, NodeDefinition::Filter(_)) {
+        LiveParameterTarget::NodeField { node, path } => {
+            let owner = data.dsp_nodes().find(|n| n.id == *node)?;
+            if !live_parameters::is_live_candidate(&owner.definition, path) {
                 return None;
             }
-            return live_parameters::static_live_value(&n.definition, "/cutoff");
-        }
-        LiveParameterTarget::NodeField { node, path } => {
-            data.dsp_nodes().find(|n| n.id == *node).and_then(|n| {
-                read_node_field(n, path).or_else(|| {
-                    matches!(n.definition, NodeDefinition::Script(_))
-                        .then(|| script_field_value(snapshot, *node, path).map(|(v, _)| v))
-                        .flatten()
-                })
-            })?
+            field_value(snapshot, *node, path)?.0
         }
         LiveParameterTarget::TrackMix { track, parameter } => {
             data.tracks.iter().find_map(|t| match t {

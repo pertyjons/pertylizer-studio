@@ -37,29 +37,13 @@ impl Controller {
         {
             return;
         }
-        let is_cutoff = target.cutoff_node().is_some();
         let snapshot = state.snapshot.borrow();
         let mut drafts = state.drafts.borrow_mut();
-        let rejection = match value {
-            LiveGesture::Invalid => Some(if is_cutoff {
-                "Invalid frequency"
-            } else {
-                "Invalid value"
-            }),
-            LiveGesture::Preview(param_value)
-                if is_cutoff
-                    && available.is_some()
-                    && param_value.as_f32() >= state.rate.get().as_f32() / 2.0 =>
-            {
-                Some("At or above Nyquist")
-            }
-            _ => None,
-        };
-        if let Some(reason) = rejection {
+        if matches!(value, LiveGesture::Invalid) {
             state
                 .rejected
                 .borrow_mut()
-                .insert(target.clone(), (token.clone(), reason));
+                .insert(target.clone(), (token.clone(), "Invalid value"));
             self.wake_ui();
             return;
         }
@@ -72,16 +56,12 @@ impl Controller {
             state.rejected.borrow_mut().remove(target);
             self.wake_ui();
         }
-        let nyquist = state.rate.get().as_f32() / 2.0;
-        let valid_for_plan =
-            |val: ParameterValue| !is_cutoff || available.is_none() || val.as_f32() < nyquist;
         let running_baseline = || {
             state
                 .running_snapshot
                 .borrow()
                 .as_ref()
                 .and_then(|snap| live_edit::read_target_value(snap, target))
-                .filter(|val| valid_for_plan(*val))
         };
         let arrangement_unsynced = matches!(press.source, Source::Arrangement { .. })
             && state.arrangement_synced_ordinal.get() != snapshot.revision().ordinal().as_u64();
@@ -95,7 +75,6 @@ impl Controller {
                             running_baseline()
                         } else {
                             live_edit::read_target_value(&snapshot, target)
-                                .filter(|val| valid_for_plan(*val))
                                 .or_else(running_baseline)
                         }
                     },
@@ -119,16 +98,10 @@ impl Controller {
             let restored = if arrangement_unsynced {
                 draft
                     .and_then(|d| d.restore_value)
-                    .filter(|val| valid_for_plan(*val))
                     .or_else(running_baseline)
             } else {
                 live_edit::read_target_value(&snapshot, target)
-                    .filter(|val| valid_for_plan(*val))
-                    .or_else(|| {
-                        draft
-                            .and_then(|d| d.restore_value)
-                            .filter(|val| valid_for_plan(*val))
-                    })
+                    .or_else(|| draft.and_then(|d| d.restore_value))
                     .or_else(running_baseline)
             };
             let Some(restored) = restored else {

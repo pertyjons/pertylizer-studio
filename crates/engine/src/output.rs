@@ -16,6 +16,17 @@ pub enum OutputLimiting {
 const DITHER_24BIT_SCALE: f64 = 8_388_608.0;
 const DITHER_24BIT_INV_SCALE: f64 = 1.0 / DITHER_24BIT_SCALE;
 
+/// What every source can move in the output of a voice.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VoiceOutputSettings {
+    /// The level of both sides.
+    pub level: crate::quantities::Gain,
+    /// Constant-power pan.
+    pub pan: crate::controller::BipolarValue,
+    /// A muted voice is silent.
+    pub mute: bool,
+}
+
 /// Per-channel error-feedback state for per-voice 24-bit first-order noise-shaped
 /// quantization (`H(z) = 1 - z^-1`, deterministic without additive RNG dither noise;
 /// matches V1 `StereoOutput`'s `dither` switch placement before downstream velocity,
@@ -26,14 +37,15 @@ const DITHER_24BIT_INV_SCALE: f64 = 1.0 / DITHER_24BIT_SCALE;
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 #[must_use]
 pub struct VoiceOutputState {
-    dither_error: [f32; 2],
+    pub(crate) gains: [crate::dsp::Glide; 2],
+    pub(crate) dither_error: [f32; 2],
 }
 
 impl VoiceOutputState {
-    /// Zero both channels' error feedback (used on voice stealing reset and mute).
-    #[inline]
-    pub fn reset(&mut self) {
-        self.dither_error = [0.0; 2];
+    /// Whether no rounding error waits for the next frame.
+    #[must_use]
+    pub fn is_clear(&self) -> bool {
+        self.dither_error == [0.0; 2]
     }
 
     /// Apply deterministic first-order error-feedback noise-shaped 24-bit quantization

@@ -76,7 +76,7 @@ pub(super) struct RunningReset {
 /// The slot of a global LFO, and what it is prepared as.
 fn global_lfo(plan: &CompiledPlan, id: NodeId) -> Option<(NodeSlot, &PreparedNode)> {
     let &(_, scope, slot) =
-        (plan.non_voice_state_nodes().iter()).find(|(candidate, _, _)| *candidate == id)?;
+        (plan.state_nodes().iter()).find(|(candidate, _, _)| *candidate == id)?;
     let prepared = plan.prepared_for_node(slot)?;
     (scope == ExecutionScope::Global && matches!(prepared, PreparedNode::Lfo { .. }))
         .then_some((slot, prepared))

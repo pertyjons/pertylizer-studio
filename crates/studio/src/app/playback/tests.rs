@@ -187,8 +187,10 @@ fn repeated_cutoff_values_require_a_fresh_receipt() -> Result<(), Box<dyn std::e
     });
     state.current.replace(Some(press.clone()));
     for phase in [live_edit::Phase::Preview, live_edit::Phase::Restored] {
-        let filter_target =
-            LiveParameterTarget::filter_cutoff(perty_project::identity::NodeId::try_from(43)?);
+        let filter_target = LiveParameterTarget::node_field(
+            perty_project::identity::NodeId::try_from(43)?,
+            "/cutoff",
+        );
         let edit = live_edit::Edit {
             phase,
             revision,
@@ -260,7 +262,10 @@ fn stale_failure_cannot_clear_a_new_latch() -> Result<(), Box<dyn std::error::Er
     let edit = live_edit::Edit {
         phase: live_edit::Phase::Committed,
         revision,
-        target: LiveParameterTarget::filter_cutoff(perty_project::identity::NodeId::try_from(43)?),
+        target: LiveParameterTarget::node_field(
+            perty_project::identity::NodeId::try_from(43)?,
+            "/cutoff",
+        ),
         value: perty_render::owned_patch::jobs::ParameterValue::new(700.)?,
     };
     let publication = old.controls.publish(edit)?;

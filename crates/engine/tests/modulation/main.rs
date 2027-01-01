@@ -185,11 +185,10 @@ fn an_override_written_under_an_edge_keeps_the_modulation_in_force() {
 }
 
 #[test]
-fn an_edge_into_a_quantum_rate_parameter_retargets_its_segment_at_the_boundary() {
+fn an_edge_into_a_quantum_rate_parameter_takes_effect_at_the_boundary() {
     // The amplitude is quantum-rate and decibel-additive. Its oracle is the sine alone with
     // a quantum-rate write at every boundary carrying `peak × 10^(6 × v / 20)`, applied at
-    // the boundary as `apply` applies it — so the segment the kernel reads per frame is the
-    // same buffer under both.
+    // the boundary as `apply` applies it — so the kernel reads the same buffer under both.
     let modulator = lfo(LfoWaveform::Sine, 4.0);
     let plan = admit(&modulated(
         ExecutionScope::Global,
@@ -428,14 +427,14 @@ fn an_edge_naming_a_node_the_plan_lacks_or_leaving_the_output_cannot_be_built() 
 }
 
 #[test]
-fn the_lfo_is_discoverable_with_its_two_quantum_rate_controls() {
+fn the_lfo_is_discoverable_with_its_quantum_rate_controls() {
     use perty_engine::node::{NodeKindId, catalog};
     let entry = catalog()
         .into_iter()
         .find(|entry| entry.id == NodeKindId::Lfo)
         .expect("the LFO is discoverable");
     assert_eq!(entry.name, "lfo");
-    assert_eq!(entry.parameters.len(), 2);
+    assert_eq!(entry.parameters.len(), 3);
     assert!(
         entry
             .parameters

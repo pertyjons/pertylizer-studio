@@ -9,17 +9,19 @@
 mod common;
 
 use common::{OUTPUT, SOURCE, profile};
+use perty_engine::controller::BipolarValue;
+use perty_engine::inserts::{DistortionMode, DistortionSettings, MidSideSettings, TiltEqSettings};
 use perty_engine::ir::{
     ChannelTag, ExecutionScope, GraphIr, IrNodeKind, NodeId, PlanDeclarations, PortId,
-    SignalDomain, StealingPolicy, parameters,
+    SignalDomain, StealingPolicy,
 };
 use perty_engine::node::AMPLIFIER_CONTROL;
 use perty_engine::offline::{OfflineEvent, render_offline};
 use perty_engine::plan::CompiledPlan;
 use perty_engine::profile::HostProfile;
 use perty_engine::quantities::{
-    Amplitude, ChannelLayout, DelayFeedback, DelayTime, EventCount, HeldNoteCount, Hertz,
-    NormalizedValue, ParameterValue, SampleRate, Seconds,
+    Amplitude, ChannelLayout, Decibels, EventCount, HeldNoteCount, Hertz, NormalizedValue,
+    ParameterValue, SampleRate, Seconds,
 };
 use perty_engine::render::{AudioBlockMut, Renderer, TimedEvents};
 use perty_engine::schedule::CompiledPayload;
@@ -46,9 +48,13 @@ fn sine(amplitude: f32) -> IrNodeKind {
 
 fn distortion(drive: f32, tone: f32, mix: f32) -> IrNodeKind {
     IrNodeKind::Distortion {
-        drive: level(drive),
-        tone: level(tone),
-        mix: level(mix),
+        mode: DistortionMode::SoftClip,
+        settings: DistortionSettings {
+            drive: level(drive),
+            tone: level(tone),
+            mix: level(mix),
+            ..Default::default()
+        },
     }
 }
 
@@ -56,11 +62,13 @@ fn delay(time_left: f32, time_right: f32, feedback: f32, mix: f32, tone: f32) ->
     IrNodeKind::Delay {
         sync_division: None,
         mode: perty_engine::inserts::DelayMode::Mono,
-        time_left: DelayTime::new(time_left).expect("in range"),
-        time_right: DelayTime::new(time_right).expect("in range"),
-        feedback: DelayFeedback::new(feedback).expect("in range"),
-        mix: level(mix),
-        tone: level(tone),
+        settings: perty_engine::inserts::DelaySettings {
+            time_left: Seconds::new(time_left).expect("in range"),
+            time_right: Seconds::new(time_right).expect("in range"),
+            feedback: NormalizedValue::new(feedback).expect("in range"),
+            mix: level(mix),
+            high_cut_position: level(tone),
+        },
     }
 }
 
@@ -71,6 +79,15 @@ fn corpus_delay() -> IrNodeKind {
 
 /// One source through the given stages, in order, into the output.
 fn staged(source: IrNodeKind, stages: &[(NodeId, IrNodeKind, ExecutionScope)]) -> GraphIr {
+    staging(source, stages)
+        .build()
+        .expect("a staged source is a readable plan")
+}
+
+fn staging(
+    source: IrNodeKind,
+    stages: &[(NodeId, IrNodeKind, ExecutionScope)],
+) -> perty_engine::ir::GraphIrBuilder {
     let mut builder = GraphIr::builder()
         .node(SOURCE, source, ExecutionScope::Global)
         .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global);
@@ -83,14 +100,11 @@ fn staged(source: IrNodeKind, stages: &[(NodeId, IrNodeKind, ExecutionScope)]) -
         );
         previous = *id;
     }
-    builder
-        .connect(
-            (previous, PortId::FIRST),
-            (OUTPUT, PortId::FIRST),
-            SignalDomain::Audio,
-        )
-        .build()
-        .expect("a staged source is a readable plan")
+    builder.connect(
+        (previous, PortId::FIRST),
+        (OUTPUT, PortId::FIRST),
+        SignalDomain::Audio,
+    )
 }
 
 /// The stereo harness profile with a 512-quantum block and twice the default scratch budget.
@@ -654,7 +668,7 @@ fn declared_timing_is_visible_per_node_and_the_plans_tail_is_the_longest_stated_
 }
 
 /// A written feedback past V1's ceiling and a written time below V1's floor are held to them
-/// by the slot, so the render is the one authored at the bound (`SOUND-INV-033`).
+/// for the kernel, so the render is the one authored at the bound (`SOUND-INV-033`).
 #[test]
 fn a_written_feedback_and_time_are_held_to_v1s_own_domain() {
     let authored_at_bounds = admit(&staged(
@@ -665,20 +679,24 @@ fn a_written_feedback_and_time_are_held_to_v1s_own_domain() {
             ExecutionScope::Global,
         )],
     ));
-    let plain = admit(&staged(
-        sine(0.5),
-        &[(
-            STAGE,
-            delay(0.25, 0.25, 0.2, 1.0, 0.5),
-            ExecutionScope::Global,
-        )],
-    ));
-    let feedback = plain
-        .resolve_parameter(STAGE, parameters::DELAY_FEEDBACK)
-        .expect("declared");
-    let time_left = plain
-        .resolve_parameter(STAGE, parameters::DELAY_TIME_LEFT)
-        .expect("declared");
+    let setting = |name| common::setting(perty_engine::node::NodeKindId::Delay, name);
+    let (feedback, time_left) = (setting("feedback"), setting("time_left"));
+    let plain = admit(
+        &staging(
+            sine(0.5),
+            &[(
+                STAGE,
+                delay(0.25, 0.25, 0.2, 1.0, 0.5),
+                ExecutionScope::Global,
+            )],
+        )
+        .moves(STAGE, feedback)
+        .moves(STAGE, time_left)
+        .build()
+        .expect("a readable plan"),
+    );
+    let feedback = plain.resolve_parameter(STAGE, feedback).expect("declared");
+    let time_left = plain.resolve_parameter(STAGE, time_left).expect("declared");
     let written = render(
         &plain,
         &[
@@ -792,6 +810,11 @@ fn an_instrument_scope_delays_line_survives_a_stolen_voice() {
     );
 }
 
+fn close(heard: &[f32], expected: &[f32]) -> bool {
+    let mut pairs = heard.iter().zip(expected);
+    pairs.all(|(heard, expected)| (heard - expected).abs() < 1e-6)
+}
+
 #[test]
 fn tilt_eq_reset_and_in_place_processing_preserve_the_stereo_split() {
     use perty_engine::node::kernels::{
@@ -799,17 +822,28 @@ fn tilt_eq_reset_and_in_place_processing_preserve_the_stereo_split() {
         TimedControl,
     };
     use perty_engine::time::{QuantumOffset, QuantumTimeline};
-    // A +1 tilt removes the low band and doubles the high band. At coefficient
-    // 0.5 each side's impulse tail halves exactly until the reset at frame 3.
+    // A +1 tilt removes the low band and doubles the high band. At the coefficient 0.25 each
+    // side's impulse tail loses a quarter a frame until the reset at frame 3.
     let prepared = PreparedNode::TiltEq {
-        low_gain: 0.0,
-        high_gain: 2.0,
-        coefficient: 0.5,
-        mix: level(0.5),
+        settings: TiltEqSettings {
+            tilt: BipolarValue::new(1.0).unwrap(),
+            center_freq: Hertz::new(RATE / (3.0 * std::f32::consts::TAU)).unwrap(),
+            mix: level(0.5),
+        },
+        rate: SampleRate::new(RATE).unwrap(),
     };
     let input = [1.0, -0.5, 0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 0.0, 0.0];
     let expected = [
-        1.0, -0.5, -0.25, 0.125, -0.125, 0.0625, 0.5, 1.0, -0.125, -0.25,
+        1.25,
+        -0.625,
+        -0.1875,
+        0.09375,
+        -0.140625,
+        0.070_312_5,
+        0.625,
+        1.25,
+        -0.09375,
+        -0.1875,
     ];
     let reset = [TimedControl::parameter(
         QuantumOffset::new(3).unwrap(),
@@ -833,7 +867,7 @@ fn tilt_eq_reset_and_in_place_processing_preserve_the_stereo_split() {
             inputs,
             timeline: QuantumTimeline::linear(None),
             controls: &reset,
-            ramps: &[],
+            slots: &[],
             history: &mut [],
             samples: &[],
             scripts: Default::default(),
@@ -843,7 +877,7 @@ fn tilt_eq_reset_and_in_place_processing_preserve_the_stereo_split() {
             allocation_counter::measure(|| TILT_EQ.run(&prepared, &mut state, &mut io)).count_total,
             0
         );
-        assert_eq!(output, expected);
+        assert!(close(&output, &expected), "{output:?}");
     }
 }
 
@@ -854,12 +888,13 @@ fn mid_side_rotates_stereo_without_allocation_in_place_and_out_of_place() {
     };
     use perty_engine::time::QuantumTimeline;
     let prepared = PreparedNode::MidSide {
-        width: 2.0,
-        mid_gain: perty_engine::quantities::Gain::UNITY,
-        side_gain: perty_engine::quantities::Gain::UNITY,
-        cos: 0.0,
-        sin: 1.0,
-        mix: level(1.0),
+        settings: MidSideSettings {
+            width: level(1.0),
+            mid_gain: Decibels::ZERO,
+            side_gain: Decibels::ZERO,
+            rotation: BipolarValue::new(0.5).unwrap(),
+            mix: level(1.0),
+        },
     };
     let input = [1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, -1.0, 0.0, 0.0];
     let expected = [0.5, 1.5, -1.5, -0.5, -1.0, 1.0, 2.0, 2.0, 0.0, 0.0];
@@ -880,7 +915,7 @@ fn mid_side_rotates_stereo_without_allocation_in_place_and_out_of_place() {
             inputs,
             timeline: QuantumTimeline::linear(None),
             controls: &[],
-            ramps: &[],
+            slots: &[],
             history: &mut [],
             samples: &[],
             scripts: Default::default(),
@@ -891,19 +926,21 @@ fn mid_side_rotates_stereo_without_allocation_in_place_and_out_of_place() {
                 .count_total,
             0
         );
-        assert_eq!(output, expected);
+        assert!(close(&output, &expected), "{output:?}");
     }
 }
 
 #[test]
 fn tilt_eq_declares_enough_frames_for_sixty_decibels_of_decay() {
-    use perty_engine::{controller::BipolarValue, node::timing_of, quantities::CutoffFrequency};
+    use perty_engine::node::timing_of;
     for center in [100.0, 1234.5, 8000.0] {
         for rate in [44100.0, 96000.0] {
             let kind = IrNodeKind::TiltEq {
-                tilt: BipolarValue::new(1.0).unwrap(),
-                center: CutoffFrequency::new(center).unwrap(),
-                mix: NormalizedValue::FULL,
+                settings: TiltEqSettings {
+                    tilt: BipolarValue::new(1.0).unwrap(),
+                    center_freq: Hertz::new(center).unwrap(),
+                    mix: NormalizedValue::FULL,
+                },
             };
             let frames = timing_of(kind, SampleRate::new(rate).unwrap())
                 .tail

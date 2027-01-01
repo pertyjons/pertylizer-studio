@@ -3,7 +3,7 @@ use super::{fields::service, *};
 use perty_core::{midi::MidiNote, units::DeviceSampleRate};
 use perty_render::owned_patch::jobs::{
     ArrangementPlayback, PreparedArrangementProgram,
-    audition::{Audition, CutoffControls},
+    audition::{Audition, LiveControls},
 };
 use std::time::Instant;
 
@@ -35,14 +35,7 @@ fn compile_times_of_the_bundled_songs() -> Test {
         for instrument in &snapshot.document().data().instruments {
             let key = MidiNote::new(60)?;
             let one = timed(|| {
-                Audition::prepare(
-                    &snapshot,
-                    instrument.id,
-                    key,
-                    rate,
-                    CutoffControls::Available,
-                )
-                .is_ok()
+                Audition::prepare(&snapshot, instrument.id, key, rate, LiveControls::On).is_ok()
             });
             if let Some(one) = one
                 && slowest.is_none_or(|worst| one.0 > worst.0)

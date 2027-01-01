@@ -94,7 +94,6 @@ mod convolution;
 pub mod diagnostics;
 pub(crate) mod dsp;
 pub(crate) mod dsp_math;
-pub mod dynamics;
 pub(crate) mod hash;
 pub mod host;
 pub mod identity;

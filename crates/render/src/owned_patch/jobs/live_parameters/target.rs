@@ -10,8 +10,6 @@ pub enum SendParameter {
 /// Stable authored address for a live-controllable quantum-rate parameter.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum LiveParameterTarget {
-    /// The multimode Filter cutoff requires frequency and Nyquist checks.
-    FilterCutoff(NodeId),
     /// Authored node parameter addressed by `NodeId` and canonical field path
     /// (for example `"/resonance"`, `"/level"`, `"/parameters/0"`).
     NodeField { node: NodeId, path: String },
@@ -42,30 +40,29 @@ pub enum LiveParameterTarget {
 }
 
 impl LiveParameterTarget {
-    /// Convenience constructor for an authored Filter cutoff target.
-    #[must_use]
-    pub fn filter_cutoff(node: NodeId) -> Self {
-        Self::FilterCutoff(node)
+    /// Whether this is a fader or a send, whose slot could hold more than they go to.
+    pub(super) const fn stops_at_unity(&self) -> bool {
+        matches!(
+            self,
+            Self::TrackMix {
+                parameter: MixParameter::Volume,
+                ..
+            } | Self::ChannelMix {
+                parameter: MixParameter::Volume,
+                ..
+            } | Self::ReturnMix {
+                parameter: MixParameter::Volume,
+                ..
+            } | Self::TrackSend { .. }
+        )
     }
 
-    /// Build a typed address from a field on the actual module.
+    /// A field of a module.
     #[must_use]
-    pub fn node_field(node: &GraphNode, path: &str) -> Self {
-        if matches!(node.definition, NodeDefinition::Filter(_)) && path == "/cutoff" {
-            Self::filter_cutoff(node.id)
-        } else {
-            Self::NodeField {
-                node: node.id,
-                path: path.to_owned(),
-            }
-        }
-    }
-
-    #[must_use]
-    pub fn cutoff_node(&self) -> Option<NodeId> {
-        match self {
-            Self::FilterCutoff(node) => Some(*node),
-            _ => None,
+    pub fn node_field(node: NodeId, path: &str) -> Self {
+        Self::NodeField {
+            node,
+            path: path.to_owned(),
         }
     }
 }

@@ -1,7 +1,7 @@
 //! Fixed-point SID waveform generator and two-stage half-band decimator.
 use super::{
     PitchGlideState, SID_SEQ_STEPS, SidFrequencyRegister, SidModel, SidOscillatorSettings,
-    SidPulseWidthRegister, SidQuality,
+    SidQuality,
 };
 use crate::quantities::{Hertz, SampleRate};
 const ACC_FRAC_BITS: u32 = 32;
@@ -164,8 +164,10 @@ pub struct SidOscillatorState {
     // not chip state)
     /// Samples into the current driver frame.
     frame_pos: f32,
-    /// Driver frames elapsed since the sequence (re)started.
-    frame_count: u32,
+    /// Driver frames elapsed in the step that plays.
+    step_frames: u8,
+    /// The step that plays.
+    step: u8,
 
     filters: [[f32; 11]; 2],
 }
@@ -179,14 +181,13 @@ impl SidOscillatorState {
     }
     pub(crate) fn trigger(&mut self) {
         self.frame_pos = 0.0;
-        self.frame_count = 0;
+        self.step_frames = 0;
+        self.step = 0;
     }
 }
 pub(crate) struct Chip<'a> {
     pub(crate) s: &'a mut SidOscillatorState,
     pub(crate) settings: &'a SidOscillatorSettings,
-    /// The pulse width now, which automation can move from the authored one.
-    pub(crate) pulse_width: SidPulseWidthRegister,
 }
 impl Chip<'_> {
     pub(crate) fn pitch(&mut self, hz: Hertz) {
@@ -244,36 +245,15 @@ impl Chip<'_> {
     /// while a sequence is programmed (looping when `SeqLoop` is set, holding
     /// its last step otherwise), the static bits otherwise.
     fn live_mask(&self) -> u8 {
-        if self.settings.seq_len.as_u8() == 0 {
+        let Some(index) = self.live_step_index() else {
             return self.static_mask();
-        }
-        let rate = u32::from(self.settings.seq_rate.as_u8().max(1));
-        let pos = self.s.frame_count / rate;
-        let idx = if self.settings.seq_loop {
-            pos % u32::from(self.settings.seq_len.as_u8())
-        } else {
-            pos.min(u32::from(self.settings.seq_len.as_u8() - 1))
         };
-        self.settings
-            .waveform_steps
-            .get(idx as usize)
-            .copied()
-            .map(super::SidWaveformMask::as_u8)
-            .unwrap_or(0)
-            & 0xF
+        let step = self.settings.waveform_steps.get(index).copied();
+        step.map_or(0, super::SidWaveformMask::as_u8) & 0xF
     }
 
     fn live_step_index(&self) -> Option<usize> {
-        if self.settings.seq_len.as_u8() == 0 {
-            return None;
-        }
-        let position = self.s.frame_count / u32::from(self.settings.seq_rate.as_u8().max(1));
-        let index = if self.settings.seq_loop {
-            position % u32::from(self.settings.seq_len.as_u8())
-        } else {
-            position.min(u32::from(self.settings.seq_len.as_u8() - 1))
-        };
-        Some(index as usize)
+        (self.settings.seq_len.as_u8() > 0).then_some(usize::from(self.s.step))
     }
 
     fn live_freq_reg(&self, inherited: f64) -> f64 {
@@ -558,7 +538,7 @@ impl Chip<'_> {
             self.s.last_factor = factor;
         }
         let inherited_freq_reg = f64::from(self.effective_freq_reg());
-        let base_pw = self.pulse_width.as_u32();
+        let base_pw = self.settings.pw_reg.as_u32();
         let reg_to_inc = self.reg_to_inc(f64::from(rate.as_f32()) * factor as f64);
         let seq_active = self.settings.seq_len.as_u8() > 0;
         let frame_len = rate.as_f32() / self.settings.clock.frame_rate_hz();
@@ -566,7 +546,18 @@ impl Chip<'_> {
             self.s.frame_pos += 1.0;
             if self.s.frame_pos >= frame_len {
                 self.s.frame_pos -= frame_len;
-                self.s.frame_count = self.s.frame_count.wrapping_add(1);
+                self.s.step_frames += 1;
+                if self.s.step_frames >= self.settings.seq_rate.as_u8() {
+                    self.s.step_frames = 0;
+                    let length = self.settings.seq_len.as_u8();
+                    self.s.step = if self.s.step + 1 < length {
+                        self.s.step + 1
+                    } else if self.settings.seq_loop {
+                        0
+                    } else {
+                        length - 1
+                    };
+                }
             }
         }
         let (mask, pure, noise_locked) = self.mask_state();

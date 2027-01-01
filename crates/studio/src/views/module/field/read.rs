@@ -164,7 +164,7 @@ fn script(owner: ParameterOwner<'_>) -> Result<Vec<Field>, Error> {
                         scale: None,
                         minimum,
                         maximum,
-                        curve: Curve::Linear,
+                        curve: DialCurve::Linear,
                     })
                 } else {
                     Kind::Reference(parameter_domains::grid::Exact::Reference)

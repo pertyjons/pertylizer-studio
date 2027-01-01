@@ -45,7 +45,7 @@ fn released_tail_with_a_temporary_cutoff_is_not_reused() -> Result<(), Box<dyn s
             instrument,
             press.source.patch().ok_or("key")?.1,
             DeviceSampleRate::DVD_QUALITY,
-            CutoffControls::Available,
+            LiveControls::On,
         )?;
         plan.press()?;
         plan.render(&mut [0.; 480])?;
@@ -74,8 +74,8 @@ fn released_tail_with_a_temporary_cutoff_is_not_reused() -> Result<(), Box<dyn s
                     let publication = controls
                         .publish(live_edit::Edit {
                             target:
-                                perty_render::owned_patch::jobs::LiveParameterTarget::filter_cutoff(
-                                    node,
+                                perty_render::owned_patch::jobs::LiveParameterTarget::node_field(
+                                    node, "/cutoff",
                                 ),
                             phase,
                             value: perty_render::owned_patch::jobs::ParameterValue::new(hz)
@@ -146,7 +146,7 @@ fn released_during_preload_reports_rendered_signal() -> Result<(), Box<dyn std::
         press.source.patch().ok_or("key")?.0,
         press.source.patch().ok_or("key")?.1,
         DeviceSampleRate::DVD_QUALITY,
-        CutoffControls::Available,
+        LiveControls::On,
     )?;
     plan.press()?;
     // A disconnected request channel ends the loop on the first settled block.
@@ -226,7 +226,7 @@ fn chord_keys_join_a_held_key_and_leave_with_it() -> Result<(), Box<dyn std::err
         instrument,
         note(60)?,
         DeviceSampleRate::DVD_QUALITY,
-        CutoffControls::Available,
+        LiveControls::On,
     )?;
     plan.press()?;
     let (sender, incoming) = mpsc::channel();

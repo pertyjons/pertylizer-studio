@@ -1,8 +1,10 @@
 //! Authored controls and fixed-size DSP for native voice nodes.
 
+mod euclidean;
 pub(crate) mod glide;
 mod types;
 pub use crate::diagnostics::{EnvelopeTimeScaleError, InvalidMsegSlot, OscillatorUnisonError};
+pub(crate) use euclidean::euclidean_pattern;
 pub use glide::{PitchGlideState, PreparedPitchGlide};
 pub use perty_core::{
     filter::{FilterMode, FilterModel},
@@ -44,7 +46,7 @@ pub struct LadderFilterSettings {
     pub drive: crate::quantities::Gain,
 }
 
-/// The two feedback delays of each of the three body resonances.
+/// Trapezoidal integrator memory of each of the three body resonances.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct BodyResonanceState(pub(crate) [[crate::dsp::FilterState; 2]; 3]);
 
@@ -548,6 +550,7 @@ pub struct LaSynthSettings {
 /// Cursor and low-pass history of the Fooglers delay line.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct FooglersState {
+    pub(crate) taps: [crate::dsp::Glide; 2],
     pub(crate) write: usize,
     pub(crate) damping: f32,
 }
@@ -565,6 +568,9 @@ pub struct KineticModulatorState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LaSynthState {
     pub(crate) elapsed: Option<usize>,
+    /// The lengths that the note started with.
+    pub(crate) attack: usize,
+    pub(crate) crossfade: usize,
     pub(crate) noise: crate::dsp::NoiseState,
     pub(crate) filter: f32,
 }
@@ -572,6 +578,8 @@ impl Default for LaSynthState {
     fn default() -> Self {
         Self {
             elapsed: None,
+            attack: 0,
+            crossfade: 0,
             noise: crate::dsp::NoiseState::new(0x1234_5678),
             filter: 0.0,
         }
@@ -747,11 +755,30 @@ pub struct FractalOscSettings {
     pub glide_time: crate::quantities::Seconds,
 }
 
-/// Equal-power gains retained between keyboard events.
+/// What the keyboard panner keeps between keys.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct KeyboardPannerState {
-    pub(crate) pan: crate::dsp::StereoBalance,
+    /// The key that plays, or the centre before the first.
+    pub(crate) key: Option<f32>,
+    pub(crate) pan: crate::dsp::Glide,
 }
+
+/// The settings of a vector mixer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VectorMixerSettings {
+    /// Horizontal position.
+    pub x: crate::controller::BipolarValue,
+    /// Vertical position.
+    pub y: crate::controller::BipolarValue,
+}
+
+/// The settings of an audio input.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AudioInputSettings {
+    /// The level of the input.
+    pub level: crate::quantities::Gain,
+}
+
 /// The partial phases live in the voice's prepared history.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FractalOscState {
@@ -1106,6 +1133,13 @@ pub(crate) mod choir;
 pub use choir::ChoirState as VoiceSynthState;
 pub use choir::ChoirState as FofState;
 
+/// The settings of an amplifier that every source can move.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VoiceAmplifierSettings {
+    pub level: crate::quantities::Gain,
+    pub pan: crate::controller::BipolarValue,
+}
+
 /// Authored SidOscillator controls.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SidOscillatorSettings {
@@ -1241,8 +1275,17 @@ pub(crate) mod filter;
 pub use filter::{MultimodeFilterState, PreparedMultimodeFilter};
 
 pub(crate) mod envelope;
-pub use envelope::{EnvelopeShaping, EnvelopeTimeScale};
+pub use envelope::{EnvelopeSettings, EnvelopeShaping, EnvelopeTimeScale};
 
+impl KeyboardPannerSettings {
+    /// Where a key sounds, from -1 at the left to 1 at the right.
+    pub(crate) fn pan_of(&self, key: Option<f32>) -> f32 {
+        let Some(key) = key else { return 0.0 };
+        let position = (key - f32::from(self.center.as_u8())) / 44.0;
+        let shaped = keyboard_position(position, self.curve);
+        (shaped * self.spread.as_f32() * self.invert.multiplier()).clamp(-1.0, 1.0)
+    }
+}
 pub(crate) fn keyboard_position(position: f32, curve: crate::controller::BipolarValue) -> f32 {
     let curve = curve.as_f32().clamp(-0.99, 0.99);
     if curve > 0.01 {
@@ -1273,4 +1316,4 @@ pub(crate) mod wavetable;
 pub use wavetable::{WavetableSettings, WavetableState};
 
 pub(crate) mod mseg;
-pub use mseg::{MsegSegment, MsegSettings, MsegSlot, MsegState, PreparedMseg};
+pub use mseg::{MsegSegment, MsegSettings, MsegSlot, MsegState};

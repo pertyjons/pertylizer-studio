@@ -37,6 +37,12 @@ pub(crate) mod formant {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct StepCount(u8);
 
+impl From<u8> for StepCount {
+    fn from(count: u8) -> Self {
+        Self(count)
+    }
+}
+
 impl StepCount {
     /// Zero steps.
     pub const ZERO: Self = Self(0);

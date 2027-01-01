@@ -3,70 +3,39 @@ use super::*;
 use crate::{document::Error, scripting::script_tests, song::Song};
 use perty_core::units::Gain;
 use perty_project::{
-    authoring::{
-        operations::{AtomicEdit, ProjectOperation as Op, RoutingEdit, TrackEdit},
-        parameter_fields::FieldChange,
-    },
+    authoring::operations::{AtomicEdit, ProjectOperation as Op, RoutingEdit, TrackEdit},
     document::{ProjectCandidate, TrackSendBinding},
     sampling::UnitValue,
     script_parameters::ScriptKnobValue,
     values::{LinearGain, Pan},
 };
-use serde_json::{Value, json};
+use serde_json::json;
 
 type TestResult = Result<(), Error>;
 
-/// Filters in the voice, the inserts, the return's effects and the master's.
-const FILTERS: [u64; 4] = [43, 54, 55, 56];
 const RETURN: u64 = 57;
 
-/// The connection lab with a Filter on every channel and a sending track.
+/// The connection lab with a return and a track that sends to it.
 fn routed() -> Result<Song, Error> {
     let lab = Song::connection_lab()?.core.snapshot();
     let mut project = serde_json::to_value(lab.document().data())?;
-    let filter = project["instruments"][0]["patch"]["graph"]["nodes"]
-        .as_array()
-        .and_then(|nodes| nodes.iter().find(|node| node["id"] == "43"))
-        .ok_or("filter")?
-        .clone();
-    let with_id = |id: u64| {
-        let mut node = filter.clone();
-        node["id"] = json!(id.to_string());
-        node
-    };
-    let effects = |id: u64, graph: Value| {
-        let mut graph = graph;
-        graph["nodes"] = json!([with_id(id)]);
-        graph
-    };
-    let channel = &mut project["instruments"][0]["channel"];
-    channel["inserts"] = effects(54, channel["inserts"].clone());
-    channel["insert_order"] = json!(["54"]);
-    let mut bus = effects(55, project["master"]["effects"].clone());
+    let mut bus = project["master"]["effects"].clone();
     bus["id"] = json!("58");
+    bus["nodes"] = json!([]);
     let track = project["tracks"][0]["instrument"].clone();
     project["returns"] = json!([{
         "id": RETURN.to_string(),
         "metadata": track["metadata"],
         "mix": track["mix"],
         "effects": bus,
-        "effect_order": ["55"],
+        "effect_order": [],
         "sends": [],
     }]);
-    project["master"]["effects"] = effects(56, project["master"]["effects"].clone());
-    project["master"]["effect_order"] = json!(["56"]);
     project["tracks"][0]["instrument"]["sends"] = json!([{
         "target": RETURN.to_string(), "level": 0.5, "pre_fader": false, "enabled": true,
     }]);
     project["allocation"]["high_water"] = json!("58");
     Song::of(serde_json::from_value(project)?)
-}
-
-fn cutoff(node: u64) -> Result<Op, Error> {
-    Ok(Op::SetParameterField {
-        node: NodeId::try_from(node)?,
-        change: FieldChange::new("/cutoff", "777")?,
-    })
 }
 
 /// One change of every live value, listed in the opposite order of the edits.
@@ -102,20 +71,14 @@ fn changes(data: &ProjectCandidate) -> Result<Changes, Error> {
     let mut channel = instrument.channel.mix.clone();
     (channel.volume, channel.pan) = (volume, pan);
     Ok(Changes {
-        master: vec![
-            Op::Routing(RoutingEdit::SetMasterVolume {
-                master: data.master.id,
-                volume: trim,
-            }),
-            cutoff(FILTERS[3])?,
-        ],
-        returns: vec![
-            Op::Routing(RoutingEdit::SetReturnMix {
-                bus: data.returns[0].id,
-                mix: mix.clone(),
-            }),
-            cutoff(FILTERS[2])?,
-        ],
+        master: vec![Op::Routing(RoutingEdit::SetMasterVolume {
+            master: data.master.id,
+            volume: trim,
+        })],
+        returns: vec![Op::Routing(RoutingEdit::SetReturnMix {
+            bus: data.returns[0].id,
+            mix: mix.clone(),
+        })],
         track: vec![
             sends(data, |send| send.level = volume)?,
             Op::Track(TrackEdit::SetMix {
@@ -138,8 +101,6 @@ fn changes(data: &ProjectCandidate) -> Result<Changes, Error> {
                 instrument: instrument.id,
                 trim,
             }),
-            cutoff(FILTERS[1])?,
-            cutoff(FILTERS[0])?,
         ],
     })
 }
@@ -155,12 +116,6 @@ fn targets(edits: &[Edit]) -> Vec<LiveParameterTarget> {
     edits.iter().map(|edit| edit.target.clone()).collect()
 }
 
-fn filter(index: usize) -> Result<LiveParameterTarget, Error> {
-    Ok(LiveParameterTarget::filter_cutoff(NodeId::try_from(
-        FILTERS[index],
-    )?))
-}
-
 fn instrument_targets(data: &ProjectCandidate) -> Result<Vec<LiveParameterTarget>, Error> {
     let instrument = &data.instruments[0];
     let mix = |parameter| LiveParameterTarget::ChannelMix {
@@ -168,8 +123,6 @@ fn instrument_targets(data: &ProjectCandidate) -> Result<Vec<LiveParameterTarget
         parameter,
     };
     Ok(vec![
-        filter(0)?,
-        filter(1)?,
         LiveParameterTarget::InstanceTrim {
             instrument: instrument.id,
         },
@@ -209,10 +162,8 @@ fn edits_follow_the_signal_from_instrument_to_master() -> TestResult {
             target: bus,
             parameter: SendParameter::Level,
         },
-        filter(2)?,
         return_mix(MixParameter::Volume),
         return_mix(MixParameter::Pan),
-        filter(3)?,
         LiveParameterTarget::MasterVolume {
             bus: data.master.id,
         },
@@ -237,12 +188,9 @@ fn an_auditioned_instrument_takes_its_own_and_the_masters_edits() -> TestResult 
     let edits =
         step(&mut song, [own.master, own.instrument].concat(), instrument)?.ok_or("live")?;
     let mut expected = instrument_targets(data)?;
-    expected.extend([
-        filter(3)?,
-        LiveParameterTarget::MasterVolume {
-            bus: data.master.id,
-        },
-    ]);
+    expected.extend([LiveParameterTarget::MasterVolume {
+        bus: data.master.id,
+    }]);
     assert_eq!(targets(&edits), expected);
     // Tracks and returns do not play in an audition.
     assert!(step(&mut song, own.track, instrument)?.is_none());
@@ -262,6 +210,10 @@ fn one_change_that_is_not_live_refuses_the_whole_step() -> TestResult {
     let mut channel = data.instruments[0].channel.mix.clone();
     channel.mute = !channel.mute;
     let level = UnitValue::try_from(0.25)?;
+    let trim = Op::Routing(RoutingEdit::SetInstanceTrim {
+        instrument: data.instruments[0].id,
+        trim: LinearGain::try_from(Gain::new(0.75)?)?,
+    });
     let refused = [
         Op::Track(TrackEdit::SetMix {
             track: track.id,
@@ -288,9 +240,9 @@ fn one_change_that_is_not_live_refuses_the_whole_step() -> TestResult {
         }),
     ];
     for operation in refused {
-        // The live cutoff alone would qualify.
-        assert!(step(&mut routed()?, vec![cutoff(43)?], Scope::Arrangement)?.is_some());
-        let operations = vec![cutoff(43)?, operation.clone()];
+        // The trim alone would qualify.
+        assert!(step(&mut routed()?, vec![trim.clone()], Scope::Arrangement)?.is_some());
+        let operations = vec![trim.clone(), operation.clone()];
         assert!(
             step(&mut routed()?, operations, Scope::Arrangement)?.is_none(),
             "{operation:?}"

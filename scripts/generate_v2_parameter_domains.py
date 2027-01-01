@@ -14,6 +14,29 @@ MODULES = ROOT / "crates/render/src/owned_patch/driven/modules.rs"
 # What a value is for the engine, by its unit in the project.
 QUANTITIES = {
     "Hz": "Hertz", "dB": "Decibels", "Q": "Resonance", "ms": "Milliseconds",
+    "s": "Seconds", "linear gain": "Gain", "cents": "PitchCents", "semitones": "Semitones",
+    "turns": "NormalizedValue", "bits": "BitDepth", "octaves": "Octaves",
+}
+# The same by the type in the project, where the unit says too little.
+TYPES = {
+    "bool": "bool", "CompressionRatio": "Ratio",
+    "SidFrequencyRegister": "SidFrequencyRegister",
+    "SidPulseWidthRegister": "SidPulseWidthRegister",
+    "SidSequenceLength": "SidSequenceLength", "SidSequenceRate": "SidSequenceRate",
+    "KeyboardCenter": "MidiNote",
+    "ShiftFrequency": "FrequencyOffset", "TimeMultiplier": "EnvelopeTimeScale",
+    "EuclideanSteps": "StepCount", "EuclideanPulses": "StepCount",
+    "EuclideanRotation": "StepCount",
+}
+# The kinds of the engine that play a module, where there is more than the one named as it is.
+KINDS = {
+    "amplifier": ["VoiceAmplifier"],
+    "envelope": ["Envelope", "AuxEnvelope"],
+    "filter": ["MultimodeFilter"],
+    "mixer": ["Mixer", "ControlMixer"],
+    "sampler": ["Sampler", "NoteSampler"],
+    "stereo_output": ["VoiceOutput"],
+    "wavetable_oscillator": ["Wavetable"],
 }
 
 
@@ -84,6 +107,8 @@ def playback_class_expr(key, row):
 
 
 def quantity(row):
+    if row["authored_type"] in TYPES:
+        return TYPES[row["authored_type"]]
     if row["native_unit"] == "ratio":
         return "BipolarValue" if float(row["native_min"]) < 0 else "NormalizedValue"
     return QUANTITIES[row["native_unit"]]
@@ -98,18 +123,21 @@ def generate_driven(rows):
     table, names = [note, "driven! {"], [note, "modules! {"]
     for variant, fields in modules.items():
         kind = "".join(part.capitalize() for part in variant.split("_"))
-        names.append(f'    {kind} "{variant}"')
-        table.append(f"    {kind} {{")
+        kinds = KINDS.get(variant, [kind])
+        names.append(f'    {kind} "{variant}" {kinds[0]}')
+        settings = []
         for index, row in enumerate(fields):
             key = (variant, row["field_path"])
             low, high = (float(end) for end in row["moved_range"].split(" to "))
             if row["playback_class"] != "played" or not low < high:
                 raise ValueError(f"{key}: invalid moved_range")
-            if low < float(row["native_min"]) or high > float(row["native_max"]):
+            # A switch has no native range.
+            if low < float(row["native_min"] or 0) or high > float(row["native_max"] or 1):
                 raise ValueError(f"{key}: moved_range outside the native range")
             name = row["field_path"].removeprefix("/")
-            table.append(f"        {index} {name}: {quantity(row)}, {low} to {high};")
-        table.append("    }")
+            settings.append(f"        {index} {name}: {quantity(row)}, {low} to {high};")
+        for played in kinds:
+            table.extend([f"    {played} {{", *settings, "    }"])
     return ["\n".join(lines + ["}"]) + "\n" for lines in (table, names)]
 
 

@@ -8,7 +8,7 @@ use perty_engine::{
     profile::HostProfile,
     publish::PublicationArbiter,
     quantities::{
-        Amplitude, Cents, ChannelLayout, EventCount, HeldNoteCount, MidiNote, NormalizedValue,
+        Cents, ChannelLayout, EventCount, Gain, HeldNoteCount, MidiNote, NormalizedValue,
         SampleRate, Seconds, Velocity,
     },
     render::AudioBlockMut,
@@ -64,7 +64,7 @@ pub fn render(data: &DerivedPcm) -> Vec<f32> {
                 map: SampleMapRef::new(0),
                 pitch_tracking: PitchTracking::Fixed,
                 fine_tune: Cents::ZERO,
-                level: Amplitude::UNITY,
+                level: Gain::UNITY,
                 velocity_sensitivity: NormalizedValue::FULL,
                 start_offset: NormalizedValue::ZERO,
                 play_mode: SamplerPlayMode::OneShot,

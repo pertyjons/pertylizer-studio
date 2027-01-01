@@ -155,6 +155,17 @@ fn slots<T>(count: usize) -> Result<Box<[Option<T>]>, LiveInputError> {
     Ok(values.into_boxed_slice())
 }
 impl LiveInputStream {
+    /// Plays on from the next quantum with a dial in the hand at `value`. `None` lets it go, and
+    /// so do new settings. Returns whether the plan has the setting.
+    pub fn hold_setting(
+        &mut self,
+        node: crate::ir::NodeId,
+        parameter: crate::ir::ParameterId,
+        value: Option<crate::quantities::ParameterValue>,
+    ) -> bool {
+        self.renderer.hold_setting(node, parameter, value)
+    }
+
     /// `quota` bounds outstanding observations and unmatched key occurrences.
     /// Taking a completed outcome returns its cell; source identity high-water marks persist.
     /// The caller also admits compiled DSP resources. Retained plan table capacities,

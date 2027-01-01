@@ -19,7 +19,7 @@ fn graph() -> (GraphIr, SelectionRequirements) {
         map: SampleMapRef::new(0),
         pitch_tracking: crate::sample::PitchTracking::Follow,
         fine_tune: crate::quantities::Cents::ZERO,
-        level: Amplitude::UNITY,
+        level: crate::quantities::Gain::UNITY,
         velocity_sensitivity: NormalizedValue::FULL,
         start_offset: NormalizedValue::ZERO,
         play_mode: SamplerPlayMode::Sustain,

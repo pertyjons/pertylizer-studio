@@ -191,24 +191,24 @@ fn unity_gain_smoother() -> OnePoleSmooth {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SpatialPannerState {
     taps: [EarlyTap; 6],
-    initialized: bool,
-    cached_rate: f32,
-    last_cv: [f32; 4],
+    /// What the targets were derived from.
+    derived: Option<(SpatialPannerSettings, SampleRate, [f32; 4])>,
     reflection_write: BufferIndex,
     direct_write: BufferIndex,
     er_level_smooth: OnePoleSmooth,
     direct_level_smooth: OnePoleSmooth,
-    /// Left-ear ITD in samples (applied directly — delay interpolation smooths it).
-    itd_left: SampleOffset,
-    /// Right-ear ITD in samples.
-    itd_right: SampleOffset,
+    /// Target ITD in samples (per ear), approached by the smoothers below.
+    target_itd_left: SampleOffset,
+    target_itd_right: SampleOffset,
     /// Target ILD gains (per ear), approached by the smoothers below.
     target_gain_left: f32,
     target_gain_right: f32,
     /// Target head-shadow LP coefficients (per ear).
     target_shadow_left: f32,
     target_shadow_right: f32,
-    /// Per-sample smoothers for the ILD gains and head-shadow coefficients.
+    /// Per-sample smoothers that approach the targets.
+    itd_left_smooth: OnePoleSmooth,
+    itd_right_smooth: OnePoleSmooth,
     gain_left_smooth: OnePoleSmooth,
     gain_right_smooth: OnePoleSmooth,
     shadow_left_smooth: OnePoleSmooth,
@@ -225,15 +225,15 @@ impl Default for SpatialPannerState {
         er_level_smooth.set(0.4);
         Self {
             taps: [EarlyTap::silent(); 6],
-            initialized: false,
-            cached_rate: 0.0,
-            last_cv: [0.0; 4],
+            derived: None,
             reflection_write: BufferIndex::ZERO,
             direct_write: BufferIndex::ZERO,
             er_level_smooth,
             direct_level_smooth: unity_gain_smoother(),
-            itd_left: SampleOffset::new(0.0),
-            itd_right: SampleOffset::new(0.0),
+            target_itd_left: SampleOffset::new(0.0),
+            target_itd_right: SampleOffset::new(0.0),
+            itd_left_smooth: OnePoleSmooth::new(smooth_seconds(), SampleRate::DVD_QUALITY),
+            itd_right_smooth: OnePoleSmooth::new(smooth_seconds(), SampleRate::DVD_QUALITY),
             target_gain_left: 1.0,
             target_gain_right: 1.0,
             target_shadow_left: 0.0,
@@ -248,33 +248,24 @@ impl Default for SpatialPannerState {
     }
 }
 impl SpatialPannerState {
-    /// Derive the targets again at the next update. The smoothers run on.
-    pub(crate) fn settings_changed(&mut self) {
-        self.last_cv = [f32::NAN; 4];
-    }
-
     pub(crate) fn update(
         &mut self,
         settings: SpatialPannerSettings,
         sample_rate: SampleRate,
         cv: [f32; 4],
     ) {
-        let snap = !self.initialized;
-        let rate_hz = sample_rate.as_f32();
-        let rate_changed = snap || self.cached_rate.to_bits() != rate_hz.to_bits();
-        if !rate_changed
-            && self.last_cv[0].to_bits() == cv[0].to_bits()
-            && self.last_cv[1].to_bits() == cv[1].to_bits()
-            && self.last_cv[2].to_bits() == cv[2].to_bits()
-            && self.last_cv[3].to_bits() == cv[3].to_bits()
-        {
+        let wanted = Some((settings, sample_rate, cv));
+        if self.derived == wanted {
             return;
         }
-        self.last_cv = cv;
-        if rate_changed {
-            self.cached_rate = rate_hz;
+        let snap = self.derived.is_none();
+        self.derived = wanted;
+        if snap {
             self.er_level_smooth.set_time(smooth_seconds(), sample_rate);
             self.direct_level_smooth
+                .set_time(smooth_seconds(), sample_rate);
+            self.itd_left_smooth.set_time(smooth_seconds(), sample_rate);
+            self.itd_right_smooth
                 .set_time(smooth_seconds(), sample_rate);
             self.gain_left_smooth
                 .set_time(smooth_seconds(), sample_rate);
@@ -391,8 +382,6 @@ impl SpatialPannerState {
                 tap.gain_right_smooth.set(tap.target_gain_right);
             }
         }
-        self.initialized = true;
-
         let dx = sx - lx;
         let dy = sy - ly;
 
@@ -402,8 +391,8 @@ impl SpatialPannerState {
         // --- ITD --- path-length difference around the head.
         let itd_seconds = 0.17 / speed_of_sound.as_f32() * angle.sin();
         // Positive angle (source right): left ear is farther, gets more delay.
-        self.itd_left = SampleOffset::new(itd_seconds.max(0.0) * sample_rate.as_f32());
-        self.itd_right = SampleOffset::new((-itd_seconds).max(0.0) * sample_rate.as_f32());
+        self.target_itd_left = SampleOffset::new(itd_seconds.max(0.0) * sample_rate.as_f32());
+        self.target_itd_right = SampleOffset::new((-itd_seconds).max(0.0) * sample_rate.as_f32());
 
         // Lateral component: -1 (hard left) .. +1 (hard right), and 0 both
         // straight ahead AND straight behind. Driving the ILD pan and the head
@@ -435,6 +424,8 @@ impl SpatialPannerState {
         if snap {
             self.er_level_smooth.set(settings.er_level.as_f32());
             self.direct_level_smooth.set(settings.direct_level.as_f32());
+            self.itd_left_smooth.set(self.target_itd_left.as_f32());
+            self.itd_right_smooth.set(self.target_itd_right.as_f32());
             self.gain_left_smooth.set(self.target_gain_left);
             self.gain_right_smooth.set(self.target_gain_right);
             self.shadow_left_smooth.set(self.target_shadow_left);
@@ -458,13 +449,16 @@ impl SpatialPannerState {
         let shadow_left = self.shadow_left_smooth.process(self.target_shadow_left);
         let shadow_right = self.shadow_right_smooth.process(self.target_shadow_right);
 
+        let itd_left = self.itd_left_smooth.process(self.target_itd_left.as_f32());
+        let itd_right = (self.itd_right_smooth).process(self.target_itd_right.as_f32());
+
         let max_itd = (DIRECT_LEN - 1) as f32;
         let left_raw = self
             .direct_write
-            .read_interpolated_newest(direct, self.itd_left.as_f32().min(max_itd));
+            .read_interpolated_newest(direct, itd_left.min(max_itd));
         let right_raw = self
             .direct_write
-            .read_interpolated_newest(direct, self.itd_right.as_f32().min(max_itd));
+            .read_interpolated_newest(direct, itd_right.min(max_itd));
         let left_filtered = self.shadow_state_left.one_pole(left_raw, shadow_left);
         let right_filtered = self.shadow_state_right.one_pole(right_raw, shadow_right);
 

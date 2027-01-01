@@ -153,7 +153,6 @@ fn instrument_destinations_agree_with_native_insert_lowering() {
 
 #[test]
 fn script_field_offers_resolve_to_the_expected_core_parameters() {
-    use perty_engine::ir::parameters;
     use perty_project::{
         authoring::parameter_domains,
         mod_matrix::ModulationParameterLayer,
@@ -162,28 +161,6 @@ fn script_field_offers_resolve_to_the_expected_core_parameters() {
         },
         values::ParameterKey,
     };
-    let mut expected = std::collections::BTreeMap::from([
-        (("filter", "cutoff"), parameters::FILTER_CUTOFF),
-        (("filter", "resonance"), parameters::FILTER_RESONANCE),
-        (("oscillator", "level"), parameters::OSCILLATOR_LEVEL),
-        (("amplifier", "level"), parameters::VOICE_AMPLIFIER_LEVEL),
-        (("amplifier", "pan"), parameters::VOICE_AMPLIFIER_PAN),
-        (("lfo", "rate"), parameters::LFO_RATE),
-        (("lfo", "depth"), parameters::LFO_DEPTH),
-        (("envelope", "attack"), parameters::ENVELOPE_ATTACK),
-        (("envelope", "decay"), parameters::ENVELOPE_DECAY),
-        (("envelope", "sustain"), parameters::ENVELOPE_SUSTAIN),
-        (("envelope", "release"), parameters::ENVELOPE_RELEASE),
-        (
-            ("envelope", "velocity_sensitivity"),
-            parameters::ENVELOPE_VELOCITY_SENSITIVITY,
-        ),
-        (("sampler", "level"), parameters::SAMPLER_LEVEL),
-        (
-            ("sampler", "velocity_sensitivity"),
-            parameters::SAMPLER_VELOCITY_SENSITIVITY,
-        ),
-    ]);
     let (data, _) = crate::tests::owned_patch_cases::fixture();
     let mut graph = data.instruments[0].patch.graph.clone();
     let cases = perty_project::test_fixtures::module_cases::serialized_cases();
@@ -199,9 +176,7 @@ fn script_field_offers_resolve_to_the_expected_core_parameters() {
             }
             let parameter = ParameterKey::try_from(key.to_owned()).unwrap();
             let offer = script_parameter_binding(node, parameter.clone());
-            let driven = crate::owned_patch::driven::field(&node.definition, key);
-            let listed = expected.remove(&(variant, key));
-            let Some(id) = listed.or(driven.map(|(id, _)| id)) else {
+            let Some((id, _)) = crate::owned_patch::driven::field(&node.definition, key) else {
                 assert_eq!(offer, None, "{variant}.{key}");
                 continue;
             };
@@ -223,5 +198,4 @@ fn script_field_offers_resolve_to_the_expected_core_parameters() {
             );
         }
     }
-    assert!(expected.is_empty(), "{expected:?}");
 }

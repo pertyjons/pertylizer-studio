@@ -63,8 +63,8 @@ and its older decisions are in `pertylizer@3363410e`.
 
 ## Sound
 
-- **ADR-0006, ADR-0007 — Parameters are combined in one place.** Automation, controllers, modulation
-  and ramps are combined in the slot of the parameter, so all modules behave alike.
+- **ADR-0006, ADR-0007 — Parameters are combined in one place.** Automation, controllers and modulation
+  are combined in the slot of the parameter, so all modules behave alike.
 - **ADR-0008 — Seeds.** Scripts get their seed from the project and their identity, and random modules
   from their identity or a saved seed. A song therefore sounds the same each time.
 - **ADR-0025 — Tuning.** A note names a key. The tuning of the project turns it into a frequency when

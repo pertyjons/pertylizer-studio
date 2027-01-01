@@ -305,6 +305,13 @@ pub enum ControlRate {
     Sample,
 }
 
+impl ControlRate {
+    /// Whether a kernel reads such a control from its slot. A driven one is in its record.
+    pub(crate) const fn is_read_by_kernel(self, control: ControlIndex) -> bool {
+        matches!(self, Self::Quantum) && control.as_driven().is_none()
+    }
+}
+
 /// One delayed modulation capture slot, holding frame 63 from the previous quantum
 /// (`SOUND-INV-027`, ADR-0104 Stage 8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -778,8 +785,8 @@ pub enum ModulationSourceRef {
 /// The source is either a pre-pass buffer (frame 0), a delayed control scalar captured at the
 /// end of the previous quantum (frame 63), or a parameter row's layer; the depth is in the
 /// target law's units; and `last` marks the final edge into the row, after which the row's
-/// accumulated sum is composed under its law and — for a quantum-rate control — its segment
-/// advanced. Rows rather than slots, because a voice-scope target has one row per instance and
+/// accumulated sum is composed under its law and — for a quantum-rate control — written to
+/// its buffer. Rows rather than slots, because a voice-scope target has one row per instance and
 /// each instance reads its own source.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
@@ -1226,8 +1233,6 @@ pub struct ParameterTarget {
     pub law: crate::node::ModulationLaw,
     /// The unit whose clamp follows the law's arithmetic.
     pub unit: crate::node::ParameterUnit,
-    /// How long a new resolved value takes to be reached, `SOUND-INV-024`'s policy.
-    pub smoothing: crate::node::Smoothing,
     /// How many rows this parameter's group holds — one per voice instance of its node, so
     /// `1` for a node outside the voice scope. The addressable [`ParameterSlot`] names the
     /// group's first row; a write fans out over the group, and a note's magnitude lands on
@@ -1245,13 +1250,6 @@ pub struct ParameterTarget {
     /// deciding it. A gate is [`ControlRate::Sample`] however it was addressed, which is
     /// what keeps ADR-0001 from being violable by choosing another payload.
     pub rate: ControlRate,
-}
-
-impl ParameterTarget {
-    /// Whether a kernel reads this value for every frame, from a buffer.
-    pub(crate) const fn is_ramped(&self) -> bool {
-        matches!(self.rate, ControlRate::Quantum) && self.control.as_driven().is_none()
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1513,8 +1511,9 @@ pub struct CompiledPlan {
     /// ascending node identity (`SOUND-INV-033`) — the diagnostics reader of the
     /// declaration's timing fields.
     node_timings: Vec<(crate::ir::NodeId, crate::node::NodeTiming)>,
-    /// Stable authored non-voice identity and exact scope to runtime state.
-    non_voice_state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
+    /// Stable authored identity and exact scope to runtime state, of the first voice where
+    /// there are more.
+    state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
     parameter_targets: Vec<ParameterTarget>,
     parameter_addresses: Vec<ParameterAddress>,
     /// `SOUND-INV-022`'s taps, derived from the nodes' declarations; indexed by [`TapSlot`].
@@ -1696,11 +1695,11 @@ impl CompiledPlan {
             .ok()?,
         )?;
         bytes = bytes.checked_add(
-            u64::try_from(
-                self.non_voice_state_nodes
-                    .capacity()
-                    .checked_mul(size_of::<(NodeId, crate::ir::ExecutionScope, NodeSlot)>())?,
-            )
+            u64::try_from(self.state_nodes.capacity().checked_mul(size_of::<(
+                NodeId,
+                crate::ir::ExecutionScope,
+                NodeSlot,
+            )>())?)
             .ok()?,
         )?;
         bytes = bytes.checked_add(
@@ -1897,7 +1896,7 @@ impl CompiledPlan {
         regions: Vec<BufferRegion>,
         prepared_nodes: Vec<PreparedNode>,
         node_timings: Vec<(crate::ir::NodeId, crate::node::NodeTiming)>,
-        non_voice_state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
+        state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
         parameter_targets: Vec<ParameterTarget>,
         parameter_addresses: Vec<ParameterAddress>,
         taps: Vec<TapTarget>,
@@ -1945,7 +1944,7 @@ impl CompiledPlan {
             prepared_scripts: Vec::new(),
             prepared_nodes,
             node_timings,
-            non_voice_state_nodes,
+            state_nodes,
             parameter_targets,
             parameter_addresses,
             taps,
@@ -2178,8 +2177,8 @@ impl CompiledPlan {
         self.id
     }
 
-    pub(crate) fn non_voice_state_nodes(&self) -> &[(NodeId, crate::ir::ExecutionScope, NodeSlot)] {
-        &self.non_voice_state_nodes
+    pub(crate) fn state_nodes(&self) -> &[(NodeId, crate::ir::ExecutionScope, NodeSlot)] {
+        &self.state_nodes
     }
 
     /// The operations, in execution order.
@@ -2191,6 +2190,21 @@ impl CompiledPlan {
     pub(crate) fn prepared_for_node(&self, node: NodeSlot) -> Option<&PreparedNode> {
         self.prepared_nodes
             .get(self.prepared_slot_for_node(node)?.index())
+    }
+
+    /// Whether a node is part of what plays.
+    #[must_use]
+    pub fn plays(&self, node: NodeId) -> bool {
+        self.step_of(node).is_some()
+    }
+
+    /// The step of a node, in the first voice where it has more than one.
+    pub(crate) fn step_of(&self, node: NodeId) -> Option<&NodeStep> {
+        let &(_, _, state) = self.state_nodes.iter().find(|(id, ..)| *id == node)?;
+        self.ops.iter().find_map(|op| match op {
+            PlanOp::Node(step) if step.node() == state => Some(step),
+            _ => None,
+        })
     }
 
     /// Host-only operation scan; audio-thread bindings are resolved during lowering.

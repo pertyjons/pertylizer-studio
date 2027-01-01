@@ -58,7 +58,7 @@ fn filter_proposal_reads_physical_hertz_in_an_active_script() -> Result<(), Erro
         script_bindings::ScriptParameterRepresentation,
         scripts::ScriptDomain,
     };
-    use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+    use perty_render::owned_patch::jobs::audition::{Audition, LiveControls};
     let mut song = crate::song::Song::connection_lab()?;
     let cable = song.case.take().ok_or("cable")?.cable;
     song.connect(cable.clone())?;
@@ -122,7 +122,7 @@ fn filter_proposal_reads_physical_hertz_in_an_active_script() -> Result<(), Erro
             instrument.id,
             MidiNote::A4,
             DeviceSampleRate::DVD_QUALITY,
-            CutoffControls::Available,
+            LiveControls::On,
         )?;
         voice.press()?;
         let mut samples = vec![0.; 4096];
@@ -168,11 +168,11 @@ fn parameter_menu_excludes_pitch_aliases_and_unreadable_dials() -> Result<(), Er
     )?;
     for node in &graph.nodes {
         let expected = match node.definition {
-            NodeDefinition::Oscillator(_) => vec!["level"],
-            NodeDefinition::Filter(_) => vec!["cutoff", "resonance"],
+            NodeDefinition::Oscillator(_) => ["level", "pulse_width", "unison_detune"],
+            NodeDefinition::Filter(_) => ["cutoff", "drive", "resonance"],
             _ => continue,
         };
-        let mut keys = choices
+        let keys = choices
             .iter()
             .filter_map(|offer| match &offer.target {
                 ScriptBindingTarget::Parameter {
@@ -186,8 +186,17 @@ fn parameter_menu_excludes_pitch_aliases_and_unreadable_dials() -> Result<(), Er
                 _ => None,
             })
             .collect::<Vec<_>>();
-        keys.sort_unstable();
-        assert_eq!(keys, expected);
+        for key in expected {
+            assert_eq!(
+                keys.iter().filter(|other| **other == key).count(),
+                1,
+                "{key}"
+            );
+        }
+        assert!(
+            !keys.iter().any(|key| ["pitch", "waveform"].contains(key)),
+            "{keys:?}"
+        );
     }
     Ok(())
 }

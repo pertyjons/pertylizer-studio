@@ -1,28 +1,24 @@
 //! Current-quantum sidechain timing and path compensation.
 mod common;
 use perty_engine::compile::{RenderConfig, compile};
-use perty_engine::dynamics::{CompressorDetector, CompressorSettings};
+use perty_engine::inserts::CompressorSettings;
 use perty_engine::ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain};
 use perty_engine::offline::render_offline;
-use perty_engine::quantities::{Amplitude, ChannelLayout, CutoffFrequency, NormalizedValue};
+use perty_engine::quantities::{Amplitude, ChannelLayout, Hertz};
 use perty_engine::quantities::{Decibels, Milliseconds, Ratio};
 use perty_engine::render::{AudioBlockMut, Renderer, TimedEvents};
 use perty_engine::stream::StreamControl;
 use perty_engine::time::{FrameCount, PlanPosition, SampleTime, StreamAnchor};
 
 fn settings() -> CompressorSettings {
-    CompressorSettings::new(
-        Decibels::new(-20.0).unwrap(),
-        Ratio::new(10.0).unwrap(),
-        Milliseconds::new(0.1).unwrap(),
-        Milliseconds::new(10.0).unwrap(),
-        Decibels::new(0.0).unwrap(),
-        NormalizedValue::FULL,
-        CompressorDetector::External {
-            cutoff: CutoffFrequency::new(20.0).expect("cutoff"),
-        },
-    )
-    .expect("settings")
+    CompressorSettings {
+        ratio: Ratio::new(10.0).unwrap(),
+        attack: Milliseconds::new(0.1).unwrap(),
+        release: Milliseconds::new(10.0).unwrap(),
+        sidechain_enabled: true,
+        sidechain_filter: Hertz::new(20.0).unwrap(),
+        ..Default::default()
+    }
 }
 fn graph(delay: u64, connected: bool, detector_level: f32) -> GraphIr {
     let mut b = GraphIr::builder();
@@ -79,6 +75,21 @@ fn plan(ir: &GraphIr) -> perty_engine::plan::CompiledPlan {
     .into_plan()
     .expect("plan")
 }
+/// The fault of a compressor that the plan refuses.
+fn refusal(settings: CompressorSettings) -> Option<String> {
+    let ir = GraphIr::builder()
+        .node(
+            NodeId::new(2),
+            IrNodeKind::Compressor { settings },
+            ExecutionScope::Global,
+        )
+        .node(NodeId::new(1), IrNodeKind::Output, ExecutionScope::Global)
+        .build()
+        .unwrap();
+    let config = RenderConfig::new(common::profile(4096, ChannelLayout::Stereo));
+    let outcome = compile(&ir, &config).into_plan();
+    outcome.err().map(|fault| format!("{fault:?}"))
+}
 fn samples(ir: &GraphIr) -> Vec<f32> {
     render_offline(plan(ir), FrameCount::new(2048), PlanPosition::ZERO, &[]).expect("render")
 }
@@ -95,8 +106,6 @@ fn detector_changes_gain_without_becoming_an_audible_input() {
     );
     assert!(loud[2048..].iter().all(|value| *value < 0.1));
     assert!(silent[2048..].iter().all(|value| *value == 0.5));
-    let internal = CompressorSettings::default();
-    assert_eq!(internal.detector(), CompressorDetector::Internal);
 }
 
 #[test]
@@ -141,36 +150,41 @@ fn detector_latency_aligns_main_audio_and_is_independent_of_callback_size() {
 }
 
 #[test]
-fn invalid_dynamics_are_rejected_at_construction() {
-    for non_finite in [f32::NAN, f32::INFINITY] {
-        assert!(Decibels::new(non_finite).is_err());
+fn dynamics_outside_their_range_are_refused() {
+    let base = CompressorSettings::default();
+    let decibels = |value| Decibels::new(value).unwrap();
+    let corner = Hertz::new(501.0).unwrap();
+    for (field, settings) in [
+        (
+            "threshold",
+            CompressorSettings {
+                threshold: decibels(-61.0),
+                ..base
+            },
+        ),
+        (
+            "threshold",
+            CompressorSettings {
+                threshold: decibels(1.0),
+                ..base
+            },
+        ),
+        (
+            "sidechain_filter",
+            CompressorSettings {
+                sidechain_enabled: true,
+                sidechain_filter: corner,
+                ..base
+            },
+        ),
+    ] {
+        let fault = refusal(settings).expect("refused");
+        assert!(fault.contains(field), "{fault}");
     }
-    for threshold in [-61.0, 1.0] {
-        assert!(
-            CompressorSettings::new(
-                Decibels::new(threshold).unwrap(),
-                Ratio::new(4.0).unwrap(),
-                Milliseconds::new(10.0).unwrap(),
-                Milliseconds::new(100.0).unwrap(),
-                Decibels::new(0.0).unwrap(),
-                NormalizedValue::FULL,
-                CompressorDetector::Internal
-            )
-            .is_err()
-        );
-    }
-    assert!(
-        CompressorSettings::new(
-            Decibels::new(-20.0).unwrap(),
-            Ratio::new(4.0).unwrap(),
-            Milliseconds::new(10.0).unwrap(),
-            Milliseconds::new(100.0).unwrap(),
-            Decibels::new(0.0).unwrap(),
-            NormalizedValue::FULL,
-            CompressorDetector::External {
-                cutoff: CutoffFrequency::new(501.0).expect("positive")
-            }
-        )
-        .is_err()
-    );
+    // A corner that nothing listens through does not matter.
+    let silent = CompressorSettings {
+        sidechain_filter: corner,
+        ..base
+    };
+    assert_eq!(refusal(silent), None);
 }

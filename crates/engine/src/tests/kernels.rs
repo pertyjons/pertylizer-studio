@@ -35,9 +35,7 @@ fn run_with(
     controls: &[TimedControl],
 ) -> Vec<f32> {
     let mut out = vec![0.0; frames];
-    // One quantum of the prepared amplitude, which is what an unsmoothed slot fills: the
-    // kernel reads its quantum-rate control per frame from here (`SOUND-INV-024`).
-    let ramps = [amplitude_of(prepared); crate::time::QUANTUM_FRAMES as usize];
+    let slots = [amplitude_of(prepared)];
     let mut io = NodeIo {
         assignments: Default::default(),
         auxiliary: [None, None, None],
@@ -47,7 +45,7 @@ fn run_with(
         inputs: [InputBuffer::Unpatched; MAX_INPUTS],
         timeline: crate::time::QuantumTimeline::linear(None),
         controls,
-        ramps: &ramps,
+        slots: &slots,
         samples: &[],
         scripts: crate::script::ScriptResources::default(),
         history: &mut [],
@@ -77,12 +75,17 @@ fn secs(frames: SegmentFrames) -> crate::quantities::Seconds {
 /// An envelope whose segments each last `frames` frames at the given sustain level.
 fn adsr(frames: u32, sustain: f32) -> PreparedNode {
     PreparedNode::Envelope {
-        attack: secs(SegmentFrames::new(frames)),
-        decay: secs(SegmentFrames::new(frames)),
-        release: secs(SegmentFrames::new(frames)),
-        sustain: NormalizedValue::new(sustain).expect("a level within the range"),
-        velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
-        shaping: crate::voice::EnvelopeShaping::LINEAR,
+        settings: crate::voice::EnvelopeSettings {
+            attack: secs(SegmentFrames::new(frames)),
+            decay: secs(SegmentFrames::new(frames)),
+            release: secs(SegmentFrames::new(frames)),
+            sustain: NormalizedValue::new(sustain).expect("a level within the range"),
+            velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
+            time_scale: crate::voice::EnvelopeTimeScale::UNITY,
+            attack_curve: crate::controller::BipolarValue::ZERO,
+            decay_curve: crate::controller::BipolarValue::ZERO,
+            release_curve: crate::controller::BipolarValue::ZERO,
+        },
         rate: RATE,
     }
 }
@@ -322,12 +325,17 @@ fn a_zero_length_attack_is_instantaneous_rather_than_infinite() {
     // The division-by-zero case, which is also the ordinary way to ask for a click: a
     // segment shorter than a frame moves the whole distance in one sample.
     let prepared = PreparedNode::Envelope {
-        attack: secs(SegmentFrames::NONE),
-        decay: secs(SegmentFrames::new(2)),
-        release: secs(SegmentFrames::new(2)),
-        sustain: NormalizedValue::new(0.5).expect("a level within the range"),
-        velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
-        shaping: crate::voice::EnvelopeShaping::LINEAR,
+        settings: crate::voice::EnvelopeSettings {
+            attack: secs(SegmentFrames::NONE),
+            decay: secs(SegmentFrames::new(2)),
+            release: secs(SegmentFrames::new(2)),
+            sustain: NormalizedValue::new(0.5).expect("a level within the range"),
+            velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
+            time_scale: crate::voice::EnvelopeTimeScale::UNITY,
+            attack_curve: crate::controller::BipolarValue::ZERO,
+            decay_curve: crate::controller::BipolarValue::ZERO,
+            release_curve: crate::controller::BipolarValue::ZERO,
+        },
         rate: RATE,
     };
     let mut state = NodeState::initial(&prepared);
@@ -369,12 +377,17 @@ fn a_gate_edge_inside_a_quantum_takes_effect_at_its_own_sample() {
     // task — puts it at frame 0 instead.
     const OFFSET: u16 = 37;
     let prepared = PreparedNode::Envelope {
-        attack: secs(SegmentFrames::NONE),
-        decay: secs(SegmentFrames::NONE),
-        release: secs(SegmentFrames::NONE),
-        sustain: NormalizedValue::new(0.5).expect("a level within the range"),
-        velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
-        shaping: crate::voice::EnvelopeShaping::LINEAR,
+        settings: crate::voice::EnvelopeSettings {
+            attack: secs(SegmentFrames::NONE),
+            decay: secs(SegmentFrames::NONE),
+            release: secs(SegmentFrames::NONE),
+            sustain: NormalizedValue::new(0.5).expect("a level within the range"),
+            velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
+            time_scale: crate::voice::EnvelopeTimeScale::UNITY,
+            attack_curve: crate::controller::BipolarValue::ZERO,
+            decay_curve: crate::controller::BipolarValue::ZERO,
+            release_curve: crate::controller::BipolarValue::ZERO,
+        },
         rate: RATE,
     };
     let mut state = NodeState::initial(&prepared);
@@ -403,12 +416,17 @@ fn two_edges_in_one_quantum_each_take_effect_at_their_own_sample() {
     const OFF: u16 = 20;
     const ON: u16 = 23;
     let prepared = PreparedNode::Envelope {
-        attack: secs(SegmentFrames::NONE),
-        decay: secs(SegmentFrames::NONE),
-        release: secs(SegmentFrames::NONE),
-        sustain: NormalizedValue::new(0.5).expect("a level within the range"),
-        velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
-        shaping: crate::voice::EnvelopeShaping::LINEAR,
+        settings: crate::voice::EnvelopeSettings {
+            attack: secs(SegmentFrames::NONE),
+            decay: secs(SegmentFrames::NONE),
+            release: secs(SegmentFrames::NONE),
+            sustain: NormalizedValue::new(0.5).expect("a level within the range"),
+            velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
+            time_scale: crate::voice::EnvelopeTimeScale::UNITY,
+            attack_curve: crate::controller::BipolarValue::ZERO,
+            decay_curve: crate::controller::BipolarValue::ZERO,
+            release_curve: crate::controller::BipolarValue::ZERO,
+        },
         rate: RATE,
     };
     let mut state = NodeState::initial(&prepared);
@@ -463,7 +481,7 @@ fn the_widening_writes_every_channel_of_every_frame() {
             inputs,
             timeline: crate::time::QuantumTimeline::linear(None),
             controls: &[],
-            ramps: &[],
+            slots: &[],
             samples: &[],
             scripts: crate::script::ScriptResources::default(),
             history: &mut [],
@@ -790,7 +808,7 @@ fn a_latency_reset_invalidates_history_without_clearing_the_line() {
                 inputs,
                 timeline: crate::time::QuantumTimeline::linear(None),
                 controls: &controls,
-                ramps: &[],
+                slots: &[],
                 history: &mut history,
                 samples: &[],
                 scripts: crate::script::ScriptResources::default(),
@@ -833,7 +851,7 @@ fn a_latency_keeps_stereo_order_in_place_and_resets_at_the_positioned_sample() {
             inputs,
             timeline: crate::time::QuantumTimeline::linear(None),
             controls: &controls,
-            ramps: &[],
+            slots: &[],
             history: &mut history,
             samples: &[],
             scripts: crate::script::ScriptResources::default(),
@@ -895,7 +913,7 @@ fn voice_sum_fades_spend_one_step_per_frame_with_identical_channel_gain() {
                             inputs,
                             timeline: QuantumTimeline::linear(None),
                             controls: &controls,
-                            ramps: &[],
+                            slots: &[],
                             samples: &[],
                             scripts: crate::script::ScriptResources::default(),
                             history: &mut [],

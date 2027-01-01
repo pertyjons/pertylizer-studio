@@ -86,26 +86,15 @@ that depends on it.
 The goal is that almost every numeric setting can be moved by its knob, automation, an LFO, a Mod Grid
 and YAMS while it plays. A setting joins with a `moved_range` in the
 [parameter table](../crates/project/src/authoring/parameter_domains/v2-parameter-domains.csv), and
-[SOUND-INV-023](../docs/specs/spec-sound-core-render-contract.md) says how it moves. Today 40 of the
-384 numeric settings that play have one, in nine modules. What remains:
+[SOUND-INV-023](../docs/specs/spec-sound-core-render-contract.md) says how it moves. Today 304 settings
+in 68 modules have one, and a test hears each of them while it moves. What remains:
 
-- **Delay lengths.** They change once per quantum, in steps that would probably be heard as a buzz.
-  They need a smooth transition first.
-- **Linear frequencies**, such as the shift of Frequency Shifter. They need their own law for how far
-  a source moves them.
-- **Modules with their own controls, or with settings kept in their state:** the oscillators,
-  Multimode Filter, Modal Resonator, Spatial Panner and Vocal Tract.
-- **Filters with feedback.** Test that each one is stable while it is moved before it gets a range.
-- **The other settings**, module by module, when their kernel reads them from the prepared record.
-
-Two simplifications to make along the way:
-
-- **Let each module kind say how it takes new settings.** `same_tables`, `NodeState::serves` and
-  `follows_slots` are three hand-written lists of node kinds. As part of `NodeDeclaration`, a new kind
-  has to answer them. Do this before more modules join.
-- **Read the automation lanes in one place.** `declare` and `collect_events` in
-  [automation.rs](../crates/render/src/owned_patch/automation.rs) walk the same lanes separately. One
-  iterator can serve both.
+- **Settings in a list:** the input levels of Mixer, the segments of MSEG, the steps of SID Oscillator
+  and the amounts of Mod Matrix. A lane or a route names a setting by a key without `/`, so a project
+  cannot name one of them. That needs a new kind of saved key, which is for the owner to decide.
+- **Settings that decide memory, latency or a table** stay as they are: buffer and window lengths,
+  FFT size, look-ahead, voice and mode counts, the decay of Convolver and the spectrum of Pad Synth.
+- **Choices and seeds** stay as they are too, and so do the glide times, which a held note never reads.
 
 ## Open questions for the owner
 

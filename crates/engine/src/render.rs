@@ -650,9 +650,9 @@ pub trait Renderer {
     ) -> Result<(), RenderError>;
 }
 
-/// The slot of one driven setting, and which setting of its node it is.
+/// A slot, and which control of its node it is.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct DrivenRow {
+pub(crate) struct SlotRow {
     control: crate::node::kernels::ControlIndex,
     row: usize,
 }
@@ -804,27 +804,26 @@ pub struct PreparedRenderer {
     /// kernel's control run.
     parameter_slots: Vec<slot::SlotState>,
     script_values: Vec<crate::script::ParameterLayers>,
-    /// `SOUND-INV-024`'s control buffers: one quantum of values per quantum-rate slot,
-    /// written by the slot's advance before the schedule walk and read per frame by the
-    /// kernel. Sample-positioned slots have none; their writes land as timed controls.
-    ramp_buffers: Vec<f32>,
-    /// Where each quantum-rate slot's buffer starts in [`Self::ramp_buffers`], by slot
-    /// index; `usize::MAX` for a slot that has none.
-    ramp_offsets: Vec<usize>,
-    /// Where each node's run of buffers starts, plus a terminator — the slice a kernel is
-    /// handed as its ramps, in its declaration's control order.
-    ramp_starts: Vec<usize>,
-    /// The slots of the driven settings, grouped by node. They have no buffer: the record of
-    /// their node is built from one value of each.
-    driven_rows: Vec<DrivenRow>,
+    /// The quantum-rate slots that a kernel reads, grouped by node, each group in its
+    /// declaration's control order. Sample-positioned slots are not here; their writes land as
+    /// timed controls.
+    slot_rows: Vec<SlotRow>,
+    /// Where each node's run of [`Self::slot_rows`] starts, plus a terminator.
+    slot_starts: Vec<usize>,
+    /// What [`Self::slot_rows`] hold this quantum, written just before their node runs.
+    slot_values: Vec<f32>,
+    /// The slots of the driven settings, grouped by node. The record of their node is built
+    /// from them.
+    driven_rows: Vec<SlotRow>,
     /// Where each node's run of [`Self::driven_rows`] starts, plus a terminator.
     driven_starts: Vec<usize>,
+    /// What replaces a prepared record of the plan while one of its dials is in the hand.
+    held: Vec<Option<crate::node::kernels::PreparedNode>>,
     /// One owned history buffer per scheduled state record. Preparation allocates
     /// payloads off-thread; compatible readmission transfers each owner in O(1).
     history: Vec<Box<[f32]>>,
-    /// Whether a modulation lands on each row (`SOUND-INV-027`). A marked row advances its
-    /// segment in the pre-pass, once its last edge has been composed, rather than ahead of
-    /// it; an unmarked row advances before the pre-pass as before.
+    /// Whether a modulation lands on each row (`SOUND-INV-027`). A marked row is
+    /// composed in the pre-pass.
     modulated: Vec<bool>,
     /// Captured last-frame scalars for `PreviousQuantum` modulation sources, read in the next
     /// quantum's pre-pass and zeroed per voice on steal reset (`SOUND-INV-027`, ADR-0104 Stage 8).
@@ -981,68 +980,34 @@ impl PreparedRenderer {
         // One slot per target row, from the row itself, for the same reason.
         let mut parameter_slots = Vec::new();
         for target in plan.parameter_targets() {
-            parameter_slots.push(
-                slot::SlotState::prepared(target.law, target.unit, target.smoothing, target.base)
-                    .at_rate(target.processing_rate),
-            );
+            parameter_slots.push(slot::SlotState::prepared(
+                target.law,
+                target.unit,
+                target.base,
+            ));
         }
-        // One quantum of values per quantum-rate slot, laid out **node by node**, each
-        // node's buffers in the order its rows appear in the target table — which is its
-        // declaration's control order, since the compiler pushes a node's controls in that
-        // order — so a node's ramps are one slice a kernel indexes by control.
-        //
-        // Grouped by node rather than taken in table order: since `P06-S001` a voice-scope
-        // node's rows are pushed control by control across its instances, so in table order
-        // the second instance's first control follows the first instance's, and a layout
-        // that assumed a node's rows contiguous handed an instance with two quantum-rate
-        // controls another instance's buffer. `P07-S001`'s LFO — two such controls, two
-        // voices — is what found it: one instance read the other's depth as its rate.
+        // By node: the rows of one control of a voice node are its instances, so the rows of
+        // one instance do not follow each other in the target table.
         let records = node_states.len();
-        let mut per_node = vec![0_usize; records];
-        for target in plan.parameter_targets() {
-            if target.is_ramped()
-                && let Some(count) = per_node.get_mut(target.node.index())
-            {
-                *count += target.processing_rate.factor();
+        let by_node = |wanted: fn(&crate::plan::ParameterTarget) -> bool| {
+            let mut rows: Vec<(usize, SlotRow)> = Vec::new();
+            for (row, target) in plan.parameter_targets().iter().enumerate() {
+                if wanted(target) {
+                    let control = target.control;
+                    rows.push((target.node.index(), SlotRow { control, row }));
+                }
             }
-        }
-        let mut ramp_starts = vec![0_usize; records + 1];
-        let mut running = 0_usize;
-        for (node, count) in per_node.iter().enumerate() {
-            running += *count * quantum;
-            if let Some(next) = ramp_starts.get_mut(node + 1) {
-                *next = running;
-            }
-        }
-        let mut placed = vec![0_usize; records];
-        let mut ramp_offsets = Vec::new();
-        for target in plan.parameter_targets() {
-            if !target.is_ramped() {
-                ramp_offsets.push(usize::MAX);
-                continue;
-            }
-            let node = target.node.index();
-            let start = ramp_starts.get(node).copied().unwrap_or(0);
-            let already = placed.get(node).copied().unwrap_or(0);
-            ramp_offsets.push(start + already * quantum);
-            if let Some(count) = placed.get_mut(node) {
-                *count += target.processing_rate.factor();
-            }
-        }
-        // The driven settings of each node, in the order of the nodes.
-        let mut driven: Vec<(usize, DrivenRow)> = Vec::new();
-        for (row, target) in plan.parameter_targets().iter().enumerate() {
-            if target.control.as_driven().is_some() {
-                let control = target.control;
-                driven.push((target.node.index(), DrivenRow { control, row }));
-            }
-        }
-        driven.sort_by_key(|(node, _)| *node);
-        let driven_starts = (0..=records)
-            .map(|node| driven.partition_point(|(owner, _)| *owner < node))
-            .collect();
-        let driven_rows = driven.into_iter().map(|(_, row)| row).collect();
-        let ramp_buffers = vec![0.0_f32; running];
+            rows.sort_by_key(|(node, _)| *node);
+            let starts: Vec<usize> = (0..=records)
+                .map(|node| rows.partition_point(|(owner, _)| *owner < node))
+                .collect();
+            let rows: Vec<SlotRow> = rows.into_iter().map(|(_, row)| row).collect();
+            (starts, rows)
+        };
+        let (slot_starts, slot_rows) =
+            by_node(|target| target.rate.is_read_by_kernel(target.control));
+        let (driven_starts, driven_rows) = by_node(|target| target.control.as_driven().is_some());
+        let slot_values = vec![0.0_f32; slot_rows.len()];
         // One owner per scheduled step, including empty buffers for stateless
         // nodes. Unlike an offset table, an owner table needs no terminator.
         let mut history = vec![Box::<[f32]>::default(); records];
@@ -1062,7 +1027,7 @@ impl PreparedRenderer {
             }
         }
         // `SOUND-INV-027`: which rows the pre-pass composes, from the steps the lowering
-        // built, so the two advance sites cannot both advance one row.
+        // built, so each row is written once a quantum.
         let mut modulated = vec![false; parameter_slots.len()];
         for op in plan.ops() {
             if let PlanOp::Modulate(step) = op
@@ -1083,26 +1048,22 @@ impl PreparedRenderer {
             let owners = plan.instance_group_owners();
             let groups = plan.instance_groups();
             let group_count = groups.len().min(owners.len());
-            if let Some(ordered) = per_node.get_mut(..group_count) {
-                for (slot, index) in ordered.iter_mut().enumerate() {
-                    *index = slot;
-                }
-                ordered.sort_unstable_by_key(|&index| owners.get(index).copied());
-                for (logical, entry) in plan.voice_identity_map().iter().enumerate() {
-                    let logical_tag = u16::try_from(logical).unwrap_or(u16::MAX);
-                    let local = entry.local().as_usize();
-                    let target_owner = Some(entry.group());
-                    let start =
-                        ordered.partition_point(|&index| owners.get(index).copied() < target_owner);
-                    for &index in &ordered[start..] {
-                        if owners.get(index).copied() != target_owner {
-                            break;
-                        }
-                        if let Some(first) = groups.get(index)
-                            && let Some(slot) = record_instance.get_mut(first.index() + local)
-                        {
-                            *slot = logical_tag;
-                        }
+            let mut ordered: Vec<usize> = (0..group_count).collect();
+            ordered.sort_unstable_by_key(|&index| owners.get(index).copied());
+            for (logical, entry) in plan.voice_identity_map().iter().enumerate() {
+                let logical_tag = u16::try_from(logical).unwrap_or(u16::MAX);
+                let local = entry.local().as_usize();
+                let target_owner = Some(entry.group());
+                let start =
+                    ordered.partition_point(|&index| owners.get(index).copied() < target_owner);
+                for &index in &ordered[start..] {
+                    if owners.get(index).copied() != target_owner {
+                        break;
+                    }
+                    if let Some(first) = groups.get(index)
+                        && let Some(slot) = record_instance.get_mut(first.index() + local)
+                    {
+                        *slot = logical_tag;
                     }
                 }
             }
@@ -1163,12 +1124,13 @@ impl PreparedRenderer {
                 values
             },
             parameter_slots,
-            ramp_buffers,
-            ramp_offsets,
+            slot_rows,
+            slot_values,
             history,
-            ramp_starts,
+            slot_starts,
             driven_rows,
             driven_starts,
+            held: vec![None; plan.prepared_nodes().len()],
             modulated,
             delayed_modulations: vec![0.0; plan.delayed_modulation_voices().len()],
             prepass_resets,
@@ -1219,11 +1181,10 @@ impl PreparedRenderer {
     /// the pre-pass's modulation step since `P07-S001` (`SOUND-INV-027`); this remains for
     /// the render tests that hold the layer's composition apart from any source: a
     /// modulation in force survives an override write and an activation's catch-up, and
-    /// reaches the kernel composed. A quantum-rate target retargets its segment now, as an
-    /// `apply` of a write would, and the kernel reads the result per frame from the slot's
-    /// buffer; a sample-positioned target takes it at its next positioned write, which is
-    /// the only path a value has to such a kernel from here. A slot index the plan has no
-    /// row for writes nothing.
+    /// reaches the kernel composed. A quantum-rate target takes it at the next quantum, as an
+    /// `apply` of a write would; a sample-positioned target takes it at its next positioned
+    /// write, which is the only path a value has to such a kernel from here. A slot index the
+    /// plan has no row for writes nothing.
     #[cfg(test)]
     pub(crate) fn modulate(
         &mut self,
@@ -1235,30 +1196,17 @@ impl PreparedRenderer {
         }
     }
 
-    /// Override one slot's declared smoothing policy with a segment length in frames.
-    ///
-    /// Test-only, beside [`Self::modulate`] and for the same reason: no declaration smooths
-    /// yet, and `SOUND-INV-024`'s facts are tested through this rather than claimed.
-    #[cfg(test)]
-    pub(crate) fn smooth_over(&mut self, slot: crate::plan::ParameterSlot, frames: u32) {
-        if let Some(state) = self.parameter_slots.get_mut(slot.index()) {
-            state.smooth_over(frames);
-        }
-    }
-
-    /// The bytes preparation holds for the parameter slots and their control buffers, for
-    /// the test that compares the charge with what is held.
+    /// The bytes preparation holds for the parameter slots, their values and the
+    /// records of held dials, for the test that compares the charge with what is held.
     #[cfg(test)]
     pub(crate) fn slot_bytes_held(&self) -> usize {
         self.parameter_slots
             .len()
             .saturating_mul(size_of::<slot::SlotState>())
-            .saturating_add(self.ramp_buffers.len().saturating_mul(size_of::<f32>()))
-            .saturating_add(self.ramp_offsets.len().saturating_mul(size_of::<usize>()))
+            .saturating_add(self.slot_values.len().saturating_mul(size_of::<f32>()))
             .saturating_add(
-                self.driven_rows
-                    .len()
-                    .saturating_mul(size_of::<DrivenRow>()),
+                (self.slot_rows.len() + self.driven_rows.len())
+                    .saturating_mul(size_of::<SlotRow>()),
             )
             .saturating_add(self.modulated.len().saturating_mul(size_of::<bool>()))
             .saturating_add(
@@ -1266,6 +1214,7 @@ impl PreparedRenderer {
                     .len()
                     .saturating_mul(size_of::<crate::script::ParameterLayers>()),
             )
+            .saturating_add(size_of_val(self.held.as_slice()))
     }
 
     /// One tap's samples as the last rendered quantum left them: the region the tapped
@@ -1315,8 +1264,8 @@ impl PreparedRenderer {
 
     /// The bytes preparation holds for the per-node run table of those buffers.
     #[cfg(test)]
-    pub(crate) fn ramp_table_bytes_held(&self) -> usize {
-        (self.ramp_starts.len() + self.driven_starts.len()).saturating_mul(size_of::<usize>())
+    pub(crate) fn slot_table_bytes_held(&self) -> usize {
+        (self.slot_starts.len() + self.driven_starts.len()).saturating_mul(size_of::<usize>())
     }
 
     /// History payload and owner-cell bytes; allocator-internal headers are not payload.
@@ -1451,6 +1400,8 @@ impl PreparedRenderer {
 /// call, a logging macro, a panicking accessor, or an allocating construct — none of
 /// which the counting-allocator test can see for the three that do not allocate.
 mod hot;
+
+mod held;
 
 /// The exchange of settings, in the scanned region too.
 mod settings_hot;

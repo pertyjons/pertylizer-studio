@@ -323,12 +323,12 @@ fn two_sources_modulating_each_others_rate_are_a_cycle() {
         )
         .modulate(
             (LFO, PortId::FIRST),
-            (SECOND_LFO, parameters::LFO_RATE),
+            (SECOND_LFO, lfo_setting("rate")),
             semitones(1.0),
         )
         .modulate(
             (SECOND_LFO, PortId::FIRST),
-            (LFO, parameters::LFO_RATE),
+            (LFO, lfo_setting("rate")),
             semitones(1.0),
         )
         .build()
@@ -366,7 +366,7 @@ fn a_source_modulating_another_sources_rate_is_composed_before_that_source_runs(
         )
         .modulate(
             (LFO, PortId::FIRST),
-            (SECOND_LFO, parameters::LFO_RATE),
+            (SECOND_LFO, lfo_setting("rate")),
             semitones(12.0),
         )
         .build()
@@ -421,7 +421,7 @@ fn a_source_modulating_another_sources_rate_is_composed_before_that_source_runs(
         )
         .modulate(
             (LFO, PortId::FIRST),
-            (SECOND_LFO, parameters::LFO_RATE),
+            (SECOND_LFO, lfo_setting("rate")),
             semitones(12.0),
         )
         .build()

@@ -19,7 +19,7 @@ fn sampler() -> IrNodeKind {
         pitch_tracking: crate::sample::PitchTracking::Follow,
         fine_tune: crate::quantities::Cents::ZERO,
         map: SampleMapRef::new(0),
-        level: Amplitude::UNITY,
+        level: crate::quantities::Gain::UNITY,
         velocity_sensitivity: NormalizedValue::FULL,
         start_offset: NormalizedValue::ZERO,
         play_mode: SamplerPlayMode::Sustain,

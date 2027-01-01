@@ -32,14 +32,10 @@ impl LiveParameters for Plan {
         self.applied
     }
 
-    fn set(
-        &mut self,
-        _: &LiveParameterTarget,
-        value: ParameterValue,
-    ) -> Result<UpdateVersion, JobError> {
+    fn set(&mut self, edit: &Edit) -> Result<UpdateVersion, JobError> {
         match self.refusal {
             None => {
-                self.set.push(value.as_f32());
+                self.set.push(edit.value.as_f32());
                 UpdateVersion::new(9).map_err(|_| JobError::State)
             }
             Some(Refusal::Value) => Err(JobError::Execution {
@@ -68,7 +64,7 @@ fn swap() -> Result<Swap, Error> {
         before,
         next: write(&mut song, filter, "/cutoff", "1000")?,
         later: waveform(&mut song, "Square")?,
-        target: LiveParameterTarget::filter_cutoff(filter),
+        target: LiveParameterTarget::node_field(filter, "/cutoff"),
         lane: Lane::default(),
     })
 }
@@ -168,7 +164,7 @@ fn an_older_restore_takes_the_value_of_the_new_plan() -> TestResult {
 #[test]
 fn a_restore_without_a_value_in_the_new_project_is_dismissed() -> TestResult {
     let mut swap = swap()?;
-    let LiveParameterTarget::FilterCutoff(node) = swap.target else {
+    let LiveParameterTarget::NodeField { node, .. } = swap.target else {
         return Err("target".into());
     };
     swap.target = LiveParameterTarget::NodeField {

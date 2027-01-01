@@ -325,7 +325,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 106] = [
+    const DECLARED: [(&str, &str); 101] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("Lfo { .. }", "LFO"),
@@ -404,11 +404,6 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("TiltEq { .. }", "TILT_EQ"),
         ("HardClamp", "HARD_CLAMP"),
         ("Distortion { .. }", "DISTORTION"),
-        ("HardClipDistortion { .. }", "HARD_CLIP_DISTORTION"),
-        ("TubeDistortion { .. }", "TUBE_DISTORTION"),
-        ("FoldbackDistortion { .. }", "FOLDBACK_DISTORTION"),
-        ("BitcrushDistortion { .. }", "BITCRUSH_DISTORTION"),
-        ("VariableDistortion { .. }", "VARIABLE_CLIP_DISTORTION"),
         ("Delay { .. }", "DELAY"),
         ("Latency { .. }", "LATENCY"),
         ("Compressor { .. }", "COMPRESSOR"),
@@ -493,16 +488,16 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
             // exemption is by **position** — inside that function — not by what the line
             // says: an earlier revision accepted any line mentioning `PreparedNode::`, which
             // a trailing comment could supply, and an independent review found it.
-            // Both sampler roles use the same preparation law. Only that
-            // explicitly named entry may destructure the direct role too.
-            let preparation_name = if name == "NoteSampler" {
-                "Sampler"
-            } else {
-                name
+            // Kinds that differ in their kernel only have one entry together.
+            let entry = match name {
+                "NoteSampler" => "Sampler",
+                "AuxEnvelope" => "Envelope",
+                _ if name.ends_with("Distortion") => "Distortion",
+                _ => name,
             };
-            let prepares = entry_range("prepare_", preparation_name)
-                .is_some_and(|range| range.contains(&index))
-                || entry_range("timing_", name).is_some_and(|range| range.contains(&index));
+            let prepares = ["prepare_", "timing_"].iter().any(|prefix| {
+                entry_range(prefix, entry).is_some_and(|range| range.contains(&index))
+            });
             let field_forward = trimmed
                 .strip_prefix(field_prefix.as_str())
                 .and_then(|rest| rest.strip_suffix("),"))
@@ -715,7 +710,7 @@ fn discovery_and_validation_describe_the_same_ports() {
             },
             NodeKindId::FrequencyShifter => IrNodeKind::FrequencyShifter {
                 settings: perty_engine::inserts::FrequencyShifterSettings {
-                    shift: perty_engine::quantities::Hertz::new(0.0).unwrap(),
+                    shift: perty_engine::quantities::FrequencyOffset::new(0.0).unwrap(),
                     mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
                     mode: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
                 },
@@ -858,8 +853,10 @@ fn discovery_and_validation_describe_the_same_ports() {
                 },
             },
             NodeKindId::VectorMixer => IrNodeKind::VectorMixer {
-                x: perty_engine::controller::BipolarValue::CENTER,
-                y: perty_engine::controller::BipolarValue::CENTER,
+                settings: perty_engine::voice::VectorMixerSettings {
+                    x: perty_engine::controller::BipolarValue::CENTER,
+                    y: perty_engine::controller::BipolarValue::CENTER,
+                },
             },
             NodeKindId::LadderFilter => IrNodeKind::LadderFilter {
                 settings: perty_engine::voice::LadderFilterSettings {
@@ -944,14 +941,16 @@ fn discovery_and_validation_describe_the_same_ports() {
                 },
             },
             NodeKindId::AudioInput => IrNodeKind::AudioInput {
-                settings: perty_engine::quantities::Gain::new(1.0).unwrap(),
+                settings: perty_engine::voice::AudioInputSettings {
+                    level: perty_engine::quantities::Gain::UNITY,
+                },
             },
             NodeKindId::Wavetable => IrNodeKind::Wavetable {
                 settings: perty_engine::voice::WavetableSettings {
                     bank: perty_engine::voice::WavetableSelect::Basic,
                     position: perty_engine::quantities::NormalizedValue::ZERO,
                     detune: perty_engine::quantities::PitchCents::new(0.0).unwrap(),
-                    octave: perty_engine::quantities::Semitones::new(0.0).unwrap(),
+                    octave: perty_engine::quantities::Octaves::ZERO,
                     level: perty_engine::quantities::Gain::new(1.0).unwrap(),
                     glide_time: perty_engine::quantities::Seconds::new(0.0).unwrap(),
                 },
@@ -968,7 +967,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                     loop_start: perty_engine::voice::MsegSlot::new(0).unwrap(),
                     loop_end: perty_engine::voice::MsegSlot::new(1).unwrap(),
                     loop_enabled: false,
-                    scale: perty_engine::voice::EnvelopeTimeScale::UNITY,
+                    time_scale: perty_engine::voice::EnvelopeTimeScale::UNITY,
                 },
             },
             NodeKindId::MechanicalNoise => IrNodeKind::MechanicalNoise {
@@ -1236,57 +1235,30 @@ fn discovery_and_validation_describe_the_same_ports() {
                 },
             },
             NodeKindId::MidSide => IrNodeKind::MidSide {
-                width: perty_engine::quantities::NormalizedValue::FULL,
-                mid_gain: perty_engine::quantities::Gain::UNITY,
-                side_gain: perty_engine::quantities::Gain::UNITY,
-                rotation: perty_engine::controller::BipolarValue::ZERO,
-                mix: perty_engine::quantities::NormalizedValue::FULL,
+                settings: perty_engine::inserts::MidSideSettings {
+                    width: perty_engine::quantities::NormalizedValue::FULL,
+                    mid_gain: perty_engine::quantities::Decibels::ZERO,
+                    side_gain: perty_engine::quantities::Decibels::ZERO,
+                    rotation: perty_engine::controller::BipolarValue::ZERO,
+                    mix: perty_engine::quantities::NormalizedValue::FULL,
+                },
             },
             NodeKindId::TiltEq => IrNodeKind::TiltEq {
-                tilt: perty_engine::controller::BipolarValue::ZERO,
-                center: perty_engine::quantities::CutoffFrequency::new(800.0).unwrap(),
-                mix: perty_engine::quantities::NormalizedValue::FULL,
+                settings: perty_engine::inserts::TiltEqSettings {
+                    tilt: perty_engine::controller::BipolarValue::ZERO,
+                    center_freq: perty_engine::quantities::Hertz::new(800.0).unwrap(),
+                    mix: perty_engine::quantities::NormalizedValue::FULL,
+                },
             },
             NodeKindId::HardClamp => IrNodeKind::HardClamp,
             NodeKindId::Distortion => IrNodeKind::Distortion {
-                drive: perty_engine::quantities::NormalizedValue::ZERO,
-                tone: perty_engine::quantities::NormalizedValue::FULL,
-                mix: perty_engine::quantities::NormalizedValue::FULL,
-            },
-            NodeKindId::HardClipDistortion => IrNodeKind::HardClipDistortion {
-                drive: perty_engine::quantities::NormalizedValue::ZERO,
-                tone: perty_engine::quantities::NormalizedValue::FULL,
-                mix: perty_engine::quantities::NormalizedValue::FULL,
-            },
-            NodeKindId::TubeDistortion => IrNodeKind::TubeDistortion {
-                drive: perty_engine::quantities::NormalizedValue::ZERO,
-                tone: perty_engine::quantities::NormalizedValue::FULL,
-                mix: perty_engine::quantities::NormalizedValue::FULL,
-            },
-            NodeKindId::FoldbackDistortion => IrNodeKind::FoldbackDistortion {
-                drive: perty_engine::quantities::NormalizedValue::ZERO,
-                tone: perty_engine::quantities::NormalizedValue::FULL,
-                mix: perty_engine::quantities::NormalizedValue::FULL,
-            },
-            NodeKindId::BitcrushDistortion => IrNodeKind::BitcrushDistortion {
-                drive: perty_engine::quantities::NormalizedValue::ZERO,
-                tone: perty_engine::quantities::NormalizedValue::FULL,
-                mix: perty_engine::quantities::NormalizedValue::FULL,
-                bit_depth: perty_engine::quantities::BitDepth::DEFAULT,
-            },
-            NodeKindId::VariableDistortion => IrNodeKind::VariableDistortion {
-                drive: perty_engine::quantities::NormalizedValue::ZERO,
-                tone: perty_engine::quantities::NormalizedValue::FULL,
-                mix: perty_engine::quantities::NormalizedValue::FULL,
+                mode: perty_engine::inserts::DistortionMode::SoftClip,
+                settings: perty_engine::inserts::DistortionSettings::default(),
             },
             NodeKindId::Delay => IrNodeKind::Delay {
                 sync_division: None,
                 mode: perty_engine::inserts::DelayMode::Mono,
-                time_left: perty_engine::quantities::DelayTime::MIN,
-                time_right: perty_engine::quantities::DelayTime::MIN,
-                feedback: perty_engine::quantities::DelayFeedback::ZERO,
-                mix: perty_engine::quantities::NormalizedValue::ZERO,
-                tone: perty_engine::quantities::NormalizedValue::FULL,
+                settings: perty_engine::inserts::DelaySettings::default(),
             },
             NodeKindId::Latency => IrNodeKind::Latency {
                 frames: FrameCount::new(7),
@@ -1295,7 +1267,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                 pitch_tracking: perty_engine::sample::PitchTracking::Follow,
                 fine_tune: perty_engine::quantities::Cents::ZERO,
                 map: perty_engine::sample::SampleMapRef::new(0),
-                level: Amplitude::UNITY,
+                level: perty_engine::quantities::Gain::UNITY,
                 velocity_sensitivity: perty_engine::quantities::NormalizedValue::FULL,
                 start_offset: perty_engine::quantities::NormalizedValue::ZERO,
                 play_mode: perty_engine::sample::SamplerPlayMode::Sustain,
@@ -1305,25 +1277,27 @@ fn discovery_and_validation_describe_the_same_ports() {
                 pitch_tracking: perty_engine::sample::PitchTracking::Follow,
                 fine_tune: perty_engine::quantities::Cents::ZERO,
                 map: perty_engine::sample::SampleMapRef::new(0),
-                level: Amplitude::UNITY,
+                level: perty_engine::quantities::Gain::UNITY,
                 velocity_sensitivity: perty_engine::quantities::NormalizedValue::FULL,
                 start_offset: perty_engine::quantities::NormalizedValue::ZERO,
                 play_mode: perty_engine::sample::SamplerPlayMode::Sustain,
                 direction: perty_engine::sample::PlayDirection::Forward,
             },
             NodeKindId::Compressor => IrNodeKind::Compressor {
-                settings: perty_engine::dynamics::CompressorSettings::default(),
+                settings: perty_engine::inserts::CompressorSettings::default(),
             },
             NodeKindId::Monitor => IrNodeKind::Monitor,
             NodeKindId::VoiceAmplifier => IrNodeKind::VoiceAmplifier {
-                level: perty_engine::quantities::Amplitude::UNITY,
+                level: perty_engine::quantities::Gain::UNITY,
                 pan: perty_engine::controller::BipolarValue::ZERO,
                 cv_bipolar: false,
             },
             NodeKindId::VoiceOutput => IrNodeKind::VoiceOutput {
-                master: perty_engine::quantities::NormalizedValue::FULL,
-                pan: perty_engine::controller::BipolarValue::ZERO,
-                muted: false,
+                settings: perty_engine::output::VoiceOutputSettings {
+                    level: perty_engine::quantities::Gain::UNITY,
+                    pan: perty_engine::controller::BipolarValue::ZERO,
+                    mute: false,
+                },
                 limiting: perty_engine::output::OutputLimiting::SoftKnee,
                 dither: false,
             },
@@ -1371,7 +1345,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        114,
+        109,
         "every kind but the output node is discoverable"
     );
     for entry in entries {
@@ -1405,7 +1379,9 @@ fn discovery_and_validation_describe_the_same_ports() {
 #[test]
 fn live_input_is_partition_invariant_and_keeps_one_quantum_of_latency() {
     let ir = common::source_plan(IrNodeKind::AudioInput {
-        settings: Gain::new(0.5).unwrap(),
+        settings: perty_engine::voice::AudioInputSettings {
+            level: Gain::new(0.5).unwrap(),
+        },
     });
     let plan = admit(&ir, profile(256, ChannelLayout::Mono));
     let input: Vec<f32> = (0_u16..1024).map(|i| f32::from(i + 1) / 1024.0).collect();
@@ -1526,7 +1502,7 @@ fn voice_amplifier_stereo_inlets_preserve_channels_with_unpatched_mono_in() {
         .node(
             amp,
             IrNodeKind::VoiceAmplifier {
-                level: Amplitude::UNITY,
+                level: perty_engine::quantities::Gain::UNITY,
                 pan: BipolarValue::ZERO,
                 cv_bipolar: false,
             },
@@ -1535,9 +1511,11 @@ fn voice_amplifier_stereo_inlets_preserve_channels_with_unpatched_mono_in() {
         .node(
             out_node,
             IrNodeKind::VoiceOutput {
-                master: NormalizedValue::FULL,
-                pan: BipolarValue::ZERO,
-                muted: false,
+                settings: perty_engine::output::VoiceOutputSettings {
+                    level: perty_engine::quantities::Gain::UNITY,
+                    pan: BipolarValue::ZERO,
+                    mute: false,
+                },
                 limiting: perty_engine::output::OutputLimiting::Unbounded,
                 dither: false,
             },

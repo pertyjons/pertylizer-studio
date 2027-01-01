@@ -27,32 +27,20 @@ pub(super) fn push_if_changed<T: PartialEq + Copy>(
     }
 }
 
-/// Moves live differences from the new nodes to the old ones as edits. Any other
-/// difference stays, so that the caller's comparison finds it.
+/// Moves new Script values to the old nodes as edits. Any other difference stays, so that the
+/// caller's comparison finds it.
 pub(super) fn collect_node_edits(
     edits: &mut Vec<Edit>,
     after: &ProjectSnapshot,
     old_nodes: &mut [GraphNode],
     new_nodes: &[GraphNode],
 ) {
-    let revision = after.revision();
     for (old, new) in old_nodes.iter_mut().zip(new_nodes) {
-        if old.id != new.id || old == new {
-            continue;
-        }
-        if let (NodeDefinition::Script(l), NodeDefinition::Script(r)) =
-            (&mut old.definition, &new.definition)
+        if old.id == new.id
+            && let (NodeDefinition::Script(l), NodeDefinition::Script(r)) =
+                (&mut old.definition, &new.definition)
         {
             script(edits, after, old.id, l, r);
-        } else {
-            live_parameters::take_static_live_changes(old, new, |target, value| {
-                edits.push(Edit {
-                    phase: Phase::Committed,
-                    revision,
-                    target,
-                    value,
-                });
-            });
         }
     }
 }
@@ -88,7 +76,7 @@ fn script(
     for entry in r.parameter_state().values() {
         if left_vals.get(&entry.id) != Some(&entry.value) {
             let path = format!("/parameters/{}", entry.id.as_u16());
-            let in_range = script_field_value(after, node, &path).is_some_and(|(_, ok)| ok);
+            let in_range = field_value(after, node, &path).is_some_and(|(_, ok)| ok);
             let Some(value) = in_range.then(|| pv(entry.value.as_f32())).flatten() else {
                 valid = false;
                 break;

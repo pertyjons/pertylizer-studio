@@ -3,6 +3,7 @@ use crate::{
     sampling::UnitValue,
     values::{BipolarAmount, ValueError, parse_scalar, scalar, scalar_unit},
 };
+pub use perty_core::units::Octaves;
 use perty_core::units::{
     BipolarValue, Decibels, Gain, Hertz, Milliseconds, NormalizedValue, Ratio, Seconds, Semitones,
 };
@@ -280,33 +281,6 @@ impl<'de> Deserialize<'de> for AuthoredBeatDivision {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = scalar(deserializer)?;
         Self::try_from(raw).map_err(de::Error::custom)
-    }
-}
-
-/// Authored integer octave offset.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
-)]
-#[serde(transparent)]
-#[must_use]
-pub struct Octaves(i32);
-impl Octaves {
-    pub const ZERO: Self = Self(0);
-    pub const fn new(octaves: i32) -> Self {
-        Self(octaves)
-    }
-    pub const fn as_i32(self) -> i32 {
-        self.0
-    }
-}
-impl From<i32> for Octaves {
-    fn from(value: i32) -> Self {
-        Self(value)
-    }
-}
-impl From<Octaves> for i32 {
-    fn from(value: Octaves) -> Self {
-        value.0
     }
 }
 

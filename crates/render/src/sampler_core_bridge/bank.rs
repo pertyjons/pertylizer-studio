@@ -249,7 +249,7 @@ impl SamplerResourceBank {
                 PitchTracking::Fixed
             },
             fine_tune: node_fine,
-            level: checked(Amplitude::new(node.level.as_gain().as_f32()), "node level")?,
+            level: node.level.as_gain(),
             velocity_sensitivity: node.velocity_sensitivity.as_normalized(),
             start_offset: node.start_offset.as_normalized(),
             play_mode: node.play_mode,

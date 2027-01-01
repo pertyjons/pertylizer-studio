@@ -243,7 +243,7 @@ fn linear_send_changes_only_the_return() -> Result<(), Error> {
 /// with that value plays, on the return only.
 #[test]
 fn a_live_send_edit_changes_the_running_return() -> Result<(), Error> {
-    use perty_render::owned_patch::jobs::{LiveParameterTarget, ParameterValue};
+    use perty_render::owned_patch::jobs::{Dial, LiveParameterTarget, ParameterValue};
     let full = routed(None, 1., true)?;
     let half = routed(None, 0.5, true)?;
     let data = full.document().data();
@@ -266,7 +266,7 @@ fn a_live_send_edit_changes_the_running_return() -> Result<(), Error> {
     let mut ratios = Vec::new();
     for edited in [false, true] {
         if edited {
-            let _version = live.set_parameter(&target, ParameterValue::new(0.5)?)?;
+            let _version = live.set_parameter(&target, ParameterValue::new(0.5)?, Dial::Held)?;
         }
         let mut peaks = Vec::new();
         for player in [&mut live, &mut fixed] {

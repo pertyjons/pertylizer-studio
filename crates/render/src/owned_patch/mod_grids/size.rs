@@ -76,8 +76,10 @@ pub(super) fn target_slot_count(
                 Ok(1 + send_chains::copies(data, &abs.owner))
             }
             TargetOwner::Node(node_id) => {
-                let node =
-                    find_authored_node(snapshot, *node_id).ok_or(ModGridRefusal::Destination)?;
+                let node = data
+                    .dsp_nodes()
+                    .find(|node| node.id == *node_id)
+                    .ok_or(ModGridRefusal::Destination)?;
                 let _ = node_mod_spec(node, &abs.parameter)?;
                 Ok(1 + send_chains::copies(data, &abs.owner))
             }

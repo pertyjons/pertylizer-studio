@@ -41,7 +41,7 @@ use perty_render::analysis::{
     SpectrogramConfig, SpectrumAnalyzer, SpectrumConfig, TriggerLevel, TriggerMode, TunerAnalyzer,
     TunerConfig, VectorscopeAnalyzer, VectorscopeConfig, WaveformMipmap, WindowFunction,
 };
-use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+use perty_render::owned_patch::jobs::audition::{Audition, LiveControls};
 use perty_render::owned_patch::jobs::{
     ArrangementPlayback, LiveObservationHub, ObservationTarget, ObserverNodeIntent,
     PreparedArrangementProgram, ReplaceAttempt, ReplacementStatus,

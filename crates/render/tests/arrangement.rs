@@ -4,6 +4,7 @@ use perty_project::{
     authoring::revision::{OpenInstanceCount, OpenInstanceRegistry},
     format::SemanticProjectDigest,
 };
+use perty_render::owned_patch::jobs::Dial;
 use perty_render::owned_patch::jobs::{arrangement_end, inspect_arrangement};
 use std::io::Cursor;
 
@@ -42,7 +43,7 @@ fn production_compiler_prepares_the_bundled_song_at_two_rates_and_reports_empty_
 fn unplaced_instrument_admits_the_full_preview_budget_and_releases() {
     use perty_core::midi::MidiNote;
     use perty_project::document::StealingStrategy;
-    use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+    use perty_render::owned_patch::jobs::audition::{Audition, LiveControls};
     let source = include_bytes!("../../../fixtures/native-projects/subtractive-voice.ptz.zip");
     let DecodedArchive::Native {
         document, assets, ..
@@ -63,7 +64,7 @@ fn unplaced_instrument_admits_the_full_preview_budget_and_releases() {
         id,
         MidiNote::new(69).unwrap(),
         DeviceSampleRate::DVD_QUALITY,
-        CutoffControls::Disabled,
+        LiveControls::Off,
     )
     .unwrap();
     assert_eq!(audition.voices().get(), 8);
@@ -246,7 +247,7 @@ fn streaming_arrangement_applies_live_parameters_and_running_replacement_with_la
 
     let mut live = ArrangementPlayback::prepare(&song, rate)?;
     let mut reference = ArrangementPlayback::prepare(&song, rate)?;
-    let cutoff_target = LiveParameterTarget::filter_cutoff(filter_node);
+    let cutoff_target = LiveParameterTarget::node_field(filter_node, "/cutoff");
     let master_target = LiveParameterTarget::MasterVolume { bus: master_bus };
     let track_vol_target = LiveParameterTarget::TrackMix {
         track: first_track,
@@ -257,7 +258,7 @@ fn streaming_arrangement_applies_live_parameters_and_running_replacement_with_la
     assert!(live.has_live_target(&track_vol_target));
     // TrackMix::Volume is a native UnitValue [0.0, 1.0]: values above 1.0 must be rejected.
     assert!(
-        live.set_parameter(&track_vol_target, ParameterValue::new(1.5)?)
+        live.set_parameter(&track_vol_target, ParameterValue::new(1.5)?, Dial::Held)
             .is_err()
     );
     assert!(live.has_live_target(&LiveParameterTarget::NodeField {
@@ -275,7 +276,7 @@ fn streaming_arrangement_applies_live_parameters_and_running_replacement_with_la
     }
 
     // Live-edit master trim to 0.25 without recompiling and confirm audible attenuation.
-    let version = live.set_parameter(&master_target, ParameterValue::new(0.25)?)?;
+    let version = live.set_parameter(&master_target, ParameterValue::new(0.25)?, Dial::Held)?;
     let mut differed = false;
     for _ in 0..4 {
         assert!(!live.render(&mut block, true)?.finished);
@@ -323,8 +324,9 @@ fn streaming_arrangement_applies_live_parameters_and_running_replacement_with_la
     // Unknown node target refuses cleanly without faulting playback.
     assert!(
         live.set_parameter(
-            &LiveParameterTarget::filter_cutoff(NodeId::try_from(999_999)?),
+            &LiveParameterTarget::node_field(NodeId::try_from(999_999)?, "/cutoff"),
             ParameterValue::new(1000.0)?,
+            Dial::Held
         )
         .is_err()
     );
@@ -390,7 +392,7 @@ fn audition_exposes_and_applies_general_live_parameters_beyond_cutoff()
     use perty_project::{document::StealingStrategy, graph::NodeDefinition};
     use perty_render::owned_patch::jobs::{
         LiveParameterTarget, ParameterValue,
-        audition::{Audition, CutoffControls},
+        audition::{Audition, LiveControls},
     };
 
     let source = include_bytes!("../../../fixtures/native-projects/subtractive-voice.ptz.zip");
@@ -429,7 +431,7 @@ fn audition_exposes_and_applies_general_live_parameters_beyond_cutoff()
         inst_id,
         MidiNote::new(69)?,
         DeviceSampleRate::DVD_QUALITY,
-        CutoffControls::Available,
+        LiveControls::On,
     )?;
 
     let res_target = LiveParameterTarget::NodeField {
@@ -450,8 +452,8 @@ fn audition_exposes_and_applies_general_live_parameters_beyond_cutoff()
     assert!(peak_before > 0.0);
 
     // Drop amplifier level to 0.0 live without restarting the voice.
-    let v_res = audition.set_parameter(&res_target, ParameterValue::new(0.7)?)?;
-    let v_amp = audition.set_parameter(&amp_level_target, ParameterValue::new(0.0)?)?;
+    let v_res = audition.set_parameter(&res_target, ParameterValue::new(0.7)?, Dial::Held)?;
+    let v_amp = audition.set_parameter(&amp_level_target, ParameterValue::new(0.0)?, Dial::Held)?;
     for _ in 0..4 {
         audition.render(&mut pcm)?;
     }
@@ -511,7 +513,7 @@ fn streaming_arrangement_preserves_seeks_intervening_edits_and_monotonic_version
 
     // 3. Monotonic parameter versions across replacement + intervening edit while queued (!fading)
     //    survives installation and confirms with the exact monotonic version returned.
-    let v1 = live.set_parameter(&master_target, ParameterValue::new(0.7)?)?;
+    let v1 = live.set_parameter(&master_target, ParameterValue::new(0.7)?, Dial::Held)?;
     let _ = live.render(&mut block, true)?;
     assert_eq!(live.applied_parameter(&master_target), Some(v1));
 
@@ -522,7 +524,7 @@ fn streaming_arrangement_preserves_seeks_intervening_edits_and_monotonic_version
     let mut seed_overrides = BTreeMap::new();
     seed_overrides.insert(master_target.clone(), ParameterValue::new(0.6)?);
     seed_overrides.insert(
-        LiveParameterTarget::filter_cutoff(NodeId::try_from(999_999)?),
+        LiveParameterTarget::node_field(NodeId::try_from(999_999)?, "/cutoff"),
         ParameterValue::new(1000.0)?,
     );
     assert_eq!(
@@ -532,7 +534,7 @@ fn streaming_arrangement_preserves_seeks_intervening_edits_and_monotonic_version
     // Intervening edit while queued (before boundary): version must stay strictly greater than
     // both v1 and the internally seeded version, and must NOT confirm on the incumbent before
     // the successor installs.
-    let v_queued = live.set_parameter(&master_target, ParameterValue::new(0.25)?)?;
+    let v_queued = live.set_parameter(&master_target, ParameterValue::new(0.25)?, Dial::Held)?;
     assert!(v_queued > v1);
     assert_ne!(live.applied_parameter(&master_target), Some(v_queued));
 
@@ -557,7 +559,7 @@ fn streaming_arrangement_preserves_seeks_intervening_edits_and_monotonic_version
     let mut half_fade = [0.0f32; 64 * 2];
     let p_mid = live.render(&mut half_fade, true)?;
     assert_eq!(p_mid.replacement, None);
-    let v_mid_fade = live.set_parameter(&master_target, ParameterValue::new(0.1)?)?;
+    let v_mid_fade = live.set_parameter(&master_target, ParameterValue::new(0.1)?, Dial::Held)?;
     assert!(v_mid_fade > v_queued);
     let p_done = live.render(&mut block, true)?;
     assert_eq!(p_done.replacement, Some(ReplacementStatus::Installed));
@@ -566,7 +568,7 @@ fn streaming_arrangement_preserves_seeks_intervening_edits_and_monotonic_version
     // 5. Live override (MasterVolume = 0.0) survives BOTH seek and loop wrap without reverting,
     //    checked across EVERY block from block 0 through a full pass and wrap, AND an edit
     //    followed immediately by seek before rendering still confirms its caller version!
-    let v_zero = live.set_parameter(&master_target, ParameterValue::new(0.0)?)?;
+    let v_zero = live.set_parameter(&master_target, ParameterValue::new(0.0)?, Dial::Held)?;
     // Settle the live override onto the incumbent before seeking so block 0 is already silent.
     let _ = live.render(&mut block, true)?;
     let _ = live.render(&mut block, true)?;
@@ -587,7 +589,8 @@ fn streaming_arrangement_preserves_seeks_intervening_edits_and_monotonic_version
     // Caller-visible version remains `v_zero` across seek and loop wrap (no internal version leak).
     assert_eq!(live.applied_parameter(&master_target), Some(v_zero));
     // Publishing a new edit and seeking immediately before rendering still confirms that exact version.
-    let v_before_seek = live.set_parameter(&master_target, ParameterValue::new(0.4)?)?;
+    let v_before_seek =
+        live.set_parameter(&master_target, ParameterValue::new(0.4)?, Dial::Held)?;
     live.seek(SongTick::new(0))?;
     let _ = live.render(&mut block, true)?;
     let _ = live.render(&mut block, true)?;

@@ -927,7 +927,6 @@ fn static_block_and_phase_fast_paths_are_bit_identical_to_scalar_reference() {
 
     // 3. OscillatorState::render_static_block matches per-sample frame() bit-for-bit.
     let rate = SampleRate::new(48_000.0).unwrap();
-    let levels = [0.73_f32; 64];
     for waveform in Waveform::ALL {
         for anti_alias in [
             AntiAliasMode::Raw,
@@ -937,6 +936,7 @@ fn static_block_and_phase_fast_paths_are_bit_identical_to_scalar_reference() {
             for unison in [1_u8, 5_u8] {
                 for phase_offset in [0.0_f32, 0.37_f32] {
                     let mut settings = default_settings();
+                    settings.level = Gain::new(0.73).unwrap();
                     settings.waveform = waveform;
                     settings.anti_alias = anti_alias;
                     settings.unison_voices = OscillatorUnisonCount::new(unison).unwrap();
@@ -959,13 +959,8 @@ fn static_block_and_phase_fast_paths_are_bit_identical_to_scalar_reference() {
                     let mut ref_r = [0.0_f32; 64];
                     let mut ref_p = [0.0_f32; 64];
                     for i in 0..64 {
-                        let [m, l, r, p] = ref_state.frame(
-                            &prepared,
-                            OscillatorFrameInputs {
-                                level: Some(levels[i]),
-                                ..OscillatorFrameInputs::default()
-                            },
-                        );
+                        let [m, l, r, p] =
+                            ref_state.frame(&prepared, OscillatorFrameInputs::default());
                         ref_m[i] = m;
                         ref_l[i] = l;
                         ref_r[i] = r;
@@ -978,8 +973,6 @@ fn static_block_and_phase_fast_paths_are_bit_identical_to_scalar_reference() {
                     let mut blk_p = [0.0_f32; 64];
                     blk_state.render_static_block(
                         &prepared,
-                        &prepared.unison_detune_ratios,
-                        &levels,
                         crate::voice::oscillator::OscillatorBlockOutputs {
                             mono: &mut blk_m,
                             left: Some(&mut blk_l),

@@ -73,8 +73,6 @@ pub struct SettingsUpdate {
     to: Arc<CompiledPlan>,
     /// The count of `to` that the renderer takes, against its count of `from`.
     pub(crate) exchanged: Arc<CompiledPlan>,
-    /// State records whose prepared record differs.
-    pub(crate) states: Box<[usize]>,
 }
 
 impl SettingsUpdate {
@@ -88,7 +86,6 @@ impl SettingsUpdate {
         if !next.differs_only_in_settings(running) {
             return Err(SettingsRefusal::Structure);
         }
-        let mut states = Vec::new();
         let mut checked = vec![false; next.prepared_nodes().len()];
         for op in next.ops() {
             let PlanOp::Node(step) = op else { continue };
@@ -100,14 +97,10 @@ impl SettingsUpdate {
             ) else {
                 return Err(SettingsRefusal::Structure);
             };
-            if old == new {
-                continue;
-            }
             // The voices of one node share the record.
-            if !std::mem::replace(checked, true) {
+            if !std::mem::replace(checked, true) && old != new {
                 check_node(old, new)?;
             }
-            states.push(step.node().index());
         }
         let targets = running.parameter_targets().iter();
         for (old, new) in targets.zip(next.parameter_targets()) {
@@ -121,7 +114,6 @@ impl SettingsUpdate {
         }
         let to = Arc::new(next);
         Ok(Self {
-            states: states.into(),
             from: Arc::clone(running),
             exchanged: Arc::clone(&to),
             to,
@@ -151,9 +143,7 @@ fn check_node(old: &PreparedNode, new: &PreparedNode) -> Result<(), SettingsRefu
     if history_frames(old) != history_frames(new) || !crate::node::same_tables(old, new) {
         return Err(SettingsRefusal::History(NodeName::of(new)));
     }
-    let state = first_state(new);
-    let same = state == first_state(old) || state.follows_slots();
-    if !same || !NodeState::serves(old, new) {
+    if first_state(old) != first_state(new) || !NodeState::serves(old, new) {
         return Err(SettingsRefusal::State(NodeName::of(new)));
     }
     Ok(())

@@ -186,7 +186,7 @@ fn simple_kind_with_transport(
             }
         }
         NodeDefinition::Amplifier(amp) => IrNodeKind::VoiceAmplifier {
-            level: amplitude(amp.level.as_gain().as_f32())?,
+            level: amp.level.as_gain(),
             pan: amp.pan.as_bipolar(),
             cv_bipolar: amp.cv_bipolar,
         },

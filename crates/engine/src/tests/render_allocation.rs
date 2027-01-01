@@ -502,7 +502,7 @@ fn a_compressor_allocates_nothing_from_the_first_callback() {
         (
             compressor,
             IrNodeKind::Compressor {
-                settings: crate::dynamics::CompressorSettings::default(),
+                settings: crate::inserts::CompressorSettings::default(),
             },
         ),
         (output, IrNodeKind::Output),

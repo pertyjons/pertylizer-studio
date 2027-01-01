@@ -160,3 +160,18 @@ pub(crate) fn pan_gains(pan: f32) -> (f32, f32) {
     let angle = (clamped + 1.0) * std::f32::consts::FRAC_PI_4;
     (angle.cos(), angle.sin())
 }
+
+/// The corner of the feedback filter of the bucket-brigade delay, 800 Hz through 12 kHz.
+pub(crate) fn bbd_tone(tone: f32) -> f32 {
+    800.0 * 15.0_f32.powf(tone)
+}
+
+/// The number of steps of a bit depth, which may be a fraction.
+pub(crate) fn bit_steps(bits: f32) -> f32 {
+    bits.exp2()
+}
+
+/// How much faster a sample plays when it is tuned up, precise enough for a long one.
+pub(crate) fn tuning_factor(cents: crate::quantities::PitchCents) -> f64 {
+    (f64::from(cents.as_f32()) / 1_200.0).exp2()
+}

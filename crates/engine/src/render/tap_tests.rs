@@ -153,7 +153,7 @@ fn the_monitor_kernel_passes_its_input_through_in_every_input_state() {
             inputs,
             timeline: crate::time::QuantumTimeline::linear(None),
             controls: &[],
-            ramps: &[],
+            slots: &[],
             samples: &[],
             scripts: crate::script::ScriptResources::default(),
             history: &mut [],

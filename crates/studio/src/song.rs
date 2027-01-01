@@ -41,6 +41,13 @@ pub(crate) enum LiveGesture {
     End,
 }
 
+impl LiveGesture {
+    pub(crate) fn preview(value: f32) -> Self {
+        perty_render::owned_patch::jobs::ParameterValue::new(value)
+            .map_or(Self::Invalid, Self::Preview)
+    }
+}
+
 pub(crate) type DialPreview = Rc<
     dyn Fn(
         &perty_render::owned_patch::jobs::LiveParameterTarget,

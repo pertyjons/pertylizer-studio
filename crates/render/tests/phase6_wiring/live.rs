@@ -3,7 +3,7 @@ use super::*;
 
 #[test]
 fn slice7_live_preview_expanded_voices_articulations_and_stealing() {
-    use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+    use perty_render::owned_patch::jobs::audition::{Audition, LiveControls};
     let (base_cand, assets) = decode_subtractive();
     let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(32));
 
@@ -26,7 +26,7 @@ fn slice7_live_preview_expanded_voices_articulations_and_stealing() {
             inst_id,
             MidiNote::new(60).unwrap(),
             DeviceSampleRate::DVD_QUALITY,
-            CutoffControls::Available,
+            LiveControls::On,
         )
         .unwrap_or_else(|e| panic!("16-voice {strategy:?} preview must prepare: {e}"));
         assert_eq!(audition.voices().get(), 16);
@@ -57,7 +57,7 @@ fn slice7_live_preview_expanded_voices_articulations_and_stealing() {
             inst_id,
             MidiNote::new(64).unwrap(),
             DeviceSampleRate::DVD_QUALITY,
-            CutoffControls::Disabled,
+            LiveControls::Off,
         )
         .unwrap_or_else(|e| panic!("{mode:?} ({voices}v) preview must prepare: {e}"));
         assert_eq!(audition.voices().get(), voices);

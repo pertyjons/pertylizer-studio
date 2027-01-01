@@ -4,9 +4,7 @@
 use crate::compile::{RenderConfig, compile};
 use crate::ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain};
 use crate::profile::HostProfile;
-use crate::quantities::{
-    Amplitude, ChannelLayout, DelayFeedback, DelayTime, NormalizedValue, SampleRate,
-};
+use crate::quantities::{Amplitude, ChannelLayout, NormalizedValue, SampleRate, Seconds};
 use crate::stream::StreamControl;
 use crate::time::{FrameCount, PlanPosition, SampleTime, StreamAnchor};
 
@@ -27,11 +25,13 @@ fn delay() -> IrNodeKind {
     IrNodeKind::Delay {
         sync_division: None,
         mode: crate::inserts::DelayMode::Mono,
-        time_left: DelayTime::new(0.25).expect("in range"),
-        time_right: DelayTime::new(0.25).expect("in range"),
-        feedback: DelayFeedback::new(0.45).expect("in range"),
-        mix: NormalizedValue::new(0.5).expect("a level"),
-        tone: NormalizedValue::new(0.4).expect("a level"),
+        settings: crate::inserts::DelaySettings {
+            time_left: Seconds::new(0.25).expect("in range"),
+            time_right: Seconds::new(0.25).expect("in range"),
+            feedback: NormalizedValue::new(0.45).expect("in range"),
+            mix: NormalizedValue::new(0.5).expect("a level"),
+            high_cut_position: NormalizedValue::new(0.4).expect("a level"),
+        },
     }
 }
 
@@ -84,7 +84,7 @@ fn a_delays_history_is_charged_as_the_renderer_allocates_it() {
     .expect("stream");
     assert_eq!(
         renderer.slot_bytes_held() as u64
-            + renderer.ramp_table_bytes_held() as u64
+            + renderer.slot_table_bytes_held() as u64
             + renderer.history_bytes_held() as u64
             + u64::from(renderer.prepared_record_count().get())
                 * crate::node::state_bytes_per_node(),
@@ -170,7 +170,7 @@ fn a_voice_scope_delay_keeps_one_line_per_instance() {
     );
     assert_eq!(
         renderer.slot_bytes_held() as u64
-            + renderer.ramp_table_bytes_held() as u64
+            + renderer.slot_table_bytes_held() as u64
             + renderer.history_bytes_held() as u64
             + u64::from(renderer.prepared_record_count().get())
                 * crate::node::state_bytes_per_node(),
@@ -186,11 +186,13 @@ fn delay_impulses_reach_the_authored_frame_and_channel() {
         let delay = PreparedNode::Delay {
             mode,
             sync_division: None,
-            time_left: DelayTime::new(0.01).unwrap(),
-            time_right: DelayTime::new(0.02).unwrap(),
-            feedback: DelayFeedback::new(0.6).unwrap(),
-            mix: NormalizedValue::FULL,
-            tone: NormalizedValue::FULL,
+            settings: crate::inserts::DelaySettings {
+                time_left: Seconds::new(0.01).unwrap(),
+                time_right: Seconds::new(0.02).unwrap(),
+                feedback: NormalizedValue::new(0.6).unwrap(),
+                mix: NormalizedValue::FULL,
+                high_cut_position: NormalizedValue::FULL,
+            },
             rate: 1000.0,
             line: 2000,
         };
@@ -212,7 +214,7 @@ fn delay_impulses_reach_the_authored_frame_and_channel() {
                 inputs,
                 timeline: crate::time::QuantumTimeline::linear(Some(PlanPosition::ZERO)),
                 controls: &[],
-                ramps: &[],
+                slots: &[],
                 history: &mut history,
                 samples: &[],
                 sampler_maps: Default::default(),
@@ -304,7 +306,7 @@ fn limiter_aligns_dry_and_wet_and_preserves_the_stereo_peak_ratio() {
                 inputs,
                 timeline: crate::time::QuantumTimeline::linear(Some(PlanPosition::ZERO)),
                 controls: &[],
-                ramps: &[],
+                slots: &[],
                 history: &mut history,
                 samples: &[],
                 sampler_maps: Default::default(),
@@ -364,7 +366,7 @@ fn render_insert(
                 channels: ChannelLayout::Stereo,
                 timeline: crate::time::QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: &[],
+                slots: &[],
                 history: &mut history,
                 samples: &[],
                 sampler_maps: Default::default(),

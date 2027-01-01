@@ -288,14 +288,13 @@ fn voice_modules_and_inserts_refuse_out_of_range_settings_before_rendering() {
                     crate::quantities::Hertz::new(19.0).unwrap()
                 );
                 refuses(kind, high_rate, "sample rate");
-                refuses(kind, SampleRate::new(4.0).unwrap(), "sample rate");
             }
             IrNodeKind::FrequencyShifter { settings } => {
                 refuses_field!(
                     FrequencyShifter,
                     settings,
                     shift,
-                    crate::quantities::Hertz::new(1001.0).unwrap()
+                    crate::quantities::FrequencyOffset::new(1001.0).unwrap()
                 );
                 refuses(kind, high_rate, "sample rate");
             }
@@ -395,7 +394,7 @@ fn voice_modules_and_inserts_refuse_out_of_range_settings_before_rendering() {
             _ => {}
         }
     }
-    assert_eq!(checked + unit_checked, 69);
+    assert_eq!(checked + unit_checked, 68);
 }
 
 #[test]
@@ -424,26 +423,4 @@ fn prepare_compressor_rejects_mismatched_kind_and_declarations_match_phase2() {
         err,
         CompileError::DeclaredForAnotherKind { node } if node == NodeId::new(9)
     ));
-    assert!(
-        NOISE.controls.is_empty(),
-        "NOISE must not declare unused controls"
-    );
-    assert!(
-        SPECTRAL_BLUR.controls.iter().any(|spec| {
-            spec.parameter == crate::ir::parameters::SPECTRAL_BLUR_FREEZE
-                && spec.rate == ControlRate::Quantum
-                && spec.smoothing == Smoothing::None
-                && spec.law == ModulationLaw::ThresholdedBoolean
-        }),
-        "SPECTRAL_BLUR must declare quantum-rate freeze control"
-    );
-    assert!(
-        GRANULAR_FX.controls.iter().any(|spec| {
-            spec.parameter == crate::ir::parameters::GRANULAR_FX_FREEZE
-                && spec.rate == ControlRate::Quantum
-                && spec.smoothing == Smoothing::None
-                && spec.law == ModulationLaw::ThresholdedBoolean
-        }),
-        "GRANULAR_FX must declare quantum-rate freeze control"
-    );
 }

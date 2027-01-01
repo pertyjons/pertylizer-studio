@@ -1,15 +1,11 @@
-//! Live parameters and filter cutoff.
+//! Live parameters.
 use super::*;
 
-/// Which filter controls to resolve before the first input.
+/// Whether dials can move the sound while it plays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CutoffControls {
-    /// Render without a live parameter lane.
-    Disabled,
-    /// Play even if some or all filter controls are unavailable.
-    Available,
-    /// Fail preparation unless this exact filter is controllable.
-    Required(NodeId),
+pub enum LiveControls {
+    Off,
+    On,
 }
 
 impl Audition {
@@ -25,7 +21,7 @@ impl Audition {
         self.settings.play(&mut self.stream, prepared)
     }
 
-    pub fn cutoff_warning(&self) -> Option<&str> {
+    pub fn live_warning(&self) -> Option<&str> {
         self.unavailable.as_deref()
     }
 
@@ -43,34 +39,20 @@ impl Audition {
         &mut self,
         target: &LiveParameterTarget,
         value: ParameterValue,
+        dial: Dial,
     ) -> Result<UpdateVersion, JobError> {
-        let (slots, param_value) = self.params.validate_value(target, value)?;
         let next = self
             .version
             .map_or(0, UpdateVersion::as_u64)
             .checked_add(1)
             .ok_or(JobError::Limit("preview parameter version"))?;
         let version = UpdateVersion::new(next).map_err(rendering)?;
-        for &slot in slots {
-            let _superseded = self
-                .stream
-                .update_parameter(slot, version, param_value)
-                .map_err(rendering)?;
-        }
+        (self.params).write(&mut self.stream, target, value, dial, version)?;
         self.version = Some(version);
         Ok(version)
     }
 
     pub fn applied_parameter(&self, target: &LiveParameterTarget) -> Option<UpdateVersion> {
-        let entry = self.params.entry(target)?;
-        let mut earliest: Option<UpdateVersion> = None;
-        for &slot in &entry.slots {
-            let applied = self.stream.applied_parameter(slot)?;
-            earliest = Some(match earliest {
-                Some(current) => current.min(applied),
-                None => applied,
-            });
-        }
-        earliest
+        self.params.applied(&self.stream, target)
     }
 }

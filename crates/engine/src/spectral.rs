@@ -163,7 +163,6 @@ pub(crate) enum Processing {
         temporal: crate::quantities::NormalizedValue,
         frequency: crate::quantities::NormalizedValue,
         freeze: bool,
-        authored_freeze: bool,
     },
     Pitch {
         ratio: f32,
@@ -191,7 +190,6 @@ impl Processing {
                 temporal,
                 frequency,
                 freeze,
-                authored_freeze,
             } => {
                 let temporal = temporal.as_f32();
                 if !freeze {
@@ -210,8 +208,8 @@ impl Processing {
                     state.was_unfrozen = true;
                     state.frozen = false;
                 } else if !state.frozen {
-                    if authored_freeze && !state.was_unfrozen {
-                        // Authored with initial `freeze: true`: capture incoming audio until
+                    if !state.was_unfrozen {
+                        // Frozen from the start: capture incoming audio until
                         // the first full FFT window completes, then lock `memory` so initial
                         // freeze sustains audio instead of permanent silence.
                         for k in 0..bins {
@@ -535,14 +533,10 @@ pub(crate) fn channel(
 
 impl crate::inserts::SpectralBlurSettings {
     pub(crate) fn processing(self) -> Processing {
-        self.processing_with_freeze(self.freeze)
-    }
-    pub(crate) fn processing_with_freeze(self, freeze: bool) -> Processing {
         Processing::Blur {
             temporal: self.blur_time,
             frequency: self.blur_freq,
-            freeze,
-            authored_freeze: self.freeze,
+            freeze: self.freeze,
         }
     }
 }

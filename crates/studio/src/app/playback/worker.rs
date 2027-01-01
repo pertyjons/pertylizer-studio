@@ -14,7 +14,7 @@ use perty_project::{authoring::revision::ProjectRevision, notes::NoteVelocity};
 use perty_render::owned_patch::jobs::JobError;
 use perty_render::owned_patch::jobs::{
     MidiVelocityByte, PatternLoopPlayback,
-    audition::{Audition, CutoffControls},
+    audition::{Audition, LiveControls},
 };
 use std::{
     sync::{
@@ -234,7 +234,7 @@ pub(super) fn run(
                         instrument,
                         note,
                         rate,
-                        CutoffControls::Available,
+                        LiveControls::On,
                     )?;
                     if press.stopped() {
                         return Ok(None);
@@ -338,7 +338,7 @@ fn render(
     if !report(Event::Prepared(
         rate,
         plan.live_targets().cloned().collect(),
-        plan.cutoff_warning().map(str::to_owned),
+        plan.live_warning().map(str::to_owned),
     )) {
         drop(device);
         retire(plan);
@@ -433,7 +433,12 @@ fn render(
             }
         }
         let sounding = plan.settings_revision();
-        live_edit::Lane::submit(dials, sounding, |t, v| plan.set_parameter(t, v), &mut batch)?;
+        live_edit::Lane::submit(
+            dials,
+            sounding,
+            |edit| plan.set_parameter(&edit.target, edit.value, edit.dial()),
+            &mut batch,
+        )?;
         let began = Instant::now();
         plan.render(&mut buffer)?;
         press.load.record(began.elapsed(), period);

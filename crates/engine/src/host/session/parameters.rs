@@ -6,7 +6,7 @@
 //! `ProducerClass::Session` budget so bursts never trip `ShareOverrun`.
 
 use crate::host::live::{LiveInputError, UpdateVersion};
-use crate::node::{ParameterUnit, Smoothing};
+use crate::node::ParameterUnit;
 use crate::plan::{CompiledPlan, ControlRate, ParameterSlot, ParameterWritePolicy};
 use crate::quantities::{ParameterValue, PreparedBytes};
 
@@ -14,7 +14,6 @@ use crate::quantities::{ParameterValue, PreparedBytes};
 pub(super) struct SessionParameterCell {
     pub(super) slot: ParameterSlot,
     pub(super) unit: ParameterUnit,
-    pub(super) smoothing: Smoothing,
     pub(super) version: Option<UpdateVersion>,
     pub(super) pending: Option<(UpdateVersion, ParameterValue)>,
     pub(super) seeded: bool,
@@ -117,7 +116,6 @@ impl SessionParameters {
             cells.push(SessionParameterCell {
                 slot,
                 unit: target.unit,
-                smoothing: target.smoothing,
                 version: None,
                 pending: None,
                 seeded: false,
@@ -179,10 +177,7 @@ impl SessionParameters {
             .saturating_add(other_pending)
             .saturating_add(1);
         let fits_pending = needed <= session_share;
-        if !fits_pending
-            && (cell.smoothing != Smoothing::None
-                || !scheduler.override_initial_catch_up(slot, value, boundary))
-        {
+        if !fits_pending && !scheduler.override_initial_catch_up(slot, value, boundary) {
             return Err(LiveInputError::Capacity);
         }
         let cell = self.cells.get_mut(index).ok_or(LiveInputError::Identity)?;
@@ -246,8 +241,7 @@ impl SessionParameters {
             if cell.pending.is_some() {
                 continue;
             }
-            let can_catch_up = cell.smoothing == Smoothing::None
-                && scheduler.can_override_initial_catch_up(slot, boundary);
+            let can_catch_up = scheduler.can_override_initial_catch_up(slot, boundary);
             if !can_catch_up {
                 must_use_pending = must_use_pending.saturating_add(1);
             }
@@ -267,9 +261,8 @@ impl SessionParameters {
             let Some(cell) = self.cells.get(index) else {
                 return Err(LiveInputError::Identity);
             };
-            let needs_pending = cell.pending.is_some()
-                || cell.smoothing != Smoothing::None
-                || !scheduler.can_override_initial_catch_up(slot, boundary);
+            let needs_pending =
+                cell.pending.is_some() || !scheduler.can_override_initial_catch_up(slot, boundary);
             if needs_pending {
                 let _ = self.seed_into_initial(
                     slot,

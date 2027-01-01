@@ -7,16 +7,12 @@ use super::*;
 #[test]
 fn a3_10_compressor_has_zero_gain_reduction_on_quiet_audio_after_startup_and_reset() {
     let rate = SampleRate::DVD_QUALITY;
-    let settings = CompressorSettings::new(
-        Decibels::new(-20.0).unwrap(),
-        Ratio::new(10.0).unwrap(),
-        ms(1.0),
-        ms(200.0),
-        Decibels::new(0.0).unwrap(),
-        norm(1.0),
-        CompressorDetector::Internal,
-    )
-    .unwrap();
+    let settings = CompressorSettings {
+        ratio: Ratio::new(10.0).unwrap(),
+        attack: ms(1.0),
+        release: ms(200.0),
+        ..Default::default()
+    };
     let (prepared, mut state, mut history) = prepare_node(
         IrNodeKind::Compressor { settings },
         rate,
@@ -40,7 +36,7 @@ fn a3_10_compressor_has_zero_gain_reduction_on_quiet_audio_after_startup_and_res
             history: &mut history,
             timeline: QuantumTimeline::linear(None),
             controls: &[],
-            ramps: &[],
+            slots: &[],
             samples: &[],
             scripts: Default::default(),
             sampler_maps: Default::default(),
@@ -69,7 +65,7 @@ fn a3_10_compressor_has_zero_gain_reduction_on_quiet_audio_after_startup_and_res
                 history: &mut history,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: &[],
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -94,7 +90,7 @@ fn a3_10_compressor_has_zero_gain_reduction_on_quiet_audio_after_startup_and_res
             history: &mut history,
             timeline: QuantumTimeline::linear(None),
             controls: &reset,
-            ramps: &[],
+            slots: &[],
             samples: &[],
             scripts: Default::default(),
             sampler_maps: Default::default(),
@@ -120,22 +116,16 @@ fn compressor_follows_its_gain_law_with_both_detectors() {
     let level = |frame: usize| if frame < 480 { 0.8_f32 } else { 0.02 };
     let wave = |frame: usize| level(frame) * (0.2 * f32::from(u16::try_from(frame).unwrap())).sin();
     for external in [false, true] {
-        let settings = CompressorSettings::new(
-            Decibels::new(threshold).unwrap(),
-            Ratio::new(ratio).unwrap(),
-            ms(attack),
-            ms(release),
-            Decibels::new(makeup).unwrap(),
-            norm(mix),
-            if external {
-                CompressorDetector::External {
-                    cutoff: perty_engine::quantities::CutoffFrequency::new(cutoff).unwrap(),
-                }
-            } else {
-                CompressorDetector::Internal
-            },
-        )
-        .unwrap();
+        let settings = CompressorSettings {
+            threshold: Decibels::new(threshold).unwrap(),
+            ratio: Ratio::new(ratio).unwrap(),
+            attack: ms(attack),
+            release: ms(release),
+            makeup: Decibels::new(makeup).unwrap(),
+            mix: norm(mix),
+            sidechain_enabled: external,
+            sidechain_filter: Hertz::new(cutoff).unwrap(),
+        };
         let (prepared, mut state, mut history) = prepare_node(
             IrNodeKind::Compressor { settings },
             rate,
@@ -172,7 +162,7 @@ fn compressor_follows_its_gain_law_with_both_detectors() {
                     history: &mut history,
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
-                    ramps: &[],
+                    slots: &[],
                     samples: &[],
                     scripts: Default::default(),
                     sampler_maps: Default::default(),
@@ -259,7 +249,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_gfx,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: &[],
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -292,7 +282,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_gfx,
                 timeline: QuantumTimeline::linear(None),
                 controls: if idx == 0 { &reset } else { &[] },
-                ramps: &[],
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -340,7 +330,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_gs,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: &[],
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -387,13 +377,18 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         gf_audio[i * 2] = v;
         gf_audio[i * 2 + 1] = v;
     }
-    let freeze_ramp = [1.0_f32; 64];
+    let freezing = |mut prepared: PreparedNode, freeze: bool| {
+        if let PreparedNode::GranularFx { settings, .. } = &mut prepared {
+            settings.freeze = freeze;
+        }
+        prepared
+    };
     let live_quanta = live_frames / 64;
     for (q, chunk) in gf_audio.chunks_mut(128).enumerate() {
         let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
         inputs[0] = InputBuffer::InPlace;
         kernels::granular_fx(
-            &p_gf,
+            &freezing(p_gf, q >= live_quanta),
             &mut s_gf,
             &mut NodeIo {
                 assignments: Default::default(),
@@ -404,7 +399,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_gf,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: if q >= live_quanta { &freeze_ramp } else { &[] },
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -448,7 +443,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
         inputs[0] = InputBuffer::InPlace;
         kernels::granular_fx(
-            &p_gm,
+            &freezing(p_gm, q >= freeze_at_q),
             &mut s_gm,
             &mut NodeIo {
                 assignments: Default::default(),
@@ -459,7 +454,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_gm,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: if q >= freeze_at_q { &freeze_ramp } else { &[] },
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -509,7 +504,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
         inputs[0] = InputBuffer::InPlace;
         kernels::granular_fx(
-            &p_gf2,
+            &freezing(p_gf2, q >= freeze_at_q),
             &mut s_gf2,
             &mut NodeIo {
                 assignments: Default::default(),
@@ -520,7 +515,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_gf2,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: if q >= freeze_at_q { &freeze_ramp } else { &[] },
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -566,7 +561,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         inputs[0] = InputBuffer::InPlace;
         let is_frozen = q >= fill_q && q < fill_q + frozen_q;
         kernels::granular_fx(
-            &p_g1,
+            &freezing(p_g1, is_frozen),
             &mut s_g1,
             &mut NodeIo {
                 assignments: Default::default(),
@@ -577,7 +572,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_g1,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: if is_frozen { &freeze_ramp } else { &[] },
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -646,7 +641,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_bbd,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: &[],
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -673,7 +668,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_bbd,
                 timeline: QuantumTimeline::linear(None),
                 controls: if q == 0 { &reset } else { &[] },
-                ramps: &[],
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -717,7 +712,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_log,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: &[],
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -763,7 +758,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     history: &mut h_mod,
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
-                    ramps: &[],
+                    slots: &[],
                     samples: &[],
                     scripts: Default::default(),
                     sampler_maps: Default::default(),
@@ -812,7 +807,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     history: &mut h_fp,
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
-                    ramps: &[],
+                    slots: &[],
                     samples: &[],
                     scripts: Default::default(),
                     sampler_maps: Default::default(),
@@ -861,7 +856,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_ss,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: &[],
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -914,7 +909,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     history: &mut h_oob,
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &trig_oob } else { &[] },
-                    ramps: &[],
+                    slots: &[],
                     samples: &[],
                     scripts: Default::default(),
                     sampler_maps: Default::default(),
@@ -983,7 +978,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     history: &mut h_gr,
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &trig_gr } else { &[] },
-                    ramps: &[],
+                    slots: &[],
                     samples: &[],
                     scripts: Default::default(),
                     sampler_maps: Default::default(),
@@ -1043,7 +1038,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     history: &mut h_nyq,
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &trig_nyq } else { &[] },
-                    ramps: &[],
+                    slots: &[],
                     samples: &[],
                     scripts: Default::default(),
                     sampler_maps: Default::default(),
@@ -1083,7 +1078,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     history: &mut h_gn,
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &trig_nyq } else { &[] },
-                    ramps: &[],
+                    slots: &[],
                     samples: &[],
                     scripts: Default::default(),
                     sampler_maps: Default::default(),
@@ -1158,7 +1153,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_sid,
                 timeline: QuantumTimeline::linear(None),
                 controls: if b == 0 { &sid_trig } else { &[] },
-                ramps: &[],
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -1214,7 +1209,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_fl,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: &[],
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -1264,7 +1259,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_ws,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: &[],
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -1277,12 +1272,14 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         );
     }
 
-    // 7. FoldbackDistortion folds smoothly at 51x drive (input > 33) instead of hard clipping.
+    // 7. The foldback curve folds smoothly at 51x drive (input > 33) instead of hard clipping.
     let (p_fb, mut s_fb, mut h_fb) = prepare_node(
-        IrNodeKind::FoldbackDistortion {
-            drive: norm(1.0), // 1 + 1^2 * 50 = 51x gain
-            tone: norm(1.0),
-            mix: norm(1.0),
+        IrNodeKind::Distortion {
+            mode: perty_engine::inserts::DistortionMode::Foldback,
+            settings: perty_engine::inserts::DistortionSettings {
+                drive: norm(1.0),
+                ..Default::default()
+            },
         },
         rate,
         ExecutionScope::Global,
@@ -1298,7 +1295,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
     let mut fb_out = [0.0_f32; 128];
     let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
     inputs[0] = InputBuffer::Patched(&fb_in);
-    kernels::foldback_distortion(
+    kernels::distortion(
         &p_fb,
         &mut s_fb,
         &mut NodeIo {
@@ -1310,7 +1307,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
             history: &mut h_fb,
             timeline: QuantumTimeline::linear(None),
             controls: &[],
-            ramps: &[],
+            slots: &[],
             samples: &[],
             scripts: Default::default(),
             sampler_maps: Default::default(),
@@ -1320,15 +1317,17 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
     let max_fb = fb_out.iter().copied().fold(f32::NEG_INFINITY, f32::max);
     assert!(
         min_fb < -0.5 && max_fb > 0.5,
-        "FoldbackDistortion at 51x drive must oscillate across [-1, 1] instead of hard-clipping (min={min_fb}, max={max_fb})"
+        "The foldback curve at 51x drive must oscillate across [-1, 1] instead of hard-clipping (min={min_fb}, max={max_fb})"
     );
     // Large finite multiple-of-4 input (2^24) must fold to 0.0 rather than losing +1 to f32 rounding.
     {
         let (p_big, mut s_big, mut h_big) = prepare_node(
-            IrNodeKind::FoldbackDistortion {
-                drive: norm(0.0), // 1x gain
-                tone: norm(1.0),
-                mix: norm(1.0),
+            IrNodeKind::Distortion {
+                mode: perty_engine::inserts::DistortionMode::Foldback,
+                settings: perty_engine::inserts::DistortionSettings {
+                    drive: norm(0.0),
+                    ..Default::default()
+                },
             },
             rate,
             ExecutionScope::Global,
@@ -1338,7 +1337,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         let mut big_out = [0.0_f32; 128];
         let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
         inputs[0] = InputBuffer::Patched(&big_in);
-        kernels::foldback_distortion(
+        kernels::distortion(
             &p_big,
             &mut s_big,
             &mut NodeIo {
@@ -1350,7 +1349,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_big,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: &[],
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),
@@ -1359,7 +1358,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         let max_big = big_out.iter().fold(0.0_f32, |m, v| m.max(v.abs()));
         assert!(
             max_big < 1e-5,
-            "FoldbackDistortion on exact multiple-of-4 input 2^24 must fold to 0.0 (got max {max_big})"
+            "The foldback curve on exact multiple-of-4 input 2^24 must fold to 0.0 (got max {max_big})"
         );
     }
 
@@ -1399,7 +1398,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     history: &mut h,
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
-                    ramps: &[],
+                    slots: &[],
                     samples: &[],
                     scripts: Default::default(),
                     sampler_maps: Default::default(),
@@ -1455,7 +1454,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 history: &mut h_cd,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
-                ramps: &[],
+                slots: &[],
                 samples: &[],
                 scripts: Default::default(),
                 sampler_maps: Default::default(),

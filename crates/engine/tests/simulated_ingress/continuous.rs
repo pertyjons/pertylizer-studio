@@ -396,9 +396,7 @@ fn bend_tracks_channel_sustain_and_is_inherited_by_new_notes() {
 fn parameter_flood_coalesces_without_spending_release_custody_and_cancels_at_stop() {
     let source = source();
     let plan = plan();
-    let slot = plan
-        .resolve_parameter(ENVELOPE, parameters::ENVELOPE_SUSTAIN)
-        .unwrap();
+    let slot = plan.resolve_parameter(ENVELOPE, sustain()).unwrap();
     let gate = plan.note_targets()[0].parameter;
     let mut live = live(plan, source, 4);
     assert!(
@@ -485,9 +483,7 @@ fn bend_overload_preserves_earlier_quantum_outcomes_and_parameter_versions() {
     )
     .into_plan()
     .unwrap();
-    let slot = plan
-        .resolve_parameter(ENVELOPE, parameters::ENVELOPE_SUSTAIN)
-        .unwrap();
+    let slot = plan.resolve_parameter(ENVELOPE, sustain()).unwrap();
     let note = plan.resolve_note(ENVELOPE).unwrap();
     let mut live = LiveInputStream::prepare(
         plan,
@@ -552,9 +548,7 @@ fn bend_overload_preserves_earlier_quantum_outcomes_and_parameter_versions() {
 fn normal_stop_keeps_parameter_execution_from_an_earlier_quantum_of_the_same_callback() {
     let source = source();
     let plan = plan();
-    let slot = plan
-        .resolve_parameter(ENVELOPE, parameters::ENVELOPE_SUSTAIN)
-        .unwrap();
+    let slot = plan.resolve_parameter(ENVELOPE, sustain()).unwrap();
     let mut live = live(plan, source, 4);
     live.prepare_parameters(&[slot], PreparedBytes::measured(2_000_000))
         .unwrap();
@@ -684,6 +678,8 @@ fn live_freeze_gate_parameters_accept_booleans_and_reject_fractions() {
     const VOICE_AMP: NodeId = NodeId::new(43);
     const CHAN: NodeId = NodeId::new(45);
 
+    use perty_engine::node::NodeKindId;
+    let freeze = |kind| common::setting(kind, "freeze");
     let graph = GraphIr::builder()
         .node(
             SINE,
@@ -778,6 +774,8 @@ fn live_freeze_gate_parameters_accept_booleans_and_reject_fractions() {
         )
         .tuning(ExecutionScope::Voice, common::twelve_tet())
         .declaring(live_only(4, 4))
+        .moves(BLUR, freeze(NodeKindId::SpectralBlur))
+        .moves(GRAN, freeze(NodeKindId::GranularFx))
         .build()
         .expect("valid live freeze graph");
 
@@ -787,10 +785,10 @@ fn live_freeze_gate_parameters_accept_booleans_and_reject_fractions() {
         .expect("compile");
     let note_slot = plan.resolve_note(ENVELOPE).expect("note slot");
     let blur_freeze = plan
-        .resolve_parameter(BLUR, parameters::SPECTRAL_BLUR_FREEZE)
+        .resolve_parameter(BLUR, freeze(NodeKindId::SpectralBlur))
         .expect("blur freeze slot");
     let gran_freeze = plan
-        .resolve_parameter(GRAN, parameters::GRANULAR_FX_FREEZE)
+        .resolve_parameter(GRAN, freeze(NodeKindId::GranularFx))
         .expect("granular freeze slot");
     let fader_slot = plan.channels().first().expect("channel").fader;
     let src = source();

@@ -419,8 +419,12 @@ fn execution_aware_cost_model_distinguishes_unison_filter_drive_oversampling_and
         if with_mod {
             b = b.modulate_with_timing(
                 (NodeId::new(1), PortId::FIRST),
-                (NodeId::new(2), parameters::OSCILLATOR_LEVEL),
-                ModulationDepth::new(ModulationUnit::Normalized, 0.5).expect("valid"),
+                (
+                    NodeId::new(2),
+                    crate::node::driven::parameter(crate::node::NodeKindId::Oscillator, "level")
+                        .expect("level"),
+                ),
+                ModulationDepth::new(ModulationUnit::Decibels, 0.5).expect("valid"),
                 ModulationTiming::PreviousQuantum,
             );
         }

@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     ir::{ExecutionScope, IrNodeKind, NodeId, PortId, SignalDomain},
     profile::{MemoryLimits, RenderLimits},
-    quantities::{Amplitude, ChannelLayout, MidiNote, NormalizedValue, PreparedBytes, SampleRate},
+    quantities::{ChannelLayout, MidiNote, NormalizedValue, PreparedBytes, SampleRate},
     sample::{
         PlayDirection, PlaybackRegion, PreparedSample, SampleFrame, SampleMap, SampleMapRef,
         SampleRef, SampleZone, SamplerPlayMode,
@@ -39,7 +39,7 @@ pub(super) fn sampler(map: SampleMapRef) -> IrNodeKind {
         pitch_tracking: crate::sample::PitchTracking::Follow,
         fine_tune: crate::quantities::Cents::ZERO,
         map,
-        level: Amplitude::UNITY,
+        level: crate::quantities::Gain::UNITY,
         velocity_sensitivity: NormalizedValue::FULL,
         start_offset: NormalizedValue::ZERO,
         play_mode: SamplerPlayMode::Sustain,
@@ -297,7 +297,7 @@ fn one_authored_map_gets_separate_prepared_roots_for_each_sampler_scope() {
     assert_eq!(plan.prepared_sampler_maps().len(), 2);
     let map_of = |id: NodeId| {
         let (_, _, slot) = plan
-            .non_voice_state_nodes()
+            .state_nodes()
             .iter()
             .find(|(node, _, _)| *node == id)
             .unwrap();

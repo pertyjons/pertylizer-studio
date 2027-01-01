@@ -1043,7 +1043,9 @@ fn an_undo_ends_the_value_that_a_dial_left_in_a_loop() {
     let (mut untouched, mut player) = (prepare(), prepare());
     let target = perty_render::owned_patch::jobs::LiveParameterTarget::MasterVolume { bus: master };
     let silent = perty_render::owned_patch::jobs::ParameterValue::new(0.0).unwrap();
-    let _version = player.set_parameter(&target, silent).unwrap();
+    let _version = player
+        .set_parameter(&target, silent, perty_render::owned_patch::jobs::Dial::Held)
+        .unwrap();
     let mut pcm = [vec![0.0; 4096], vec![0.0; 4096]];
     let _progress = untouched.render(&mut pcm[0]).unwrap();
     let _progress = player.render(&mut pcm[1]).unwrap();

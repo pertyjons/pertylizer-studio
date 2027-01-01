@@ -13,7 +13,7 @@ use crate::profile::HostProfile;
 use crate::quantities::{
     Amplitude, ChannelLayout, NormalizedValue, ParameterValue, SampleRate, Seconds, SegmentFrames,
 };
-use crate::time::{FrameCount, QUANTUM_FRAMES, QuantumOffset, QuantumTimeline};
+use crate::time::{FrameCount, QuantumOffset, QuantumTimeline};
 use crate::voice::{EnvelopeShaping, EnvelopeTimeScale};
 
 const RATE: f64 = 48_000.0;
@@ -38,12 +38,17 @@ fn prepared_env(
     shaping: EnvelopeShaping,
 ) -> PreparedNode {
     PreparedNode::Envelope {
-        attack: secs(attack_frames),
-        decay: secs(decay_frames),
-        release: secs(release_frames),
-        sustain: NormalizedValue::new(sustain).expect("sustain in [0, 1]"),
-        velocity_sensitivity: NormalizedValue::FULL,
-        shaping,
+        settings: crate::voice::EnvelopeSettings {
+            attack: secs(attack_frames),
+            decay: secs(decay_frames),
+            release: secs(release_frames),
+            sustain: NormalizedValue::new(sustain).expect("sustain in [0, 1]"),
+            velocity_sensitivity: NormalizedValue::FULL,
+            time_scale: shaping.time_scale,
+            attack_curve: shaping.attack_curve,
+            decay_curve: shaping.decay_curve,
+            release_curve: shaping.release_curve,
+        },
         rate: RATE,
     }
 }
@@ -61,15 +66,8 @@ fn run_block(
     state: &mut NodeState,
     frames: usize,
     controls: &[TimedControl],
-    ramps: &[f32],
 ) -> Vec<f32> {
     let mut out = vec![0.0_f32; frames];
-    let default_ramps = [1.0_f32; QUANTUM_FRAMES as usize];
-    let ramps_slice = if ramps.is_empty() {
-        &default_ramps[..]
-    } else {
-        ramps
-    };
     let mut io = NodeIo {
         assignments: Default::default(),
         auxiliary: [None, None, None],
@@ -79,7 +77,7 @@ fn run_block(
         inputs: [InputBuffer::Unpatched; MAX_INPUTS],
         timeline: QuantumTimeline::linear(None),
         controls,
-        ramps: ramps_slice,
+        slots: &[],
         samples: &[],
         scripts: crate::script::ScriptResources::default(),
         history: &mut [],
@@ -88,22 +86,14 @@ fn run_block(
     out
 }
 
-fn pack_ramps(slots: [[f32; QUANTUM_FRAMES as usize]; 5]) -> Vec<f32> {
-    let mut flat = Vec::with_capacity(5 * QUANTUM_FRAMES as usize);
-    for slot in slots {
-        flat.extend_from_slice(&slot);
-    }
-    flat
-}
-
 #[test]
 fn linear_shaping_matches_adr_0042_bit_for_bit() {
     let prepared = prepared_env(64, 48, 0.4, 32, EnvelopeShaping::LINEAR);
     let mut state = NodeState::initial(&prepared);
 
     // Attack (64) + Decay (48) + Sustain (16) = 128 frames (rendered in 64-frame quanta).
-    let mut held = run_block(&prepared, &mut state, 64, &[gate_at(0, true)], &[]);
-    held.extend(run_block(&prepared, &mut state, 64, &[], &[]));
+    let mut held = run_block(&prepared, &mut state, 64, &[gate_at(0, true)]);
+    held.extend(run_block(&prepared, &mut state, 64, &[]));
     // Exact ADR-0042 attack: target = 1.0, step = (0.0 - 1.0) / 64.0.
     let attack_step = (0.0_f32 - 1.0_f32) / 64.0_f32;
     for (i, &sample) in held[..64].iter().enumerate() {
@@ -131,7 +121,7 @@ fn linear_shaping_matches_adr_0042_bit_for_bit() {
     }
 
     // Release (32) + Idle (8).
-    let rel = run_block(&prepared, &mut state, 40, &[gate_at(0, false)], &[]);
+    let rel = run_block(&prepared, &mut state, 40, &[gate_at(0, false)]);
     let rel_step = (0.4_f32 - 0.0_f32) / 32.0_f32;
     for (i, &sample) in rel[..32].iter().enumerate() {
         let remaining = (32 - i) as f32;
@@ -156,8 +146,8 @@ fn attack_curve_shapes_progress_and_preserves_exact_frame_count() {
         };
         let prepared = prepared_env(64, 16, 0.5, 16, shaping);
         let mut state = NodeState::initial(&prepared);
-        let mut out = run_block(&prepared, &mut state, 64, &[gate_at(0, true)], &[]);
-        out.extend(run_block(&prepared, &mut state, 1, &[], &[]));
+        let mut out = run_block(&prepared, &mut state, 64, &[gate_at(0, true)]);
+        out.extend(run_block(&prepared, &mut state, 1, &[]));
 
         assert_eq!(out[0], 0.0, "attack must start at exact 0.0 for curve {c}");
         assert!(
@@ -200,8 +190,8 @@ fn decay_curve_shapes_progress_from_peak_to_sustain() {
         // Zero-frame attack -> frame 0 is start of 64-frame decay from 1.0 to 0.25.
         let prepared = prepared_env(0, 64, 0.25, 16, shaping);
         let mut state = NodeState::initial(&prepared);
-        let mut out = run_block(&prepared, &mut state, 64, &[gate_at(0, true)], &[]);
-        out.extend(run_block(&prepared, &mut state, 1, &[], &[]));
+        let mut out = run_block(&prepared, &mut state, 64, &[gate_at(0, true)]);
+        out.extend(run_block(&prepared, &mut state, 1, &[]));
 
         assert_eq!(out[0], 1.0, "decay must start at exact 1.0 for curve {c}");
         assert!(
@@ -239,9 +229,9 @@ fn release_curve_shapes_progress_to_silence() {
         };
         let prepared = prepared_env(0, 0, 0.8, 64, shaping);
         let mut state = NodeState::initial(&prepared);
-        let _ = run_block(&prepared, &mut state, 8, &[gate_at(0, true)], &[]);
-        let mut out = run_block(&prepared, &mut state, 64, &[gate_at(0, false)], &[]);
-        out.extend(run_block(&prepared, &mut state, 1, &[], &[]));
+        let _ = run_block(&prepared, &mut state, 8, &[gate_at(0, true)]);
+        let mut out = run_block(&prepared, &mut state, 64, &[gate_at(0, false)]);
+        out.extend(run_block(&prepared, &mut state, 1, &[]));
 
         assert_eq!(
             out[0], 0.8,
@@ -303,13 +293,7 @@ fn mid_segment_release_retrigger_and_partition_invariance_under_curves() {
                     block_controls.push(gate_at((pos - start) as u16, held));
                 }
             }
-            out.extend(run_block(
-                &prepared,
-                &mut state,
-                block,
-                &block_controls,
-                &[],
-            ));
+            out.extend(run_block(&prepared, &mut state, block, &block_controls));
         }
         out
     };
@@ -355,7 +339,7 @@ fn mid_segment_release_retrigger_and_partition_invariance_under_curves() {
 }
 
 #[test]
-fn time_scale_scales_authored_and_modulated_segment_durations() {
+fn time_scale_scales_segment_durations() {
     let half = EnvelopeShaping {
         time_scale: scale(0.5),
         ..EnvelopeShaping::LINEAR
@@ -368,7 +352,7 @@ fn time_scale_scales_authored_and_modulated_segment_durations() {
     // Base attack=64, decay=32, release=32.
     let p_half = prepared_env(64, 32, 0.5, 32, half);
     let mut s_half = NodeState::initial(&p_half);
-    let out_half = run_block(&p_half, &mut s_half, 64, &[gate_at(0, true)], &[]);
+    let out_half = run_block(&p_half, &mut s_half, 64, &[gate_at(0, true)]);
     // Attack takes 32 frames -> peak at frame 32; decay takes 16 frames -> sustain at frame 48.
     assert!(
         (out_half[32] - 1.0).abs() < 1e-6,
@@ -381,9 +365,9 @@ fn time_scale_scales_authored_and_modulated_segment_durations() {
 
     let p_double = prepared_env(64, 32, 0.5, 32, double);
     let mut s_double = NodeState::initial(&p_double);
-    let mut out_double = run_block(&p_double, &mut s_double, 64, &[gate_at(0, true)], &[]);
+    let mut out_double = run_block(&p_double, &mut s_double, 64, &[gate_at(0, true)]);
     for _ in 0..3 {
-        out_double.extend(run_block(&p_double, &mut s_double, 64, &[], &[]));
+        out_double.extend(run_block(&p_double, &mut s_double, 64, &[]));
     }
     // Attack takes 128 frames -> peak at frame 128; decay takes 64 frames -> sustain at frame 192.
     assert!(
@@ -393,29 +377,6 @@ fn time_scale_scales_authored_and_modulated_segment_durations() {
     assert!(
         (out_double[192] - 0.5).abs() < 1e-6,
         "double time_scale sustain at 192"
-    );
-
-    // Modulated attack/decay slots: slot 1 carries 20 frames (in seconds), slot 2 carries 10 frames,
-    // and time_scale = 2.0 multiplies them to 40 and 20 frames.
-    let ramps = pack_ramps([
-        [1.0_f32; QUANTUM_FRAMES as usize],
-        [secs(20).as_f32(); QUANTUM_FRAMES as usize],
-        [secs(10).as_f32(); QUANTUM_FRAMES as usize],
-        [0.25_f32; QUANTUM_FRAMES as usize],
-        [secs(10).as_f32(); QUANTUM_FRAMES as usize],
-    ]);
-    let mut s_mod = NodeState::initial(&p_double);
-    let out_mod = run_block(&p_double, &mut s_mod, 64, &[gate_at(0, true)], &ramps);
-    // Attack = 20 * 2 = 40 frames -> peak at 40; Decay = 10 * 2 = 20 frames -> sustain 0.25 at 60.
-    assert!(
-        (out_mod[40] - 1.0).abs() < 1e-6,
-        "modulated attack scaled by time_scale must peak at 40, got {}",
-        out_mod[40]
-    );
-    assert!(
-        (out_mod[60] - 0.25).abs() < 1e-6,
-        "modulated decay scaled by time_scale must reach sustain at 60, got {}",
-        out_mod[60]
     );
 }
 
@@ -508,8 +469,8 @@ fn time_scale_validation_overflow_refusal_and_runtime_saturation() {
         "expected SegmentTooLong, got {err:?}"
     );
 
-    // Runtime saturation in kernel when modulated attack overflows or goes negative.
-    let prepared = prepared_env(
+    // An attack that a source moves past the longest segment stays there.
+    let mut prepared = prepared_env(
         16,
         16,
         0.5,
@@ -520,46 +481,20 @@ fn time_scale_validation_overflow_refusal_and_runtime_saturation() {
             ..EnvelopeShaping::LINEAR
         },
     );
-    let ramps_overflow = pack_ramps([
-        [1.0_f32; QUANTUM_FRAMES as usize],
-        [1.0e9_f32; QUANTUM_FRAMES as usize],
-        [0.0_f32; QUANTUM_FRAMES as usize],
-        [0.5_f32; QUANTUM_FRAMES as usize],
-        [0.0_f32; QUANTUM_FRAMES as usize],
-    ]);
-    let mut s_overflow = NodeState::initial(&prepared);
-    let out_overflow = run_block(
-        &prepared,
-        &mut s_overflow,
-        8,
-        &[gate_at(0, true)],
-        &ramps_overflow,
-    );
-    assert!(out_overflow.iter().all(|v| v.is_finite()));
+    if let PreparedNode::Envelope { settings, .. } = &mut prepared {
+        settings.attack = Seconds::new(1.0e9).expect("finite");
+    }
+    let mut state = NodeState::initial(&prepared);
+    let out = run_block(&prepared, &mut state, 8, &[gate_at(0, true)]);
+    assert!(out.iter().all(|v| v.is_finite()));
     assert!(matches!(
-        s_overflow,
+        state,
         NodeState::Envelope {
             segment: Segment::Attack,
             total,
             ..
         } if total == SegmentFrames::new(u32::MAX)
     ));
-
-    let ramps_neg = pack_ramps([
-        [1.0_f32; QUANTUM_FRAMES as usize],
-        [-5.0_f32; QUANTUM_FRAMES as usize],
-        [0.0_f32; QUANTUM_FRAMES as usize],
-        [0.5_f32; QUANTUM_FRAMES as usize],
-        [0.0_f32; QUANTUM_FRAMES as usize],
-    ]);
-    let mut s_neg = NodeState::initial(&prepared);
-    let out_neg = run_block(&prepared, &mut s_neg, 8, &[gate_at(0, true)], &ramps_neg);
-    assert!(out_neg.iter().all(|v| v.is_finite()));
-    // Negative attack duration saturates to 0 frames -> instant attack + 0-frame decay -> sustain 0.5.
-    assert!(
-        (out_neg[0] - 0.5).abs() < 1e-6,
-        "negative duration must saturate to 0 frames"
-    );
 }
 
 #[test]
@@ -582,9 +517,9 @@ fn mid_segment_curve_edit_during_live_migration_is_continuous() {
 
     let mut state = NodeState::initial(&plan_a);
     // Run the first 32 frames of Attack under Plan A (linear).
-    let first_half = run_block(&plan_a, &mut state, 32, &[gate_at(0, true)], &[]);
+    let first_half = run_block(&plan_a, &mut state, 32, &[gate_at(0, true)]);
     // Migrate state directly to Plan B mid-attack (as `render/migration.rs` does).
-    let second_half = run_block(&plan_b, &mut state, 32, &[], &[]);
+    let second_half = run_block(&plan_b, &mut state, 32, &[]);
 
     // Frame 31 was 31/64; frame 32 must continue linearly at 32/64 (zero jump/click!).
     assert!(
@@ -599,7 +534,7 @@ fn mid_segment_curve_edit_during_live_migration_is_continuous() {
     );
 
     // At frame 64, Attack finishes and hands over to Decay using Plan B's decay_curve = -1.0.
-    let decay = run_block(&plan_b, &mut state, 64, &[], &[]);
+    let decay = run_block(&plan_b, &mut state, 64, &[]);
     assert_eq!(decay[0], 1.0, "decay starts at exact 1.0");
     let expected_decay_mid = 1.0 + (0.25 - 1.0) * (1.0 - 0.5_f32.powf(5.0));
     assert!(
@@ -609,7 +544,7 @@ fn mid_segment_curve_edit_during_live_migration_is_continuous() {
     );
 
     // Gate off starts Release using Plan B's release_curve = +1.0.
-    let release = run_block(&plan_b, &mut state, 64, &[gate_at(0, false)], &[]);
+    let release = run_block(&plan_b, &mut state, 64, &[gate_at(0, false)]);
     assert_eq!(release[0], 0.25);
     let expected_rel_mid = 0.25 * (1.0 - 0.5_f32.powf(5.0));
     assert!(

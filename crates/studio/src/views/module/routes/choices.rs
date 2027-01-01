@@ -287,21 +287,10 @@ fn supports_parameter_target(def: &NodeDefinition, key: &str) -> bool {
     perty_render::owned_patch::jobs::is_driven(def, key)
         || matches!(
             (def, key),
-            (NodeDefinition::Filter(_), "cutoff" | "resonance")
-                | (
-                    NodeDefinition::Oscillator(_),
-                    "pitch" | "detune" | "frequency" | "level"
-                )
-                | (NodeDefinition::Amplifier(_), "level" | "pan")
-                | (NodeDefinition::Lfo(_), "rate" | "depth")
-                | (
-                    NodeDefinition::Envelope(_),
-                    "attack" | "decay" | "sustain" | "release" | "velocity_sensitivity"
-                )
-                | (
-                    NodeDefinition::Sampler(_),
-                    "pitch" | "level" | "velocity_sensitivity"
-                )
+            (
+                NodeDefinition::Oscillator(_),
+                "pitch" | "detune" | "frequency"
+            ) | (NodeDefinition::Sampler(_), "pitch")
         )
 }
 

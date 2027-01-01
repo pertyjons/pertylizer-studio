@@ -1,15 +1,22 @@
 //! Native fixed-resolution wavetable banks with interpolation in phase and position.
 use super::{PitchGlideState, WavetableSelect};
-use crate::quantities::{Gain, Hertz, NormalizedValue, PitchCents, Seconds, Semitones};
+use crate::quantities::{Gain, Hertz, NormalizedValue, Octaves, PitchCents, Seconds};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WavetableSettings {
     pub bank: WavetableSelect,
     pub position: NormalizedValue,
     pub detune: PitchCents,
-    pub octave: Semitones,
+    pub octave: Octaves,
     pub level: Gain,
     pub glide_time: Seconds,
+}
+
+impl WavetableSettings {
+    /// The frequency relative to the note.
+    pub(crate) fn transpose(&self) -> f32 {
+        (self.octave.as_i32() as f32 + self.detune.as_f32() / 1200.0).exp2()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

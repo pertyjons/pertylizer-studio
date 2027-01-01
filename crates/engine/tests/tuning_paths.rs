@@ -533,7 +533,7 @@ fn sampler_voice() -> CompiledPlan {
                 pitch_tracking: perty_engine::sample::PitchTracking::Follow,
                 fine_tune: perty_engine::quantities::Cents::ZERO,
                 map: SampleMapRef::new(0),
-                level: Amplitude::UNITY,
+                level: perty_engine::quantities::Gain::UNITY,
                 velocity_sensitivity: NormalizedValue::FULL,
                 start_offset: NormalizedValue::ZERO,
                 play_mode: SamplerPlayMode::Sustain,

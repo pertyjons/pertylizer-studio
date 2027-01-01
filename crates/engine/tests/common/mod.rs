@@ -7,8 +7,10 @@
 use perty_engine::compile::{RenderConfig, compile};
 use perty_engine::diagnostics::CompileError;
 use perty_engine::ir::{
-    ExecutionScope, GraphIr, IrNodeKind, NodeId, PlanDeclarations, PortId, SignalDomain,
+    ExecutionScope, GraphIr, IrNodeKind, NodeId, ParameterId, PlanDeclarations, PortId,
+    SignalDomain,
 };
+use perty_engine::node::NodeKindId;
 use perty_engine::plan::CompiledPlan;
 use perty_engine::profile::{HostProfile, RenderLimits};
 use perty_engine::quantities::{ChannelLayout, SampleRate};
@@ -48,6 +50,11 @@ pub fn nineteen_tet() -> perty_engine::tuning::PreparedTuning {
 /// what keeps those fixtures about what they were about.
 pub fn any_key() -> perty_engine::quantities::MidiNote {
     perty_engine::quantities::MidiNote::new(60).expect("middle C is a keyboard position")
+}
+
+/// The parameter behind a setting that every source can move.
+pub fn setting(kind: NodeKindId, name: &str) -> ParameterId {
+    perty_engine::node::driven::parameter(kind, name).expect("a setting that sources can move")
 }
 
 /// A compiled note-on at [`any_key`] and full velocity.

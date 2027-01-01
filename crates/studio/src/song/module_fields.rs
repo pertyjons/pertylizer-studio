@@ -86,7 +86,11 @@ impl Song {
             .data()
             .dsp_nodes()
             .find(|n| n.id == node)?;
-        live_parameters::is_live_candidate(&node.definition, path)
-            .then(|| (preview.clone(), LiveParameterTarget::node_field(node, path)))
+        live_parameters::is_live_candidate(&node.definition, path).then(|| {
+            (
+                preview.clone(),
+                LiveParameterTarget::node_field(node.id, path),
+            )
+        })
     }
 }

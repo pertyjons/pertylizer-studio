@@ -19,7 +19,7 @@ use perty_project::{
     timeline::MixParameter,
 };
 use perty_render::owned_patch::jobs::{
-    ArrangementPlayback, LiveParameterTarget, ParameterValue, SendParameter, live_parameters,
+    ArrangementPlayback, Dial, LiveParameterTarget, ParameterValue, SendParameter, live_parameters,
 };
 use perty_render::owned_patch::jobs::{JobError, JobStage};
 use std::{
@@ -29,8 +29,8 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
 };
+use values::field_value;
 pub(super) use values::read_target_value;
-use values::script_field_value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Phase {
@@ -51,6 +51,15 @@ pub(super) struct Edit {
     pub revision: ProjectRevision,
     pub target: LiveParameterTarget,
     pub value: ParameterValue,
+}
+
+impl Edit {
+    pub fn dial(&self) -> Dial {
+        match self.phase {
+            Phase::Preview | Phase::Committed => Dial::Held,
+            Phase::Restored => Dial::LetGo,
+        }
+    }
 }
 
 #[cfg(test)]

@@ -7,7 +7,10 @@ use perty_project::{
     document::ProjectCandidate,
     identity::NodeId,
 };
-use perty_render::owned_patch::jobs::{ArrangementPlayback, SettingsAttempt};
+use perty_render::owned_patch::jobs::{
+    ArrangementPlayback, Dial, LiveParameterTarget, ReplaceAttempt, SettingsAttempt,
+    live_parameters::ParameterValue,
+};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -116,6 +119,65 @@ fn every_kind_of_source_moves_a_setting() -> Test {
         }],
     }]);
     assert!(resting != play(&grid)?, "Mod Grid");
+    Ok(())
+}
+
+/// Every setting of the modules in the song that a source can move can also be dragged, and
+/// what modulates the setting goes on.
+#[test]
+fn a_dragged_dial_is_heard_before_the_project_has_it() -> Test {
+    let still = song()?;
+    let resting = play(&still)?;
+    let mut lfo = still.clone();
+    let nodes = &mut lfo["instruments"][0]["patch"]["graph"]["nodes"];
+    route(nodes, "20", "cutoff", 0.7);
+    let wobbling = play(&lfo)?;
+    let filter = NodeId::try_from(19)?;
+    for (node, path, value) in [
+        (filter, "/vowel", 0.9),
+        (filter, "/cutoff", 3_000.0),
+        (NodeId::try_from(39)?, "/mid_gain", -12.0),
+    ] {
+        for (song, without) in [(&still, &resting), (&lfo, &wobbling)] {
+            let mut playback = ArrangementPlayback::prepare(&open(song)?, RATE)?;
+            let target = LiveParameterTarget::NodeField {
+                node,
+                path: path.into(),
+            };
+            assert!(playback.has_live_target(&target), "{path}");
+            let version =
+                playback.set_parameter(&target, ParameterValue::new(value)?, Dial::Held)?;
+            assert_eq!(playback.applied_parameter(&target), Some(version));
+            let dragged = render(&mut playback, 300)?;
+            playback.stop()?;
+            assert!(dragged != *without, "{path}");
+        }
+    }
+    Ok(())
+}
+
+/// A plan that waits for its turn takes the latest place of the dial, not the one it was
+/// prepared with.
+#[test]
+fn a_dial_that_moves_while_a_plan_waits_is_heard_in_that_plan() -> Test {
+    let snapshot = open(&song()?)?;
+    let target = LiveParameterTarget::NodeField {
+        node: NodeId::try_from(39)?,
+        path: "/mid_gain".into(),
+    };
+    let (first, last) = (ParameterValue::new(0.0)?, ParameterValue::new(-12.0)?);
+    let play = |prepared_with| -> Result<Vec<f32>, Failure> {
+        let mut playback = ArrangementPlayback::prepare(&snapshot, RATE)?;
+        let _heard = render(&mut playback, 20)?;
+        let held = BTreeMap::from([(target.clone(), prepared_with)]);
+        let queued = playback.replace_running(&snapshot, &held)?;
+        assert_eq!(queued, ReplaceAttempt::Queued);
+        let _version = playback.set_parameter(&target, last, Dial::Held)?;
+        let pcm = render(&mut playback, 60)?;
+        playback.stop()?;
+        Ok(pcm)
+    };
+    assert_eq!(play(first)?, play(last)?);
     Ok(())
 }
 

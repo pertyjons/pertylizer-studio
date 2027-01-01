@@ -12,7 +12,7 @@ use crate::host::live::{AuditionId, AuditionOutcome, LiveInputStream, UpdateVers
 use crate::ingress::ReleaseCause;
 use crate::ir::{
     ExecutionScope, GraphIr, IrNodeKind, NodeId, NoteProducerDeclaration, PlanDeclarations, PortId,
-    SignalDomain, parameters,
+    SignalDomain,
 };
 use crate::midi_input::Midi1Input;
 use crate::oversampling::InstrumentRate;
@@ -45,8 +45,13 @@ fn gated_constant() -> GraphIr {
     rated_constant(InstrumentRate::Base)
 }
 
+fn sustain() -> crate::ir::ParameterId {
+    crate::node::driven::parameter(crate::node::NodeKindId::Envelope, "sustain").unwrap()
+}
+
 fn rated_constant(rate: InstrumentRate) -> GraphIr {
     GraphIr::builder()
+        .moves(ENVELOPE, sustain())
         .instrument_scope(
             ExecutionScope::Voice,
             crate::tuning::PreparedTuning::equal_temperament().unwrap(),
@@ -116,7 +121,7 @@ fn live_ingress_delivery_and_parameter_updates_allocate_nothing() {
         .into_plan()
         .expect("an admitted plan");
     let slot = plan
-        .resolve_parameter(ENVELOPE, parameters::ENVELOPE_SUSTAIN)
+        .resolve_parameter(ENVELOPE, sustain())
         .expect("a sustain slot");
     let note = plan.resolve_note(ENVELOPE).expect("a note target");
     let mut live = LiveInputStream::prepare(

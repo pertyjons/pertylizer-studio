@@ -133,12 +133,12 @@ fn an_lfo_on_the_envelopes_attack_and_sustain_is_the_envelope_driven_at_each_bou
         &[
             (
                 LFO,
-                parameters::ENVELOPE_ATTACK,
+                envelope_setting("attack"),
                 depth(ModulationUnit::Physical, 0.004),
             ),
             (
                 LFO,
-                parameters::ENVELOPE_SUSTAIN,
+                envelope_setting("sustain"),
                 depth(ModulationUnit::Normalized, 0.4),
             ),
         ],
@@ -148,10 +148,10 @@ fn an_lfo_on_the_envelopes_attack_and_sustain_is_the_envelope_driven_at_each_bou
 
     let alone = played_envelope(0.005, &[], &[]);
     let attack = alone
-        .resolve_parameter(ENVELOPE, parameters::ENVELOPE_ATTACK)
+        .resolve_parameter(ENVELOPE, envelope_setting("attack"))
         .expect("declared");
     let sustain = alone
-        .resolve_parameter(ENVELOPE, parameters::ENVELOPE_SUSTAIN)
+        .resolve_parameter(ENVELOPE, envelope_setting("sustain"))
         .expect("declared");
     let mut events = three_notes(&alone);
     for q in 0..QUANTA {
@@ -182,12 +182,8 @@ fn an_lfo_on_the_envelopes_attack_and_sustain_is_the_envelope_driven_at_each_bou
     assert!(shaped.iter().any(|sample| sample.abs() > 0.1));
     // Each control on its own moves the render, so neither could be ignored behind the other.
     for (parameter, unit, amount) in [
-        (parameters::ENVELOPE_ATTACK, ModulationUnit::Physical, 0.004),
-        (
-            parameters::ENVELOPE_SUSTAIN,
-            ModulationUnit::Normalized,
-            0.4,
-        ),
+        (envelope_setting("attack"), ModulationUnit::Physical, 0.004),
+        (envelope_setting("sustain"), ModulationUnit::Normalized, 0.4),
     ] {
         let one = played_envelope(
             0.005,
@@ -221,7 +217,7 @@ fn a_duration_moved_below_zero_is_an_instant_segment() {
         &[(LFO, constant)],
         &[(
             LFO,
-            parameters::ENVELOPE_ATTACK,
+            envelope_setting("attack"),
             depth(ModulationUnit::Physical, -1.0),
         )],
     );
@@ -252,11 +248,15 @@ fn the_filter_and_the_envelope_are_discoverable_with_their_new_controls() {
         [
             "gate",
             "velocity",
-            "velocity_sensitivity",
             "attack",
+            "attack_curve",
             "decay",
+            "decay_curve",
+            "release",
+            "release_curve",
             "sustain",
-            "release"
+            "time_scale",
+            "velocity_sensitivity"
         ]
     );
 }

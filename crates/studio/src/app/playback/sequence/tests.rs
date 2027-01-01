@@ -509,7 +509,7 @@ impl Cursor {
 fn midi_chord_velocity_and_release_reach_preview_and_loop() -> Result<(), Error> {
     use perty_engine::midi_input::{Midi1Event, Midi1Input};
     use perty_project::sampling::UnitValue;
-    use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+    use perty_render::owned_patch::jobs::audition::{Audition, LiveControls};
     let song = crate::app::tracker_lab()?;
     let snapshot = song.core.snapshot();
     let data = snapshot.document().data();
@@ -524,20 +524,9 @@ fn midi_chord_velocity_and_release_reach_preview_and_loop() -> Result<(), Error>
     );
     let mut plan = PatternLoopPlayback::prepare_pattern(&snapshot, id, instrument, rate)?;
     let mut cursor = Cursor::new(&snapshot);
-    let mut preview = Audition::prepare(
-        &snapshot,
-        instrument,
-        MidiNote::C4,
-        rate,
-        CutoffControls::Available,
-    )?;
-    let mut loud = Audition::prepare(
-        &snapshot,
-        instrument,
-        MidiNote::C4,
-        rate,
-        CutoffControls::Available,
-    )?;
+    let mut preview =
+        Audition::prepare(&snapshot, instrument, MidiNote::C4, rate, LiveControls::On)?;
+    let mut loud = Audition::prepare(&snapshot, instrument, MidiNote::C4, rate, LiveControls::On)?;
     loud.press()?;
     loud.add_key(
         MidiChannel::CH1,

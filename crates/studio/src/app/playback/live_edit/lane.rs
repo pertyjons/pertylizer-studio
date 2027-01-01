@@ -214,7 +214,7 @@ impl Lane {
     pub fn submit(
         changes: Vec<Publication>,
         sounding: ProjectRevision,
-        mut set: impl FnMut(&LiveParameterTarget, ParameterValue) -> Result<UpdateVersion, JobError>,
+        mut set: impl FnMut(&Edit) -> Result<UpdateVersion, JobError>,
         batch: &mut Vec<(Publication, UpdateVersion)>,
     ) -> Result<(), JobError> {
         batch.clear();
@@ -222,7 +222,7 @@ impl Lane {
             if publication.edit.revision.ordinal() < sounding.ordinal() {
                 continue;
             }
-            let version = set(&publication.edit.target, publication.edit.value)?;
+            let version = set(&publication.edit)?;
             batch.push((publication, version));
         }
         Ok(())
@@ -293,7 +293,21 @@ impl Lane {
                 publication.edit.value = fresh_value;
                 publication.edit.revision = installed_snapshot.revision();
             }
-            match playback.set_parameter(&publication.edit.target, publication.edit.value) {
+            let Edit {
+                target,
+                value,
+                revision,
+                ..
+            } = &publication.edit;
+            // The settings of a commit that plays already have its value.
+            let plays = publication.edit.phase == Phase::Committed
+                && revision.ordinal().as_u64() <= installed_ordinal;
+            let dial = if plays {
+                Dial::LetGo
+            } else {
+                publication.edit.dial()
+            };
+            match playback.set_parameter(target, *value, dial) {
                 Ok(version) => {
                     match publication.edit.phase {
                         Phase::Preview => {

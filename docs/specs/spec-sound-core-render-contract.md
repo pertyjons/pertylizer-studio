@@ -101,17 +101,21 @@ are explained in the [glossary](../architecture/glossary.md). `Q` is the quantum
   Grids, it is lowered once more without them.
 - **SOUND-INV-023 — One slot per parameter.** The slot composes the value in this order: the
   stored base; automation, which replaces it; a controller, which replaces that; the sum of the
-  modulation in the units of the parameter's law; the clamp; the ramp. The kernel reads one
-  resolved value. When several automation lanes write one target at one sample, the last in
+  modulation in the units of the parameter's law; the clamp. The kernel reads one resolved value. When several automation lanes write one target at one sample, the last in
   document order wins: project, then tracks, then placements. Note sources (velocity, key,
   pressure, release velocity) belong to the voice of the occurrence and change at quantum
   boundaries. For the settings with a `moved_range` in the parameter table, which their kernel
   reads from the prepared record, a moved parameter gives one voice a record of its own for the quantum, made
-  from one value of each slot. At rest it reads the shared record. Such a setting has a slot
-  only in a plan where an edge, a script or the schedule names it.
-- **SOUND-INV-024 — Ramps.** A ramp is a straight line from the current value to the target. Its
-  last frame is exactly the target. A new write starts from the current value. A gate and a seek
-  never ramp. Only `VOICE_AMPLIFIER_LEVEL` is smoothed, over 64 frames.
+  from one value of each slot. At rest it reads the shared record. A lane from bottom to top is the
+  range and the scale of the setting in that table. A source of full depth moves a frequency by 48
+  semitones, a level by 24 dB, so that silence stays silent, and other settings by the whole
+  range, or from the centre to a side where the range has both. Such a setting has a slot
+  only in a plan where an edge, a script or the schedule names it. While its knob is dragged, the
+  value of the knob replaces automation too, until the project has it or the drag is cancelled.
+- **SOUND-INV-024 — Ramps.** A parameter does not ramp; a module that would click moves the value
+  itself. Levels such as those of Amplifier, Mixer and Stereo Output, and the lengths of delays, go in
+  a straight line over 64 frames, and the last frame is exactly the new value. A taken voice starts
+  at the values of its new note.
 - **SOUND-INV-027 — Modulation edges.** An edge has a source, a target and a depth in the units
   of the target's law. Sources run before the targets of the same quantum, and the target reads
   the first frame of the source. A source marked `PreviousQuantum` is read one quantum late,

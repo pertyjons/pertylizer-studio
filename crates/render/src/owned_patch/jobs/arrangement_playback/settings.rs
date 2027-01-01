@@ -44,7 +44,7 @@ impl ArrangementPlayback {
             .retain(|target, _| overrides.contains_key(target));
         for (target, value) in overrides {
             if self.has_live_target(target) {
-                let _version = self.set_parameter(target, *value)?;
+                let _version = self.set_parameter(target, *value, Dial::Held)?;
             }
         }
         Ok(SettingsAttempt::Taken)

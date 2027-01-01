@@ -12,7 +12,7 @@ use perty_project::{
     document::{InstrumentInstance, ProjectCandidate},
     identity::InstrumentId,
 };
-use perty_render::owned_patch::jobs::{LiveParameterTarget, ParameterValue as LiveParameterValue};
+use perty_render::owned_patch::jobs::LiveParameterTarget;
 use std::{cell::Cell, rc::Rc};
 
 pub(super) type Read<T> = fn(&InstrumentInstance) -> T;
@@ -312,9 +312,6 @@ impl Number<f32> {
         write: Write<f32>,
         target: LiveParameterTarget,
     ) -> Result<Self, Error> {
-        let convert: fn(&f32) -> LiveGesture = |value| {
-            LiveParameterValue::new(*value).map_or(LiveGesture::Invalid, LiveGesture::Preview)
-        };
         Self::build(
             ui,
             edit,
@@ -322,7 +319,10 @@ impl Number<f32> {
             control,
             read,
             write,
-            Some(LivePreview { target, convert }),
+            Some(LivePreview {
+                target,
+                convert: |value| LiveGesture::preview(*value),
+            }),
         )
     }
 }

@@ -12,17 +12,10 @@ use perty_project::parameter_reference::ParameterSelector;
 use perty_project::scripts::ScriptDefinition;
 pub(super) use perty_project::voice_signals::is_intrinsic_control_source as is_control_modulation_source;
 pub(super) use routes::{BrokenRows, Route, RouteSource, routes};
-pub(super) use targets::{physical_field, resolve_parameter_target};
+pub(super) use targets::resolve_parameter_target;
 
-/// Modulation depth scales (at unity control amount) for the native
-/// owned-patch modulation matrix targets.
-pub const CUTOFF_MOD_SEMITONES: f32 = 48.0;
+/// How far a modulation of full depth moves the pitch.
 pub(crate) const PITCH_MOD_SEMITONES: f32 = 1.0;
-pub(crate) const DETUNE_MOD_SEMITONES: f32 = 1.0;
-pub(crate) const FREQUENCY_MOD_SEMITONES: f32 = 12.0;
-pub(crate) const LFO_RATE_MOD_SEMITONES: f32 = 48.0;
-pub(crate) const AMP_LEVEL_MOD_DECIBELS: f32 = 24.0;
-pub(crate) const SAMPLER_LEVEL_MOD_DECIBELS: f32 = 24.0;
 pub(crate) const SAMPLER_PITCH_MOD_SEMITONES: f32 = 12.0;
 
 pub(super) fn map_parameter_layer(layer: ModulationParameterLayer) -> ParameterRead {

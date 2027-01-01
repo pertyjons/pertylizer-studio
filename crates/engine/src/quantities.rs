@@ -24,7 +24,7 @@ pub use perty_core::{
     midi::{MidiChannel, MidiNote, Velocity},
     units::{
         Cents as PitchCents, Decibels, DeviceSampleRate, Gain, Hertz, Milliseconds,
-        NormalizedValue, Ratio, SampleCount, SampleRate, Seconds, Semitones, UnitError,
+        NormalizedValue, Octaves, Ratio, SampleCount, SampleRate, Seconds, Semitones, UnitError,
     },
 };
 use thiserror::Error;
@@ -535,53 +535,27 @@ impl std::fmt::Display for SegmentFrames {
     }
 }
 
-/// A delay's feedback, in `[0, 0.95]` (`SOUND-INV-033`).
-///
-/// V1's own domain for the quantity, held at V1's boundary on every write
-/// (`Delay::set_param` clamps into `0.0..=0.95`), and adopted here as the type's rather than
-/// stated once at preparation: the slot holds a composed value to it too, so no override,
-/// modulation or lane can carry a delay's loop to unity, where its repeats would never
-/// decay and the tail it declares would not exist. Separate from [`NormalizedValue`], which
-/// admits `1`.
+/// How far a frequency shifter moves every frequency, in hertz; below zero it moves them down.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 #[must_use]
-pub struct DelayFeedback(f32);
+pub struct FrequencyOffset(f32);
 
-impl DelayFeedback {
-    /// No feedback: one repeat.
-    pub const ZERO: Self = Self(0.0);
-
-    /// V1's ceiling.
-    pub const MAX: Self = Self(0.95);
-
-    /// A feedback. Must be finite and within `[0, 0.95]`.
-    pub fn new(feedback: f32) -> Result<Self, QuantityError> {
-        if !feedback.is_finite() {
-            return Err(QuantityError::NotFinite {
-                quantity: "DelayFeedback",
-                value: feedback,
-            });
+impl FrequencyOffset {
+    /// Any finite number of hertz.
+    pub fn new(value: f32) -> Result<Self, QuantityError> {
+        if value.is_finite() {
+            Ok(Self(value))
+        } else {
+            Err(QuantityError::NotFinite {
+                quantity: "FrequencyOffset",
+                value,
+            })
         }
-        if !(Self::ZERO.0..=Self::MAX.0).contains(&feedback) {
-            return Err(QuantityError::OutsideInterval {
-                quantity: "DelayFeedback",
-                value: feedback,
-                minimum: Self::ZERO.0,
-                maximum: Self::MAX.0,
-            });
-        }
-        Ok(Self(feedback))
     }
 
-    /// The raw feedback.
+    /// The offset in hertz.
     pub const fn as_f32(self) -> f32 {
         self.0
-    }
-}
-
-impl std::fmt::Display for DelayFeedback {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.0)
     }
 }
 
@@ -620,55 +594,6 @@ impl BitDepth {
     /// The continuous precision in bits.
     pub const fn as_f32(self) -> f32 {
         self.0
-    }
-}
-
-/// A delay's time in seconds, in `[0.001, 2]` (`SOUND-INV-033`).
-///
-/// V1's own domain, held at V1's boundary on every write and adopted as the type's for the
-/// reason [`DelayFeedback`]'s is: the slot holds a composed value to it, so a lane cannot
-/// carry a delay to zero, where V1's read-before-write line would return a sample a whole
-/// line old rather than the current one, nor past the line's length. Separate from
-/// [`Seconds`], which admits zero and has no ceiling.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-#[must_use]
-pub struct DelayTime(f32);
-
-impl DelayTime {
-    /// V1's floor, one millisecond.
-    pub const MIN: Self = Self(0.001);
-
-    /// V1's ceiling, the line's length.
-    pub const MAX: Self = Self(2.0);
-
-    /// A delay time. Must be finite and within `[0.001, 2]`.
-    pub fn new(seconds: f32) -> Result<Self, QuantityError> {
-        if !seconds.is_finite() {
-            return Err(QuantityError::NotFinite {
-                quantity: "DelayTime",
-                value: seconds,
-            });
-        }
-        if !(Self::MIN.0..=Self::MAX.0).contains(&seconds) {
-            return Err(QuantityError::OutsideInterval {
-                quantity: "DelayTime",
-                value: seconds,
-                minimum: Self::MIN.0,
-                maximum: Self::MAX.0,
-            });
-        }
-        Ok(Self(seconds))
-    }
-
-    /// The raw time, in seconds.
-    pub const fn as_f32(self) -> f32 {
-        self.0
-    }
-}
-
-impl std::fmt::Display for DelayTime {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} s", self.0)
     }
 }
 
@@ -773,20 +698,11 @@ impl ParameterValue {
         Self(value.as_f32())
     }
 
-    /// A validated delay feedback is finite (`SOUND-INV-033`).
-    pub const fn from_delay_feedback(feedback: DelayFeedback) -> Self {
-        Self(feedback.as_f32())
-    }
-
     /// A validated pitch distance is finite.
     pub const fn from_cents(cents: PitchCents) -> Self {
         Self(cents.as_f32())
     }
 
-    /// A validated delay time is finite (`SOUND-INV-033`).
-    pub const fn from_delay_time(time: DelayTime) -> Self {
-        Self(time.as_f32())
-    }
     /// Zero.
     pub const ZERO: Self = Self(0.0);
 
@@ -909,9 +825,7 @@ impl ParameterValue {
     ///
     /// The one place a parameter value is built from arithmetic rather than from a typed
     /// quantity: `SOUND-INV-023`'s composition runs on the audio thread, where nothing can
-    /// refuse, and a law's exponential can overflow for a modulation sum nothing bounds
-    /// yet. `SOUND-INV-024`'s segment then only ever interpolates between two of these,
-    /// which cannot leave the domain.
+    /// refuse, and a law's exponential can overflow for a modulation sum nothing bounds.
     pub fn saturating(value: f32) -> Self {
         if value.is_nan() {
             Self(0.0)

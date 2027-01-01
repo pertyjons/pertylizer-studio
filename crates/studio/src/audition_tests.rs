@@ -12,8 +12,8 @@ use perty_project::{
     identity::{InstrumentId, NodeId},
 };
 use perty_render::owned_patch::jobs::{
-    LiveParameterTarget, ParameterValue,
-    audition::{Audition, CutoffControls},
+    Dial, LiveParameterTarget, ParameterValue,
+    audition::{Audition, LiveControls},
 };
 use serde_json::{Value, json};
 
@@ -23,15 +23,15 @@ pub(crate) fn prepare(snapshot: &ProjectSnapshot) -> Result<Audition, Error> {
         InstrumentId::try_from(23)?,
         MidiNote::new(69)?,
         DeviceSampleRate::DVD_QUALITY,
-        CutoffControls::Required(NodeId::try_from(43)?),
+        LiveControls::On,
     )?)
 }
 
 use crate::song::saw_project;
 
 fn set_cutoff(plan: &mut Audition, node: NodeId, hertz: f32) -> Result<UpdateVersion, Error> {
-    let target = LiveParameterTarget::filter_cutoff(node);
-    Ok(plan.set_parameter(&target, ParameterValue::new(hertz)?)?)
+    let target = LiveParameterTarget::node_field(node, "/cutoff");
+    Ok(plan.set_parameter(&target, ParameterValue::new(hertz)?, Dial::Held)?)
 }
 
 fn snapshot(project: Value) -> Result<ProjectSnapshot, Error> {
@@ -90,7 +90,10 @@ fn unplaced_patch_changes_cutoff_and_rings_out() -> Result<(), Error> {
         }
         assert!(preview.released());
         assert_eq!(
-            preview.applied_parameter(&LiveParameterTarget::filter_cutoff(NodeId::try_from(43)?)),
+            preview.applied_parameter(&LiveParameterTarget::node_field(
+                NodeId::try_from(43)?,
+                "/cutoff"
+            )),
             version
         );
         Ok(pcm)
@@ -302,45 +305,36 @@ fn headless_clip_uses_the_named_instrument_and_preserves_existing_files() -> Res
 }
 
 #[test]
-fn refuses_a_wrong_cutoff_target_and_out_of_band_pitch() -> Result<(), Error> {
+fn refuses_an_out_of_band_pitch() -> Result<(), Error> {
     let lab = Song::connection_lab()?;
     let mut p = saw_project()?;
     p["tunings"] = serde_json::to_value(&lab.core.snapshot().document().data().tunings)?;
     let s = snapshot(p)?;
-    let prepare_key = |key, filter| -> Result<Audition, Error> {
+    let prepare_key = |key| -> Result<Audition, Error> {
         Ok(Audition::prepare(
             &s,
             InstrumentId::try_from(23)?,
             MidiNote::new(key)?,
             DeviceSampleRate::DVD_QUALITY,
-            CutoffControls::Required(NodeId::try_from(filter)?),
+            LiveControls::On,
         )?)
     };
     assert!(
-        prepare_key(69, 42)
-            .err()
-            .ok_or("accepted oscillator")?
-            .to_string()
-            .contains("Cutoff target must be an instrument filter")
-    );
-    assert!(
-        prepare_key(75, 43)
+        prepare_key(75)
             .err()
             .ok_or("accepted pitch")?
             .to_string()
             .contains("Tuned key reaches or exceeds Nyquist")
     );
-    let mut cancelled = prepare_key(69, 43)?;
+    let mut cancelled = prepare_key(69)?;
     cancelled.press()?;
     cancelled.release()?;
     cancelled.interrupt()?;
-    let mut pending_off = prepare_key(69, 43)?;
+    let mut pending_off = prepare_key(69)?;
     pending_off.press()?;
     pending_off.render(&mut [0.; 512])?;
     pending_off.release()?;
     pending_off.interrupt()?;
-    let mut preview = prepare_key(69, 43)?;
-    assert!(set_cutoff(&mut preview, NodeId::try_from(43)?, 24_000.).is_err());
     Ok(())
 }
 
@@ -408,9 +402,9 @@ fn separate_filters_confirm_their_own_latest_versions() -> Result<(), Error> {
         InstrumentId::try_from(23)?,
         MidiNote::new(69)?,
         DeviceSampleRate::DVD_QUALITY,
-        CutoffControls::Available,
+        LiveControls::On,
     )?;
-    assert_eq!(plan.cutoff_warning(), None);
+    assert_eq!(plan.live_warning(), None);
     let a = NodeId::try_from(43)?;
     let b = NodeId::try_from(55)?;
     plan.press()?;
@@ -418,17 +412,13 @@ fn separate_filters_confirm_their_own_latest_versions() -> Result<(), Error> {
     let other = set_cutoff(&mut plan, b, 900.)?;
     let latest = set_cutoff(&mut plan, a, 1200.)?;
     assert!(first < other && other < latest);
-    assert_eq!(
-        plan.applied_parameter(&LiveParameterTarget::filter_cutoff(a)),
-        None
-    );
     plan.render(&mut [0.; 480])?;
     assert_eq!(
-        plan.applied_parameter(&LiveParameterTarget::filter_cutoff(a)),
+        plan.applied_parameter(&LiveParameterTarget::node_field(a, "/cutoff")),
         Some(latest)
     );
     assert_eq!(
-        plan.applied_parameter(&LiveParameterTarget::filter_cutoff(b)),
+        plan.applied_parameter(&LiveParameterTarget::node_field(b, "/cutoff")),
         Some(other)
     );
     plan.release()?;
@@ -456,31 +446,14 @@ pub(crate) fn spare_filters() -> Result<Value, Error> {
 }
 
 #[test]
-fn unavailable_filters_are_reported_without_disabling_notes() -> Result<(), Error> {
+fn an_unconnected_filter_has_no_live_dial() -> Result<(), Error> {
     let project = snapshot(spare_filters()?)?;
-    let refused = Audition::prepare(
-        &project,
-        InstrumentId::try_from(23)?,
-        MidiNote::A4,
-        DeviceSampleRate::DVD_QUALITY,
-        CutoffControls::Required(NodeId::try_from(55)?),
-    )
-    .err()
-    .ok_or("accepted disconnected cutoff")?;
-    assert!(
-        refused
-            .to_string()
-            .contains("Filter cutoff unavailable in this patch")
-    );
-    let mut plan = Audition::prepare(
-        &project,
-        InstrumentId::try_from(23)?,
-        MidiNote::new(69)?,
-        DeviceSampleRate::DVD_QUALITY,
-        CutoffControls::Available,
-    )?;
-    let warning = plan.cutoff_warning().ok_or("no warning")?;
-    assert!(warning.ends_with("55, 56"), "{warning}");
+    let mut plan = prepare(&project)?;
+    assert_eq!(plan.live_warning(), None);
+    for (node, live) in [(43, true), (55, false), (56, false)] {
+        let target = LiveParameterTarget::node_field(NodeId::try_from(node)?, "/cutoff");
+        assert_eq!(plan.has_live_target(&target), live, "{node}");
+    }
     plan.press()?;
     let mut buffer = [0.; 480];
     plan.render(&mut buffer)?;
@@ -501,7 +474,7 @@ fn an_instrument_with_very_many_controls_plays() -> Result<(), Error> {
         InstrumentId::try_from(23)?,
         MidiNote::A4,
         DeviceSampleRate::DVD_QUALITY,
-        CutoffControls::Available,
+        LiveControls::On,
     )?;
     Ok(())
 }

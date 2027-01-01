@@ -53,30 +53,19 @@ pub(in super::super) fn resolve_parameter_target(
             return script_parameter_target(owner, script, selector);
         }
         let key = native_key(owner, selector)?;
-        // Pitch destinations address note control. Their modulation law does
-        // not expose a stored detune, frequency or pitch field for Scripts.
+        // The pitch of a note is not a setting.
         return Ok(match (&node.definition, key) {
             (NodeDefinition::Oscillator(_), "pitch") => (
                 parameters::SAMPLER_PITCH,
                 ModulationUnit::Semitones,
                 PITCH_MOD_SEMITONES,
             ),
-            (NodeDefinition::Oscillator(_), "detune") => (
-                parameters::SAMPLER_PITCH,
-                ModulationUnit::Semitones,
-                DETUNE_MOD_SEMITONES,
-            ),
-            (NodeDefinition::Oscillator(_), "frequency") => (
-                parameters::SAMPLER_PITCH,
-                ModulationUnit::Semitones,
-                FREQUENCY_MOD_SEMITONES,
-            ),
             (NodeDefinition::Sampler(_), "pitch") => (
                 parameters::SAMPLER_PITCH,
                 ModulationUnit::Semitones,
                 SAMPLER_PITCH_MOD_SEMITONES,
             ),
-            _ => physical_field(&node.definition, key)
+            _ => crate::owned_patch::driven::modulation(&node.definition, key)
                 .ok_or_else(|| unsupported(owner, "modulation target law"))?,
         });
     }
@@ -84,75 +73,4 @@ pub(in super::super) fn resolve_parameter_target(
         return script_parameter_target(owner, script, selector);
     }
     Err(unsupported(owner, "modulation target binding"))
-}
-
-/// Native fields with a readable base value. The unit and scale describe
-/// modulation depth only. Scripts read the underlying physical value.
-pub(in super::super) fn physical_field(
-    def: &NodeDefinition,
-    key: &str,
-) -> Option<(ParameterId, ModulationUnit, f32)> {
-    Some(match (def, key) {
-        (NodeDefinition::Filter(_), "cutoff") => (
-            parameters::FILTER_CUTOFF,
-            ModulationUnit::Semitones,
-            CUTOFF_MOD_SEMITONES,
-        ),
-        (NodeDefinition::Filter(_), "resonance") => (
-            parameters::FILTER_RESONANCE,
-            ModulationUnit::Normalized,
-            1.0,
-        ),
-        (NodeDefinition::Oscillator(_), "level") => {
-            (parameters::OSCILLATOR_LEVEL, ModulationUnit::Physical, 1.0)
-        }
-        (NodeDefinition::Amplifier(_), "level") => (
-            parameters::VOICE_AMPLIFIER_LEVEL,
-            ModulationUnit::Decibels,
-            AMP_LEVEL_MOD_DECIBELS,
-        ),
-        (NodeDefinition::Amplifier(_), "pan") => (
-            parameters::VOICE_AMPLIFIER_PAN,
-            ModulationUnit::Bipolar,
-            1.0,
-        ),
-        (NodeDefinition::Lfo(_), "rate") => (
-            parameters::LFO_RATE,
-            ModulationUnit::Semitones,
-            LFO_RATE_MOD_SEMITONES,
-        ),
-        (NodeDefinition::Lfo(_), "depth") => {
-            (parameters::LFO_DEPTH, ModulationUnit::Normalized, 1.0)
-        }
-        (NodeDefinition::Envelope(_), "attack") => {
-            (parameters::ENVELOPE_ATTACK, ModulationUnit::Physical, 1.0)
-        }
-        (NodeDefinition::Envelope(_), "decay") => {
-            (parameters::ENVELOPE_DECAY, ModulationUnit::Physical, 1.0)
-        }
-        (NodeDefinition::Envelope(_), "sustain") => (
-            parameters::ENVELOPE_SUSTAIN,
-            ModulationUnit::Normalized,
-            1.0,
-        ),
-        (NodeDefinition::Envelope(_), "release") => {
-            (parameters::ENVELOPE_RELEASE, ModulationUnit::Physical, 1.0)
-        }
-        (NodeDefinition::Envelope(_), "velocity_sensitivity") => (
-            parameters::ENVELOPE_VELOCITY_SENSITIVITY,
-            ModulationUnit::Normalized,
-            1.0,
-        ),
-        (NodeDefinition::Sampler(_), "level") => (
-            parameters::SAMPLER_LEVEL,
-            ModulationUnit::Decibels,
-            SAMPLER_LEVEL_MOD_DECIBELS,
-        ),
-        (NodeDefinition::Sampler(_), "velocity_sensitivity") => (
-            parameters::SAMPLER_VELOCITY_SENSITIVITY,
-            ModulationUnit::Normalized,
-            1.0,
-        ),
-        _ => return crate::owned_patch::driven::modulation(def, key),
-    })
 }

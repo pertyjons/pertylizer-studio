@@ -1,5 +1,6 @@
 //! Shared presentation and playback metadata for native, static V2 node fields.
 //! Travel is expressed in display units. The typed node decoder validates native values.
+use crate::graph::NodeDefinition;
 use serde::Serialize;
 mod choices;
 mod display;
@@ -182,7 +183,34 @@ pub struct ParameterDomain {
     pub default_value: Option<&'static str>,
 }
 
+/// How the values lie along the travel of a dial.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DialCurve {
+    Linear,
+    Logarithmic,
+    Quadratic,
+}
+
+/// The name that a setting has now. Projects from V1 can have another.
+#[must_use]
+pub fn current_key<'a>(node: &NodeDefinition, key: &'a str) -> &'a str {
+    match (node, key) {
+        (NodeDefinition::Delay(_), "tone") => "high_cut_position",
+        (NodeDefinition::Oscillator(_), "uni_detune") => "unison_detune",
+        _ => key,
+    }
+}
+
 impl ParameterDomain {
+    #[must_use]
+    pub fn curve(&self) -> DialCurve {
+        match self.scale {
+            "logarithmic" => DialCurve::Logarithmic,
+            "exponential" | "squared" | "quadratic (Studio)" => DialCurve::Quadratic,
+            _ => DialCurve::Linear,
+        }
+    }
+
     pub fn to_native(&self, display: f64) -> f64 {
         display / self.display_units_per_native_unit
     }

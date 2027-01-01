@@ -35,7 +35,7 @@ fn kind(domain: &Domain) -> Result<Kind, Error> {
                 -1.
             },
             maximum: 1.,
-            curve: Curve::Linear,
+            curve: DialCurve::Linear,
             scale: None,
         }),
         Domain::Exact(kind) => Kind::Reference(*kind),

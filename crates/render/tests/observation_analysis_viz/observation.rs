@@ -240,7 +240,7 @@ fn audition_streams_observer_and_master_taps() {
         inst_id,
         MidiNote::new(69).unwrap(),
         rate,
-        CutoffControls::Available,
+        LiveControls::On,
     )
     .unwrap();
     let master_slot = audition

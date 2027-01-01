@@ -82,16 +82,7 @@ impl ArrangementPlayback {
     }
 
     fn raw_applied_parameter(&self, target: &LiveParameterTarget) -> Option<UpdateVersion> {
-        let entry = self.active_params().entry(target)?;
-        let mut earliest: Option<UpdateVersion> = None;
-        for &slot in &entry.slots {
-            let applied = self.audio.applied_parameter(slot)?;
-            earliest = Some(match earliest {
-                Some(current) => current.min(applied),
-                None => applied,
-            });
-        }
-        earliest
+        self.active_params().applied(&self.audio, target)
     }
 
     /// Publish a live quantum-rate parameter edit without recompiling the arrangement.
@@ -101,51 +92,35 @@ impl ArrangementPlayback {
         &mut self,
         target: &LiveParameterTarget,
         value: ParameterValue,
+        dial: Dial,
     ) -> Result<UpdateVersion, JobError> {
         let already_confirmed = self.raw_applied_parameter(target);
         if let Some(pending) = self.pending_replacement.as_mut() {
             if pending.fading {
-                let (slots, param_value) = pending.params.validate_value(target, value)?;
                 let version = next_version(self.version)?;
-                for &slot in slots {
-                    let _superseded = self
-                        .audio
-                        .update_parameter(slot, version, param_value)
-                        .map_err(rendering)?;
-                }
+                (pending.params).write(&mut self.audio, target, value, dial, version)?;
                 self.version = Some(version);
                 let existing = pending.active_overrides.get(target).copied();
                 pending.active_overrides.insert(
                     target.clone(),
-                    ActiveOverride::record_caller(
-                        existing,
-                        param_value,
-                        version,
-                        already_confirmed,
-                    ),
+                    ActiveOverride::record_caller(existing, value, version, already_confirmed),
                 );
                 pending.deferred_overrides.remove(target);
                 return Ok(version);
             }
-            let (incumbent_slots, incumbent_value) = self.params.validate_value(target, value)?;
             // Reject edits whose target was removed by the queued replacement (or whose
             // successor parameter table could not be prepared) instead of returning a
             // version that can neither affect audio nor confirm after swap.
-            let (_, next_value) = pending.params.validate_value(target, value)?;
+            pending.params.validate_value(target, value)?;
             let version = next_version(self.version)?;
-            for &slot in incumbent_slots {
-                let _superseded = self
-                    .audio
-                    .update_parameter(slot, version, incumbent_value)
-                    .map_err(rendering)?;
-            }
+            (self.params).write(&mut self.audio, target, value, dial, version)?;
             self.version = Some(version);
             let existing_incumbent = self.active_overrides.get(target).copied();
             self.active_overrides.insert(
                 target.clone(),
                 ActiveOverride::record_caller(
                     existing_incumbent,
-                    incumbent_value,
+                    value,
                     version,
                     already_confirmed,
                 ),
@@ -153,36 +128,28 @@ impl ArrangementPlayback {
             let existing_pending = pending.active_overrides.get(target).copied();
             pending.active_overrides.insert(
                 target.clone(),
-                ActiveOverride::record_caller(
-                    existing_pending,
-                    next_value,
-                    version,
-                    already_confirmed,
-                ),
+                ActiveOverride::record_caller(existing_pending, value, version, already_confirmed),
             );
-            pending.deferred_overrides.insert(
-                target.clone(),
-                DeferredOverride::Versioned {
-                    version,
-                    value: next_value,
-                },
-            );
+            if pending.params.is_setting(target) {
+                (pending.params)
+                    .seed(&mut pending.candidate, target, value, dial, version)
+                    .map_err(rendering)?;
+            } else {
+                pending.deferred_overrides.insert(
+                    target.clone(),
+                    DeferredOverride::Versioned { version, value },
+                );
+            }
             return Ok(version);
         }
 
-        let (slots, param_value) = self.params.validate_value(target, value)?;
         let version = next_version(self.version)?;
-        for &slot in slots {
-            let _superseded = self
-                .audio
-                .update_parameter(slot, version, param_value)
-                .map_err(rendering)?;
-        }
+        (self.params).write(&mut self.audio, target, value, dial, version)?;
         self.version = Some(version);
         let existing = self.active_overrides.get(target).copied();
         self.active_overrides.insert(
             target.clone(),
-            ActiveOverride::record_caller(existing, param_value, version, already_confirmed),
+            ActiveOverride::record_caller(existing, value, version, already_confirmed),
         );
         Ok(version)
     }
@@ -245,17 +212,21 @@ impl ArrangementPlayback {
             .map(|(target, entry)| (target.clone(), entry.value))
             .collect();
         for (target, value) in overrides {
-            if self.params.entry(&target).is_none() {
+            let Some(entry) = self.params.entry(&target) else {
+                continue;
+            };
+            // A dial that holds its setting holds it across a jump too.
+            if self.params.is_setting(&target) {
                 continue;
             }
-            let (slots, param_value) = self.params.validate_value(&target, value)?;
-            for &slot in slots {
+            self.params.validate_value(&target, value)?;
+            for &slot in &entry.slots {
                 let _ = self
                     .control
-                    .override_command_catch_up(cmd, slot, param_value)
+                    .override_command_catch_up(cmd, slot, value)
                     .map_err(rendering)?;
             }
-            let already_pending = slots.iter().all(|&slot| {
+            let already_pending = entry.slots.iter().all(|&slot| {
                 matches!(
                     self.audio.parameter_status(slot),
                     Some(UpdateStatus::Pending(_))
@@ -263,12 +234,7 @@ impl ArrangementPlayback {
             });
             if !already_pending {
                 let version = next_version(self.version)?;
-                for &slot in slots {
-                    let _superseded = self
-                        .audio
-                        .update_parameter(slot, version, param_value)
-                        .map_err(rendering)?;
-                }
+                (self.params).write(&mut self.audio, &target, value, Dial::Held, version)?;
                 self.version = Some(version);
             }
         }

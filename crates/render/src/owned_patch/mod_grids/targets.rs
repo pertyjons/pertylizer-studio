@@ -1,24 +1,6 @@
 //! Resolves the parameters and audio taps a Mod Grid uses.
 use super::*;
 
-pub(super) fn find_authored_node(snapshot: &ProjectSnapshot, id: NodeId) -> Option<&GraphNode> {
-    let data = snapshot.document().data();
-    for inst in &data.instruments {
-        if let Some(n) = inst.patch.graph.nodes.iter().find(|n| n.id == id) {
-            return Some(n);
-        }
-        if let Some(n) = inst.channel.inserts.nodes.iter().find(|n| n.id == id) {
-            return Some(n);
-        }
-    }
-    for bus in &data.returns {
-        if let Some(n) = bus.effects.nodes.iter().find(|n| n.id == id) {
-            return Some(n);
-        }
-    }
-    data.master.effects.nodes.iter().find(|n| n.id == id)
-}
-
 /// Names the parameter that a destination does not offer to a Mod Grid.
 pub(super) fn unknown_parameter(selector: &ParameterSelector) -> LowerError {
     ModGridRefusal::Parameter(match selector {
@@ -48,113 +30,8 @@ pub(super) fn node_mod_spec(
     let ParameterSelector::Native(key) = selector else {
         return Err(unknown_parameter(selector));
     };
-    Ok(match (&node.definition, key.as_str()) {
-        (NodeDefinition::Filter(_), "cutoff") => {
-            (parameters::FILTER_CUTOFF, ModulationUnit::Semitones, 48.0)
-        }
-        (NodeDefinition::Filter(_), "resonance") => (
-            parameters::FILTER_RESONANCE,
-            ModulationUnit::Normalized,
-            1.0,
-        ),
-        (NodeDefinition::Oscillator(_), "level") => {
-            (parameters::OSCILLATOR_LEVEL, ModulationUnit::Physical, 1.0)
-        }
-        (NodeDefinition::Oscillator(_), "unison_detune" | "uni_detune") => (
-            parameters::OSCILLATOR_UNISON_DETUNE,
-            ModulationUnit::Physical,
-            100.0,
-        ),
-        (NodeDefinition::SidOscillator(_), "pw_reg") => (
-            parameters::SID_OSCILLATOR_PULSE_WIDTH,
-            ModulationUnit::Normalized,
-            1.0,
-        ),
-        (NodeDefinition::Reverb(_), "mix") => {
-            (parameters::REVERB_MIX, ModulationUnit::Normalized, 1.0)
-        }
-        (NodeDefinition::Amplifier(_), "level") => (
-            parameters::VOICE_AMPLIFIER_LEVEL,
-            ModulationUnit::Decibels,
-            24.0,
-        ),
-        (NodeDefinition::Amplifier(_), "pan") => (
-            parameters::VOICE_AMPLIFIER_PAN,
-            ModulationUnit::Bipolar,
-            1.0,
-        ),
-        (NodeDefinition::Lfo(_), "rate") => (
-            parameters::LFO_RATE,
-            ModulationUnit::Semitones,
-            modulation::LFO_RATE_MOD_SEMITONES,
-        ),
-        (NodeDefinition::Lfo(_), "depth") => {
-            (parameters::LFO_DEPTH, ModulationUnit::Normalized, 1.0)
-        }
-        (NodeDefinition::Envelope(_), "attack") => {
-            (parameters::ENVELOPE_ATTACK, ModulationUnit::Physical, 1.0)
-        }
-        (NodeDefinition::Envelope(_), "decay") => {
-            (parameters::ENVELOPE_DECAY, ModulationUnit::Physical, 1.0)
-        }
-        (NodeDefinition::Envelope(_), "sustain") => (
-            parameters::ENVELOPE_SUSTAIN,
-            ModulationUnit::Normalized,
-            1.0,
-        ),
-        (NodeDefinition::Envelope(_), "release") => {
-            (parameters::ENVELOPE_RELEASE, ModulationUnit::Physical, 1.0)
-        }
-        (NodeDefinition::Envelope(_), "velocity_sensitivity") => (
-            parameters::ENVELOPE_VELOCITY_SENSITIVITY,
-            ModulationUnit::Normalized,
-            1.0,
-        ),
-        (NodeDefinition::Sampler(_), "level") => {
-            (parameters::SAMPLER_LEVEL, ModulationUnit::Decibels, 24.0)
-        }
-        (NodeDefinition::Sampler(_), "velocity_sensitivity") => (
-            parameters::SAMPLER_VELOCITY_SENSITIVITY,
-            ModulationUnit::Normalized,
-            1.0,
-        ),
-        (NodeDefinition::Distortion(_), "drive") => (
-            parameters::DISTORTION_DRIVE,
-            ModulationUnit::Normalized,
-            1.0,
-        ),
-        (NodeDefinition::Distortion(_), "tone") => {
-            (parameters::DISTORTION_TONE, ModulationUnit::Normalized, 1.0)
-        }
-        (NodeDefinition::Distortion(_), "mix") => {
-            (parameters::DISTORTION_MIX, ModulationUnit::Normalized, 1.0)
-        }
-        (NodeDefinition::Delay(_), "time_left") => {
-            (parameters::DELAY_TIME_LEFT, ModulationUnit::Physical, 1.0)
-        }
-        (NodeDefinition::Delay(_), "time_right") => {
-            (parameters::DELAY_TIME_RIGHT, ModulationUnit::Physical, 1.0)
-        }
-        (NodeDefinition::Delay(_), "feedback") => {
-            (parameters::DELAY_FEEDBACK, ModulationUnit::Normalized, 1.0)
-        }
-        (NodeDefinition::Delay(_), "mix") => {
-            (parameters::DELAY_MIX, ModulationUnit::Normalized, 1.0)
-        }
-        (NodeDefinition::Delay(_), "high_cut_position" | "tone") => {
-            (parameters::DELAY_TONE, ModulationUnit::Normalized, 1.0)
-        }
-        (NodeDefinition::SpectralBlur(_), "freeze") => (
-            parameters::SPECTRAL_BLUR_FREEZE,
-            ModulationUnit::Boolean,
-            1.0,
-        ),
-        (NodeDefinition::GranularFx(_), "freeze") => {
-            (parameters::GRANULAR_FX_FREEZE, ModulationUnit::Boolean, 1.0)
-        }
-        (definition, key) => crate::owned_patch::driven::modulation(definition, key)
-            .ok_or_else(|| unknown_parameter(selector))?,
-    })
+    crate::owned_patch::driven::modulation(&node.definition, key.as_str())
+        .ok_or_else(|| unknown_parameter(selector))
 }
 
 pub(super) fn resolve_audio_tap(
@@ -519,7 +396,10 @@ pub(super) fn resolve_mod_target(
                 Ok(())
             }
             TargetOwner::Node(id) => {
-                let node = find_authored_node(snapshot, *id).ok_or(ModGridRefusal::Destination)?;
+                let node = data
+                    .dsp_nodes()
+                    .find(|node| node.id == *id)
+                    .ok_or(ModGridRefusal::Destination)?;
                 let core = *authored.get(id).ok_or(ModGridRefusal::Destination)?;
                 let (param, unit, scale) = node_mod_spec(node, &abs.parameter)?;
                 for core in [core]

@@ -125,11 +125,6 @@ fn only_the_latency_kind_declares_a_latency_and_it_is_its_authored_frames() {
             | IrNodeKind::EnsembleChorus { .. } => None,
             IrNodeKind::TiltEq { .. }
             | IrNodeKind::Distortion { .. }
-            | IrNodeKind::HardClipDistortion { .. }
-            | IrNodeKind::TubeDistortion { .. }
-            | IrNodeKind::FoldbackDistortion { .. }
-            | IrNodeKind::BitcrushDistortion { .. }
-            | IrNodeKind::VariableDistortion { .. }
             | IrNodeKind::Delay { .. } => Some(timing.tail.expect("stated")),
             IrNodeKind::Latency { frames } => Some(frames),
             _ => Some(FrameCount::ZERO),
@@ -361,9 +356,8 @@ fn a_declared_control_pairs_its_law_with_its_unit() {
                 ParameterUnit::QualityFactor
                 | ParameterUnit::Seconds
                 | ParameterUnit::Milliseconds
-                | ParameterUnit::DelayTime
+                | ParameterUnit::Count
                 | ParameterUnit::Decibels => ModulationLaw::PhysicalLinearAdditive,
-                ParameterUnit::DelayFeedback => ModulationLaw::NormalizedAdditive,
             };
             assert_eq!(
                 spec.law,
@@ -373,22 +367,6 @@ fn a_declared_control_pairs_its_law_with_its_unit() {
                 spec.name,
                 spec.default.unit(),
                 spec.law
-            );
-        }
-    }
-
-    // `SOUND-INV-024`: the policy is `None` for a gate and for every sample-positioned
-    // destination, whose timing `SOUND-INV-016` owns — a smoothed gate or pitch would
-    // land somewhere other than its render position.
-    for declared in DECLARED {
-        for spec in declared.controls {
-            let sample_positioned = matches!(spec.rate, ControlRate::Sample)
-                || matches!(spec.default.unit(), ParameterUnit::Gate);
-            assert!(
-                !sample_positioned || spec.smoothing == Smoothing::None,
-                "{}'s {} is sample-positioned and declares smoothing",
-                declared.name,
-                spec.name
             );
         }
     }

@@ -81,6 +81,7 @@ const REGION: &[&str] = &[
     "src/voice/oscillator.rs",
     "src/voice/filter.rs",
     "src/voice/envelope.rs",
+    "src/voice/euclidean.rs",
     "src/voice/glide.rs",
     "src/voice/mseg.rs",
     "src/voice/noise.rs",
@@ -755,8 +756,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // semitone law and `f32::powf` for the decibel law. Both are pure libm calls on a
         // value the slot owns — no allocation, no lock, and no panic: an overflow is an
         // infinity, which `ParameterValue::saturating` then holds to the finite domain.
-        // They run per **write**, not per frame; `SOUND-INV-024`'s per-frame advance is an
-        // add, and lands in the same file under the same scan.
+        // They run per **write**, not per frame.
         "exp2",
         "powf",
         // Compressor detector dB conversion: pure f32 libm, with a positive floor.
@@ -790,13 +790,9 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "ident",
         "controls",
         "effective",
-        // `detuned_ratios` fills a fixed array with one `exp2` per voice. It runs once per
-        // quantum, and only while automation holds the detune away from its authored value.
-        "detuned_ratios",
         // `Option::or` and `slice::last`: a select between two options and a bounds-checked
-        // accessor returning `Option`. `SOUND-INV-024`'s per-frame read holds the segment's
-        // last value for a frame past its buffer — a length only a test harness asks for —
-        // rather than indexing past it.
+        // accessor returning `Option`. A read past a slot's buffer — a length only a test
+        // harness asks for — gives its last value rather than indexing past it.
         "or",
         "last",
         // `f32::clamp`, in the slot's two additive laws and the level's domain hold. It can
@@ -905,6 +901,10 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
     let crate_accessors = [
         // `SettingsUpdate`: one comparison of two pointers.
         "replaces",
+        // `Octaves` is a Copy field read.
+        "as_i32",
+        // The curve of a distortion: one of the functions in `kernels.rs`.
+        "curve",
         // FftSizeOption::size is an exhaustive four-value match. Milliseconds::to_samples
         // multiplies by the stream rate and rounds to an integer sample count.
         "size",

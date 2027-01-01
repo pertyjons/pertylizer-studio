@@ -11,7 +11,7 @@ use perty_project::{
     timeline::MixParameter,
     values::{LinearGain, Pan},
 };
-use perty_render::owned_patch::jobs::{LiveParameterTarget, ParameterValue as LiveValue};
+use perty_render::owned_patch::jobs::LiveParameterTarget;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Field {
@@ -196,7 +196,7 @@ impl Binding {
                 sink(
                     &field.target(),
                     &event.token,
-                    LiveValue::new(event.value).map_or(LiveGesture::Invalid, LiveGesture::Preview),
+                    LiveGesture::preview(event.value),
                 );
                 Ok(())
             })?;

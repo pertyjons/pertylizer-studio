@@ -459,8 +459,8 @@ fn a_plan_installed_behind_a_full_mailbox_is_reported_before_the_end() -> TestRe
 fn a_failure_behind_a_full_mailbox_is_reported_before_the_end() -> TestResult {
     let mut song = arranged()?;
     let snapshot = song.core.snapshot();
-    let filter = node(&song, |d| matches!(d, NodeDefinition::Filter(_)))?;
-    let refused = write(&mut song, filter, "/cutoff", "24000")?;
+    let oscillator = node(&song, |d| matches!(d, NodeDefinition::Oscillator(_)))?;
+    let refused = write(&mut song, oscillator, "/unison_voices", "8")?;
     let player = ArrangementPlayback::prepare(&snapshot, RATE)?;
     let length = player.end_frame().as_u64() as f64 / RATE.as_f64();
     player.stop()?;
@@ -580,10 +580,10 @@ fn a_structural_edit_is_installed_and_a_superseded_one_is_not() -> TestResult {
 fn a_failed_compile_warns_and_keeps_the_running_plan() -> TestResult {
     let mut song = arranged()?;
     let snapshot = song.core.snapshot();
-    let filter = node(&song, |d| matches!(d, NodeDefinition::Filter(_)))?;
-    // Half the device rate, which the document allows and the plan does not.
-    let refused = write(&mut song, filter, "/cutoff", "24000")?;
-    let repaired = write(&mut song, filter, "/cutoff", "1000")?;
+    let oscillator = node(&song, |d| matches!(d, NodeDefinition::Oscillator(_)))?;
+    // The document allows more voices than a plan does.
+    let refused = write(&mut song, oscillator, "/unison_voices", "8")?;
+    let repaired = write(&mut song, oscillator, "/unison_voices", "1")?;
     let mut stage = Stage::start(&snapshot, press(&snapshot, true, None), 64, None)?;
     stage.wait(0, |event| position(event).is_some())?;
     stage.arrangement().2.push(refused.clone())?;
@@ -603,7 +603,7 @@ fn an_installation_notes_which_confirmation_came_before_it() -> TestResult {
     let snapshot = song.core.snapshot();
     let filter = node(&song, |d| matches!(d, NodeDefinition::Filter(_)))?;
     let next = waveform(&mut song, "Square")?;
-    let target = LiveParameterTarget::filter_cutoff(filter);
+    let target = LiveParameterTarget::node_field(filter, "/cutoff");
     let mut stage = Stage::start(&snapshot, press(&snapshot, true, None), 64, None)?;
     stage.wait(0, |event| position(event).is_some())?;
     let before = stage.publish(Phase::Preview, &snapshot, &target, 700.0)?;
@@ -625,7 +625,7 @@ fn a_restore_after_a_plan_swap_takes_the_installed_value() -> TestResult {
     let filter = node(&song, |d| matches!(d, NodeDefinition::Filter(_)))?;
     let _changed = write(&mut song, filter, "/cutoff", "1000")?;
     let next = waveform(&mut song, "Square")?;
-    let target = LiveParameterTarget::filter_cutoff(filter);
+    let target = LiveParameterTarget::node_field(filter, "/cutoff");
     let mut stage = Stage::start(&snapshot, press(&snapshot, true, None), 64, None)?;
     stage.wait(0, |event| position(event).is_some())?;
     // The preview is still held when the plan is replaced.
@@ -641,7 +641,7 @@ fn a_restore_after_a_plan_swap_takes_the_installed_value() -> TestResult {
     assert_eq!(receipt.edit.revision, next.revision());
 
     // A rejected commit asks for a new plan and playback goes on.
-    let _refused = stage.publish(Phase::Committed, &next, &target, 24_000.0)?;
+    let _refused = stage.publish(Phase::Committed, &next, &target, -1.0)?;
     let rejected = stage.wait(0, |event| {
         matches!(event, Event::ArrangementLiveRejected(revision) if *revision == next.revision())
     })?;

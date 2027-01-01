@@ -220,7 +220,7 @@ fn host_input_and_global_voice_allocation_refuse_before_lowering() {
         .node(
             node,
             IrNodeKind::AudioInput {
-                settings: Gain::UNITY,
+                settings: crate::voice::AudioInputSettings { level: Gain::UNITY },
             },
             ExecutionScope::Voice,
         )

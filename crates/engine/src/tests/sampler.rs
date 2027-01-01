@@ -22,8 +22,8 @@ use crate::plan::CompiledPlan;
 use crate::profile::HostProfile;
 use crate::publish::PublicationArbiter;
 use crate::quantities::{
-    Amplitude, ChannelLayout, EventCount, HeldNoteCount, MidiNote, NormalizedValue, SampleRate,
-    Seconds, Velocity,
+    ChannelLayout, EventCount, HeldNoteCount, MidiNote, NormalizedValue, SampleRate, Seconds,
+    Velocity,
 };
 use crate::render::{AudioBlockMut, PreparedRenderer};
 use crate::sample::{
@@ -178,7 +178,7 @@ fn voice_wired_with_polyphony(
                 pitch_tracking: authored.pitch_tracking,
                 fine_tune: authored.fine_tune,
                 map: SampleMapRef::new(0),
-                level: Amplitude::UNITY,
+                level: crate::quantities::Gain::UNITY,
                 velocity_sensitivity: authored.velocity_sensitivity,
                 start_offset: authored.start_offset,
                 play_mode: authored.play_mode,
@@ -930,7 +930,7 @@ fn a_region_past_the_sample_and_a_dangling_reference_are_refused_at_construction
                 pitch_tracking: crate::sample::PitchTracking::Follow,
                 fine_tune: crate::quantities::Cents::ZERO,
                 map: SampleMapRef::new(0),
-                level: Amplitude::UNITY,
+                level: crate::quantities::Gain::UNITY,
                 velocity_sensitivity: NormalizedValue::FULL,
                 start_offset: NormalizedValue::ZERO,
                 play_mode: SamplerPlayMode::Sustain,
@@ -1067,9 +1067,12 @@ fn the_kernel_alone_plays_from_the_on_edge() {
         direction: crate::sample::PlayDirection::Forward,
         pitch_tracking: crate::sample::PitchTracking::Follow,
         map: crate::sample::prepared::SamplerMapSlot::new(plan.id(), 0),
-        level: Amplitude::UNITY,
-        velocity_sensitivity: NormalizedValue::FULL,
-        start_offset: NormalizedValue::ZERO,
+        settings: crate::sample::SamplerSettings {
+            level: crate::quantities::Gain::UNITY,
+            velocity_sensitivity: NormalizedValue::FULL,
+            start_offset: NormalizedValue::ZERO,
+            fine_tune: crate::quantities::PitchCents::ZERO,
+        },
         play_mode: SamplerPlayMode::Sustain,
         glide: crate::voice::PreparedPitchGlide::SNAP,
     };
@@ -1087,7 +1090,6 @@ fn the_kernel_alone_plays_from_the_on_edge() {
         ),
         TimedControl::parameter(QuantumOffset::ZERO, SAMPLER_TRIGGER, ParameterValue::ONE),
     ];
-    let ramps = [1.0_f32; 2 * QUANTUM_FRAMES as usize];
     let mut out = vec![0.0_f32; QUANTUM_FRAMES as usize];
     let mut io = NodeIo {
         assignments: Default::default(),
@@ -1098,7 +1100,7 @@ fn the_kernel_alone_plays_from_the_on_edge() {
         inputs: [InputBuffer::Unpatched; MAX_INPUTS],
         timeline: crate::time::QuantumTimeline::linear(None),
         controls: &controls,
-        ramps: &ramps,
+        slots: &[],
         samples: &samples,
         scripts: crate::script::ScriptResources::default(),
         history: &mut [],

@@ -25,8 +25,8 @@ use crate::controller::BipolarValue;
 use crate::dsp_math;
 use crate::plan::{BufferRegion, InputBinding, NodeStep};
 use crate::quantities::{
-    Amplitude, ChannelLayout, CutoffFrequency, DelayFeedback, DelayTime, Gain, Hertz,
-    NormalizedValue, ParameterValue, Resonance, SampleRate, Seconds, SegmentFrames, Velocity,
+    Amplitude, ChannelLayout, CutoffFrequency, Gain, Hertz, NormalizedValue, ParameterValue,
+    Resonance, SampleRate, Seconds, SegmentFrames, Velocity,
 };
 use crate::sample::{PreparedSample, SUSTAIN_FADE_FRAMES, SamplerPlayMode};
 use crate::time::{PlanPosition, QuantumOffset};
@@ -343,19 +343,12 @@ pub fn spectral_blur(prepared: &PreparedNode, state: &mut NodeState, io: &mut No
     spectral_effect(prepared, state, io);
 }
 fn spectral_effect(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let freeze_ramp = io.timeline.rate.ramp(io.ramps, 0);
     let (size, mix, processing) = match prepared {
         PreparedNode::PhaseVocoder { settings } => {
             (settings.fft_size, settings.mix, settings.processing())
         }
         PreparedNode::SpectralBlur { settings } => {
-            let authored = if settings.freeze { 1.0 } else { 0.0 };
-            let freeze = control_at(freeze_ramp, 0, authored) > 0.5;
-            (
-                settings.fft_size,
-                settings.mix,
-                settings.processing_with_freeze(freeze),
-            )
+            (settings.fft_size, settings.mix, settings.processing())
         }
         _ => return,
     };
@@ -416,7 +409,7 @@ fn spectral_effect(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
 
 /// Mix four audio corners at the authored position plus sample-rate XY modulation.
 pub fn vector_mixer(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
-    let PreparedNode::VectorMixer { x, y } = prepared else {
+    let PreparedNode::VectorMixer { settings } = prepared else {
         return;
     };
     for index in 0..io.out.len() {
@@ -425,8 +418,8 @@ pub fn vector_mixer(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<
             let cv = if cv.is_finite() { cv } else { 0.0 };
             ((base.as_f32() + cv).clamp(-1.0, 1.0) + 1.0) * 0.5
         };
-        let x = position(*x, io.inputs[4]);
-        let y = position(*y, io.inputs[5]);
+        let x = position(settings.x, io.inputs[4]);
+        let y = position(settings.y, io.inputs[5]);
         let weights = [
             ((1.0 - x) * y).sqrt(),
             (x * y).sqrt(),
@@ -445,18 +438,8 @@ pub fn vector_mixer(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<
 pub const MID_SIDE: Kernel = Kernel(mid_side);
 /// Stereo tilt equalizer.
 pub const TILT_EQ: Kernel = Kernel(tilt_eq);
-/// V1's distortion insert, soft-clip mode (`SOUND-INV-033`).
+/// V1's distortion insert (`SOUND-INV-033`).
 pub const DISTORTION: Kernel = Kernel(distortion);
-/// Fixed V1 HardClipDistortion kernel.
-pub const HARD_CLIP_DISTORTION: Kernel = Kernel(hard_clip_distortion);
-/// Fixed V1 TubeDistortion kernel.
-pub const TUBE_DISTORTION: Kernel = Kernel(tube_distortion);
-/// Fixed V1 FoldbackDistortion kernel.
-pub const FOLDBACK_DISTORTION: Kernel = Kernel(foldback_distortion);
-/// Fixed V1 BitcrushDistortion kernel.
-pub const BITCRUSH_DISTORTION: Kernel = Kernel(bitcrush_distortion);
-/// Fixed V1 VariableDistortion kernel.
-pub const VARIABLE_CLIP_DISTORTION: Kernel = Kernel(variable_clip_distortion);
 
 /// Stereo delay insert (`SOUND-INV-033`).
 pub const DELAY: Kernel = Kernel(delay);
@@ -504,20 +487,19 @@ pub fn script(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
 /// is computed here rather than per quantum, which is the whole point of the split.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PreparedNode {
-    /// Native voice amplifier with quantum-smoothed level, pan, and bipolar/unipolar CV.
+    /// Voice amplifier: level, pan, and a unipolar or bipolar CV.
     VoiceAmplifier {
-        level: Amplitude,
-        pan: crate::controller::BipolarValue,
-        left: f32,
-        right: f32,
+        /// What every source can move.
+        settings: crate::voice::VoiceAmplifierSettings,
+        /// The left and right gain of the pan.
+        gains: (f32, f32),
         cv_bipolar: bool,
     },
     /// Terminating stereo voice output, prepared off thread.
     VoiceOutput {
-        left: f32,
-        right: f32,
+        /// What every source can move.
+        settings: crate::output::VoiceOutputSettings,
         threshold: f32,
-        muted: bool,
         limiting: crate::output::OutputLimiting,
         dither: bool,
     },
@@ -587,51 +569,22 @@ pub enum PreparedNode {
         /// The factor.
         factor: Gain,
     },
-    /// A four-segment envelope, as the frames each of its segments lasts.
+    /// A four-segment envelope.
     ///
-    /// The authored durations are gone: what a quantum needs is a **frame count**, which
-    /// is a function of the duration and the rate. Frames rather than a per-sample
-    /// increment, because an increment is not enough to end a segment on the frame it was
-    /// asked to end on — accumulating a rounded `f32` step reaches its threshold tens of
-    /// samples early or late over a one-second attack, and the error grows with the
-    /// duration. A counter ends it exactly, and the level is derived from the counter
-    /// rather than accumulated, so it lands on its target rather than near it.
-    ///
-    /// It is also what makes a *starting level* free: a note retriggered while it is
-    /// still releasing ramps from where it is, over its authored attack, with no click
-    /// and no shortened segment.
+    /// The kernel counts the frames of a segment and derives the level from the counter. An
+    /// accumulated `f32` step would end a long segment tens of samples early or late. It also
+    /// lets a retriggered note start from the level it is at, with its whole attack.
     Envelope {
-        /// The authored attack, the base its slot starts from (`P07-S002`).
-        ///
-        /// Seconds rather than frames since the times became controls: the kernel reads a
-        /// duration per frame from its slot and converts it where a segment starts, by
-        /// the arithmetic preparation used to refuse an authored duration no counter holds.
-        attack: Seconds,
-        /// The authored decay.
-        decay: Seconds,
-        /// The authored release.
-        release: Seconds,
-        /// The level a held gate settles at, the base its slot starts from.
-        ///
-        /// Still the validated type: a raw `f32` here would let a prepared record carry a
-        /// sustain the IR would have refused.
-        sustain: NormalizedValue,
-        /// The authored velocity sensitivity, the base its slot starts from (ADR-0059).
-        velocity_sensitivity: NormalizedValue,
-        /// Authored curve shaping and time-scale controls (ADR-0105).
-        shaping: crate::voice::EnvelopeShaping,
+        /// What every source can move.
+        settings: crate::voice::EnvelopeSettings,
         /// The stream's rate, as the frame conversion multiplies by it.
         rate: f64,
     },
     /// Secondary voice envelope driven by `NoteMagnitude::Trigger` and `Velocity` rather than
     /// owning a separate `NoteTarget` (`ADR-0104` Stage 8).
     AuxEnvelope {
-        attack: Seconds,
-        decay: Seconds,
-        release: Seconds,
-        sustain: NormalizedValue,
-        velocity_sensitivity: NormalizedValue,
-        shaping: crate::voice::EnvelopeShaping,
+        /// What every source can move.
+        settings: crate::voice::EnvelopeSettings,
         rate: f64,
     },
     /// A sampler's common controls and plan-owned ordered map.
@@ -639,12 +592,8 @@ pub enum PreparedNode {
         pitch_tracking: crate::sample::PitchTracking,
         /// The map shared by this node's voice instances.
         map: crate::sample::prepared::SamplerMapSlot,
-        /// The authored level, the base its quantum-rate slot starts from.
-        level: Amplitude,
-        /// The authored velocity sensitivity, the base its slot starts from.
-        velocity_sensitivity: NormalizedValue,
-        /// Where in the region a note starts, as a fraction of it.
-        start_offset: NormalizedValue,
+        /// What every source can move.
+        settings: crate::sample::SamplerSettings,
         /// How it plays once triggered.
         play_mode: SamplerPlayMode,
         /// The authored playback orientation.
@@ -657,12 +606,8 @@ pub enum PreparedNode {
         pitch_tracking: crate::sample::PitchTracking,
         /// The map shared by this node's voice instances.
         map: crate::sample::prepared::SamplerMapSlot,
-        /// The authored level, the base its quantum-rate slot starts from.
-        level: Amplitude,
-        /// The authored velocity sensitivity, the base its slot starts from.
-        velocity_sensitivity: NormalizedValue,
-        /// Where in the region a note starts, as a fraction of it.
-        start_offset: NormalizedValue,
+        /// What every source can move.
+        settings: crate::sample::SamplerSettings,
         /// How it plays once triggered.
         play_mode: SamplerPlayMode,
         /// The authored playback orientation.
@@ -734,15 +679,12 @@ pub enum PreparedNode {
     SoftClip,
     /// V1's output clamp: nothing is prepared, the bounds are full scale.
     HardClamp,
-    /// V1's distortion in its soft-clip mode: the three authored levels and the rate its
-    /// tone corner is derived at (`SOUND-INV-033`).
+    /// V1's distortion (`SOUND-INV-033`).
     Distortion {
-        /// The authored drive, the base its slot starts from.
-        drive: NormalizedValue,
-        /// The authored tone.
-        tone: NormalizedValue,
-        /// The authored mix.
-        mix: NormalizedValue,
+        /// The curve.
+        mode: crate::inserts::DistortionMode,
+        /// What every source can move.
+        settings: crate::inserts::DistortionSettings,
         /// The stream's rate, for the tone filter's coefficient.
         rate: f32,
     },
@@ -825,8 +767,6 @@ pub enum PreparedNode {
     BbdDelay {
         /// Authored settings.
         settings: crate::inserts::BbdDelaySettings,
-        /// Tone-controlled feedback filter cutoff.
-        feedback_cutoff: Hertz,
         /// Prepared stream rate.
         rate: SampleRate,
         /// Reserved history frames, per side.
@@ -840,6 +780,8 @@ pub enum PreparedNode {
         rate: SampleRate,
         /// Per-channel history frames.
         line: usize,
+        /// The part of it before the room, per side.
+        ahead: usize,
     },
     /// Prepared chorus insert.
     Chorus {
@@ -930,10 +872,8 @@ pub enum PreparedNode {
     },
     /// Four-corner equal-power mixer with bipolar XY controls.
     VectorMixer {
-        /// Horizontal position.
-        x: BipolarValue,
-        /// Vertical position.
-        y: BipolarValue,
+        /// What every source can move.
+        settings: crate::voice::VectorMixerSettings,
     },
     /// Prepared LadderFilter controls and stream rate.
     LadderFilter {
@@ -1003,20 +943,25 @@ pub enum PreparedNode {
     Mixer {
         settings: crate::voice::MixerSettings,
     },
+    /// The same for modulation signals.
+    ControlMixer {
+        settings: crate::voice::MixerSettings,
+    },
     /// Prepared Wavetable controls.
     Wavetable {
         settings: crate::voice::WavetableSettings,
         rate: SampleRate,
         glide: crate::voice::PreparedPitchGlide,
-        transpose: crate::quantities::Ratio,
     },
     /// Prepared Mseg controls.
     Mseg {
-        settings: crate::voice::PreparedMseg,
+        settings: crate::voice::MsegSettings,
+        rate: f64,
     },
     /// Prepared AudioInput controls.
     AudioInput {
-        level: crate::quantities::Gain,
+        /// What every source can move.
+        settings: crate::voice::AudioInputSettings,
     },
     /// Prepared MechanicalNoise controls and stream rate.
     MechanicalNoise {
@@ -1192,90 +1137,17 @@ pub enum PreparedNode {
         /// Stream rate.
         rate: SampleRate,
     },
-    /// Mid/side gains and rotation computed at preparation.
+    /// Mid/side gains and rotation.
     MidSide {
-        /// Physical side width.
-        width: f32,
-        /// Mid gain.
-        mid_gain: crate::quantities::Gain,
-        /// Side gain.
-        side_gain: crate::quantities::Gain,
-        /// Rotation cosine.
-        cos: f32,
-        /// Rotation sine.
-        sin: f32,
-        /// Wet proportion.
-        mix: NormalizedValue,
+        /// What every source can move.
+        settings: crate::inserts::MidSideSettings,
     },
-    /// Stereo Tilt EQ coefficients at the admitted sample rate.
+    /// Stereo tilt equalizer.
     TiltEq {
-        /// Gain below the pivot.
-        low_gain: f32,
-        /// Gain above the pivot.
-        high_gain: f32,
-        /// One-pole update coefficient.
-        coefficient: f32,
-        /// Dry/wet mix.
-        mix: NormalizedValue,
-    },
-    /// Prepared fixed V1 HardClipDistortion law.
-    HardClipDistortion {
-        /// The authored drive, the base its slot starts from.
-        drive: NormalizedValue,
-        /// The authored tone.
-        tone: NormalizedValue,
-        /// The authored mix.
-        mix: NormalizedValue,
-        /// The stream's rate, for the tone filter's coefficient.
-        rate: f32,
-    },
-    /// Prepared fixed V1 TubeDistortion law.
-    TubeDistortion {
-        /// The authored drive, the base its slot starts from.
-        drive: NormalizedValue,
-        /// The authored tone.
-        tone: NormalizedValue,
-        /// The authored mix.
-        mix: NormalizedValue,
-        /// The stream's rate, for the tone filter's coefficient.
-        rate: f32,
-    },
-    /// Prepared fixed V1 FoldbackDistortion law.
-    FoldbackDistortion {
-        /// The authored drive, the base its slot starts from.
-        drive: NormalizedValue,
-        /// The authored tone.
-        tone: NormalizedValue,
-        /// The authored mix.
-        mix: NormalizedValue,
-        /// The stream's rate, for the tone filter's coefficient.
-        rate: f32,
-    },
-    /// Prepared fixed V1 BitcrushDistortion law.
-    BitcrushDistortion {
-        /// The authored drive, the base its slot starts from.
-        drive: NormalizedValue,
-        /// The authored tone.
-        tone: NormalizedValue,
-        /// The authored mix.
-        mix: NormalizedValue,
-        /// The stream's rate, for the tone filter's coefficient.
-        rate: f32,
-        /// Authored fractional bit depth; immutable for this plan.
-        bit_depth: crate::quantities::BitDepth,
-        /// Prepared quantization coefficient, computed once off the render thread.
-        levels: f32,
-    },
-    /// Prepared fixed V1 VariableDistortion law.
-    VariableDistortion {
-        /// The authored drive, the base its slot starts from.
-        drive: NormalizedValue,
-        /// The authored tone.
-        tone: NormalizedValue,
-        /// The authored mix.
-        mix: NormalizedValue,
-        /// The stream's rate, for the tone filter's coefficient.
-        rate: f32,
+        /// What every source can move.
+        settings: crate::inserts::TiltEqSettings,
+        /// The stream's rate.
+        rate: SampleRate,
     },
     /// Stereo delay with selectable feedback routing and optional beat-synchronized taps.
     Delay {
@@ -1283,28 +1155,20 @@ pub enum PreparedNode {
         mode: crate::inserts::DelayMode,
         /// Beat division read from the transport tempo map when synchronized.
         sync_division: Option<crate::quantities::BeatDivision>,
-        /// The authored left time.
-        time_left: DelayTime,
-        /// The authored right time.
-        time_right: DelayTime,
-        /// The authored feedback.
-        feedback: DelayFeedback,
-        /// The authored mix.
-        mix: NormalizedValue,
-        /// The authored tone, the feedback high cut.
-        tone: NormalizedValue,
+        /// What every source can move.
+        settings: crate::inserts::DelaySettings,
         /// The stream's rate, for the times and the high cut's coefficient.
         rate: f32,
         /// The frames per side, V1's `2 s` at the rate truncated as V1 truncates it — the
         /// history the renderer hands the kernel holds two of these.
         line: usize,
     },
-    /// Coefficients prepared once for authored compressor settings.
+    /// Stereo compressor with a separately routed detector.
     Compressor {
-        settings: crate::dynamics::CompressorSettings,
-        attack: f32,
-        release: f32,
-        high_pass: f32,
+        /// What every source can move.
+        settings: crate::inserts::CompressorSettings,
+        /// The stream's rate.
+        rate: SampleRate,
     },
     /// Downsample the instrument voice sum into the base-rate graph.
     Decimator(crate::oversampling::InstrumentRate),
@@ -1361,8 +1225,8 @@ pub enum PreparedNode {
         pan: [f32; 2],
     },
     /// A low-frequency oscillator's shape, polarity, offset, optional tempo sync, and
-    /// optional deterministic seed, with its phase step and the bases its two slots start
-    /// from (`SOUND-INV-027`, ADR-0104 Stage 6).
+    /// optional deterministic seed, with its phase step and the settings that every source
+    /// can move (`SOUND-INV-027`, ADR-0104 Stage 6).
     Lfo {
         /// Restart the voice oscillator at each assignment sample.
         assignment_scope: Option<crate::ir::ExecutionScope>,
@@ -1380,12 +1244,8 @@ pub enum PreparedNode {
         waveform: crate::ir::LfoWaveform,
         /// Whether the shape is folded into `[0, 1]`.
         polarity: crate::ir::LfoPolarity,
-        /// Where in the period the cycle starts, added where the shape is read.
-        phase_offset: f64,
-        /// The rate the slot starts from.
-        rate: Hertz,
-        /// The depth the slot starts from.
-        depth: NormalizedValue,
+        /// What every source can move.
+        settings: crate::inserts::LfoSettings,
         /// Explicit seed for random shapes (`SampleAndHold`, `SmoothRandom`).
         seed: Option<crate::ir::LfoSeed>,
     },
@@ -1501,6 +1361,8 @@ fn lfo_u64_to_f64(value: u64) -> f64 {
 /// therefore be rendered by two streams at once, and Phase 6's voice pool gets many
 /// states over one prepared node.
 #[derive(Debug, Clone, Copy, PartialEq)]
+// A box would be freed on the audio thread.
+#[allow(clippy::large_enum_variant)]
 pub enum NodeState {
     /// Each instance owns its VM registers and deterministic reset seed.
     Script {
@@ -1519,20 +1381,19 @@ pub enum NodeState {
     },
     /// The lane of the note a lane gate's voice plays, as the note wrote it.
     LaneGate { lane: f32 },
-    /// A send's mute, held between quanta (`SOUND-INV-034`); its level is a quantum-rate
-    /// slot read from the ramp.
+    /// A send's mute, held between quanta (`SOUND-INV-034`); its level is a slot.
     Send {
         /// Whether the mute was held at the end of the last quantum.
         muted: bool,
     },
     /// A post-fader send's mute, held between quanta (`SOUND-INV-034`); its fader, pan and
-    /// level are quantum-rate slots read from the ramps.
+    /// level are slots.
     PostFaderSend {
         /// Whether the mute was held at the end of the last quantum.
         muted: bool,
     },
     /// A mix channel's mute, held between quanta (`SOUND-INV-031`). Its fader and pan are
-    /// quantum-rate slots read from the ramps, so nothing else is kept.
+    /// slots.
     Channel {
         /// Whether the mute was held at the end of the last quantum.
         muted: bool,
@@ -1562,6 +1423,8 @@ pub enum NodeState {
     },
     /// Running Flanger state.
     Flanger {
+        delay: crate::dsp::Glide,
+        depth: crate::dsp::Glide,
         /// Circular history cursor.
         write: crate::dsp::BufferIndex,
         /// Modulator phase.
@@ -1571,6 +1434,8 @@ pub enum NodeState {
     },
     /// Running EnsembleChorus state.
     EnsembleChorus {
+        base: crate::dsp::Glide,
+        depth: crate::dsp::Glide,
         /// Circular history cursor.
         write: crate::dsp::BufferIndex,
         /// Per-voice modulator phases.
@@ -1597,10 +1462,13 @@ pub enum NodeState {
         seed: crate::dsp::NoiseState,
         /// The seed before the detuning set that sounds, so that new settings keep the set.
         drawn: crate::dsp::NoiseState,
-        dirty: bool,
+        /// What the coefficients were made from.
+        tuned: Option<([f32; 4], bool)>,
     },
     /// Mutable BbdDelay state.
     BbdDelay {
+        time: crate::dsp::Glide,
+        span: crate::dsp::Glide,
         cursor: usize,
         phase: f32,
         noise: u32,
@@ -1609,12 +1477,18 @@ pub enum NodeState {
     },
     /// Mutable reverb history.
     Reverb {
+        delay: crate::dsp::Glide,
+        pre: crate::dsp::Glide,
         cursor: usize,
         low: [f32; 2],
         input_low: [f32; 2],
     },
     /// Mutable chorus history.
-    Chorus { cursor: usize, phase: f32 },
+    Chorus {
+        cursor: usize,
+        phase: f32,
+        depth: crate::dsp::Glide,
+    },
     /// Mutable eq history.
     Eq {
         /// For each channel: the low shelf, the two of the mid peak, and the high shelf.
@@ -1647,6 +1521,8 @@ pub enum NodeState {
     },
     /// Mutable ShimmerReverb state.
     ShimmerReverb {
+        room: [crate::dsp::Glide; 8],
+        ahead: crate::dsp::Glide,
         cursors: [usize; 8],
         phases: [crate::dsp::Phase; 8],
         low: [f32; 8],
@@ -1664,6 +1540,9 @@ pub enum NodeState {
         dry_env: f32,
         wet_env: f32,
         corr: [f32; 33],
+        /// The length and the order of the window that is being read.
+        window: usize,
+        order: usize,
     },
     /// BodyResonance signal history.
     BodyResonance(crate::voice::BodyResonanceState),
@@ -1687,6 +1566,8 @@ pub enum NodeState {
     Wavetable(crate::voice::WavetableState),
     /// Per-instance Mseg state.
     Mseg(crate::voice::MsegState),
+    /// The master level of a mixer.
+    Mixer(crate::dsp::Glide),
     /// MechanicalNoise signal history.
     MechanicalNoise(crate::voice::MechanicalNoiseState),
     /// Per-voice KineticModulator history.
@@ -1733,6 +1614,8 @@ pub enum NodeState {
     MultimodeFilter(crate::voice::MultimodeFilterState),
     /// EnvelopeFollower signal history.
     EnvelopeFollower(crate::voice::EnvelopeFollowerState),
+    /// The level that an amplifier last reached, and none before it has played.
+    VoiceAmplifier { level: crate::dsp::Glide },
     /// VoiceOutput 24-bit noise-shaped dither error-feedback state.
     VoiceOutput(crate::output::VoiceOutputState),
     /// Convolution filter and partition cursors.
@@ -1741,28 +1624,18 @@ pub enum NodeState {
     Spectral([crate::spectral::StreamState; 2]),
     /// Tilt EQ low-pass memory, independently for each side.
     TiltEq([f32; 2]),
-    /// A distortion's tone filter, one state per side, and the tone and coefficient last
-    /// read, so the coefficient is re-derived only where the tone moves (`SOUND-INV-033`).
-    Distortion {
-        /// The one-pole state per side.
-        filters: [f32; 2],
-        /// The tone last read from its slot.
-        tone: f32,
-        /// The coefficient in force, that tone's.
-        coef: f32,
-    },
-    /// A delay's write index into its history, its feedback filter per side, and the tone
-    /// and coefficient last read (`SOUND-INV-033`). The lines themselves are the history the
-    /// renderer keeps and hands the kernel per quantum.
+    /// A distortion's tone filter, one state per side (`SOUND-INV-033`).
+    Distortion([f32; 2]),
+    /// A delay's write index into its history and its feedback filter per side
+    /// (`SOUND-INV-033`). The lines themselves are the history the renderer keeps and hands
+    /// the kernel per quantum.
     Delay {
         /// The frame the next input is written at, in both lines.
         write: usize,
         /// The feedback high cut's one-pole state per side.
         filters: [f32; 2],
-        /// The tone last read from its slot.
-        tone: f32,
-        /// The coefficient in force, that tone's.
-        coef: f32,
+        /// The time of each side, which goes to a new one without a click.
+        times: [crate::dsp::Glide; 2],
     },
     /// Detector envelope and high-pass history; signal processing internals.
     Compressor {
@@ -1780,7 +1653,6 @@ pub enum NodeState {
         valid: usize,
     },
     /// An LFO's phase and deterministic random state (`SOUND-INV-027`, ADR-0104 Stage 6).
-    /// Its rate and depth are quantum-rate slots and are read from the ramps.
     Lfo(LfoState),
     /// A sampler's playback, held between quanta (ADR-0026).
     ///
@@ -1889,9 +1761,7 @@ pub enum NodeState {
     },
     /// A phase accumulator and the sample-positioned frequency.
     ///
-    /// No amplitude: it is a quantum-rate control, and since `SOUND-INV-024` a kernel reads
-    /// such a control per frame from its slot's buffer rather than from a state field the
-    /// renderer wrote once per quantum — the segment lives in the slot, not here.
+    /// No amplitude: it is a quantum-rate control, which a kernel reads from its slot.
     Sine {
         /// Normalized phase in `[0, 1)`.
         phase: f64,
@@ -1937,16 +1807,11 @@ pub enum Playback {
     Fading,
 }
 
-impl NodeState {
-    /// Whether every setting in the state is read again from the slots each quantum, so
-    /// that a state begun under other settings follows new ones.
-    pub(crate) const fn follows_slots(&self) -> bool {
-        matches!(
-            self,
-            Self::Filter { .. } | Self::Distortion { .. } | Self::Delay { .. }
-        )
-    }
+/// A setting that its kernel has not read yet, below everything it can be. The first frame
+/// derives what follows from the setting.
+const NOT_READ: f32 = -1.0;
 
+impl NodeState {
     /// Whether a state begun under `old` means the same under `new`, where neither the
     /// first state nor the size of the memory tells.
     pub(crate) fn serves(old: &PreparedNode, new: &PreparedNode) -> bool {
@@ -1964,32 +1829,12 @@ impl NodeState {
                     ..
                 },
             ) => old == new && old_step == new_step,
-            // The sums of the window that runs hold one lag for each coefficient.
-            (
-                PreparedNode::Vocoder { settings: old, .. },
-                PreparedNode::Vocoder { settings: new, .. },
-            ) => old.order == new.order,
             // A note keeps its pitch as a register of the clock that it started with.
             (
                 PreparedNode::SidOscillator { settings: old, .. },
                 PreparedNode::SidOscillator { settings: new, .. },
             ) => old.clock == new.clock,
             _ => true,
-        }
-    }
-
-    /// Forget what was derived from the settings and kept, after they have changed.
-    pub(crate) fn settings_changed(&mut self) {
-        match self {
-            // A state that is dirty already has not drawn the set that will sound.
-            Self::ModalResonator { seed, drawn, dirty } if !*dirty => {
-                *seed = *drawn;
-                *dirty = true;
-            }
-            Self::SpatialPanner(state) => state.settings_changed(),
-            Self::MultimodeFilter(state) => state.settings_changed(),
-            Self::VocalTract(state) => state.settings_changed(),
-            _ => {}
         }
     }
 
@@ -2015,17 +1860,12 @@ impl NodeState {
                 phase: 0.0,
                 frequency: *frequency,
             },
-            PreparedNode::Filter {
-                integrator,
-                cutoff,
-                resonance,
-                ..
-            } => Self::Filter {
+            PreparedNode::Filter { .. } => Self::Filter {
                 band: 0.0,
                 low: 0.0,
-                cutoff: cutoff.as_f32(),
-                resonance: resonance.as_f32(),
-                integrator: *integrator,
+                cutoff: NOT_READ,
+                resonance: NOT_READ,
+                integrator: [0.0; 3],
             },
             PreparedNode::Envelope { .. } | PreparedNode::AuxEnvelope { .. } => Self::Envelope {
                 segment: Segment::Idle,
@@ -2062,11 +1902,15 @@ impl NodeState {
                 feedback: [0.0; 2],
             },
             PreparedNode::Flanger { .. } => Self::Flanger {
+                delay: Default::default(),
+                depth: Default::default(),
                 write: crate::dsp::BufferIndex::ZERO,
                 phase: crate::dsp::Phase::ZERO,
                 feedback: [0.0; 2],
             },
             PreparedNode::EnsembleChorus { .. } => Self::EnsembleChorus {
+                base: Default::default(),
+                depth: Default::default(),
                 write: crate::dsp::BufferIndex::ZERO,
                 phases: [
                     crate::dsp::Phase::ZERO,
@@ -2091,9 +1935,11 @@ impl NodeState {
             PreparedNode::ModalResonator { .. } => Self::ModalResonator {
                 seed: crate::dsp::NoiseState::DEFAULT,
                 drawn: crate::dsp::NoiseState::DEFAULT,
-                dirty: true,
+                tuned: None,
             },
             PreparedNode::BbdDelay { .. } => Self::BbdDelay {
+                time: Default::default(),
+                span: Default::default(),
                 cursor: 0,
                 phase: 0.0,
                 noise: 0x5EED_CAFE,
@@ -2101,11 +1947,14 @@ impl NodeState {
                 feedback_filter: [0.0; 2],
             },
             PreparedNode::Reverb { .. } => Self::Reverb {
+                pre: Default::default(),
+                delay: Default::default(),
                 cursor: 0,
                 low: [0.0; 2],
                 input_low: [0.0; 2],
             },
             PreparedNode::Chorus { .. } => Self::Chorus {
+                depth: Default::default(),
                 cursor: 0,
                 phase: 0.0,
             },
@@ -2135,6 +1984,8 @@ impl NodeState {
                 was_unfrozen: false,
             },
             PreparedNode::ShimmerReverb { .. } => Self::ShimmerReverb {
+                ahead: Default::default(),
+                room: Default::default(),
                 cursors: [0; 8],
                 phases: [crate::dsp::Phase::ZERO; 8],
                 low: [0.0; 8],
@@ -2153,6 +2004,8 @@ impl NodeState {
                 dry_env: 0.0,
                 wet_env: 0.0,
                 corr: [0.0; 33],
+                window: 0,
+                order: 0,
             },
             PreparedNode::KineticModulator { .. } => Self::KineticModulator(Default::default()),
             PreparedNode::Fooglers { .. } => Self::Fooglers(Default::default()),
@@ -2202,7 +2055,9 @@ impl NodeState {
             PreparedNode::Noise { settings, .. } => {
                 Self::Noise(crate::voice::ColorNoiseState::new(settings.seed))
             }
-            PreparedNode::Mixer { .. } => Self::Stateless,
+            PreparedNode::Mixer { .. } | PreparedNode::ControlMixer { .. } => {
+                Self::Mixer(Default::default())
+            }
             PreparedNode::Wavetable { .. } => Self::Wavetable(Default::default()),
             PreparedNode::Mseg { .. } => Self::Mseg(Default::default()),
             PreparedNode::AudioInput { .. } => Self::Stateless,
@@ -2211,21 +2066,11 @@ impl NodeState {
             ),
             PreparedNode::EnvelopeFollower { .. } => Self::EnvelopeFollower(Default::default()),
             PreparedNode::TiltEq { .. } => Self::TiltEq([0.0; 2]),
-            PreparedNode::Distortion { tone, rate, .. }
-            | PreparedNode::HardClipDistortion { tone, rate, .. }
-            | PreparedNode::TubeDistortion { tone, rate, .. }
-            | PreparedNode::FoldbackDistortion { tone, rate, .. }
-            | PreparedNode::BitcrushDistortion { tone, rate, .. }
-            | PreparedNode::VariableDistortion { tone, rate, .. } => Self::Distortion {
-                filters: [0.0; 2],
-                tone: tone.as_f32(),
-                coef: distortion_tone_coefficient(tone.as_f32(), *rate),
-            },
-            PreparedNode::Delay { tone, rate, .. } => Self::Delay {
+            PreparedNode::Distortion { .. } => Self::Distortion([0.0; 2]),
+            PreparedNode::Delay { .. } => Self::Delay {
                 write: 0,
                 filters: [0.0; 2],
-                tone: tone.as_f32(),
-                coef: delay_high_cut_coefficient(tone.as_f32(), *rate),
+                times: Default::default(),
             },
             PreparedNode::Decimator(_) => Self::Decimator(Default::default()),
             PreparedNode::Latency { .. } => Self::Latency { write: 0, valid: 0 },
@@ -2262,7 +2107,9 @@ impl NodeState {
                     held: false,
                 }
             }
-            PreparedNode::VoiceAmplifier { .. } => Self::Stateless,
+            PreparedNode::VoiceAmplifier { .. } => Self::VoiceAmplifier {
+                level: Default::default(),
+            },
             PreparedNode::VoiceOutput { .. } => Self::VoiceOutput(Default::default()),
             PreparedNode::Silence
             | PreparedNode::Amplifier
@@ -2478,6 +2325,7 @@ impl NodeState {
                 _ => None,
             },
             Self::Filter { .. }
+            | Self::VoiceAmplifier { .. }
             | Self::Sum { .. }
             | Self::Lfo { .. }
             | Self::Script { .. }
@@ -2527,11 +2375,12 @@ impl NodeState {
             | Self::Spectral(_)
             | Self::TiltEq(_)
             | Self::VoiceOutput(_)
-            | Self::Distortion { .. }
+            | Self::Distortion(_)
             | Self::Delay { .. }
             | Self::Decimator(_)
             | Self::Latency { .. }
             | Self::Compressor { .. }
+            | Self::Mixer(..)
             | Self::Stateless => None,
         }
     }
@@ -2622,43 +2471,11 @@ pub(crate) fn authored_value(
             SAW_AMPLITUDE => Some(ParameterValue::from_amplitude(*amplitude)),
             _ => None,
         },
-        PreparedNode::Envelope {
-            attack,
-            decay,
-            release,
-            sustain,
-            velocity_sensitivity,
-            ..
-        }
-        | PreparedNode::AuxEnvelope {
-            attack,
-            decay,
-            release,
-            sustain,
-            velocity_sensitivity,
-            ..
-        } => match control {
-            ENVELOPE_VELOCITY_SENSITIVITY => {
-                Some(ParameterValue::from_level(*velocity_sensitivity))
-            }
-            ENVELOPE_ATTACK => Some(ParameterValue::saturating(attack.as_f32())),
-            ENVELOPE_DECAY => Some(ParameterValue::saturating(decay.as_f32())),
-            ENVELOPE_SUSTAIN => Some(ParameterValue::from_level(*sustain)),
-            ENVELOPE_RELEASE => Some(ParameterValue::saturating(release.as_f32())),
-            _ => None,
-        },
         PreparedNode::Filter {
             cutoff, resonance, ..
         } => match control {
             FILTER_CUTOFF => Some(ParameterValue::saturating(cutoff.as_f32())),
             FILTER_RESONANCE => Some(ParameterValue::saturating(resonance.as_f32())),
-            _ => None,
-        },
-        PreparedNode::MultimodeFilter(prepared) => match control {
-            FILTER_CUTOFF => Some(ParameterValue::saturating(
-                prepared.settings().cutoff.as_f32(),
-            )),
-            FILTER_RESONANCE => Some(ParameterValue::from_level(prepared.settings().resonance)),
             _ => None,
         },
         PreparedNode::VelocityScaler { sensitivity } => match control {
@@ -2719,55 +2536,9 @@ pub(crate) fn authored_value(
             POST_FADER_SEND_LEVEL => Some(ParameterValue::from_amplitude(*level)),
             _ => None,
         },
-        PreparedNode::Distortion {
-            drive, tone, mix, ..
-        }
-        | PreparedNode::HardClipDistortion {
-            drive, tone, mix, ..
-        }
-        | PreparedNode::TubeDistortion {
-            drive, tone, mix, ..
-        }
-        | PreparedNode::FoldbackDistortion {
-            drive, tone, mix, ..
-        }
-        | PreparedNode::BitcrushDistortion {
-            drive, tone, mix, ..
-        }
-        | PreparedNode::VariableDistortion {
-            drive, tone, mix, ..
-        } => match control {
-            DISTORTION_DRIVE => Some(ParameterValue::from_level(*drive)),
-            DISTORTION_TONE => Some(ParameterValue::from_level(*tone)),
-            DISTORTION_MIX => Some(ParameterValue::from_level(*mix)),
-            _ => None,
-        },
-        PreparedNode::Delay {
-            time_left,
-            time_right,
-            feedback,
-            mix,
-            tone,
-            ..
-        } => match control {
-            DELAY_TIME_LEFT => Some(ParameterValue::saturating(time_left.as_f32())),
-            DELAY_TIME_RIGHT => Some(ParameterValue::saturating(time_right.as_f32())),
-            DELAY_FEEDBACK => Some(ParameterValue::saturating(feedback.as_f32())),
-            DELAY_MIX => Some(ParameterValue::from_level(*mix)),
-            DELAY_TONE => Some(ParameterValue::from_level(*tone)),
-            _ => None,
-        },
-        PreparedNode::Reverb { settings, .. } => {
-            (control == REVERB_MIX).then_some(ParameterValue::from_level(settings.mix))
-        }
-        PreparedNode::SidOscillator { settings, .. } => match control {
-            SAMPLER_PITCH => Some(ParameterValue::from_frequency(Hertz::A4)),
-            SID_OSCILLATOR_PULSE_WIDTH => {
-                Some(ParameterValue::from_level(settings.pw_reg.as_normalized()))
-            }
-            _ => None,
-        },
-        PreparedNode::VoiceSynth { .. }
+        PreparedNode::Oscillator(_)
+        | PreparedNode::SidOscillator { .. }
+        | PreparedNode::VoiceSynth { .. }
         | PreparedNode::Fof { .. }
         | PreparedNode::VocalTract { .. }
         | PreparedNode::Wavetable { .. }
@@ -2779,21 +2550,19 @@ pub(crate) fn authored_value(
         | PreparedNode::AdditiveOsc { .. } => {
             (control == SAMPLER_PITCH).then_some(ParameterValue::from_frequency(Hertz::A4))
         }
-        PreparedNode::GranularFx { settings, .. } => {
-            (control == GRANULAR_FX_FREEZE).then_some(if settings.freeze {
-                ParameterValue::ONE
-            } else {
-                ParameterValue::ZERO
-            })
-        }
-        PreparedNode::SpectralBlur { settings } => {
-            (control == SPECTRAL_BLUR_FREEZE).then_some(if settings.freeze {
-                ParameterValue::ONE
-            } else {
-                ParameterValue::ZERO
-            })
-        }
         PreparedNode::TransientShaper { .. }
+        | PreparedNode::Distortion { .. }
+        | PreparedNode::Delay { .. }
+        | PreparedNode::Envelope { .. }
+        | PreparedNode::AuxEnvelope { .. }
+        | PreparedNode::Sampler { .. }
+        | PreparedNode::NoteSampler { .. }
+        | PreparedNode::MultimodeFilter(_)
+        | PreparedNode::VoiceAmplifier { .. }
+        | PreparedNode::Reverb { .. }
+        | PreparedNode::GranularFx { .. }
+        | PreparedNode::SpectralBlur { .. }
+        | PreparedNode::Lfo { .. }
         | PreparedNode::Eq { .. }
         | PreparedNode::FormantFilter { .. }
         | PreparedNode::CrossoverSplitter { .. }
@@ -2819,6 +2588,7 @@ pub(crate) fn authored_value(
         | PreparedNode::AmFormant { .. }
         | PreparedNode::Noise { .. }
         | PreparedNode::Mixer { .. }
+        | PreparedNode::ControlMixer { .. }
         | PreparedNode::Mseg { .. }
         | PreparedNode::AudioInput { .. }
         | PreparedNode::MechanicalNoise { .. }
@@ -2842,38 +2612,6 @@ pub(crate) fn authored_value(
         | PreparedNode::Decimator(_)
         | PreparedNode::Latency { .. } => None,
         PreparedNode::Controller { .. } | PreparedNode::NoteSource => Some(ParameterValue::ZERO),
-        PreparedNode::Lfo { rate, depth, .. } => match control {
-            LFO_RATE => Some(ParameterValue::from_frequency(*rate)),
-            LFO_DEPTH => Some(ParameterValue::from_level(*depth)),
-            _ => None,
-        },
-        PreparedNode::Sampler {
-            level,
-            velocity_sensitivity,
-            ..
-        }
-        | PreparedNode::NoteSampler {
-            level,
-            velocity_sensitivity,
-            ..
-        } => match control {
-            SAMPLER_LEVEL => Some(ParameterValue::from_amplitude(*level)),
-            SAMPLER_VELOCITY_SENSITIVITY => Some(ParameterValue::from_level(*velocity_sensitivity)),
-            _ => None,
-        },
-        PreparedNode::Oscillator(prepared) => match control {
-            SAMPLER_PITCH => Some(ParameterValue::from_frequency(Hertz::A4)),
-            OSCILLATOR_LEVEL => Some(ParameterValue::from_gain(prepared.settings.level)),
-            OSCILLATOR_UNISON_DETUNE => {
-                Some(ParameterValue::from_cents(prepared.settings.unison_detune))
-            }
-            _ => None,
-        },
-        PreparedNode::VoiceAmplifier { level, pan, .. } => match control {
-            VOICE_AMPLIFIER_LEVEL => Some(ParameterValue::from_amplitude(*level)),
-            VOICE_AMPLIFIER_PAN => Some(ParameterValue::from_bipolar(*pan)),
-            _ => None,
-        },
         PreparedNode::Silence
         | PreparedNode::Constant { .. }
         | PreparedNode::ControlConstant { .. }
@@ -2953,17 +2691,6 @@ pub const ENVELOPE_GATE: ControlIndex = ControlIndex::new(0);
 /// on this kernel's own handoff, which assigns `level = 1.0` unconditionally.
 pub const ENVELOPE_VELOCITY: ControlIndex = ControlIndex::new(1);
 
-/// The envelope's velocity sensitivity, `s` in V1's `1 − s × (1 − v)` (ADR-0059): a
-/// quantum-rate control, read per frame from its slot's ramp.
-pub const ENVELOPE_VELOCITY_SENSITIVITY: ControlIndex = ControlIndex::new(2);
-/// The envelope's attack, in seconds; quantum-rate (`P07-S002`).
-pub const ENVELOPE_ATTACK: ControlIndex = ControlIndex::new(3);
-/// The envelope's decay, in seconds.
-pub const ENVELOPE_DECAY: ControlIndex = ControlIndex::new(4);
-/// The envelope's sustain level.
-pub const ENVELOPE_SUSTAIN: ControlIndex = ControlIndex::new(5);
-/// The envelope's release, in seconds.
-pub const ENVELOPE_RELEASE: ControlIndex = ControlIndex::new(6);
 /// The filter's corner frequency; quantum-rate (`P07-S002`).
 pub const FILTER_CUTOFF: ControlIndex = ControlIndex::new(0);
 /// The filter's quality factor.
@@ -2985,10 +2712,6 @@ pub const SAMPLER_PITCH: ControlIndex = ControlIndex::new(1);
 pub const KEYBOARD_KEY: ControlIndex = ControlIndex::new(3);
 /// The sampler's velocity destination.
 pub const SAMPLER_VELOCITY: ControlIndex = ControlIndex::new(2);
-/// The sampler's level, V1's `level`: a quantum-rate control, read per frame.
-pub const SAMPLER_LEVEL: ControlIndex = ControlIndex::new(3);
-/// The sampler's velocity sensitivity, `s` in V1's `(1 − s) + s × v`.
-pub const SAMPLER_VELOCITY_SENSITIVITY: ControlIndex = ControlIndex::new(4);
 /// A sine's frequency control.
 pub const SINE_FREQUENCY: ControlIndex = ControlIndex::new(0);
 /// A sine's amplitude control.
@@ -2999,37 +2722,21 @@ pub const SAW_FREQUENCY: ControlIndex = ControlIndex::new(0);
 
 /// A sawtooth's amplitude control.
 pub const SAW_AMPLITUDE: ControlIndex = ControlIndex::new(1);
-/// An LFO's rate, quantum-rate (`SOUND-INV-027`).
-pub const LFO_RATE: ControlIndex = ControlIndex::new(0);
-/// An LFO's depth, quantum-rate.
-pub const LFO_DEPTH: ControlIndex = ControlIndex::new(1);
-/// A mix channel's fader, quantum-rate, read per frame from its ramp (`SOUND-INV-031`).
+/// A mix channel's fader, quantum-rate (`SOUND-INV-031`).
 pub const CHANNEL_FADER: ControlIndex = ControlIndex::new(0);
-/// A mix channel's pan, quantum-rate, read per frame from its ramp.
+/// A mix channel's pan, quantum-rate.
 pub const CHANNEL_PAN: ControlIndex = ControlIndex::new(1);
 /// A mix channel's mute, sample-positioned: held from the frame it lands on.
 pub const CHANNEL_MUTE: ControlIndex = ControlIndex::new(2);
-/// A balance stage's level, quantum-rate, read per frame from its ramp (`SOUND-INV-032`).
+/// A balance stage's level, quantum-rate (`SOUND-INV-032`).
 pub const BALANCE_LEVEL: ControlIndex = ControlIndex::new(0);
-/// A balance stage's pan, quantum-rate, read per frame from its ramp.
+/// A balance stage's pan, quantum-rate.
 pub const BALANCE_PAN: ControlIndex = ControlIndex::new(1);
 /// A balance stage's mute, sample-positioned: held from the frame it lands on.
 pub const BALANCE_MUTE: ControlIndex = ControlIndex::new(2);
-/// A trim's level, quantum-rate, read per frame from its ramp (`SOUND-INV-032`).
+/// A trim's level, quantum-rate (`SOUND-INV-032`).
 pub const TRIM_LEVEL: ControlIndex = ControlIndex::new(0);
-/// A voice amplifier's level, quantum-rate with `Smoothing::Quantum` (`P05-R001`).
-pub const VOICE_AMPLIFIER_LEVEL: ControlIndex = ControlIndex::new(0);
-/// A voice amplifier's pan, quantum-rate bipolar `[-1, 1]`.
-pub const VOICE_AMPLIFIER_PAN: ControlIndex = ControlIndex::new(1);
-/// An oscillator's linear output level, quantum-rate under `PhysicalLinearAdditive`.
-pub const OSCILLATOR_LEVEL: ControlIndex = ControlIndex::new(2);
-/// The cents between an oscillator's lowest and highest unison voice, quantum-rate.
-pub const OSCILLATOR_UNISON_DETUNE: ControlIndex = ControlIndex::new(3);
-/// A SID oscillator's pulse width as a part of its register, quantum-rate.
-pub const SID_OSCILLATOR_PULSE_WIDTH: ControlIndex = ControlIndex::new(2);
-/// A reverb's mix, quantum-rate.
-pub const REVERB_MIX: ControlIndex = ControlIndex::new(0);
-/// A send's level, quantum-rate, read per frame from its ramp (`SOUND-INV-034`).
+/// A send's level, quantum-rate (`SOUND-INV-034`).
 pub const SEND_LEVEL: ControlIndex = ControlIndex::new(0);
 /// A send's mute, sample-positioned: held from the frame it lands on.
 pub const SEND_MUTE: ControlIndex = ControlIndex::new(1);
@@ -3039,28 +2746,8 @@ pub const POST_FADER_SEND_FADER: ControlIndex = ControlIndex::new(0);
 pub const POST_FADER_SEND_PAN: ControlIndex = ControlIndex::new(1);
 /// A post-fader send's mute, the channel's, sample-positioned.
 pub const POST_FADER_SEND_MUTE: ControlIndex = ControlIndex::new(2);
-/// A post-fader send's level, quantum-rate; the third ramp, after the fader's and the pan's.
+/// A post-fader send's level, quantum-rate; its third buffer, after the fader's and the pan's.
 pub const POST_FADER_SEND_LEVEL: ControlIndex = ControlIndex::new(3);
-/// A distortion's drive (`SOUND-INV-033`).
-pub const DISTORTION_DRIVE: ControlIndex = ControlIndex::new(0);
-/// A distortion's tone.
-pub const DISTORTION_TONE: ControlIndex = ControlIndex::new(1);
-/// A distortion's mix.
-pub const DISTORTION_MIX: ControlIndex = ControlIndex::new(2);
-/// A delay's left time (`SOUND-INV-033`).
-pub const DELAY_TIME_LEFT: ControlIndex = ControlIndex::new(0);
-/// A delay's right time.
-pub const DELAY_TIME_RIGHT: ControlIndex = ControlIndex::new(1);
-/// A delay's feedback.
-pub const DELAY_FEEDBACK: ControlIndex = ControlIndex::new(2);
-/// A delay's mix.
-pub const DELAY_MIX: ControlIndex = ControlIndex::new(3);
-/// A delay's feedback high cut.
-pub const DELAY_TONE: ControlIndex = ControlIndex::new(4);
-/// A spectral blur's freeze toggle (`>= 0.5` locks spectrum under `ThresholdedBoolean`).
-pub const SPECTRAL_BLUR_FREEZE: ControlIndex = ControlIndex::new(0);
-/// A granular effect's freeze toggle (`>= 0.5` locks capture ring under `ThresholdedBoolean`).
-pub const GRANULAR_FX_FREEZE: ControlIndex = ControlIndex::new(0);
 
 /// What one of a kernel's inputs turned out to be.
 ///
@@ -3120,13 +2807,8 @@ pub struct NodeIo<'a> {
     /// event-boundary quantum split the rule reserves for Phase 3: the schedule is still
     /// walked exactly once, and only the node the edge names sees it.
     pub controls: &'a [TimedControl],
-    /// This node's quantum-rate controls, one value per frame each, in the declaration's
-    /// control order — `SOUND-INV-024`'s segment, already advanced by the slot.
-    ///
-    /// A kernel reads one value per sample from here and never advances anything: the
-    /// renderer advanced every slot before the schedule walk, so what a frame reads is the
-    /// segment's value at that frame, and its last frame reads exactly the target.
-    pub ramps: &'a [f32],
+    /// The value of each quantum-rate slot of this node, in the declaration's control order.
+    pub slots: &'a [f32],
     /// The signal this node keeps between quanta, at its output width — the history its
     /// kind declared (`SOUND-INV-033`), allocated once per scheduled step by the renderer
     /// and handed back to the same step every quantum. Empty for every kind that declares
@@ -3225,7 +2907,7 @@ pub fn bind<'a>(
     step: &NodeStep,
     timeline: crate::time::QuantumTimeline<'a>,
     controls: &'a [TimedControl],
-    ramps: &'a [f32],
+    slots: &'a [f32],
     resources: NodeResources<'a>,
 ) -> Option<NodeIo<'a>> {
     let mut out: Option<&'a mut [f32]> = None;
@@ -3306,7 +2988,7 @@ pub fn bind<'a>(
         inputs,
         timeline,
         controls,
-        ramps,
+        slots,
         history: resources.history,
         samples: resources.samples,
         scripts: resources.scripts,
@@ -3412,11 +3094,9 @@ pub fn sine(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>)
     let NodeState::Sine { phase, frequency } = state else {
         return;
     };
-    // The amplitude is quantum-rate: a parameter event inside a quantum takes effect at
-    // the next boundary — ADR-0001's causality made concrete — and from there
-    // the slot's segment (`SOUND-INV-024`) supplies one value per frame, read below. The
-    // frequency is sample-positioned, and the loop says why.
-    let peak = io.timeline.rate.ramp(io.ramps, 0);
+    // The amplitude is quantum-rate: a parameter event inside a quantum takes effect at the
+    // next boundary (ADR-0001). The frequency is sample-positioned, and the loop says why.
+    let amplitude = f64::from(slot(io, 0, 0.0));
     let mut increment = f64::from(frequency.as_f32()) * seconds_per_frame;
     let mut running = *phase;
     let mut due = 0_usize;
@@ -3449,7 +3129,6 @@ pub fn sine(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>)
                 increment = f64::from(frequency.as_f32()) * seconds_per_frame;
             }
         }
-        let amplitude = f64::from(peak.get(frame).or(peak.last()).copied().unwrap_or(0.0));
         *sample = (amplitude * (std::f64::consts::TAU * running).sin()) as f32;
         running += increment;
         // Both directions. A negative frequency is legal and means the phase runs
@@ -3467,7 +3146,7 @@ pub fn sine(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>)
 ///
 /// Per frame, `depth × shape(phase + offset)`, the shape folded to `[0, 1]` under the
 /// unipolar polarity; then the phase advances by the frame's rate (or tempo-synced rate).
-/// Both rate and depth are quantum-rate slots read per frame from the ramps.
+/// The rate and the depth stand still for the quantum.
 ///
 /// Deterministic shapes trace `sin(2πp)`, triangle (`-1` to `1` and back), sawtooth
 /// (`2p − 1`), and square (`1` first half, `-1` second half). `SampleAndHold` holds one
@@ -3492,9 +3171,8 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
         sync_division,
         waveform,
         polarity,
-        phase_offset,
         seed,
-        ..
+        settings,
     } = prepared
     else {
         return;
@@ -3503,8 +3181,9 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
         return;
     };
     let assignments = io.assignments.for_scope(*assignment_scope);
-    let rate = io.timeline.rate.ramp(io.ramps, 0);
-    let depth = io.timeline.rate.ramp(io.ramps, 1);
+    let rate = f64::from(settings.rate.as_f32());
+    let depth = f64::from(settings.depth.as_f32());
+    let phase_offset = f64::from(settings.phase.as_f32());
     let retrigger_patched = !matches!(io.inputs[0], InputBuffer::Unpatched);
     let rate_cv_patched = !matches!(io.inputs[1], InputBuffer::Unpatched);
     let mut due = 0_usize;
@@ -3547,7 +3226,7 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
             || gate_rising
         {
             if memory.started {
-                let current_position = lfo_wrap_unit(memory.phase + *phase_offset);
+                let current_position = lfo_wrap_unit(memory.phase + phase_offset);
                 memory.retrigger_random(current_position);
             }
             memory.phase = 0.0;
@@ -3601,7 +3280,7 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
                         *sync_step,
                     )
                 };
-                let raw_cycle = raw_beats_phase + *phase_offset;
+                let raw_cycle = raw_beats_phase + phase_offset;
                 if raw_cycle.is_finite() {
                     let cycle_floor = raw_cycle.floor();
                     if let Some(prev) = memory.last_sync_cycle
@@ -3615,7 +3294,7 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
                     memory.phase = lfo_wrap_unit(raw_beats_phase + inst_step);
                     (lfo_wrap_unit(raw_cycle), None)
                 } else {
-                    (lfo_wrap_unit(memory.phase + *phase_offset), None)
+                    (lfo_wrap_unit(memory.phase + phase_offset), None)
                 }
             }
             (Some(sync_step), _) => {
@@ -3632,21 +3311,16 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
                 } else {
                     base_step
                 };
-                (lfo_wrap_unit(memory.phase + *phase_offset), Some(step))
+                (lfo_wrap_unit(memory.phase + phase_offset), Some(step))
             }
             (None, _) => {
-                let raw_hz = f64::from(rate.get(frame).or(rate.last()).copied().unwrap_or(0.0));
-                let hertz = if raw_hz.is_finite() {
-                    if rate_cv_patched {
-                        raw_hz * rate_scale
-                    } else {
-                        raw_hz
-                    }
+                let hertz = if rate_cv_patched {
+                    rate * rate_scale
                 } else {
-                    0.0
+                    rate
                 };
                 (
-                    lfo_wrap_unit(memory.phase + *phase_offset),
+                    lfo_wrap_unit(memory.phase + phase_offset),
                     Some(hertz * *seconds_per_frame),
                 )
             }
@@ -3689,16 +3363,14 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
             crate::ir::LfoPolarity::Bipolar => raw,
             crate::ir::LfoPolarity::Unipolar => (raw + 1.0) * 0.5,
         };
-        let raw_peak = f64::from(depth.get(frame).or(depth.last()).copied().unwrap_or(0.0));
-        let peak = if raw_peak.is_finite() { raw_peak } else { 0.0 };
-        let value = peak * shaped;
+        let value = depth * shaped;
         *sample = if value.is_finite() { value as f32 } else { 0.0 };
 
         if let Some(step) = advance_step
             && step.is_finite()
             && step != 0.0
         {
-            let old_pos = memory.phase + *phase_offset;
+            let old_pos = memory.phase + phase_offset;
             let next_pos = old_pos + step;
             if next_pos.is_finite() {
                 let next_floor = next_pos.floor();
@@ -3787,10 +3459,10 @@ pub fn saw(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
     let NodeState::Saw { phase, frequency } = state else {
         return;
     };
-    // The amplitude is read per frame from the slot's segment, exactly as the sine's is;
+    // The amplitude is read from its slot, exactly as the sine's is;
     // the frequency is a pitch destination and is applied at the sample it names, for the
     // reason the sine gives.
-    let peak = io.timeline.rate.ramp(io.ramps, 0);
+    let amplitude = f64::from(slot(io, 0, 0.0));
     let mut increment = f64::from(frequency.as_f32()) * seconds_per_frame;
     // The residual is a function of the step's magnitude. A negative frequency runs the phase
     // backwards, and the discontinuity is the same size either way.
@@ -3840,7 +3512,6 @@ pub fn saw(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
         }
         *sample = if representable {
             let naive = 2.0 * running - 1.0;
-            let amplitude = f64::from(peak.get(frame).or(peak.last()).copied().unwrap_or(0.0));
             (amplitude * (naive - poly_blep(running, step))) as f32
         } else {
             0.0
@@ -3891,7 +3562,7 @@ pub fn gain(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>
 /// modulated duration saturates to zero frames. The product is the same `f64` arithmetic,
 /// so an unmodulated duration converts to exactly the frames preparation would have
 /// counted, and at `time_scale == 1.0` matches ADR-0042 bit-for-bit.
-fn frames_of_scaled(seconds: f32, time_scale: f32, rate: f64) -> SegmentFrames {
+pub(crate) fn frames_of_scaled(seconds: f32, time_scale: f32, rate: f64) -> SegmentFrames {
     let frames = (f64::from(seconds) * f64::from(time_scale) * rate).round();
     if frames.is_finite() && frames >= 0.0 && frames <= f64::from(u32::MAX) {
         // Proven to fit: finite, non-negative and at most `u32::MAX` by the test above.
@@ -3903,10 +3574,10 @@ fn frames_of_scaled(seconds: f32, time_scale: f32, rate: f64) -> SegmentFrames {
     }
 }
 
-/// The value a quantum-rate control holds at `frame`, or the authored base where the node
-/// was handed no buffer for it — a harness's shape, never the renderer's.
-fn control_at(ramp: &[f32], frame: usize, authored: f32) -> f32 {
-    ramp.get(frame).or(ramp.last()).copied().unwrap_or(authored)
+/// The value of the node's quantum-rate control at `index`, or `authored` where the node was
+/// handed none, as in a test.
+fn slot(io: &NodeIo<'_>, index: usize, authored: f32) -> f32 {
+    io.slots.get(index).copied().unwrap_or(authored)
 }
 
 /// The three integrator coefficients of a two-pole low-pass in the topology-preserving
@@ -3981,46 +3652,20 @@ const fn ramp(from: f32, to: f32, frames: SegmentFrames) -> (f32, SegmentFrames)
 /// written and after frame `k - 1` was, which is what makes the note start on the sample
 /// it named rather than on the quantum boundary that follows it.
 pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (PreparedNode::Envelope {
-        attack,
-        decay,
-        release,
-        sustain,
-        shaping,
-        rate,
-        ..
-    }
-    | PreparedNode::AuxEnvelope {
-        attack,
-        decay,
-        release,
-        sustain,
-        shaping,
-        rate,
-        ..
-    }) = prepared
+    let (PreparedNode::Envelope { settings, rate } | PreparedNode::AuxEnvelope { settings, rate }) =
+        prepared
     else {
         return;
     };
-    // ADR-0059: the velocity sensitivity, quantum-rate, one value per frame from its slot.
-    let sensitivity = io.timeline.rate.ramp(io.ramps, 0);
-    // `P07-S002`: the times and the sustain level, quantum-rate slots read per frame in the
-    // declaration's order. A time is converted where its segment starts; the sustain is
-    // read where it is held.
-    let (attacks, decays, sustains, releases) = (
-        io.timeline.rate.ramp(io.ramps, 1),
-        io.timeline.rate.ramp(io.ramps, 2),
-        io.timeline.rate.ramp(io.ramps, 3),
-        io.timeline.rate.ramp(io.ramps, 4),
+    let scale = settings.time_scale.as_f32();
+    let frames = |time: Seconds| frames_of_scaled(time.as_f32(), scale, *rate);
+    let (attack_frames, decay_frames, release_frames) = (
+        frames(settings.attack),
+        frames(settings.decay),
+        frames(settings.release),
     );
-    let (attack, decay, release, shaping, rate) = (
-        attack.as_f32(),
-        decay.as_f32(),
-        release.as_f32(),
-        *shaping,
-        *rate,
-    );
-    let time_scale = shaping.time_scale.as_f32();
+    let sustain = settings.sustain.as_f32();
+    let sensitivity = settings.velocity_sensitivity.as_f32();
     let NodeState::Envelope {
         segment,
         level,
@@ -4054,16 +3699,11 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
         velocity: *velocity,
     };
 
-    let authored_sustain = sustain.as_f32();
-    let mut sustain = authored_sustain;
-    let mut decay_frames = SegmentFrames::NONE;
-    let mut decay_frames_valid = false;
     // The envelope's own port table admits one channel, so a frame is a sample and an
     // offset indexes `out` directly. Deriving the frame from the channel count anyway
     // would be arithmetic defending against a layout this kind cannot be given.
     let mut due = 0_usize;
     for (frame, sample) in io.out.iter_mut().enumerate() {
-        sustain = control_at(sustains, frame, authored_sustain);
         // Before `hand_over` and before the write, which is exactly where the boundary
         // path put a gate when it was an ordinary control: the edge is applied to the
         // level the frame was going to start from. `while` rather than `if` because two
@@ -4078,13 +3718,7 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
                 continue;
             };
             match control.control {
-                ENVELOPE_GATE => run.gate(
-                    control.value,
-                    sustain,
-                    frames_of_scaled(control_at(attacks, frame, attack), time_scale, rate),
-                    frames_of_scaled(control_at(releases, frame, release), time_scale, rate),
-                    shaping,
-                ),
+                ENVELOPE_GATE => run.gate(control.value, settings, attack_frames, release_frames),
                 // `SOUND-INV-021`'s velocity destination. A level rather than an edge, so
                 // it is stored and not consumed: it stands until the next note-on writes
                 // it. Written **before** the gate of the note it arrives with, which is
@@ -4118,11 +3752,7 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
                 _ => {}
             }
         }
-        if run.stage == Segment::Attack && run.remaining == SegmentFrames::NONE {
-            decay_frames = frames_of_scaled(control_at(decays, frame, decay), time_scale, rate);
-            decay_frames_valid = true;
-        }
-        run.hand_over(sustain, decay_frames, shaping);
+        run.hand_over(settings, decay_frames);
         let level = match run.stage {
             Segment::Idle => 0.0,
             Segment::Sustain => sustain,
@@ -4132,7 +3762,7 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
                 // follows, which is what makes a chain of segments continuous and each
                 // of them exactly as long as it was authored. Under ADR-0105, `curve == 0.0`
                 // takes the exact linear fast path `target + remaining * step`.
-                let value = run.boundary_level(sustain, shaping);
+                let value = run.boundary_level(sustain);
                 run.remaining = run.remaining.spent();
                 value
             }
@@ -4143,28 +3773,16 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
         // multiplies the completed envelope rather than aiming a segment at the velocity.
         run.level = level;
         // ADR-0059, V1's own arithmetic: `1 − s × (1 − v)`.
-        let s = sensitivity
-            .get(frame)
-            .or(sensitivity.last())
-            .copied()
-            .unwrap_or(1.0);
-        *sample = level * (1.0 - s * (1.0 - run.velocity.as_f32()));
+        *sample = level * (1.0 - sensitivity * (1.0 - run.velocity.as_f32()));
     }
     // Settled before it is stored, so a quantum that ends exactly on a segment boundary
     // leaves the state on the segment that follows rather than on the exhausted one.
-    if run.stage == Segment::Attack
-        && run.remaining == SegmentFrames::NONE
-        && (!decay_frames_valid || !decays.is_empty())
-    {
-        let last_frame = io.out.len().saturating_sub(1);
-        decay_frames = frames_of_scaled(control_at(decays, last_frame, decay), time_scale, rate);
-    }
-    run.hand_over(sustain, decay_frames, shaping);
+    run.hand_over(settings, decay_frames);
     // And the level stored is the one the **next** sample will have, not the last one
     // written: the counter has already moved past it. A gate edge arriving at a quantum
     // boundary starts its ramp from this value, and starting from the previous sample
     // instead would put a step in the signal that nothing in the plan asked for.
-    run.level = run.boundary_level(sustain, shaping);
+    run.level = run.boundary_level(sustain);
 
     (
         *segment, *level, *start, *target, *step, *remaining, *total, *curve, *held, *velocity,
@@ -4198,11 +3816,11 @@ struct Run {
 
 impl Run {
     /// Curvature parameter for the active segment (ADR-0105).
-    const fn curve_for(stage: Segment, shaping: crate::voice::EnvelopeShaping) -> f32 {
+    const fn curve_for(stage: Segment, settings: &crate::voice::EnvelopeSettings) -> f32 {
         match stage {
-            Segment::Attack => shaping.attack_curve.as_f32(),
-            Segment::Decay => shaping.decay_curve.as_f32(),
-            Segment::Release => shaping.release_curve.as_f32(),
+            Segment::Attack => settings.attack_curve.as_f32(),
+            Segment::Decay => settings.decay_curve.as_f32(),
+            Segment::Release => settings.release_curve.as_f32(),
             Segment::Idle | Segment::Sustain => 0.0,
         }
     }
@@ -4216,10 +3834,9 @@ impl Run {
     fn gate(
         &mut self,
         value: ParameterValue,
-        sustain: f32,
+        settings: &crate::voice::EnvelopeSettings,
         attack: SegmentFrames,
         release: SegmentFrames,
-        shaping: crate::voice::EnvelopeShaping,
     ) {
         let raised = value.as_f32() > 0.0;
         if raised == self.held {
@@ -4235,7 +3852,7 @@ impl Run {
         // repeat one sample and ramp from the wrong amplitude. At a quantum boundary the
         // two agree, because the epilogue stores exactly this value — which is why the
         // committed layout baselines, whose every edge is on a boundary, cannot see it.
-        self.level = self.boundary_level(sustain, shaping);
+        self.level = self.boundary_level(settings.sustain.as_f32());
         let (destination, frames) = if raised {
             (1.0, attack)
         } else {
@@ -4250,23 +3867,25 @@ impl Run {
         self.target = destination;
         (self.step, self.remaining) = ramp(self.level, destination, frames);
         self.total = self.remaining;
-        self.curve = Self::curve_for(self.stage, shaping);
+        self.curve = Self::curve_for(self.stage, settings);
     }
 
     /// The level the next sample of this segment will have, using the curve latched
     /// when the current segment started.
-    fn boundary_level(&self, sustain: f32, shaping: crate::voice::EnvelopeShaping) -> f32 {
+    fn boundary_level(&self, sustain: f32) -> f32 {
         match self.stage {
             Segment::Idle => 0.0,
             Segment::Sustain => sustain,
-            Segment::Attack | Segment::Decay | Segment::Release => shaping.segment_level(
-                self.start,
-                self.target,
-                self.step,
-                self.remaining,
-                self.total,
-                self.curve,
-            ),
+            Segment::Attack | Segment::Decay | Segment::Release => {
+                crate::voice::EnvelopeShaping::segment_level(
+                    self.start,
+                    self.target,
+                    self.step,
+                    self.remaining,
+                    self.total,
+                    self.curve,
+                )
+            }
         }
     }
 
@@ -4276,10 +3895,10 @@ impl Run {
     /// keeps this a loop the audio thread can afford.
     fn hand_over(
         &mut self,
-        sustain: f32,
+        settings: &crate::voice::EnvelopeSettings,
         decay_frames: SegmentFrames,
-        shaping: crate::voice::EnvelopeShaping,
     ) {
+        let sustain = settings.sustain.as_f32();
         for _ in 0..2 {
             if !self.remaining.is_finished() {
                 break;
@@ -4292,7 +3911,7 @@ impl Run {
                     self.target = sustain;
                     (self.step, self.remaining) = ramp(1.0, sustain, decay_frames);
                     self.total = self.remaining;
-                    self.curve = shaping.decay_curve.as_f32();
+                    self.curve = settings.decay_curve.as_f32();
                 }
                 // Neither of these sets the level: the segment they hand over to writes
                 // it unconditionally, and assigning it here as well would be two
@@ -4317,7 +3936,7 @@ pub fn filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
         cutoff: authored_cutoff,
         resonance: authored_resonance,
         rate,
-        ..
+        integrator: authored_integrator,
     } = prepared
     else {
         return;
@@ -4332,26 +3951,30 @@ pub fn filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
     else {
         return;
     };
-    // `P07-S002`: the corner and the quality are quantum-rate slots read per frame. The
-    // coefficients are re-derived only where the pair moves, so an unmodulated filter reads
-    // the prepared ones throughout; a pair with no usable filter — a corner at or above
-    // Nyquist, a quality not above zero, coefficients preparation would refuse — holds the
-    // coefficients in force rather than rendering a filter nobody asked for.
-    let (cutoffs, resonances) = (
-        io.timeline.rate.ramp(io.ramps, 0),
-        io.timeline.rate.ramp(io.ramps, 1),
+    // `P07-S002`: the corner and the quality are quantum-rate slots. The
+    // coefficients start as the prepared ones and are derived only where the pair moves; a
+    // pair with no usable filter — a corner at or above Nyquist, a quality not above zero,
+    // coefficients preparation would refuse — holds the coefficients in force rather than
+    // rendering a filter nobody asked for.
+    let wanted_cutoff = slot(io, 0, authored_cutoff.as_f32());
+    let wanted_resonance = slot(io, 1, authored_resonance.as_f32());
+    let authored = (
+        authored_cutoff.as_f32(),
+        authored_resonance.as_f32(),
+        *authored_integrator,
     );
-    let (mut last_cutoff, mut last_resonance) = (*cutoff, *resonance);
-    let mut coefficients = *integrator;
+    let (mut last_cutoff, mut last_resonance, mut coefficients) = if *cutoff == NOT_READ {
+        authored
+    } else {
+        (*cutoff, *resonance, *integrator)
+    };
     let source = io.inputs[0];
     let (mut first, mut second) = (*band, *low);
     let mut due = 0_usize;
     for (index, sample) in io.out.iter_mut().enumerate() {
         // The filter declares no sample-positioned control of its own; the one control it
         // takes is the loop's reset (ADR-0058), which clears both integrators at the frame
-        // and returns the pair and coefficients to the prepared ones as the reference the
-        // slot's values are then compared against — a modulated pair re-derives at the same
-        // frame, an unmodulated one reads the prepared coefficients on.
+        // and starts the pair and coefficients again as at the first frame.
         while let Some(control) = io.controls.get(due) {
             if control.frame() != index {
                 break;
@@ -4360,21 +3983,11 @@ pub fn filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
             let Some(control) = control.scalar() else {
                 continue;
             };
-            if matches!(control.control, ControlIndex::RESET)
-                && let NodeState::Filter {
-                    cutoff: prepared_cutoff,
-                    resonance: prepared_resonance,
-                    integrator: prepared_integrator,
-                    ..
-                } = NodeState::initial(prepared)
-            {
+            if matches!(control.control, ControlIndex::RESET) {
                 (first, second) = (0.0, 0.0);
-                (last_cutoff, last_resonance) = (prepared_cutoff, prepared_resonance);
-                coefficients = prepared_integrator;
+                (last_cutoff, last_resonance, coefficients) = authored;
             }
         }
-        let wanted_cutoff = control_at(cutoffs, index, authored_cutoff.as_f32());
-        let wanted_resonance = control_at(resonances, index, authored_resonance.as_f32());
         if wanted_cutoff != last_cutoff || wanted_resonance != last_resonance {
             (last_cutoff, last_resonance) = (wanted_cutoff, wanted_resonance);
             if let Some(next) =
@@ -4531,57 +4144,51 @@ pub fn stereo_to_mono(_prepared: &PreparedNode, _state: &mut NodeState, io: &mut
 /// `(pan + 1) × π/4`, the left gain its cosine and the right its sine, so centre is
 /// `cos(π/4)` per side and never unity. The per-side gain is formed as V1's channel stage
 /// forms it — the pan coefficient times the fader, then the sample times that — so a test
-/// oracle built from V1's own function matches bit for bit. The fader and the pan are read
-/// per frame from their ramps; the mute is applied at the frame its control lands on, as
+/// oracle built from V1's own function matches bit for bit. The mute is applied at the frame its control lands on, as
 /// every sample-positioned control is. Channel `0` takes the left gain and every further
 /// channel the right, which is correct for the one layout the port table admits.
 pub fn channel(_prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let NodeState::Channel { muted } = state else {
         return;
     };
-    let fader = io.timeline.rate.ramp(io.ramps, 0);
-    let pan = io.timeline.rate.ramp(io.ramps, 1);
+    let fader = slot(io, 0, 1.0);
+    let angle = (slot(io, 1, 0.0) + 1.0) * core::f32::consts::FRAC_PI_4;
+    let sides = (angle.cos() * fader, angle.sin() * fader);
+    scale_sides(io, sides, muted, CHANNEL_MUTE);
+}
+
+/// Scale each side by its gain, and write silence from the frame that mutes to the frame that
+/// lets go.
+fn scale_sides(
+    io: &mut NodeIo<'_>,
+    (left, right): (f32, f32),
+    muted: &mut bool,
+    mute: ControlIndex,
+) {
     let channels = io.channels.channels().max(1);
-    let frames = io.out.len() / channels;
     let source = io.inputs[0];
-    let mut held = *muted;
     let mut due = 0_usize;
-    for frame in 0..frames {
+    for frame in 0..io.out.len() / channels {
         while let Some(control) = io.controls.get(due) {
             if control.frame() != frame {
                 break;
             }
             due += 1;
-            let Some(control) = control.scalar() else {
-                continue;
-            };
-            if matches!(control.control, CHANNEL_MUTE) {
-                held = control.value.as_f32() > 0.0;
+            if let Some(control) = control.scalar()
+                && control.control == mute
+            {
+                *muted = control.value.as_f32() > 0.0;
             }
         }
-        let level = if held {
-            0.0
-        } else {
-            fader.get(frame).or(fader.last()).copied().unwrap_or(1.0)
-        };
-        let position = pan.get(frame).or(pan.last()).copied().unwrap_or(0.0);
-        let angle = (position + 1.0) * core::f32::consts::FRAC_PI_4;
-        let left = angle.cos() * level;
-        let right = angle.sin() * level;
         for channel in 0..channels {
             let index = frame * channels + channel;
-            let input = match source {
-                InputBuffer::Patched(source) => source.get(index).copied().unwrap_or(0.0),
-                InputBuffer::InPlace => io.out.get(index).copied().unwrap_or(0.0),
-                InputBuffer::Unpatched => 0.0,
-            };
+            let input = stage_input(source, io.out, index);
             let gain = if channel == 0 { left } else { right };
             if let Some(sample) = io.out.get_mut(index) {
-                *sample = input * gain;
+                *sample = if *muted { 0.0 } else { input * gain };
             }
         }
     }
-    *muted = held;
 }
 
 /// An explicit sum's step (`SOUND-INV-031`): the region the compiler summed its cables
@@ -4606,130 +4213,32 @@ pub fn mix(_prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>
 /// `sqrt(1 − pan) × level` and the right `sqrt(1 + pan) × level`, so centre is unity and not
 /// the constant-power `cos(π/4)` the mix channel forms — the two stages are two laws in V1
 /// and two kinds here (`SOUND-INV-013`). The level and the pan are read per frame from their
-/// ramps; the mute is applied at the frame its control lands on, and a muted frame is
+/// slots; the mute is applied at the frame its control lands on, and a muted frame is
 /// written as zero, as V1 fills a muted voice. Channel `0` takes the left gain and every
 /// further channel the right, which is correct for the one layout the port table admits.
 pub fn balance(_prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let NodeState::Balance { muted } = state else {
         return;
     };
-    let level = io.timeline.rate.ramp(io.ramps, 0);
-    let pan = io.timeline.rate.ramp(io.ramps, 1);
-    let channels = io.channels.channels().max(1);
-    let frames = io.out.len() / channels;
-    let source = io.inputs[0];
-    let mut held = *muted;
-    if io.controls.is_empty() {
-        if held {
-            io.out.fill(0.0);
-            return;
-        }
-        if ramp_is_constant(level) && ramp_is_constant(pan) {
-            let volume = level.first().copied().unwrap_or(1.0);
-            let position = pan.first().copied().unwrap_or(0.0);
-            let left = (1.0 - position).sqrt() * volume;
-            let right = (1.0 + position).sqrt() * volume;
-            match source {
-                InputBuffer::Patched(src) => {
-                    for frame in 0..frames {
-                        for channel in 0..channels {
-                            let index = frame * channels + channel;
-                            let input = src.get(index).copied().unwrap_or(0.0);
-                            let gain = if channel == 0 { left } else { right };
-                            if let Some(sample) = io.out.get_mut(index) {
-                                *sample = input * gain;
-                            }
-                        }
-                    }
-                }
-                InputBuffer::InPlace => {
-                    for frame in 0..frames {
-                        for channel in 0..channels {
-                            let index = frame * channels + channel;
-                            let gain = if channel == 0 { left } else { right };
-                            if let Some(sample) = io.out.get_mut(index) {
-                                *sample *= gain;
-                            }
-                        }
-                    }
-                }
-                InputBuffer::Unpatched => {
-                    io.out.fill(0.0);
-                }
-            }
-            return;
-        }
-    }
-    let mut due = 0_usize;
-    for frame in 0..frames {
-        while let Some(control) = io.controls.get(due) {
-            if control.frame() != frame {
-                break;
-            }
-            due += 1;
-            let Some(control) = control.scalar() else {
-                continue;
-            };
-            if matches!(control.control, BALANCE_MUTE) {
-                held = control.value.as_f32() > 0.0;
-            }
-        }
-        let volume = level.get(frame).or(level.last()).copied().unwrap_or(1.0);
-        let position = pan.get(frame).or(pan.last()).copied().unwrap_or(0.0);
-        let left = (1.0 - position).sqrt() * volume;
-        let right = (1.0 + position).sqrt() * volume;
-        for channel in 0..channels {
-            let index = frame * channels + channel;
-            let input = match source {
-                InputBuffer::Patched(source) => source.get(index).copied().unwrap_or(0.0),
-                InputBuffer::InPlace => io.out.get(index).copied().unwrap_or(0.0),
-                InputBuffer::Unpatched => 0.0,
-            };
-            let gain = if channel == 0 { left } else { right };
-            if let Some(sample) = io.out.get_mut(index) {
-                *sample = if held { 0.0 } else { input * gain };
-            }
-        }
-    }
-    *muted = held;
+    let (level, pan) = (slot(io, 0, 1.0), slot(io, 1, 0.0));
+    let sides = ((1.0 - pan).sqrt() * level, (1.0 + pan).sqrt() * level);
+    scale_sides(io, sides, muted, BALANCE_MUTE);
 }
 
-/// A trim (`SOUND-INV-032`): every sample times the level, read per frame from its ramp.
+/// A trim (`SOUND-INV-032`): every sample times the level, read per frame from its slot.
 ///
 /// V1's master stage multiplies each side by the one master volume it read for the
 /// callback; this is the same multiplication, at quantum grain.
 pub fn trim(_prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
-    scale_by_level(io);
+    scale(io, slot(io, 0, 1.0));
 }
 
 /// Linear-additive master gain clamped to `[0, 2]`, matching static Mod Grid folding.
 pub fn master_gain(_prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let level = io.timeline.rate.ramp(io.ramps, 0);
-    let channels = io.channels.channels().max(1);
-    let frames = io.out.len() / channels;
-    let source = io.inputs[0];
-    for frame in 0..frames {
-        let gain = level
-            .get(frame)
-            .or(level.last())
-            .copied()
-            .unwrap_or(1.0)
-            .clamp(0.0, 2.0);
-        for channel in 0..channels {
-            let index = frame * channels + channel;
-            let input = match source {
-                InputBuffer::Patched(source) => source.get(index).copied().unwrap_or(0.0),
-                InputBuffer::InPlace => io.out.get(index).copied().unwrap_or(0.0),
-                InputBuffer::Unpatched => 0.0,
-            };
-            if let Some(sample) = io.out.get_mut(index) {
-                *sample = input * gain;
-            }
-        }
-    }
+    scale(io, slot(io, 0, 1.0).clamp(0.0, 2.0));
 }
 
-/// A send (`SOUND-INV-034`): every sample times the level, read per frame from its ramp, and
+/// A send (`SOUND-INV-034`): every sample times the level, read per frame from its slot, and
 /// zero while the mute is held.
 ///
 /// V1's `apply_send_tap` multiplies the tapped signal by the send level it read for the
@@ -4740,43 +4249,8 @@ pub fn send(_prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
     let NodeState::Send { muted } = state else {
         return;
     };
-    let level = io.timeline.rate.ramp(io.ramps, 0);
-    let channels = io.channels.channels().max(1);
-    let frames = io.out.len() / channels;
-    let source = io.inputs[0];
-    let mut held = *muted;
-    let mut due = 0_usize;
-    for frame in 0..frames {
-        while let Some(control) = io.controls.get(due) {
-            if control.frame() != frame {
-                break;
-            }
-            due += 1;
-            let Some(control) = control.scalar() else {
-                continue;
-            };
-            if matches!(control.control, SEND_MUTE) {
-                held = control.value.as_f32() > 0.0;
-            }
-        }
-        let gain = if held {
-            0.0
-        } else {
-            level.get(frame).or(level.last()).copied().unwrap_or(1.0)
-        };
-        for channel in 0..channels {
-            let index = frame * channels + channel;
-            let input = match source {
-                InputBuffer::Patched(source) => source.get(index).copied().unwrap_or(0.0),
-                InputBuffer::InPlace => io.out.get(index).copied().unwrap_or(0.0),
-                InputBuffer::Unpatched => 0.0,
-            };
-            if let Some(sample) = io.out.get_mut(index) {
-                *sample = input * gain;
-            }
-        }
-    }
-    *muted = held;
+    let level = slot(io, 0, 1.0);
+    scale_sides(io, (level, level), muted, SEND_MUTE);
 }
 
 /// V1's post-fader channel send (`SOUND-INV-034`): every frame scaled per side by the
@@ -4787,107 +4261,33 @@ pub fn send(_prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
 /// coefficient times the fader is the side's gain, that gain times the level is what the
 /// sample is multiplied by. The three products round in that order, which is why this is a
 /// kind of its own rather than a channel feeding a send. The fader, the pan and the level
-/// are read per frame from their ramps, the level from the third; the mute is applied at
+/// are read per frame from their slots, the level from the third; the mute is applied at
 /// the frame its control lands on. Channel `0` takes the left gain and every further
 /// channel the right, which is correct for the one layout the port table admits.
 pub fn post_fader_send(_prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let NodeState::PostFaderSend { muted } = state else {
         return;
     };
-    let fader = io.timeline.rate.ramp(io.ramps, 0);
-    let pan = io.timeline.rate.ramp(io.ramps, 1);
-    let level = io.timeline.rate.ramp(io.ramps, 2);
-    let channels = io.channels.channels().max(1);
-    let frames = io.out.len() / channels;
-    let source = io.inputs[0];
-    let mut held = *muted;
-    let mut due = 0_usize;
-    for frame in 0..frames {
-        while let Some(control) = io.controls.get(due) {
-            if control.frame() != frame {
-                break;
-            }
-            due += 1;
-            let Some(control) = control.scalar() else {
-                continue;
-            };
-            if matches!(control.control, POST_FADER_SEND_MUTE) {
-                held = control.value.as_f32() > 0.0;
-            }
-        }
-        let volume = fader.get(frame).or(fader.last()).copied().unwrap_or(1.0);
-        let position = pan.get(frame).or(pan.last()).copied().unwrap_or(0.0);
-        let amount = level.get(frame).or(level.last()).copied().unwrap_or(1.0);
-        let angle = (position + 1.0) * core::f32::consts::FRAC_PI_4;
-        let left_gain = angle.cos() * volume;
-        let right_gain = angle.sin() * volume;
-        let (left, right) = if held {
-            (0.0, 0.0)
-        } else {
-            (left_gain * amount, right_gain * amount)
-        };
-        for channel in 0..channels {
-            let index = frame * channels + channel;
-            let input = match source {
-                InputBuffer::Patched(source) => source.get(index).copied().unwrap_or(0.0),
-                InputBuffer::InPlace => io.out.get(index).copied().unwrap_or(0.0),
-                InputBuffer::Unpatched => 0.0,
-            };
-            let gain = if channel == 0 { left } else { right };
-            if let Some(sample) = io.out.get_mut(index) {
-                *sample = input * gain;
-            }
-        }
-    }
-    *muted = held;
+    let (fader, level) = (slot(io, 0, 1.0), slot(io, 2, 1.0));
+    let angle = (slot(io, 1, 0.0) + 1.0) * core::f32::consts::FRAC_PI_4;
+    let sides = (angle.cos() * fader * level, angle.sin() * fader * level);
+    scale_sides(io, sides, muted, POST_FADER_SEND_MUTE);
 }
 
-/// Every sample times the node's one quantum-rate level, read per frame from its ramp.
-fn scale_by_level(io: &mut NodeIo<'_>) {
-    let level = io.timeline.rate.ramp(io.ramps, 0);
-    let channels = io.channels.channels().max(1);
-    let frames = io.out.len() / channels;
-    let source = io.inputs[0];
-    if ramp_is_constant(level) {
-        let gain = level.first().copied().unwrap_or(1.0);
-        match source {
-            InputBuffer::Patched(src) => {
-                if gain == 1.0 && src.len() == io.out.len() {
-                    io.out.copy_from_slice(src);
-                    return;
-                }
-                for (index, sample) in io.out.iter_mut().enumerate() {
-                    let input = src.get(index).copied().unwrap_or(0.0);
-                    *sample = input * gain;
-                }
-            }
-            InputBuffer::InPlace => {
-                if gain == 1.0 {
-                    return;
-                }
-                for sample in io.out.iter_mut() {
-                    *sample *= gain;
-                }
-            }
-            InputBuffer::Unpatched => {
-                io.out.fill(0.0);
+/// Every sample times `gain`.
+fn scale(io: &mut NodeIo<'_>, gain: f32) {
+    match io.inputs[0] {
+        InputBuffer::Patched(source) => {
+            for (index, sample) in io.out.iter_mut().enumerate() {
+                *sample = source.get(index).copied().unwrap_or(0.0) * gain;
             }
         }
-        return;
-    }
-    for frame in 0..frames {
-        let gain = level.get(frame).or(level.last()).copied().unwrap_or(1.0);
-        for channel in 0..channels {
-            let index = frame * channels + channel;
-            let input = match source {
-                InputBuffer::Patched(source) => source.get(index).copied().unwrap_or(0.0),
-                InputBuffer::InPlace => io.out.get(index).copied().unwrap_or(0.0),
-                InputBuffer::Unpatched => 0.0,
-            };
-            if let Some(sample) = io.out.get_mut(index) {
-                *sample = input * gain;
+        InputBuffer::InPlace => {
+            for sample in io.out.iter_mut() {
+                *sample *= gain;
             }
         }
+        InputBuffer::Unpatched => io.out.fill(0.0),
     }
 }
 
@@ -4998,82 +4398,6 @@ fn stage_input(source: InputBuffer<'_>, out: &[f32], index: usize) -> f32 {
     finite_or_zero(sample)
 }
 
-/// V1's distortion insert in its soft-clip mode as a node (`SOUND-INV-033`), term for term:
-/// per sample, the input times `1 + drive² × 50`, through V1's rational `tanh`, through the
-/// side's one-pole tone filter as V1 writes it — `y × (1 − coef) + state × coef` — and
-/// blended with the dry sample as `dry × (1 − mix) + wet × mix`. The coefficient is
-/// re-derived only where the tone moves; a sample-positioned reset clears the filters.
-pub fn distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let PreparedNode::Distortion {
-        drive: authored_drive,
-        tone: authored_tone,
-        mix: authored_mix,
-        rate,
-    } = prepared
-    else {
-        return;
-    };
-    let NodeState::Distortion {
-        filters,
-        tone,
-        coef,
-    } = state
-    else {
-        return;
-    };
-    let (drives, tones, mixes) = (
-        io.timeline.rate.ramp(io.ramps, 0),
-        io.timeline.rate.ramp(io.ramps, 1),
-        io.timeline.rate.ramp(io.ramps, 2),
-    );
-    let channels = io.channels.channels().max(1);
-    let frames = io.out.len() / channels;
-    let source = io.inputs[0];
-    let mut states = *filters;
-    let (mut last_tone, mut coefficient) = (*tone, *coef);
-    let mut due = 0_usize;
-    for frame in 0..frames {
-        while let Some(control) = io.controls.get(due) {
-            if control.frame() != frame {
-                break;
-            }
-            due += 1;
-            let Some(control) = control.scalar() else {
-                continue;
-            };
-            if matches!(control.control, ControlIndex::RESET) {
-                states = [0.0; 2];
-            }
-        }
-        let drive = control_at(drives, frame, authored_drive.as_f32());
-        let wanted_tone = control_at(tones, frame, authored_tone.as_f32());
-        let mix = control_at(mixes, frame, authored_mix.as_f32());
-        if wanted_tone != last_tone {
-            last_tone = wanted_tone;
-            coefficient = distortion_tone_coefficient(wanted_tone, *rate);
-        }
-        let gain = 1.0 + drive * drive * DRIVE_SCALE;
-        for channel in 0..channels {
-            let index = frame * channels + channel;
-            let dry = stage_input(source, io.out, index);
-            let shaped = rational_tanh(dry * gain);
-            let filtered = match states.get_mut(channel.min(1)) {
-                Some(filter) => {
-                    *filter = finite_or_zero(shaped * (1.0 - coefficient) + *filter * coefficient);
-                    *filter
-                }
-                None => shaped,
-            };
-            if let Some(sample) = io.out.get_mut(index) {
-                *sample = finite_or_zero(dry * (1.0 - mix) + filtered * mix);
-            }
-        }
-    }
-    *filters = states;
-    *tone = last_tone;
-    *coef = coefficient;
-}
-
 /// Visit stereo frames in stream order. Both dry samples are captured before either
 /// output is overwritten. Reset applies immediately before the addressed frame.
 fn stereo_insert_frames(
@@ -5156,7 +4480,7 @@ pub fn limiter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         return;
     };
     let ceiling = dsp_math::db_to_linear_f32(settings.ceiling.as_f32());
-    let release = transient_coefficient(settings.release.as_f32() * 0.001, rate.as_f32());
+    let release = envelope_decay(settings.release.as_f32() * 0.001, rate.as_f32());
     let len = *line;
     stereo_insert_frames(io, 1.0, |dry, reset, left, right| {
         if reset {
@@ -5247,35 +4571,31 @@ pub fn limiter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
     });
 }
 
-/// Interpolate relative to the written frame so the fractional weight stays
-/// identical when the ring cursor wraps or an input is shifted in time.
-fn relative_tap(line: &[f32], cursor: usize, delay: f32) -> f32 {
-    let len = line.len();
-    if len == 0 {
-        return 0.0;
-    }
-    let whole = (delay as usize) % len;
-    let newer = (cursor % len + len - whole) % len;
-    let older = (newer + len - 1) % len;
-    line[newer] + (line[older] - line[newer]) * delay.fract()
-}
-
 /// Stereo delay taps with evenly spaced modulation phases.
 pub fn chorus(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (PreparedNode::Chorus { settings, rate, .. }, NodeState::Chorus { cursor, phase }) =
-        (prepared, state)
+    let (
+        PreparedNode::Chorus { settings, rate, .. },
+        NodeState::Chorus {
+            cursor,
+            phase,
+            depth,
+        },
+    ) = (prepared, state)
     else {
         return;
     };
     let count = settings.voices.as_u8();
     let rate = rate.as_f32();
+    let mut depth = depth.to(settings.depth.as_f32(), io.out.len() / 2);
     stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, left, right| {
         if reset {
             left.fill(0.0);
             right.fill(0.0);
             *phase = 0.0;
             *cursor = 0;
+            depth.settle();
         }
+        let span = 0.007 * depth.next();
         if !left.is_empty() {
             *cursor %= left.len();
         }
@@ -5284,9 +4604,8 @@ pub fn chorus(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
             let angle = std::f32::consts::TAU * (*phase + f32::from(voice) / f32::from(count));
             let (s, c) = angle.sin_cos();
             let base = 0.011 + 0.002 * f32::from(voice);
-            let span = 0.007 * settings.depth.as_f32();
-            wet[0] += relative_tap(left, *cursor, rate * (base + span * s));
-            wet[1] += relative_tap(right, *cursor, rate * (base + span * c));
+            wet[0] += crate::dsp::relative_tap(left, *cursor, rate * (base + span * s));
+            wet[1] += crate::dsp::relative_tap(right, *cursor, rate * (base + span * c));
         }
         if let (Some(l), Some(r)) = (left.get_mut(*cursor), right.get_mut(*cursor)) {
             *l = dry[0];
@@ -5301,19 +4620,24 @@ pub fn chorus(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
 /// Pre-delay feeding two damped, diffusely coupled room reflections.
 pub fn reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let (
-        PreparedNode::Reverb { settings, rate, .. },
+        PreparedNode::Reverb {
+            settings,
+            rate,
+            ahead,
+            ..
+        },
         NodeState::Reverb {
             cursor,
             low,
             input_low,
+            delay,
+            pre,
         },
     ) = (prepared, state)
     else {
         return;
     };
     let rate = rate.as_f32();
-    let pre = (rate * settings.pre_delay.as_f32()).round() as usize;
-    let room = 0.013 + 0.056 * settings.room_size.as_f32();
     let damping_48 = 0.95 - 0.88 * settings.damping.as_f32();
     let damping = if (rate - 48_000.0).abs() < 1e-3 {
         damping_48
@@ -5323,127 +4647,50 @@ pub fn reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
     let decay = 0.17 + 0.80 * settings.decay.as_f32();
     let coupling = 0.06 + 0.44 * settings.diffusion.as_f32();
     let hp = 1.0 - (-std::f32::consts::TAU * settings.low_cut.as_f32() / rate).exp();
-    let mix = control_at(io.timeline.rate.ramp(io.ramps, 0), 0, settings.mix.as_f32());
-    if io.controls.is_empty() {
-        let source = io.inputs[0];
-        let width = settings.width.as_f32();
-        let Some((left_line, right_line)) = io.history.split_at_mut_checked(io.history.len() / 2)
-        else {
-            return;
-        };
-        let (Some((pl, l)), Some((pr, r))) = (
-            left_line.split_at_mut_checked(pre),
-            right_line.split_at_mut_checked(pre),
-        ) else {
-            for frame in 0..io.out.len() / 2 {
-                let i = frame * 2;
-                let dry0 = stage_input(source, io.out, i);
-                let dry1 = stage_input(source, io.out, i + 1);
-                io.out[i] = finite_or_zero(dry0 * (1.0 - mix));
-                io.out[i + 1] = finite_or_zero(dry1 * (1.0 - mix));
-            }
-            return;
-        };
-        if l.is_empty() || r.is_empty() {
-            for frame in 0..io.out.len() / 2 {
-                let i = frame * 2;
-                let dry0 = stage_input(source, io.out, i);
-                let dry1 = stage_input(source, io.out, i + 1);
-                io.out[i] = finite_or_zero(dry0 * (1.0 - mix));
-                io.out[i + 1] = finite_or_zero(dry1 * (1.0 - mix));
-            }
-            return;
-        }
-        let delay_l = rate * room;
-        let delay_r = rate * room * 1.173;
-        let whole_l = (delay_l as usize) % l.len();
-        let frac_l = delay_l.fract();
-        let whole_r = (delay_r as usize) % r.len();
-        let frac_r = delay_r.fract();
-        let l_len = l.len();
-        let r_len = r.len();
-        let mut cur = *cursor;
-        let mut lo = *low;
-        let mut in_lo = *input_low;
-        for frame in 0..io.out.len() / 2 {
-            let i = frame * 2;
-            let dry = [
-                stage_input(source, io.out, i),
-                stage_input(source, io.out, i + 1),
-            ];
-            let pos = cur % l_len;
-            let newer_l = (pos + l_len - whole_l) % l_len;
-            let older_l = (newer_l + l_len - 1) % l_len;
-            let wet_l = l[newer_l] + (l[older_l] - l[newer_l]) * frac_l;
-            let pos_r = pos % r_len;
-            let newer_r = (pos_r + r_len - whole_r) % r_len;
-            let older_r = (newer_r + r_len - 1) % r_len;
-            let wet_r = r[newer_r] + (r[older_r] - r[newer_r]) * frac_r;
-            let mut input = dry;
-            if pre > 0 {
-                let pi = cur % pre;
-                input = [pl[pi], pr[pi]];
-                pl[pi] = dry[0];
-                pr[pi] = dry[1];
-            }
-            in_lo[0] = flush(in_lo[0] + hp * (input[0] - in_lo[0]));
-            input[0] -= in_lo[0];
-            lo[0] = flush(lo[0] + damping * (wet_l - lo[0]));
-            in_lo[1] = flush(in_lo[1] + hp * (input[1] - in_lo[1]));
-            input[1] -= in_lo[1];
-            lo[1] = flush(lo[1] + damping * (wet_r - lo[1]));
-            l[pos] = flush(input[0] + decay * ((1.0 - coupling) * lo[0] + coupling * lo[1]));
-            r[pos] = flush(input[1] + decay * ((1.0 - coupling) * lo[1] - coupling * lo[0]));
-            cur = cur.wrapping_add(1);
-            let mid = (wet_l + wet_r) * 0.5;
-            let side = (wet_l - wet_r) * 0.5 * width;
-            io.out[i] = finite_or_zero(dry[0] * (1.0 - mix) + finite_or_zero(mid + side) * mix);
-            io.out[i + 1] = finite_or_zero(dry[1] * (1.0 - mix) + finite_or_zero(mid - side) * mix);
-        }
-        *cursor = cur;
-        *low = lo;
-        *input_low = in_lo;
-        return;
-    }
-    stereo_insert_frames(io, mix, |dry, reset, left, right| {
+    let width = settings.width.as_f32();
+    let frames = io.out.len() / 2;
+    let room = 0.013 + 0.056 * settings.room_size.as_f32();
+    let mut delay = delay.to(rate * room, frames);
+    let mut pre = pre.to((rate * settings.pre_delay.as_f32()).round(), frames);
+    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, left, right| {
         if reset {
             left.fill(0.0);
             right.fill(0.0);
             *cursor = 0;
             *low = [0.0; 2];
             *input_low = [0.0; 2];
+            delay.settle();
+            pre.settle();
         }
         let (Some((pl, l)), Some((pr, r))) = (
-            left.split_at_mut_checked(pre),
-            right.split_at_mut_checked(pre),
+            left.split_at_mut_checked(*ahead),
+            right.split_at_mut_checked(*ahead),
         ) else {
             return [0.0; 2];
         };
-        if l.is_empty() || r.is_empty() {
-            return [0.0; 2];
-        }
-        let pos = *cursor % l.len();
+        let (pos, ahead) = (*cursor % l.len().max(1), *cursor % pl.len().max(1));
+        let (delay, pre) = (delay.next(), pre.next());
         let wet = [
-            relative_tap(l, pos, rate * room),
-            relative_tap(r, pos, rate * room * 1.173),
+            crate::dsp::relative_tap(l, pos, delay),
+            crate::dsp::relative_tap(r, pos, delay * 1.173),
         ];
-        let mut input = dry;
-        if pre > 0 {
-            let i = *cursor % pre;
-            input = [pl[i], pr[i]];
-            pl[i] = dry[0];
-            pr[i] = dry[1];
-        }
-        for ch in 0..2 {
+        let mut input = [0.0; 2];
+        for (ch, line) in [pl, pr].iter_mut().enumerate() {
+            if let Some(newest) = line.get_mut(ahead) {
+                *newest = dry[ch];
+            }
+            input[ch] = crate::dsp::relative_tap(line, ahead, pre);
             input_low[ch] = flush(input_low[ch] + hp * (input[ch] - input_low[ch]));
             input[ch] -= input_low[ch];
             low[ch] = flush(low[ch] + damping * (wet[ch] - low[ch]));
         }
-        l[pos] = flush(input[0] + decay * ((1.0 - coupling) * low[0] + coupling * low[1]));
-        r[pos] = flush(input[1] + decay * ((1.0 - coupling) * low[1] - coupling * low[0]));
+        if let (Some(l), Some(r)) = (l.get_mut(pos), r.get_mut(pos)) {
+            *l = flush(input[0] + decay * ((1.0 - coupling) * low[0] + coupling * low[1]));
+            *r = flush(input[1] + decay * ((1.0 - coupling) * low[1] - coupling * low[0]));
+        }
         *cursor = cursor.wrapping_add(1);
         let mid = (wet[0] + wet[1]) * 0.5;
-        let side = (wet[0] - wet[1]) * 0.5 * settings.width.as_f32();
+        let side = (wet[0] - wet[1]) * 0.5 * width;
         [mid + side, mid - side]
     });
 }
@@ -5488,7 +4735,8 @@ fn first_order([b0, b1, a1]: [f64; 3], memory: &mut f64, x: f64) -> f64 {
     y
 }
 
-fn transient_coefficient(seconds: f32, sample_rate: f32) -> f32 {
+/// How much of a one-pole envelope is left after one frame.
+fn envelope_decay(seconds: f32, sample_rate: f32) -> f32 {
     (-1.0 / (seconds * sample_rate).max(1.0)).exp()
 }
 /// Stereo transient/body envelope comparison.
@@ -5501,9 +4749,9 @@ pub fn transient_shaper(prepared: &PreparedNode, state: &mut NodeState, io: &mut
         return;
     };
     let window = settings.window.as_f32() / 1000.0;
-    let fast = transient_coefficient(0.0005, rate.as_f32());
-    let body = transient_coefficient(window, rate.as_f32());
-    let release = transient_coefficient(window * 4.0, rate.as_f32());
+    let fast = envelope_decay(0.0005, rate.as_f32());
+    let body = envelope_decay(window, rate.as_f32());
+    let release = envelope_decay(window * 4.0, rate.as_f32());
     stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, _, _| {
         if reset {
             *envelopes = [0.0; 2];
@@ -5544,7 +4792,8 @@ pub fn crossover_splitter(prepared: &PreparedNode, state: &mut NodeState, io: &m
     else {
         return;
     };
-    let omega = std::f32::consts::TAU * settings.frequency.as_f32() / rate.as_f32();
+    let frequency = settings.frequency.as_f32().min(rate.as_f32() * 0.49);
+    let omega = std::f32::consts::TAU * frequency / rate.as_f32();
     let cs = omega.cos();
     let alpha = omega.sin() / (2.0 * std::f32::consts::FRAC_1_SQRT_2);
     let inv = 1.0 / (1.0 + alpha);
@@ -5585,7 +4834,8 @@ pub fn frequency_shifter(prepared: &PreparedNode, state: &mut NodeState, io: &mu
         return;
     };
     let shift = settings.shift.as_f32();
-    let increment = shift.abs() / rate.as_f32();
+    // A negative shift turns the other way.
+    let increment = shift / rate.as_f32();
     // Squared Niemitalo coefficients for H(z) = (a^2 - z^-2) / (1 - a^2 z^-2).
     const COEFFS: [[f32; 4]; 2] = [
         [
@@ -5633,7 +4883,7 @@ pub fn frequency_shifter(prepared: &PreparedNode, state: &mut NodeState, io: &mu
             let in_phase = branches[1];
             let quadrature = delayed_q;
             let a = in_phase * angle.cos();
-            let b = quadrature * angle.sin() * shift.signum();
+            let b = quadrature * angle.sin();
             let mode = settings.mode.as_f32();
             wet[ch] = if mode < 0.33 || (mode >= 0.66 && ch == 0) {
                 a - b
@@ -5654,7 +4904,7 @@ pub fn modal_resonator(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
             root,
             custom_tuned,
         },
-        NodeState::ModalResonator { seed, drawn, dirty },
+        NodeState::ModalResonator { seed, drawn, tuned },
     ) = (prepared, state)
     else {
         return;
@@ -5671,10 +4921,12 @@ pub fn modal_resonator(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
     // bandpass (`g = tan(pi*f/sr)`, zero `1 - cos(omega)` cancellation) so low and microtonal
     // frequencies stay accurately pitched and strictly stable up to 192 kHz.
     let use_tpt = *custom_tuned;
+    let (spread, decay) = (settings.spread.as_f32(), settings.decay.as_f32());
+    let wanted = Some(([root, spread, decay, brightness], use_tpt));
     stereo_insert_frames_counted(io, settings.mix.as_f32(), |dry, resets, coeff, mem| {
         if resets != 0 {
             // Construction and each reset consume a full detuning set. Only the last set sounds.
-            let discarded = if *dirty { resets } else { resets - 1 };
+            let discarded = if tuned.is_none() { resets } else { resets - 1 };
             for _ in 0..discarded {
                 for _ in 0..16 {
                     let _draw = crate::dsp::NoiseState::next_bipolar(seed);
@@ -5682,20 +4934,22 @@ pub fn modal_resonator(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
             }
 
             mem.fill(0.0);
-            *dirty = true;
+            *tuned = None;
         }
-        if *dirty {
+        if *tuned != wanted {
+            if tuned.is_some() {
+                *seed = *drawn;
+            }
+            *tuned = wanted;
             *drawn = *seed;
             for i in 0..16 {
-                let detune = 1.0
-                    + settings.spread.as_f32() * crate::dsp::NoiseState::next_bipolar(seed) * 0.02;
+                let detune = 1.0 + spread * crate::dsp::NoiseState::next_bipolar(seed) * 0.02;
                 let freq = root * ((i + 1) as f32) * detune;
                 let start = i * 4;
                 if freq >= rate.as_f32() * 0.5 * 0.95 {
                     coeff[start..start + 4].fill(0.0);
                 } else {
-                    let q = ((0.5 + settings.decay.as_f32() * 20.0)
-                        * (1.0 - i as f32 / 16.0 * (1.0 - brightness)))
+                    let q = ((0.5 + decay * 20.0) * (1.0 - i as f32 / 16.0 * (1.0 - brightness)))
                         .max(0.5);
                     if use_tpt {
                         let g = (std::f32::consts::PI * freq / rate.as_f32()).tan();
@@ -5727,7 +4981,6 @@ pub fn modal_resonator(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
                     }
                 }
             }
-            *dirty = false;
         }
         let x = (dry[0] + dry[1]) * 0.5;
         let mut y = 0.0;
@@ -5774,7 +5027,6 @@ fn bbd_noise(seed: &mut u32) -> f32 {
 pub fn bbd_delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let (
         PreparedNode::BbdDelay {
-            feedback_cutoff,
             settings,
             rate,
             line,
@@ -5785,6 +5037,8 @@ pub fn bbd_delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
             phase,
             input_filter,
             feedback_filter,
+            time,
+            span,
         },
     ) = (prepared, state)
     else {
@@ -5796,14 +5050,15 @@ pub fn bbd_delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
     }
     let sr = rate.as_f32();
     let t = settings.time.as_f32();
-    let time = ((t - 0.01) / (1.0 - 0.01)).clamp(0.0, 1.0);
-    let bw = exp_coefficient(10000.0 * (1.0 - time) + 3000.0 * time, sr);
-    let tone = exp_coefficient(feedback_cutoff.as_f32(), sr);
+    let long = ((t - 0.01) / (1.0 - 0.01)).clamp(0.0, 1.0);
+    let bw = exp_coefficient(10000.0 * (1.0 - long) + 3000.0 * long, sr);
+    let tone = exp_coefficient(dsp_math::bbd_tone(settings.tone.as_f32()), sr);
     let wow = settings.wow_flutter.as_f32();
     let inc = (0.3 + wow * 0.2) / sr;
-    let span = 0.0005 * sr * wow;
     let max = (*line - 1) as f32;
-    let base = (t * sr).min(max);
+    let frames = io.out.len() / 2;
+    let mut span = span.to(0.0005 * sr * wow, frames);
+    let mut base = time.to((t * sr).min(max), frames);
     let noise_scale = settings.clock_noise.as_f32() * 0.003 * t;
     stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, left, right| {
         if reset {
@@ -5814,8 +5069,10 @@ pub fn bbd_delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
             *noise = 0x5EED_CAFE;
             *input_filter = [0.0; 2];
             *feedback_filter = [0.0; 2];
+            span.settle();
+            base.settle();
         }
-        let delay = (base + (*phase * std::f32::consts::TAU).sin() * span)
+        let delay = (base.next() + (*phase * std::f32::consts::TAU).sin() * span.next())
             .max(1.0)
             .min(max);
         *phase = (*phase + inc).rem_euclid(1.0);
@@ -5985,9 +5242,6 @@ pub fn granular_fx(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
         io.out.fill(0.0);
         return;
     }
-    let freeze_ramp = io.timeline.rate.ramp(io.ramps, 0);
-    let authored_freeze = if settings.freeze { 1.0 } else { 0.0 };
-    let freeze = control_at(freeze_ramp, 0, authored_freeze) > 0.5;
     // Each side ends with three scalars per grain. The left side holds active, start and speed.
     // The right side holds position and stereo gains. The stream rate bounds the start frame
     // below 768001, so the integer start is represented exactly in the preallocated f32 slab.
@@ -6012,14 +5266,14 @@ pub fn granular_fx(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
         else {
             return [0.0; 2];
         };
-        if !freeze {
+        if !settings.freeze {
             left[*cursor] = dry[0];
             right[*cursor] = dry[1];
             *cursor = (*cursor + 1) % len;
             *captured = (*captured).saturating_add(1).min(len);
             *was_unfrozen = true;
-        } else if settings.freeze && !*was_unfrozen && *captured < len {
-            // Authored with initial `freeze: true`: fill the capture ring once before locking
+        } else if !*was_unfrozen && *captured < len {
+            // Frozen from the start: fill the capture ring once before locking
             // so initial freeze sustains incoming audio rather than permanent silence.
             left[*cursor] = dry[0];
             right[*cursor] = dry[1];
@@ -6028,7 +5282,8 @@ pub fn granular_fx(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
         }
         *spawn += 1.0;
         if *spawn >= interval {
-            *spawn -= interval;
+            // One grain, also where a higher density makes several due at once.
+            *spawn = (*spawn - interval) % interval;
             let available = (*captured).min(len);
             if available > 0 {
                 for i in 0..64 {
@@ -6049,7 +5304,7 @@ pub fn granular_fx(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
                         // rounding at max buffer length and cap lookback strictly below `len` so
                         // `position = 1.0` never aliases onto `*cursor`.
                         let max_valid_lb = ((available as f32) - 0.5).min((len as f32) - 1.5);
-                        let (grain_len, min_lookback, max_lookback) = if freeze {
+                        let (grain_len, min_lookback, max_lookback) = if settings.freeze {
                             let max_frozen_span = ((max_valid_lb - 2.0) / speed).floor();
                             let bounded_len = (max_frozen_span + 1.0).min(length as f32);
                             if bounded_len >= 2.0 {
@@ -6206,6 +5461,8 @@ pub fn vocoder(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             dry_env,
             wet_env,
             corr,
+            window,
+            order,
         },
     ) = (prepared, state)
     else {
@@ -6215,8 +5472,11 @@ pub fn vocoder(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         io.out.fill(0.0);
         return;
     }
-    let order = ((4.0 + settings.order.as_f32() * 28.0) as usize).min(32);
-    let coeff = (-1.0 / (0.010 * rate.as_f32()).max(1.0)).exp();
+    let next_order = ((4.0 + settings.order.as_f32() * 28.0) as usize).min(32);
+    let next_window = ((settings.window_size.as_f32() * 0.001 * rate.as_f32()) as usize)
+        .max(64)
+        .min(*line);
+    let coeff = envelope_decay(0.010, rate.as_f32());
     stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, samples, memory| {
         if reset {
             samples.fill(0.0);
@@ -6232,21 +5492,24 @@ pub fn vocoder(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             return dry;
         };
         let idx = *pos;
+        if idx == 0 {
+            (*window, *order) = (next_window, next_order);
+        }
         samples[idx] = x;
         // Accumulate autocorrelation lags incrementally in exact sample order so per-callback
         // cost stays bounded O(order) even for 50 ms windows at 192 kHz (9,600 frames).
-        let max_lag = order.min(idx);
+        let max_lag = (*order).min(idx);
         for lag in 0..=max_lag {
             corr[lag] += samples[idx - lag] * x;
         }
         *pos = idx + 1;
-        if *pos == samples.len() {
+        if *pos == *window {
             *pos = 0;
-            *gain = vocoder_levinson(corr, order, taps);
+            *gain = vocoder_levinson(corr, *order, taps);
             corr.fill(0.0);
         }
         let mut y = *gain * x;
-        for i in 0..order {
+        for i in 0..32 {
             y -= taps[i] * filter[i];
         }
         if is_nonfinite(y) {
@@ -6255,7 +5518,7 @@ pub fn vocoder(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             *gain = 1.0;
             y = x;
         } else {
-            for i in (1..order).rev() {
+            for i in (1..32).rev() {
                 filter[i] = filter[i - 1];
             }
             filter[0] = y;
@@ -6311,6 +5574,8 @@ pub fn shimmer_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
             shift,
             read,
             feedback,
+            room: room_glide,
+            ahead,
         },
     ) = (prepared, state)
     else {
@@ -6330,6 +5595,8 @@ pub fn shimmer_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
         return;
     }
     let pre_samples = ((settings.pre_delay.as_f32() * rate.as_f32()) as usize).min(pre_len - 1);
+    let frames = io.out.len() / 2;
+    let mut ahead = ahead.to(pre_samples as f32, frames);
     let scale = rate.as_f32() / 44100.0;
     let room = 0.5 + settings.room_size.as_f32() * 1.5;
     let gain = 0.3 + settings.decay.as_f32() * 0.63;
@@ -6348,7 +5615,7 @@ pub fn shimmer_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
     let lfo = [0.27, 0.31, 0.29, 0.33, 0.26, 0.34, 0.28, 0.32];
     let mut offsets = [0; 8];
     let mut next = [0; 2];
-    let mut delays = [0; 8];
+    let mut delays = [crate::dsp::GlideLine::default(); 8];
     for ch in 0..8 {
         let side = ch % 2;
         if cursors[ch] >= SHIMMER_BASE[ch] * 48 + 16 {
@@ -6357,7 +5624,8 @@ pub fn shimmer_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
         }
         offsets[ch] = next[side];
         next[side] += SHIMMER_BASE[ch] * 48 + 16;
-        delays[ch] = ((SHIMMER_BASE[ch] as f32 * scale * room) as usize).max(1);
+        let delay = (SHIMMER_BASE[ch] as f32 * scale * room).floor().max(1.0);
+        delays[ch] = room_glide[ch].to(delay, frames);
     }
     stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, left, right| {
         if reset {
@@ -6371,16 +5639,16 @@ pub fn shimmer_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
             *shift = 0;
             *read = 0.0;
             *feedback = 0.0;
+            ahead.settle();
+            for delay in &mut delays {
+                delay.settle();
+            }
         }
         let mono = (dry[0] + dry[1]) * 0.5;
-        let delayed = if pre_samples > 0 {
-            let sample = left[a + (*pre + pre_len - pre_samples) % pre_len];
-            left[a + *pre] = mono;
-            *pre = (*pre + 1) % pre_len;
-            sample
-        } else {
-            mono
-        };
+        let ring = &mut left[a..a + pre_len];
+        ring[*pre] = mono;
+        let delayed = crate::dsp::relative_tap(ring, *pre, ahead.next());
+        *pre = (*pre + 1) % pre_len;
         // Share the feedback budget between the orthogonal diffusion matrix and
         // the mono pitch-shifter return, including when decay is at its maximum.
         let input = delayed + (1.0 - gain) * 0.5 * *feedback;
@@ -6393,7 +5661,7 @@ pub fn shimmer_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
             } else {
                 &right[offset..offset + len]
             };
-            let d = (delays[ch] as f32
+            let d = (delays[ch].next()
                 + (phases[ch].as_f32() * std::f32::consts::TAU).sin() * (0.3 * 3.0))
                 .max(1.0)
                 .min((len - 2) as f32);
@@ -6475,7 +5743,7 @@ pub fn waveshaper(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_
                 };
                 (driven * scale).tanh()
             }
-            WaveshaperCurve::Fold => FoldbackLaw::shape(driven, drive, levels),
+            WaveshaperCurve::Fold => foldback_curve(driven),
             WaveshaperCurve::Chebyshev => {
                 let x = if driven.is_finite() {
                     driven.clamp(-1.0, 1.0)
@@ -6489,7 +5757,7 @@ pub fn waveshaper(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_
                 (even * (1.0 - blend) + odd * blend).clamp(-1.0, 1.0)
             }
             WaveshaperCurve::SineFold => (driven * std::f32::consts::PI).sin(),
-            WaveshaperCurve::Quantize => BitcrushLaw::shape(biased, drive, levels),
+            WaveshaperCurve::Quantize => crushed(biased, levels),
         };
         io.out[i] = dry * (1.0 - mix) + wet * mix;
     }
@@ -6615,6 +5883,8 @@ pub fn flanger(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             phase,
             feedback,
             write,
+            delay,
+            depth,
         },
     ) = (prepared, state)
     else {
@@ -6625,8 +5895,9 @@ pub fn flanger(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         return;
     }
     let increment = settings.rate.as_f32() / rate.as_f32();
-    let base = settings.delay.as_f32();
-    let span = base.min(20.0 - base);
+    let frames = io.out.len() / 2;
+    let mut base = delay.to(settings.delay.as_f32(), frames);
+    let mut depth = depth.to(settings.depth.as_f32(), frames);
     stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, left, right| {
         if reset {
             left.fill(0.0);
@@ -6634,7 +5905,11 @@ pub fn flanger(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             *write = crate::dsp::BufferIndex::ZERO;
             *phase = crate::dsp::Phase::ZERO;
             *feedback = [0.0; 2];
+            base.settle();
+            depth.settle();
         }
+        let base = base.next();
+        let span = base.min(20.0 - base) * depth.next();
         let p = phase.as_f32();
         let lfo = if p < 0.5 {
             p * 4.0 - 1.0
@@ -6643,7 +5918,7 @@ pub fn flanger(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         };
         *phase = crate::dsp::Phase::advance(*phase, increment);
         let max_delay = (*line).saturating_sub(1).max(1) as f32;
-        let delay = ((base + lfo * span * settings.depth.as_f32()) / 1000.0 * rate.as_f32())
+        let delay = ((base + lfo * span) / 1000.0 * rate.as_f32())
             .max(1.0)
             .min(max_delay);
         let index = write.as_usize();
@@ -6674,6 +5949,8 @@ pub fn ensemble_chorus(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
             tone,
             noise,
             write,
+            base,
+            depth,
         },
     ) = (prepared, state)
     else {
@@ -6684,8 +5961,12 @@ pub fn ensemble_chorus(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
         return;
     }
     let increment = settings.rate.as_f32() / rate.as_f32();
-    let depth = settings.depth.as_f32() / 1000.0 * rate.as_f32();
-    let base = settings.base_delay.as_f32() / 1000.0 * rate.as_f32();
+    let frames = io.out.len() / 2;
+    let mut depth = depth.to(settings.depth.as_f32() / 1000.0 * rate.as_f32(), frames);
+    let mut base = base.to(
+        settings.base_delay.as_f32() / 1000.0 * rate.as_f32(),
+        frames,
+    );
     let coeff = exp_coefficient(1000.0 + settings.tone.as_f32() * 7000.0, rate.as_f32());
     let noise_level = settings.noise.as_f32() * 0.005;
     let voices = settings.voices.as_u8();
@@ -6696,7 +5977,10 @@ pub fn ensemble_chorus(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
             right.fill(0.0);
             *tone = [[0.0; 2]; 3];
             *write = crate::dsp::BufferIndex::ZERO;
+            depth.settle();
+            base.settle();
         }
+        let (depth, base) = (depth.next(), base.next());
         let index = write.as_usize();
         let (Some(l), Some(r)) = (left.get_mut(index), right.get_mut(index)) else {
             return dry;
@@ -6738,27 +6022,22 @@ pub fn ensemble_chorus(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
 
 /// Read both dry channels before writing either output, including in-place operation.
 pub fn mid_side(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
-    let PreparedNode::MidSide {
-        width,
-        mid_gain,
-        side_gain,
-        cos,
-        sin,
-        mix,
-    } = prepared
-    else {
+    let PreparedNode::MidSide { settings } = prepared else {
         return;
     };
-    let mix = mix.as_f32();
+    let mid_gain = dsp_math::db_to_linear_f32(settings.mid_gain.as_f32());
+    let side_gain = dsp_math::db_to_linear_f32(settings.side_gain.as_f32());
+    let width = settings.width.as_f32() * 2.0;
+    let (sin, cos) = (settings.rotation.as_f32() * std::f32::consts::PI).sin_cos();
+    let mix = settings.mix.as_f32();
     let source = io.inputs[0];
     for frame in 0..io.out.len() / 2 {
         let index = frame * 2;
         let left = stage_input(source, io.out, index);
         let right = stage_input(source, io.out, index + 1);
-        let mid = ((left + right) * 0.5) * mid_gain.as_f32();
-        let side = ((left - right) * 0.5) * side_gain.as_f32();
-        let wet_l = mid + side * width;
-        let wet_r = mid - side * width;
+        let mid = (left + right) * 0.5 * mid_gain;
+        let side = (left - right) * 0.5 * side_gain * width;
+        let (wet_l, wet_r) = (mid + side, mid - side);
         let rotated_l = wet_l * cos - wet_r * sin;
         let rotated_r = wet_l * sin + wet_r * cos;
         io.out[index] = left * (1.0 - mix) + rotated_l * mix;
@@ -6766,22 +6045,22 @@ pub fn mid_side(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>)
     }
 }
 
+/// How much of the way to the input the low band goes each frame.
+pub(crate) fn tilt_coefficient(center: Hertz, rate: SampleRate) -> f32 {
+    let omega = (center.as_f32() * std::f32::consts::TAU / rate.as_f32()).min(0.99);
+    omega / (1.0 + omega)
+}
+
 /// Apply V1 spectral tilt independently to both stereo channels.
 pub fn tilt_eq(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (
-        PreparedNode::TiltEq {
-            low_gain,
-            high_gain,
-            coefficient,
-            mix,
-        },
-        NodeState::TiltEq(filters),
-    ) = (prepared, state)
+    let (PreparedNode::TiltEq { settings, rate }, NodeState::TiltEq(filters)) = (prepared, state)
     else {
         return;
     };
     let source = io.inputs[0];
-    let mix = mix.as_f32();
+    let mix = settings.mix.as_f32();
+    let (low_gain, high_gain) = (1.0 - settings.tilt.as_f32(), 1.0 + settings.tilt.as_f32());
+    let coefficient = tilt_coefficient(settings.center_freq, *rate);
     let mut due = 0;
     for frame in 0..io.out.len() / 2 {
         while let Some(event) = io.controls.get(due) {
@@ -6809,168 +6088,89 @@ pub fn tilt_eq(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
     }
 }
 
-trait DistortionLaw {
-    fn shape(driven: f32, drive: f32, levels: f32) -> f32;
-}
-struct HardClipLaw;
-impl DistortionLaw for HardClipLaw {
-    fn shape(driven: f32, _: f32, _: f32) -> f32 {
-        let finite = if driven.is_finite() { driven } else { 0.0 };
-        finite.clamp(-1.0, 1.0)
-    }
-}
-struct TubeLaw;
-impl DistortionLaw for TubeLaw {
-    fn shape(driven: f32, _: f32, _: f32) -> f32 {
-        if is_nonfinite(driven) {
-            return if driven.is_nan() {
-                0.0
-            } else {
-                1.0_f32.copysign(driven)
-            };
-        }
-        if driven >= 0.0 {
-            1.0 - (-driven).exp()
-        } else {
-            -1.0 + driven.exp()
-        }
-    }
-}
-struct FoldbackLaw;
-impl DistortionLaw for FoldbackLaw {
-    fn shape(driven: f32, _: f32, _: f32) -> f32 {
-        let value = finite_or_zero(driven);
-        if value.abs() <= 1.0 {
-            return value;
-        }
-        // Analytical period-4 triangle fold in O(1) for arbitrary drive.
-        // Reduce modulo 4 before adding +1 so large finite f32 values (e.g. 2^24)
-        // preserve the +1 phase offset without rounding loss.
-        let t = (value.rem_euclid(4.0) + 1.0).rem_euclid(4.0);
-        let folded = if t <= 2.0 { t - 1.0 } else { 3.0 - t };
-        folded.clamp(-1.0, 1.0)
-    }
-}
-struct BitcrushLaw;
-impl DistortionLaw for BitcrushLaw {
-    fn shape(driven: f32, _: f32, levels: f32) -> f32 {
-        let finite = finite_or_zero(driven);
-        finite_or_zero((finite * levels).round() / levels).clamp(-1.0, 1.0)
-    }
-}
-struct VariableClipLaw;
-impl DistortionLaw for VariableClipLaw {
-    fn shape(driven: f32, drive: f32, _: f32) -> f32 {
-        if driven.is_nan() {
-            return 0.0;
-        }
-        let k = 1.0 + drive * 19.0;
-        finite_or_zero((k * driven).atan() / k.atan().max(0.001))
-    }
-}
-
-/// Fixed V1 HardClipDistortion; no runtime algorithm selector.
-pub fn hard_clip_distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    if !matches!(prepared, PreparedNode::HardClipDistortion { .. }) {
-        return;
-    }
-    distortion_law::<HardClipLaw>(prepared, state, io);
-}
-
-/// Fixed V1 TubeDistortion; no runtime algorithm selector.
-pub fn tube_distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    if !matches!(prepared, PreparedNode::TubeDistortion { .. }) {
-        return;
-    }
-    distortion_law::<TubeLaw>(prepared, state, io);
-}
-
-/// Fixed V1 FoldbackDistortion; no runtime algorithm selector.
-pub fn foldback_distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    if !matches!(prepared, PreparedNode::FoldbackDistortion { .. }) {
-        return;
-    }
-    distortion_law::<FoldbackLaw>(prepared, state, io);
-}
-
-/// Fixed V1 BitcrushDistortion; no runtime algorithm selector.
-pub fn bitcrush_distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    if !matches!(prepared, PreparedNode::BitcrushDistortion { .. }) {
-        return;
-    }
-    distortion_law::<BitcrushLaw>(prepared, state, io);
-}
-
-/// Fixed V1 VariableDistortion; no runtime algorithm selector.
-pub fn variable_clip_distortion(
-    prepared: &PreparedNode,
-    state: &mut NodeState,
-    io: &mut NodeIo<'_>,
-) {
-    if !matches!(prepared, PreparedNode::VariableDistortion { .. }) {
-        return;
-    }
-    distortion_law::<VariableClipLaw>(prepared, state, io);
-}
-
-fn distortion_law<L: DistortionLaw>(
-    prepared: &PreparedNode,
-    state: &mut NodeState,
-    io: &mut NodeIo<'_>,
-) {
-    let (authored_drive, authored_tone, authored_mix, rate, levels) = match prepared {
-        PreparedNode::HardClipDistortion {
-            drive,
-            tone,
-            mix,
-            rate,
-        }
-        | PreparedNode::TubeDistortion {
-            drive,
-            tone,
-            mix,
-            rate,
-        }
-        | PreparedNode::FoldbackDistortion {
-            drive,
-            tone,
-            mix,
-            rate,
-        }
-        | PreparedNode::VariableDistortion {
-            drive,
-            tone,
-            mix,
-            rate,
-        } => (drive, tone, mix, rate, 0.0),
-        PreparedNode::BitcrushDistortion {
-            drive,
-            tone,
-            mix,
-            rate,
-            levels,
-            ..
-        } => (drive, tone, mix, rate, *levels),
-        _ => return,
-    };
-    let NodeState::Distortion {
-        filters,
-        tone,
-        coef,
-    } = state
+/// A distortion (`SOUND-INV-033`): per sample, the input times `1 + drive² × 50`, through the
+/// curve, through the one-pole tone filter of its side, and blended with the dry sample. A
+/// sample-positioned reset clears the filters.
+pub fn distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    use crate::inserts::DistortionMode;
+    let PreparedNode::Distortion {
+        mode,
+        settings,
+        rate,
+    } = prepared
     else {
         return;
     };
-    let (drives, tones, mixes) = (
-        io.timeline.rate.ramp(io.ramps, 0),
-        io.timeline.rate.ramp(io.ramps, 1),
-        io.timeline.rate.ramp(io.ramps, 2),
-    );
+    match mode {
+        DistortionMode::SoftClip => distort(*settings, *rate, state, io, rational_tanh),
+        DistortionMode::HardClip => {
+            distort(*settings, *rate, state, io, |driven| {
+                finite_or_zero(driven).clamp(-1.0, 1.0)
+            });
+        }
+        DistortionMode::Tube => distort(*settings, *rate, state, io, tube_curve),
+        DistortionMode::Foldback => distort(*settings, *rate, state, io, foldback_curve),
+        DistortionMode::Bitcrush => {
+            let levels = dsp_math::bit_steps(settings.bit_depth.as_f32());
+            distort(*settings, *rate, state, io, |driven| {
+                crushed(driven, levels)
+            });
+        }
+        DistortionMode::VariableClip => {
+            let k = 1.0 + settings.drive.as_f32() * 19.0;
+            let reach = k.atan().max(0.001);
+            distort(*settings, *rate, state, io, |driven| {
+                finite_or_zero((k * driven).atan() / reach)
+            });
+        }
+    }
+}
+
+/// Rounded to one of `levels` steps.
+fn crushed(driven: f32, levels: f32) -> f32 {
+    let steps = (finite_or_zero(driven) * levels).round();
+    finite_or_zero(steps / levels).clamp(-1.0, 1.0)
+}
+
+fn tube_curve(driven: f32) -> f32 {
+    if driven.is_nan() {
+        0.0
+    } else if driven >= 0.0 {
+        1.0 - (-driven).exp()
+    } else {
+        -1.0 + driven.exp()
+    }
+}
+
+/// A triangle with the period 4, the same for any drive.
+fn foldback_curve(driven: f32) -> f32 {
+    let value = finite_or_zero(driven);
+    if value.abs() <= 1.0 {
+        return value;
+    }
+    // Modulo 4 before adding 1, so that a large value keeps the 1.
+    let t = (value.rem_euclid(4.0) + 1.0).rem_euclid(4.0);
+    let folded = if t <= 2.0 { t - 1.0 } else { 3.0 - t };
+    folded.clamp(-1.0, 1.0)
+}
+
+fn distort(
+    settings: crate::inserts::DistortionSettings,
+    rate: f32,
+    state: &mut NodeState,
+    io: &mut NodeIo<'_>,
+    curve: impl Fn(f32) -> f32,
+) {
+    let NodeState::Distortion(filters) = state else {
+        return;
+    };
+    let (drive, mix) = (settings.drive.as_f32(), settings.mix.as_f32());
+    let coefficient = distortion_tone_coefficient(settings.tone.as_f32(), rate);
+    let gain = 1.0 + drive * drive * DRIVE_SCALE;
     let channels = io.channels.channels().max(1);
     let frames = io.out.len() / channels;
     let source = io.inputs[0];
     let mut states = *filters;
-    let (mut last_tone, mut coefficient) = (*tone, *coef);
     let mut due = 0_usize;
     for frame in 0..frames {
         while let Some(control) = io.controls.get(due) {
@@ -6985,18 +6185,10 @@ fn distortion_law<L: DistortionLaw>(
                 states = [0.0; 2];
             }
         }
-        let drive = control_at(drives, frame, authored_drive.as_f32());
-        let wanted_tone = control_at(tones, frame, authored_tone.as_f32());
-        let mix = control_at(mixes, frame, authored_mix.as_f32());
-        if wanted_tone != last_tone {
-            last_tone = wanted_tone;
-            coefficient = distortion_tone_coefficient(wanted_tone, *rate);
-        }
-        let gain = 1.0 + drive * drive * DRIVE_SCALE;
         for channel in 0..channels {
             let index = frame * channels + channel;
             let dry = stage_input(source, io.out, index);
-            let shaped = L::shape(dry * gain, drive, levels);
+            let shaped = curve(dry * gain);
             let filtered = match states.get_mut(channel.min(1)) {
                 Some(filter) => {
                     *filter = finite_or_zero(shaped * (1.0 - coefficient) + *filter * coefficient);
@@ -7010,8 +6202,6 @@ fn distortion_law<L: DistortionLaw>(
         }
     }
     *filters = states;
-    *tone = last_tone;
-    *coef = coefficient;
 }
 
 /// V1's two-tap read of a delay line, term for term (`BufferIndex::read_interpolated`): the
@@ -7046,11 +6236,7 @@ pub fn delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
     let PreparedNode::Delay {
         mode,
         sync_division,
-        time_left: authored_left,
-        time_right: authored_right,
-        feedback: authored_feedback,
-        mix: authored_mix,
-        tone: authored_tone,
+        settings,
         rate,
         line,
     } = prepared
@@ -7060,8 +6246,7 @@ pub fn delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
     let NodeState::Delay {
         write,
         filters,
-        tone,
-        coef,
+        times,
     } = state
     else {
         return;
@@ -7079,17 +6264,14 @@ pub fn delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
     if len == 0 {
         return;
     }
-    let (lefts, rights, feedbacks, mixes, tones) = (
-        io.timeline.rate.ramp(io.ramps, 0),
-        io.timeline.rate.ramp(io.ramps, 1),
-        io.timeline.rate.ramp(io.ramps, 2),
-        io.timeline.rate.ramp(io.ramps, 3),
-        io.timeline.rate.ramp(io.ramps, 4),
-    );
+    let (feedback, mix) = (settings.feedback.as_f32(), settings.mix.as_f32());
+    let coefficient = delay_high_cut_coefficient(settings.high_cut_position.as_f32(), *rate);
     let last = (len - 1) as f32;
+    let [left_time, right_time] = times;
+    let mut left_time = left_time.to(settings.time_left.as_f32(), frames);
+    let mut right_time = right_time.to(settings.time_right.as_f32(), frames);
     let mut position = *write;
     let mut states = *filters;
-    let (mut last_tone, mut coefficient) = (*tone, *coef);
     let mut due = 0_usize;
     for frame in 0..frames {
         while let Some(control) = io.controls.get(due) {
@@ -7105,26 +6287,19 @@ pub fn delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
                 right_line.fill(0.0);
                 states = [0.0; 2];
                 position = 0;
+                left_time.settle();
+                right_time.settle();
             }
         }
+        let free = (left_time.next(), right_time.next());
         let (time_left, time_right) = if let Some(division) = sync_division
             && let Some(period) = io.timeline.beat_period(frame, *rate)
         {
             let seconds = (period * division.as_f64()).clamp(0.001, 2.0) as f32;
             (seconds, seconds)
         } else {
-            (
-                control_at(lefts, frame, authored_left.as_f32()),
-                control_at(rights, frame, authored_right.as_f32()),
-            )
+            free
         };
-        let feedback = control_at(feedbacks, frame, authored_feedback.as_f32());
-        let mix = control_at(mixes, frame, authored_mix.as_f32());
-        let wanted_tone = control_at(tones, frame, authored_tone.as_f32());
-        if wanted_tone != last_tone {
-            last_tone = wanted_tone;
-            coefficient = delay_high_cut_coefficient(wanted_tone, *rate);
-        }
         let delay_left = (time_left * *rate).min(last);
         let delay_right = (time_right * *rate).min(last);
         let index = frame * channels;
@@ -7175,8 +6350,6 @@ pub fn delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
     }
     *write = position;
     *filters = states;
-    *tone = last_tone;
-    *coef = coefficient;
 }
 
 /// Pan one stereo unison member after applying the fade belonging to its physical lane.
@@ -7311,25 +6484,14 @@ impl Fade {
 
 /// V1's voice-output velocity stage (ADR-0059): every sample scaled by `(1 − s) + s × v`,
 /// `v` the velocity its own destination last received — held, as the envelope holds its —
-/// and `s` its sensitivity, read per frame from its slot's ramp. In place, like a gain.
+/// and `s` its sensitivity. In place, like a gain.
 pub fn velocity_scaler(_prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let NodeState::Scaled { velocity } = state else {
         return;
     };
-    let sensitivity = io.timeline.rate.ramp(io.ramps, 0);
+    let s = slot(io, 0, 1.0);
     let source = io.inputs[0];
     let mut held = *velocity;
-    if io.controls.is_empty() && ramp_is_constant(sensitivity) {
-        let s = sensitivity.first().copied().unwrap_or(1.0);
-        let scale = (1.0 - s) + s * held.as_f32();
-        for index in 0..io.out.len() {
-            let input = stage_input(source, io.out, index);
-            if let Some(sample) = io.out.get_mut(index) {
-                *sample = input * scale;
-            }
-        }
-        return;
-    }
     let mut due = 0_usize;
     let channels = io.channels.channels();
     for frame in 0..io.out.len() / channels {
@@ -7345,11 +6507,6 @@ pub fn velocity_scaler(_prepared: &PreparedNode, state: &mut NodeState, io: &mut
                 held = Velocity::saturating(control.value.as_f32());
             }
         }
-        let s = sensitivity
-            .get(frame)
-            .or(sensitivity.last())
-            .copied()
-            .unwrap_or(1.0);
         let scale = (1.0 - s) + s * held.as_f32();
         for channel in 0..channels {
             let index = frame * channels + channel;
@@ -7541,7 +6698,7 @@ pub fn copy(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>)
 /// one frame is read from the zone's region at the fractional position, two-tap linear with
 /// the second tap wrapped into the loop's start at the loop's end and clamped at the
 /// region's end, a stereo sample summed to mono as `(left + right) × 0.5`; then the zone's
-/// gain, the level ramp, the velocity under `(1 − s) + s × v` and the fade are applied, and
+/// gain, the level, the velocity under `(1 − s) + s × v` and the fade are applied, and
 /// the position advances by the rate. The rate was set by the pitch destination as the
 /// resolved frequency over the root's, times the fine-tune factor — V1's `set_voice_pitch`.
 ///
@@ -7558,21 +6715,19 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
     use crate::sample::prepared::SamplerContextKind;
     let (PreparedNode::Sampler {
         map,
-        start_offset,
         play_mode,
         pitch_tracking,
         direction,
         glide: prepared_glide,
-        ..
+        settings,
     }
     | PreparedNode::NoteSampler {
         map,
-        start_offset,
         play_mode,
         pitch_tracking,
         direction,
         glide: prepared_glide,
-        ..
+        settings,
     }) = prepared
     else {
         return;
@@ -7607,11 +6762,12 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         zero_sampler_outputs(io, 0);
         return;
     }
-    let level = io.timeline.rate.ramp(io.ramps, 0);
-    let sensitivity = io.timeline.rate.ramp(io.ramps, 1);
+    let level = settings.level.as_f32();
+    let sensitivity = settings.velocity_sensitivity.as_f32();
     let sustain_frames = SUSTAIN_FADE_FRAMES * u32::from(io.timeline.rate.multiplier());
     let fade_total = sustain_frames as f32;
-    let offset = start_offset.as_f32();
+    let offset = settings.start_offset.as_f32();
+    let fine = dsp_math::tuning_factor(settings.fine_tune);
     let initial_pitch =
         glide.current_hz_articulated(*pitch, *prepared_glide, io.timeline.pitch_sample(0));
     let mut run = SamplerRun {
@@ -7623,12 +6779,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         seam_l: *seam_l,
         seam_r: *seam_r,
         seam_remaining: *seam_remaining,
-        rate: sampler_rate(
-            initial_pitch,
-            source.zone.root_frequency(),
-            source.zone.fine_factor(),
-            *pitch_tracking,
-        ),
+        rate: sampler_rate(initial_pitch, source.zone, fine, *pitch_tracking),
         velocity: *velocity,
         playback: *playback,
         fade_remaining: *fade_remaining,
@@ -7664,8 +6815,8 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                                     *prepared_glide,
                                     io.timeline.pitch_sample(frame),
                                 ),
-                                source.zone.root_frequency(),
-                                source.zone.fine_factor(),
+                                source.zone,
+                                fine,
                                 *pitch_tracking,
                             );
                         }
@@ -7702,8 +6853,8 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                                 *prepared_glide,
                                 io.timeline.pitch_sample(frame),
                             ),
-                            source.zone.root_frequency(),
-                            source.zone.fine_factor(),
+                            source.zone,
+                            fine,
                             *pitch_tracking,
                         );
                     } else if !raised && run.held && run.playback == Playback::Playing {
@@ -7726,8 +6877,8 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                             *prepared_glide,
                             io.timeline.pitch_sample(frame),
                         ),
-                        source.zone.root_frequency(),
-                        source.zone.fine_factor(),
+                        source.zone,
+                        fine,
                         *pitch_tracking,
                     );
                 }
@@ -7746,12 +6897,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                 io.timeline.pitch_sample(frame),
             );
             if *pitch_tracking == crate::sample::PitchTracking::Follow {
-                run.rate = sampler_rate(
-                    glided_pitch,
-                    source.zone.root_frequency(),
-                    source.zone.fine_factor(),
-                    *pitch_tracking,
-                );
+                run.rate = sampler_rate(glided_pitch, source.zone, fine, *pitch_tracking);
             }
         }
         let width = source.audio.channels.channels();
@@ -7895,19 +7041,13 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             } else {
                 1.0
             };
-            let l = level.get(frame).or(level.last()).copied().unwrap_or(1.0);
-            let s = sensitivity
-                .get(frame)
-                .or(sensitivity.last())
-                .copied()
-                .unwrap_or(1.0);
-            let scale = (1.0 - s) + s * run.velocity.as_f32();
+            let scale = (1.0 - sensitivity) + sensitivity * run.velocity.as_f32();
             (
                 read_l,
                 read_r,
-                read_mono * gain * l * scale * fade,
-                read_l * gain * l * scale * fade,
-                read_r * gain * l * scale * fade,
+                read_mono * gain * level * scale * fade,
+                read_l * gain * level * scale * fade,
+                read_r * gain * level * scale * fade,
             )
         };
         if let Some(sample_out) = io.out.get_mut(frame) {
@@ -8173,14 +7313,15 @@ fn sampler_source<'a>(
 /// Resolve a zone's playback cache from the effective pitch without reversing old rounding.
 fn sampler_rate(
     pitch: Hertz,
-    root: Hertz,
-    fine_factor: f64,
+    zone: &crate::sample::prepared::PreparedSamplerZone,
+    fine: f64,
     tracking: crate::sample::PitchTracking,
 ) -> f64 {
+    let fine_factor = zone.fine_factor() * fine;
     if tracking == crate::sample::PitchTracking::Fixed {
         return fine_factor;
     }
-    let root = f64::from(root.as_f32());
+    let root = f64::from(zone.root_frequency().as_f32());
     if root > 0.0 {
         f64::from(pitch.as_f32()) / root * fine_factor
     } else {
@@ -8190,10 +7331,7 @@ fn sampler_rate(
 
 /// Emit the centrally resolved source value. No controller or note composition in kernels.
 pub fn control_source(_: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
-    let values = io.timeline.rate.ramp(io.ramps, 0);
-    for (frame, sample) in io.out.iter_mut().enumerate() {
-        *sample = values.get(frame).copied().unwrap_or(0.0);
-    }
+    io.out.fill(slot(io, 0, 0.0));
 }
 /// The source's sole quantum-rate control.
 pub const SOURCE_VALUE: ControlIndex = ControlIndex::new(0);
@@ -8218,13 +7356,7 @@ const COMPRESSOR_SILENCE_DB: f32 = -120.0;
 
 /// V1's stereo compressor arithmetic, with detector audio supplied by the compiled graph.
 pub fn compressor(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let PreparedNode::Compressor {
-        settings,
-        attack,
-        release,
-        high_pass,
-    } = prepared
-    else {
+    let PreparedNode::Compressor { settings, rate } = prepared else {
         return;
     };
     let NodeState::Compressor {
@@ -8237,10 +7369,14 @@ pub fn compressor(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
     };
     let main = io.inputs[0];
     let side = io.inputs[1];
-    let external = matches!(
-        settings.detector,
-        crate::dynamics::CompressorDetector::External { .. }
-    ) && !matches!(side, InputBuffer::Unpatched);
+    // Without a cable it listens to the main input.
+    let external = settings.sidechain_enabled && !matches!(side, InputBuffer::Unpatched);
+    let rate = rate.as_f32();
+    let attack = envelope_decay(settings.attack.as_f32() / 1000.0, rate);
+    let release = envelope_decay(settings.release.as_f32() / 1000.0, rate);
+    let corner = settings.sidechain_filter.as_f32();
+    let rc = 1.0 / (std::f32::consts::TAU * corner);
+    let high_pass = rc / (rc + 1.0 / rate);
     let mut due = 0;
     for frame in 0..io.out.len() / 2 {
         while let Some(control) = io.controls.get(due) {
@@ -8267,18 +7403,14 @@ pub fn compressor(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
         } else {
             left.abs().max(right.abs())
         };
-        if external && *high_pass > 0.0 {
-            let next = finite_or_zero(*high_pass * (*filtered + peak - *previous));
+        if external && corner > 20.0 {
+            let next = finite_or_zero(high_pass * (*filtered + peak - *previous));
             *previous = peak;
             *filtered = next;
             peak = next.abs();
         }
         let peak_db = finite_or_zero(20.0 * peak.max(1e-6).log10());
-        let coefficient = if peak_db > *envelope {
-            *attack
-        } else {
-            *release
-        };
+        let coefficient = if peak_db > *envelope { attack } else { release };
         *envelope = finite_or_zero(coefficient * *envelope + (1.0 - coefficient) * peak_db);
         let gain_db = if *envelope > settings.threshold.as_f32() {
             let overshoot = *envelope - settings.threshold.as_f32();
@@ -8323,23 +7455,22 @@ fn read_amplifier_cv(cv_in: InputBuffer<'_>, out: &[f32], frame: usize, cv_bipol
     }
 }
 
-/// Native voice amplifier with quantum-smoothed level (`P05-R001`), pan,
-/// mono (`in`) or direct stereo (`in_l`/`in_r`) inputs, and unipolar or bipolar CV.
-pub fn voice_amplifier(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let PreparedNode::VoiceAmplifier {
-        level,
-        pan,
-        left,
-        right,
-        cv_bipolar,
-    } = prepared
+/// Voice amplifier with a level that moves in a straight line, pan, mono (`in`) or direct
+/// stereo (`in_l`/`in_r`) inputs, and unipolar or bipolar CV.
+pub fn voice_amplifier(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::VoiceAmplifier {
+            settings,
+            gains: (pan_l, pan_r),
+            cv_bipolar,
+        },
+        NodeState::VoiceAmplifier { level },
+    ) = (prepared, state)
     else {
         return;
     };
-    let levels = io.timeline.rate.ramp(io.ramps, 0);
-    let pans = io.timeline.rate.ramp(io.ramps, 1);
-    let authored_level = level.as_f32();
-    let authored_pan = pan.as_f32();
+    let mut level = level.to(settings.level.as_f32(), io.out.len());
+    let mut due = 0;
     let source = io.inputs[0];
     let cv_in = io.inputs[crate::node::AMPLIFIER_CONTROL_INDEX];
     let in_l = io.inputs[crate::node::AMPLIFIER_IN_L_INDEX];
@@ -8349,85 +7480,25 @@ pub fn voice_amplifier(prepared: &PreparedNode, _state: &mut NodeState, io: &mut
     let (aux0, rest) = io.auxiliary.split_at_mut(1);
     let mut out_l_buf = aux0[0].as_deref_mut();
     let mut out_r_buf = rest[0].as_deref_mut();
-    if ramp_is_constant(levels) && ramp_is_constant(pans) {
-        let level_now = control_at(levels, 0, authored_level);
-        let pan_now = control_at(pans, 0, authored_pan);
-        let (gain_l, gain_r) = if pan_now.to_bits() == authored_pan.to_bits() {
-            (*left, *right)
-        } else {
-            dsp_math::pan_gains(pan_now)
-        };
-        for frame in 0..io.out.len() {
-            let cv = read_amplifier_cv(cv_in, io.out, frame, *cv_bipolar);
-            let (input_l, input_r) = if has_stereo_in {
-                let raw_l = stage_input(in_l, io.out, frame);
-                let raw_r = stage_input(in_r, io.out, frame);
-                (
-                    if raw_l.is_finite() { raw_l } else { 0.0 },
-                    if raw_r.is_finite() { raw_r } else { 0.0 },
-                )
-            } else {
-                let raw_input = stage_input(source, io.out, frame);
-                let mono = if raw_input.is_finite() {
-                    raw_input
-                } else {
-                    0.0
-                };
-                (mono, mono)
-            };
-            let raw_gain = level_now * cv;
-            let gain = if raw_gain.is_finite() { raw_gain } else { 0.0 };
-            let raw_l = input_l * gain * gain_l;
-            let raw_r = input_r * gain * gain_r;
-            let l = if raw_l.is_finite() { raw_l } else { 0.0 };
-            let r = if raw_r.is_finite() { raw_r } else { 0.0 };
-            if let Some(sample) = io.out.get_mut(frame) {
-                *sample = (l + r) * 0.5;
-            }
-            if let Some(buf) = out_l_buf.as_deref_mut()
-                && let Some(out_l) = buf.get_mut(frame)
-            {
-                *out_l = l;
-            }
-            if let Some(buf) = out_r_buf.as_deref_mut()
-                && let Some(out_r) = buf.get_mut(frame)
-            {
-                *out_r = r;
+    for frame in 0..io.out.len() {
+        while let Some(control) = voice_control(io.controls, &mut due, frame) {
+            if control.control == ControlIndex::RESET {
+                level.settle();
             }
         }
-        return;
-    }
-    for frame in 0..io.out.len() {
         let cv = read_amplifier_cv(cv_in, io.out, frame, *cv_bipolar);
-        let level_now = control_at(levels, frame, authored_level);
-        let pan_now = control_at(pans, frame, authored_pan);
-        let (gain_l, gain_r) = if pan_now.to_bits() == authored_pan.to_bits() {
-            (*left, *right)
-        } else {
-            dsp_math::pan_gains(pan_now)
-        };
         let (input_l, input_r) = if has_stereo_in {
-            let raw_l = stage_input(in_l, io.out, frame);
-            let raw_r = stage_input(in_r, io.out, frame);
             (
-                if raw_l.is_finite() { raw_l } else { 0.0 },
-                if raw_r.is_finite() { raw_r } else { 0.0 },
+                finite_or_zero(stage_input(in_l, io.out, frame)),
+                finite_or_zero(stage_input(in_r, io.out, frame)),
             )
         } else {
-            let raw_input = stage_input(source, io.out, frame);
-            let mono = if raw_input.is_finite() {
-                raw_input
-            } else {
-                0.0
-            };
+            let mono = finite_or_zero(stage_input(source, io.out, frame));
             (mono, mono)
         };
-        let raw_gain = level_now * cv;
-        let gain = if raw_gain.is_finite() { raw_gain } else { 0.0 };
-        let raw_l = input_l * gain * gain_l;
-        let raw_r = input_r * gain * gain_r;
-        let l = if raw_l.is_finite() { raw_l } else { 0.0 };
-        let r = if raw_r.is_finite() { raw_r } else { 0.0 };
+        let gain = finite_or_zero(level.next() * cv);
+        let l = finite_or_zero(input_l * gain * pan_l);
+        let r = finite_or_zero(input_r * gain * pan_r);
         if let Some(sample) = io.out.get_mut(frame) {
             *sample = (l + r) * 0.5;
         }
@@ -8469,10 +7540,8 @@ fn apply_output_limiting(
 pub fn voice_output(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let (
         PreparedNode::VoiceOutput {
-            left,
-            right,
+            settings,
             threshold,
-            muted,
             limiting,
             dither,
         },
@@ -8487,81 +7556,44 @@ pub fn voice_output(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
         (side, InputBuffer::Unpatched) | (InputBuffer::Unpatched, side) => Some([side, side]),
         (l, r) => Some([l, r]),
     };
-    if io.controls.is_empty() && !*dither {
-        if *muted {
-            memory.reset();
-            io.out.fill(0.0);
-            return;
+    let frames = io.out.len() / 2;
+    let level = if settings.mute {
+        0.0
+    } else {
+        settings.level.as_f32()
+    };
+    let (left, right) = dsp_math::pan_gains(settings.pan.as_f32());
+    let [glide_l, glide_r] = &mut memory.gains;
+    let mut gains = [
+        glide_l.to(level * left, frames),
+        glide_r.to(level * right, frames),
+    ];
+    let mut due = 0_usize;
+    for frame in 0..frames {
+        while let Some(control) = voice_control(io.controls, &mut due, frame) {
+            if control.control == ControlIndex::RESET {
+                memory.dither_error = [0.0; 2];
+                for gain in &mut gains {
+                    gain.settle();
+                }
+            }
         }
-        let frames = io.out.len() / 2;
-        let gl = *left;
-        let gr = *right;
-        let thresh = *threshold;
-        match split {
-            Some([InputBuffer::Patched(src_l), InputBuffer::Patched(src_r)]) => {
-                for frame in 0..frames {
-                    let idx = frame * 2;
-                    let raw_l = src_l.get(frame).copied().unwrap_or(0.0);
-                    let raw_r = src_r.get(frame).copied().unwrap_or(0.0);
-                    let vl = if raw_l.is_finite() { raw_l } else { 0.0 } * gl;
-                    let vr = if raw_r.is_finite() { raw_r } else { 0.0 } * gr;
-                    io.out[idx] = apply_output_limiting(vl, *limiting, thresh);
-                    io.out[idx + 1] = apply_output_limiting(vr, *limiting, thresh);
-                }
-                return;
-            }
-            None => {
-                if let InputBuffer::Patched(src) = io.inputs[0] {
-                    for frame in 0..frames {
-                        let idx = frame * 2;
-                        let raw_l = src.get(idx).copied().unwrap_or(0.0);
-                        let raw_r = src.get(idx + 1).copied().unwrap_or(0.0);
-                        let vl = if raw_l.is_finite() { raw_l } else { 0.0 } * gl;
-                        let vr = if raw_r.is_finite() { raw_r } else { 0.0 } * gr;
-                        io.out[idx] = apply_output_limiting(vl, *limiting, thresh);
-                        io.out[idx + 1] = apply_output_limiting(vr, *limiting, thresh);
-                    }
-                    return;
-                }
-            }
-            _ => {}
+        for (channel, gain) in gains.iter_mut().enumerate() {
+            let index = frame * 2 + channel;
+            let input = match split {
+                Some(sides) => stage_input(sides[channel], io.out, frame),
+                None => stage_input(io.inputs[0], io.out, index),
+            };
+            let limited = apply_output_limiting(input * gain.next(), *limiting, *threshold);
+            io.out[index] = if *dither && !settings.mute {
+                memory.quantize_24bit(channel, limited)
+            } else {
+                limited
+            };
         }
     }
-    let mut due = 0_usize;
-    for index in 0..io.out.len() {
-        let frame = index / 2;
-        let channel = index % 2;
-        if channel == 0 {
-            while let Some(control) = io.controls.get(due) {
-                if control.frame() != frame {
-                    break;
-                }
-                due += 1;
-                if let Some(scalar) = control.scalar()
-                    && scalar.control == ControlIndex::RESET
-                {
-                    memory.reset();
-                }
-            }
-        }
-        let input = match split {
-            Some(sides) => stage_input(sides[channel], io.out, frame),
-            None => stage_input(io.inputs[0], io.out, index),
-        };
-        let gain = if channel == 0 { *left } else { *right };
-        let value = if *muted { 0.0 } else { input * gain };
-        let limited = apply_output_limiting(value, *limiting, *threshold);
-        let result = if *muted {
-            memory.reset();
-            0.0
-        } else if *dither {
-            memory.quantize_24bit(channel, limited)
-        } else {
-            limited
-        };
-        if let Some(sample) = io.out.get_mut(index) {
-            *sample = result;
-        }
+    if settings.mute {
+        memory.dither_error = [0.0; 2];
     }
 }
 
@@ -8623,13 +7655,13 @@ pub fn body_resonance(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
         (freq * (1.0 + settings.bright.as_f32() * 0.5), q * 0.7),
         (freq * (1.5 + size * 0.5), q * 0.5),
     ];
-    let mut coefficients = [[0.0; 3]; 3];
-    for (band, &(freq, q)) in modes.iter().enumerate() {
-        let omega = std::f32::consts::TAU * freq.min(rate.as_f32() * 0.49) / rate.as_f32();
-        let alpha = omega.sin() / (2.0 * q.max(0.5));
-        let a0 = 1.0 + alpha;
-        coefficients[band] = [alpha / a0, (-2.0 * omega.cos()) / a0, (1.0 - alpha) / a0];
-    }
+    // Trapezoidal band-passes, which stay calm when their frequency jumps.
+    let coefficients = modes.map(|(freq, q)| {
+        let g = (std::f32::consts::PI * (freq / rate.as_f32()).min(0.49)).tan();
+        let k = 1.0 / q.max(0.5);
+        let a1 = 1.0 / (1.0 + g * (g + k));
+        [a1, g * a1, g * g * a1, k]
+    });
     let mut next = 0;
     for index in 0..io.out.len() {
         while let Some(event) = voice_control(io.controls, &mut next, index) {
@@ -8640,18 +7672,17 @@ pub fn body_resonance(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
         let dry = stage_input(io.inputs[0], io.out, index);
         let mut modes = [0.0; 3];
         for band in 0..3 {
-            let [b0, a1, a2] = coefficients[band];
-            let state = &mut memory.0[band];
-            let y = b0 * dry + state[0].as_f32();
-            if is_nonfinite(y) {
-                state[0] = crate::dsp::FilterState::ZERO;
-                state[1] = crate::dsp::FilterState::ZERO;
-                modes[band] = 0.0;
+            let [a1, a2, a3, k] = coefficients[band];
+            let [first, second] = memory.0[band].map(|state| state.as_f32());
+            let drive = dry - second;
+            let v1 = a1 * first + a2 * drive;
+            let v2 = second + a2 * first + a3 * drive;
+            let next = [2.0 * v1 - first, 2.0 * v2 - second];
+            if is_nonfinite(next[0]) || is_nonfinite(next[1]) {
+                memory.0[band] = Default::default();
             } else {
-                state[0] =
-                    crate::dsp::FilterState::new(finite_or_zero(-a1 * y + state[1].as_f32()));
-                state[1] = crate::dsp::FilterState::new(finite_or_zero(-b0 * dry - a2 * y));
-                modes[band] = y;
+                memory.0[band] = next.map(crate::dsp::FilterState::new);
+                modes[band] = k * v1;
             }
         }
         let wet = modes[0] * 0.5 + modes[1] * 0.3 + modes[2] * 0.2;
@@ -9307,8 +8338,9 @@ pub fn fooglers(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
         io.out.fill(0.0);
         return;
     };
-    let tap1 = (settings.tap1.as_f32() * 255.0) as usize;
-    let tap2 = (settings.tap2.as_f32() * 255.0) as usize;
+    let [tap1, tap2] = &mut memory.taps;
+    let mut tap1 = tap1.to((settings.tap1.as_f32() * 255.0).floor(), io.out.len());
+    let mut tap2 = tap2.to((settings.tap2.as_f32() * 255.0).floor(), io.out.len());
     let damp = settings.damping.as_f32();
     let lp_coeff = 1.0 - damp * 0.95;
     let mut next = 0;
@@ -9317,15 +8349,17 @@ pub fn fooglers(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
         while let Some(event) = voice_control(io.controls, &mut next, i) {
             if event.control == ControlIndex::RESET {
                 line.fill(0.0);
-                *memory = Default::default();
+                (memory.write, memory.damping) = (0, 0.0);
+                tap1.settle();
+                tap2.settle();
                 excite = 0.0;
             }
             if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
                 excite = 0.8;
             }
         }
-        let tapped = (line[(memory.write + 256 - tap1) % 256]
-            + line[(memory.write + 256 - tap2) % 256])
+        let tapped = (crate::dsp::relative_tap(line, memory.write, tap1.next())
+            + crate::dsp::relative_tap(line, memory.write, tap2.next()))
             * 0.5;
         memory.damping = finite_or_zero(memory.damping + lp_coeff * (tapped - memory.damping));
         let damped = finite_or_zero(tapped * (1.0 - damp) + memory.damping * damp);
@@ -9431,7 +8465,6 @@ pub fn la_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
     };
     let attack = dsp_math::ms_to_samples(settings.attack_time, *rate);
     let crossfade = dsp_math::ms_to_samples(settings.x_fade_time, *rate);
-    let total = (attack + crossfade).max(1);
     let fc = crate::voice::la_brightness_cutoff(settings.brightness);
     let coef = (1.0 - (-std::f32::consts::TAU * fc * (1.0 / rate.as_f32())).exp()).clamp(0.0, 1.0);
     let mut next = 0;
@@ -9442,6 +8475,7 @@ pub fn la_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
             }
             if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
                 memory.elapsed = Some(0);
+                (memory.attack, memory.crossfade) = (attack, crossfade);
                 memory.filter = 0.0;
             }
         }
@@ -9450,6 +8484,7 @@ pub fn la_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
             io.out[i] = dry;
             continue;
         };
+        let (attack, crossfade) = (memory.attack, memory.crossfade);
         let phase = elapsed as f32 / attack.max(1) as f32;
         let time = elapsed as f32 / rate.as_f32();
         let kind = settings.attack_type.as_f32();
@@ -9474,7 +8509,7 @@ pub fn la_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
             wet * ((1.0 - blend) * std::f32::consts::FRAC_PI_2).sin()
                 + dry * (blend * std::f32::consts::FRAC_PI_2).sin()
         };
-        memory.elapsed = (elapsed + 1 < total).then_some(elapsed + 1);
+        memory.elapsed = (elapsed + 1 < attack + crossfade).then_some(elapsed + 1);
     }
 }
 
@@ -9953,24 +8988,24 @@ pub fn keyboard_panner(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
     else {
         return;
     };
+    let frames = io.out.len();
+    let mut pan = memory.pan.to(settings.pan_of(memory.key), frames);
     let mut next = 0;
-    for i in 0..io.out.len() {
+    for i in 0..frames {
         while let Some(event) = voice_control(io.controls, &mut next, i) {
             if event.control == ControlIndex::RESET {
                 *memory = Default::default();
+            } else if event.control == KEYBOARD_KEY {
+                memory.key = Some((event.value.as_f32() * 127.0).round());
+            } else {
+                continue;
             }
-            if event.control == KEYBOARD_KEY {
-                let position = ((event.value.as_f32() * 127.0).round()
-                    - f32::from(settings.center.as_u8()))
-                    / 44.0;
-                let shaped = crate::voice::keyboard_position(position, settings.curve);
-                memory.pan = crate::dsp::StereoBalance::saturating(
-                    shaped * settings.spread.as_f32() * settings.invert.multiplier(),
-                );
-            }
+            // A new note sounds at its place from its first frame.
+            memory.pan = Default::default();
+            pan = memory.pan.to(settings.pan_of(memory.key), frames);
         }
         let sample = crate::dsp::StereoSample::from_mono(stage_input(io.inputs[0], io.out, i))
-            .apply_pan(memory.pan);
+            .apply_pan(crate::dsp::StereoBalance::saturating(pan.next()));
         io.out[i] = sample.left;
         if let Some(aux) = &mut io.auxiliary[0]
             && let Some(v) = aux.get_mut(i)
@@ -10742,15 +9777,7 @@ pub fn sid_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
     else {
         return;
     };
-    let authored_width = settings.pw_reg.as_normalized().as_f32();
-    let width = control_at(io.timeline.rate.ramp(io.ramps, 0), 0, authored_width);
-    let mut chip = crate::voice::sid::Chip {
-        s,
-        settings,
-        pulse_width: crate::voice::SidPulseWidthRegister::from_normalized(
-            NormalizedValue::saturating(width),
-        ),
-    };
+    let mut chip = crate::voice::sid::Chip { s, settings };
     let mut next = 0;
     let connected = std::array::from_fn(|p| !matches!(io.inputs[p], InputBuffer::Unpatched));
     for i in 0..io.out.len() {
@@ -10801,29 +9828,10 @@ pub fn voice_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
     choir(prepared, state, io);
 }
 
-/// Whether a monotone per-quantum parameter ramp holds one constant bit pattern.
-#[inline]
-fn ramp_is_constant(ramp: &[f32]) -> bool {
-    match (ramp.first(), ramp.last()) {
-        (Some(&first), Some(&last)) => first.to_bits() == last.to_bits(),
-        _ => true,
-    }
-}
-
 /// Render the native multi-waveform oscillator voice.
 pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let (PreparedNode::Oscillator(prepared), NodeState::Oscillator(s)) = (prepared, state) else {
         return;
-    };
-    let levels = io.timeline.rate.ramp(io.ramps, 0);
-    let authored_detune = prepared.settings.unison_detune.as_f32();
-    let detune = control_at(io.timeline.rate.ramp(io.ramps, 1), 0, authored_detune);
-    let moved;
-    let unison_ratios = if detune.to_bits() == authored_detune.to_bits() {
-        &prepared.unison_detune_ratios
-    } else {
-        moved = prepared.detuned_ratios(detune);
-        &moved
     };
     let mut mod_unpatched = true;
     for port in 0..9 {
@@ -10841,8 +9849,6 @@ pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
         let (aux1, rest2) = rest.split_at_mut(1);
         s.render_static_block(
             prepared,
-            unison_ratios,
-            levels,
             crate::voice::oscillator::OscillatorBlockOutputs {
                 mono: io.out,
                 left: aux0[0].as_deref_mut(),
@@ -10855,7 +9861,6 @@ pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
     let pwm_connected = !matches!(io.inputs[2], InputBuffer::Unpatched)
         || !matches!(io.inputs[7], InputBuffer::Unpatched);
     let sync_connected = !matches!(io.inputs[4], InputBuffer::Unpatched);
-    let authored_level = prepared.settings.level.as_f32();
     let mut next = 0;
     for i in 0..io.out.len() {
         while let Some(event) = voice_control(io.controls, &mut next, i) {
@@ -10875,7 +9880,6 @@ pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
         let pwm = voice_cv(io.inputs[2], io.out, i) + voice_cv(io.inputs[7], io.out, i);
         let cross_mod = voice_cv(io.inputs[3], io.out, i) + voice_cv(io.inputs[8], io.out, i);
         let sync = voice_cv(io.inputs[4], io.out, i);
-        let level = control_at(levels, i, authored_level);
         let [mono, left, right, raw_phase] = s.frame(
             prepared,
             crate::voice::oscillator::OscillatorFrameInputs {
@@ -10886,8 +9890,6 @@ pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
                 cross_mod,
                 sync,
                 sync_connected,
-                level: Some(level),
-                unison_ratios: Some(unison_ratios),
                 pitch_articulation: io.timeline.pitch_sample(i),
             },
         );
@@ -10940,38 +9942,20 @@ pub fn multimode_filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut
     else {
         return;
     };
-    let (cutoffs, resonances) = (
-        io.timeline.rate.ramp(io.ramps, 0),
-        io.timeline.rate.ramp(io.ramps, 1),
-    );
     let frames = io.out.len();
     if io.controls.is_empty()
         && !io.timeline.has_pitch_articulation()
-        && ramp_is_constant(cutoffs)
-        && ramp_is_constant(resonances)
         && let (Some(cutoff_cv), Some(res_cv)) = (
             constant_voice_cv(io.inputs[1], frames),
             constant_voice_cv(io.inputs[2], frames),
         )
     {
-        let cutoff_hz = control_at(cutoffs, 0, prepared.settings().cutoff.as_f32());
-        let resonance = control_at(resonances, 0, prepared.settings().resonance.as_f32());
         let src = match io.inputs[0] {
             InputBuffer::Patched(buf) => Some(buf),
             InputBuffer::InPlace => None,
             InputBuffer::Unpatched => Some(&[][..]),
         };
-        s.render_static_block(
-            prepared,
-            crate::voice::filter::StaticFilterControls {
-                cutoff_hz,
-                resonance,
-                cutoff_cv,
-                res_cv,
-            },
-            src,
-            io.out,
-        );
+        s.render_static_block(prepared, cutoff_cv, res_cv, src, io.out);
         s.flush_subnormals();
         return;
     }
@@ -10983,7 +9967,7 @@ pub fn multimode_filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut
             }
             if event.control == SAMPLER_VELOCITY {
                 s.set_velocity(
-                    prepared.settings().velocity_sensitivity,
+                    prepared.settings.velocity_sensitivity,
                     Velocity::saturating(event.value.as_f32()),
                 );
             }
@@ -10994,14 +9978,10 @@ pub fn multimode_filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut
         let input = stage_input(io.inputs[0], io.out, i);
         let cutoff_cv = voice_cv(io.inputs[1], io.out, i);
         let res_cv = voice_cv(io.inputs[2], io.out, i);
-        let cutoff_hz = control_at(cutoffs, i, prepared.settings().cutoff.as_f32());
-        let resonance = control_at(resonances, i, prepared.settings().resonance.as_f32());
         io.out[i] = s.frame(
             prepared,
             crate::voice::filter::MultimodeFilterFrameInputs {
                 input,
-                cutoff_hz,
-                resonance,
                 cutoff_cv,
                 res_cv,
                 glide_semitones: io
@@ -11061,65 +10041,43 @@ fn finite_audio(sample: f32) -> f32 {
 
 /// Sum up to eight audio or control channels with per-channel and master gain,
 /// applying optional `tanh` soft-limiting when `limiter_enabled` is set.
-pub fn mixer(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
-    let PreparedNode::Mixer { settings } = prepared else {
+pub fn mixer(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::Mixer { settings } | PreparedNode::ControlMixer { settings },
+        NodeState::Mixer(master),
+    ) = (prepared, state)
+    else {
         return;
     };
-    if settings.mute {
-        io.out.fill(0.0);
-        return;
-    }
-    let master = f64::from(settings.master.as_f32());
+    let level = if settings.mute {
+        0.0
+    } else {
+        settings.master.as_f32()
+    };
+    let mut master = master.to(level, io.out.len());
     let mut patched: [(&[f32], f64); 8] = [(&[], 0.0); 8];
     let mut count = 0_usize;
-    let mut has_in_place = false;
-    for (port, gain) in settings.input_levels.iter().enumerate() {
-        match io.inputs[port] {
-            InputBuffer::Patched(buf) => {
-                patched[count] = (buf, f64::from(gain.as_f32()));
-                count += 1;
-            }
-            InputBuffer::InPlace => {
-                has_in_place = true;
-                break;
-            }
-            InputBuffer::Unpatched => {}
+    for (input, gain) in io.inputs.iter().zip(settings.input_levels) {
+        if let InputBuffer::Patched(samples) = input {
+            patched[count] = (samples, f64::from(gain.as_f32()));
+            count += 1;
         }
     }
-    if !has_in_place {
-        let active = &patched[..count];
-        for (frame, dst) in io.out.iter_mut().enumerate() {
-            let mut sum = 0.0_f64;
-            for &(buf, gain) in active {
-                let raw = buf.get(frame).copied().unwrap_or(0.0);
-                let val = if raw.is_finite() { raw } else { 0.0 };
-                sum += f64::from(val) * gain;
+    let mut next = 0;
+    for (frame, out) in io.out.iter_mut().enumerate() {
+        while let Some(event) = voice_control(io.controls, &mut next, frame) {
+            if event.control == ControlIndex::RESET {
+                master.settle();
             }
-            let output = sum * master;
-            *dst = if settings.limiter_enabled {
-                if output == 0.0 {
-                    output as f32
-                } else {
-                    output.tanh() as f32
-                }
-            } else {
-                finite_audio(output as f32)
-            };
         }
-        return;
-    }
-    for frame in 0..io.out.len() {
         let mut sum = 0.0_f64;
-        for (port, gain) in settings.input_levels.iter().enumerate() {
-            sum += f64::from(voice_cv(io.inputs[port], io.out, frame)) * f64::from(gain.as_f32());
+        for (samples, gain) in &patched[..count] {
+            let sample = samples.get(frame).copied().unwrap_or(0.0);
+            sum += f64::from(finite_or_zero(sample)) * gain;
         }
-        let output = sum * master;
-        io.out[frame] = if settings.limiter_enabled {
-            if output == 0.0 {
-                output as f32
-            } else {
-                output.tanh() as f32
-            }
+        let output = sum * f64::from(master.next());
+        *out = if settings.limiter_enabled {
+            output.tanh() as f32
         } else {
             finite_audio(output as f32)
         };
@@ -11132,13 +10090,13 @@ pub fn wavetable(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
             settings,
             rate,
             glide,
-            transpose,
         },
         NodeState::Wavetable(memory),
     ) = (prepared, state)
     else {
         return;
     };
+    let transpose = settings.transpose();
     let mut next = 0;
     for frame in 0..io.out.len() {
         while let Some(event) = voice_control(io.controls, &mut next, frame) {
@@ -11160,7 +10118,7 @@ pub fn wavetable(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
             io.timeline.pitch_sample(frame),
         );
         let fm = dsp_math::PitchCvOctaves::saturating(voice_cv(io.inputs[0], io.out, frame));
-        let frequency = dsp_math::apply_cv(pitch, fm).as_f32() * transpose.as_f32();
+        let frequency = dsp_math::apply_cv(pitch, fm).as_f32() * transpose;
         let position = settings.position.as_f32() + voice_cv(io.inputs[1], io.out, frame);
         io.out[frame] = if frequency >= rate.as_f32() * 0.5 {
             0.0
@@ -11178,7 +10136,7 @@ pub fn wavetable(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
 }
 
 pub fn mseg(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (PreparedNode::Mseg { settings }, NodeState::Mseg(memory)) = (prepared, state) else {
+    let (PreparedNode::Mseg { settings, rate }, NodeState::Mseg(memory)) = (prepared, state) else {
         return;
     };
     let mut next = 0;
@@ -11206,17 +10164,17 @@ pub fn mseg(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>)
             settings,
         );
         memory.previous_trigger = trigger;
-        io.out[frame] = memory.sample(settings);
+        io.out[frame] = memory.sample(settings, *rate);
     }
 }
 
 /// Live input aligned to the current quantum and shared by every active voice.
 pub fn audio_input(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
-    let PreparedNode::AudioInput { level } = prepared else {
+    let PreparedNode::AudioInput { settings } = prepared else {
         return;
     };
     for frame in 0..io.out.len() {
         let input = voice_cv(io.inputs[0], io.out, frame);
-        io.out[frame] = finite_audio(input * level.as_f32());
+        io.out[frame] = finite_audio(input * settings.level.as_f32());
     }
 }

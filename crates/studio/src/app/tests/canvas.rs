@@ -602,7 +602,7 @@ fn analysis_modules_follow_the_signal_path_and_preserve_audio() -> TestResult {
         authoring::operations::{GraphEdit, ProjectOperation},
         graph::{GraphEndpoint, NodeDefinition},
     };
-    use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+    use perty_render::owned_patch::jobs::audition::{Audition, LiveControls};
     let mut song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
     let cable = song.case.take().ok_or("cable")?.cable;
     song.connect(cable.clone())
@@ -615,7 +615,7 @@ fn analysis_modules_follow_the_signal_path_and_preserve_audio() -> TestResult {
             instrument.id,
             MidiNote::A4,
             DeviceSampleRate::DVD_QUALITY,
-            CutoffControls::Available,
+            LiveControls::On,
         )
     };
     let mut reference = prepare(&before)?;

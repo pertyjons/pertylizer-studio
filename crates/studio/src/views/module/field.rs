@@ -12,7 +12,7 @@ pub(super) mod grid;
 use crate::components::LogScale;
 use crate::document::Error;
 use perty_project::authoring::{
-    parameter_domains::{self, ChoiceOption, ParameterDomain},
+    parameter_domains::{self, ChoiceOption, DialCurve, ParameterDomain},
     parameter_fields::ParameterOwner,
     presentation::{self, Tier},
 };
@@ -20,27 +20,21 @@ use serde::de::{Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::Value;
 use std::{collections::BTreeMap, rc::Rc};
 
-/// Where a control's preferred travel lies, in native units.
-#[derive(Clone, Debug)]
-pub(super) struct Travel {
-    pub minimum: f32,
-    pub maximum: f32,
-    pub curve: Curve,
-    /// A progressive dial's fixed logarithmic scale, which a typed value
-    /// never widens. See `LogScale`.
-    pub scale: Option<LogScale>,
-}
-
 /// Fields with a progressive dial: the lowest and highest value of its scale,
 /// and the value from which it is drawn warm, in native units. The native
 /// range must hold the whole scale. LFO Rate turns warm at 20 Hz, where its
 /// modulation stops being heard as movement and is heard as sidebands.
 const PROGRESSIVE: &[(&str, &str, f32, f32, f32)] = &[("lfo", "/rate", 0.01, 1000.0, 20.0)];
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Curve {
-    Linear,
-    Logarithmic,
-    Quadratic,
+
+/// Where a control's preferred travel lies, in native units.
+#[derive(Clone, Debug)]
+pub(super) struct Travel {
+    pub minimum: f32,
+    pub maximum: f32,
+    pub curve: DialCurve,
+    /// A progressive dial's fixed logarithmic scale, which a typed value
+    /// never widens. See `LogScale`.
+    pub scale: Option<LogScale>,
 }
 
 #[derive(Clone, Debug)]
@@ -166,11 +160,7 @@ fn travel(domain: &ParameterDomain) -> Option<Travel> {
         } else {
             maximum
         },
-        curve: match domain.scale {
-            s if s.starts_with("logarithmic") => Curve::Logarithmic,
-            "exponential" | "squared" | "quadratic (Studio)" => Curve::Quadratic,
-            _ => Curve::Linear,
-        },
+        curve: domain.curve(),
     })
 }
 

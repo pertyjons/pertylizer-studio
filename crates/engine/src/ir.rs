@@ -22,10 +22,9 @@ pub use voice_groups::{VoiceGroup, VoiceGroupError, VoiceGroupGrant};
 mod resource_tests;
 
 use crate::quantities::{
-    Amplitude, CostRatio, CutoffFrequency, DelayFeedback, DelayTime, EventCount, Gain,
-    HeldNoteCount, Hertz, InstructionCount, NodeCount, NormalizedValue, PhaseOffset, PreparedBytes,
-    RecordCount, Resonance, SampleRate, ScriptWorkPerQuantum, Seconds, SlotCount, VoiceCount,
-    WritesPerNote,
+    Amplitude, CostRatio, CutoffFrequency, EventCount, Gain, HeldNoteCount, Hertz,
+    InstructionCount, NodeCount, NormalizedValue, PhaseOffset, PreparedBytes, RecordCount,
+    Resonance, SampleRate, ScriptWorkPerQuantum, Seconds, SlotCount, VoiceCount, WritesPerNote,
 };
 use crate::sample::{PlayDirection, PreparedSample, SampleMap, SampleMapRef, SamplerPlayMode};
 use crate::time::{FrameCount, PlanPosition};
@@ -363,11 +362,11 @@ pub enum IrNodeKind {
     /// in this crate — an unpatched input is silence — and the alternative would be to
     /// invent a level nobody asked for.
     Amplifier,
-    /// Native voice amplifier with quantum-smoothed level (`P05-R001`), pan, and
+    /// Native voice amplifier with a level that moves in a straight line, pan, and
     /// unipolar or bipolar CV (`cv_bipolar`). Unpatched CV is unity.
     VoiceAmplifier {
-        /// Authored linear gain (`>= 0.0`), declared with `Smoothing::Quantum`.
-        level: Amplitude,
+        /// Authored linear gain (`>= 0.0`).
+        level: crate::quantities::Gain,
         /// Constant-power pan, averaged back to the mono output V1 exposes.
         pan: crate::controller::BipolarValue,
         /// When `true`, negative CV passes through (ring modulation); when `false`,
@@ -376,12 +375,8 @@ pub enum IrNodeKind {
     },
     /// Terminating stereo output stage, before velocity and voice summation.
     VoiceOutput {
-        /// Saved master level in zero through one.
-        master: NormalizedValue,
-        /// Constant-power pan.
-        pan: crate::controller::BipolarValue,
-        /// A muted voice emits silence.
-        muted: bool,
+        /// What every source can move.
+        settings: crate::output::VoiceOutputSettings,
         /// Explicit output limiting policy.
         limiting: crate::output::OutputLimiting,
         /// Enable per-voice 24-bit first-order error-feedback noise-shaped quantization
@@ -511,23 +506,15 @@ pub enum IrNodeKind {
     /// every sample held to `[−1, 1]`, per side, with no control. Selected by the lowerer
     /// for parity and declinable, so float headroom is preserved offline unless asked for.
     HardClamp,
-    /// V1's distortion insert in its soft-clip mode as an explicit node (`P08-S003`,
-    /// `SOUND-INV-033`): each sample driven by `1 + drive² × 50`, shaped by V1's rational
-    /// `tanh`, passed through a one-pole tone filter whose corner is `200 + tone² × 15000` Hz,
-    /// and blended with the dry sample by the mix. Stereo in and out; the tone filter keeps
-    /// one state per side. Three quantum-rate controls, none smoothed, because V1 applies a
-    /// parameter change per block.
-    ///
-    /// V1's other modes — hard clip, tube, foldback, bitcrush, variable — are not carried:
-    /// the lowerer refuses them by name, and a later corpus case that needs one adds it as
-    /// its own law rather than as a mode this kernel selects between (`SOUND-INV-013`).
+    /// V1's distortion insert as an explicit node (`P08-S003`, `SOUND-INV-033`): each sample
+    /// driven by `1 + drive² × 50`, shaped by the curve of the mode, passed through a one-pole
+    /// tone filter whose corner is `200 + tone² × 15000` Hz, and blended with the dry sample by
+    /// the mix. Stereo in and out; the tone filter keeps one state per side.
     Distortion {
-        /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedValue,
-        /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedValue,
-        /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedValue,
+        /// The curve.
+        mode: crate::inserts::DistortionMode,
+        /// What every source can move.
+        settings: crate::inserts::DistortionSettings,
     },
     /// Stereo Waveshaper effect.
     Waveshaper {
@@ -641,10 +628,8 @@ pub enum IrNodeKind {
     },
     /// Four-corner equal-power mixer with bipolar XY controls.
     VectorMixer {
-        /// Horizontal position.
-        x: crate::controller::BipolarValue,
-        /// Vertical position.
-        y: crate::controller::BipolarValue,
+        /// What every source can move.
+        settings: crate::voice::VectorMixerSettings,
     },
     /// Native LadderFilter voice module.
     LadderFilter {
@@ -702,7 +687,10 @@ pub enum IrNodeKind {
         settings: crate::voice::MsegSettings,
     },
     /// Native AudioInput voice module.
-    AudioInput { settings: crate::quantities::Gain },
+    AudioInput {
+        /// What every source can move.
+        settings: crate::voice::AudioInputSettings,
+    },
     /// Native MechanicalNoise voice module.
     MechanicalNoise {
         /// Authored controls.
@@ -820,72 +808,13 @@ pub enum IrNodeKind {
     },
     /// V1 mid/side stereo field processor with independent gains and rotation.
     MidSide {
-        /// Normalized width, with one half corresponding to normal stereo.
-        width: NormalizedValue,
-        /// Linear mid gain.
-        mid_gain: crate::quantities::Gain,
-        /// Linear side gain.
-        side_gain: crate::quantities::Gain,
-        /// Signed fraction of a half turn.
-        rotation: crate::controller::BipolarValue,
-        /// Wet proportion.
-        mix: NormalizedValue,
+        /// What every source can move.
+        settings: crate::inserts::MidSideSettings,
     },
     /// Stereo spectral tilt around the authored pivot frequency.
     TiltEq {
-        /// Negative darkens and positive brightens the input.
-        tilt: crate::controller::BipolarValue,
-        /// Pivot of the one-pole split.
-        center: CutoffFrequency,
-        /// Dry/wet proportion.
-        mix: NormalizedValue,
-    },
-    /// V1 HardClipDistortion with its own fixed processing law.
-    HardClipDistortion {
-        /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedValue,
-        /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedValue,
-        /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedValue,
-    },
-    /// V1 TubeDistortion with its own fixed processing law.
-    TubeDistortion {
-        /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedValue,
-        /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedValue,
-        /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedValue,
-    },
-    /// V1 FoldbackDistortion with its own fixed processing law.
-    FoldbackDistortion {
-        /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedValue,
-        /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedValue,
-        /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedValue,
-    },
-    /// V1 BitcrushDistortion with its own fixed processing law.
-    BitcrushDistortion {
-        /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedValue,
-        /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedValue,
-        /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedValue,
-        /// Continuous, checked authored precision; changing it requires a new plan.
-        bit_depth: crate::quantities::BitDepth,
-    },
-    /// V1 VariableDistortion with its own fixed processing law.
-    VariableDistortion {
-        /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedValue,
-        /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedValue,
-        /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedValue,
+        /// What every source can move.
+        settings: crate::inserts::TiltEqSettings,
     },
     /// V1's delay insert in its mono mode as an explicit node (`P08-S003`, `SOUND-INV-033`):
     /// one line per side, `2 s` long at the stream's rate, read at each side's own time by
@@ -903,22 +832,14 @@ pub enum IrNodeKind {
         mode: crate::inserts::DelayMode,
         /// Beat division read from the transport tempo map when synchronized.
         sync_division: Option<crate::quantities::BeatDivision>,
-        /// The left side's delay time, in V1's own domain of `0.001..=2` s.
-        time_left: DelayTime,
-        /// The right side's delay time.
-        time_right: DelayTime,
-        /// The feedback, in V1's own domain of `0..=0.95`, so the repeats decay and the tail
-        /// the kind declares exists.
-        feedback: DelayFeedback,
-        /// The dry/wet mix.
-        mix: NormalizedValue,
-        /// The feedback high cut, `0` at a 200 Hz corner through `1` at 20 kHz.
-        tone: NormalizedValue,
+        /// Times from `0.001` to `2` s and a feedback of at most `0.95`, so the repeats decay
+        /// and the tail the kind declares exists.
+        settings: crate::inserts::DelaySettings,
     },
     /// Stereo compressor with a separately routed detector.
     Compressor {
-        /// Validated authored dynamics and detector configuration.
-        settings: crate::dynamics::CompressorSettings,
+        /// What every source can move.
+        settings: crate::inserts::CompressorSettings,
     },
     /// A declared latency and nothing else (`P08-S005`, `SOUND-INV-035`): its output at frame
     /// `n` is its input at frame `n − frames`, and it declares exactly `frames` as the latency
@@ -945,7 +866,7 @@ pub enum IrNodeKind {
         /// Which of the plan's sample maps it plays.
         map: SampleMapRef,
         /// The level it emits at, V1's `level`; quantum-rate and authored.
-        level: Amplitude,
+        level: crate::quantities::Gain,
         /// How much the velocity scales the output: `(1 − s) + s × v`, V1's own.
         velocity_sensitivity: NormalizedValue,
         /// Where in the zone's region a note starts, as a fraction of it; V1's
@@ -964,7 +885,7 @@ pub enum IrNodeKind {
         /// Which of the plan's sample maps it plays.
         map: SampleMapRef,
         /// The level it emits at, V1's `level`; quantum-rate and authored.
-        level: Amplitude,
+        level: crate::quantities::Gain,
         /// How much the velocity scales the output: `(1 − s) + s × v`, V1's own.
         velocity_sensitivity: NormalizedValue,
         /// Where in the zone's region a note starts, as a fraction of it; V1's
@@ -1313,16 +1234,6 @@ pub mod parameters {
     /// parameter for the reason the gate is: one destination, one timing, whichever payload
     /// moved it.
     pub const ENVELOPE_VELOCITY: ParameterId = ParameterId::new(3);
-    /// The envelope's velocity sensitivity (ADR-0059).
-    pub const ENVELOPE_VELOCITY_SENSITIVITY: ParameterId = ParameterId::new(4);
-    /// The envelope's attack in seconds; quantum-rate (`P07-S002`).
-    pub const ENVELOPE_ATTACK: ParameterId = ParameterId::new(5);
-    /// The envelope's decay in seconds.
-    pub const ENVELOPE_DECAY: ParameterId = ParameterId::new(6);
-    /// The envelope's sustain level.
-    pub const ENVELOPE_SUSTAIN: ParameterId = ParameterId::new(7);
-    /// The envelope's release in seconds.
-    pub const ENVELOPE_RELEASE: ParameterId = ParameterId::new(8);
     /// The low-pass filter's corner frequency in hertz; quantum-rate (`P07-S002`).
     pub const FILTER_CUTOFF: ParameterId = ParameterId::new(0);
     /// The low-pass filter's quality factor.
@@ -1341,14 +1252,6 @@ pub mod parameters {
     pub const KEYBOARD_KEY: ParameterId = ParameterId::new(3);
     /// The sampler's velocity destination (ADR-0026).
     pub const SAMPLER_VELOCITY: ParameterId = ParameterId::new(2);
-    /// The sampler's level, V1's `level` (ADR-0026).
-    pub const SAMPLER_LEVEL: ParameterId = ParameterId::new(3);
-    /// The sampler's velocity sensitivity (ADR-0026).
-    pub const SAMPLER_VELOCITY_SENSITIVITY: ParameterId = ParameterId::new(4);
-    /// An LFO's rate in hertz. Quantum-rate, and a modulation target itself.
-    pub const LFO_RATE: ParameterId = ParameterId::new(0);
-    /// An LFO's depth, the peak its shape is scaled to. Quantum-rate.
-    pub const LFO_DEPTH: ParameterId = ParameterId::new(1);
     /// A mix channel's fader, a linear amplitude under the decibel law (`SOUND-INV-031`).
     /// Quantum-rate.
     pub const CHANNEL_FADER: ParameterId = ParameterId::new(0);
@@ -1366,19 +1269,6 @@ pub mod parameters {
     /// A trim's level, a linear amplitude under the decibel law (`SOUND-INV-032`).
     /// Quantum-rate.
     pub const TRIM_LEVEL: ParameterId = ParameterId::new(0);
-    /// A voice amplifier's level, a linear amplitude under the decibel law with
-    /// `Smoothing::Quantum` (`P05-R001`). Quantum-rate.
-    pub const VOICE_AMPLIFIER_LEVEL: ParameterId = ParameterId::new(0);
-    /// A voice amplifier's stereo pan, bipolar in `[-1, 1]`. Quantum-rate.
-    pub const VOICE_AMPLIFIER_PAN: ParameterId = ParameterId::new(1);
-    /// An oscillator's signed linear output gain under `PhysicalLinearAdditive`. Quantum-rate.
-    pub const OSCILLATOR_LEVEL: ParameterId = ParameterId::new(2);
-    /// The cents between an oscillator's lowest and highest unison voice. Quantum-rate.
-    pub const OSCILLATOR_UNISON_DETUNE: ParameterId = ParameterId::new(3);
-    /// A SID oscillator's pulse width as a part of its 12-bit register. Quantum-rate.
-    pub const SID_OSCILLATOR_PULSE_WIDTH: ParameterId = ParameterId::new(2);
-    /// A reverb's wet part of the output. Quantum-rate.
-    pub const REVERB_MIX: ParameterId = ParameterId::new(0);
     /// A send's level, a linear amplitude under the decibel law (`SOUND-INV-034`).
     /// Quantum-rate.
     pub const SEND_LEVEL: ParameterId = ParameterId::new(0);
@@ -1392,26 +1282,6 @@ pub mod parameters {
     pub const POST_FADER_SEND_MUTE: ParameterId = ParameterId::new(2);
     /// A post-fader send's level, a linear amplitude under the decibel law. Quantum-rate.
     pub const POST_FADER_SEND_LEVEL: ParameterId = ParameterId::new(3);
-    /// A distortion's drive, a level in `[0, 1]` (`SOUND-INV-033`). Quantum-rate.
-    pub const DISTORTION_DRIVE: ParameterId = ParameterId::new(0);
-    /// A distortion's tone, a level in `[0, 1]`. Quantum-rate.
-    pub const DISTORTION_TONE: ParameterId = ParameterId::new(1);
-    /// A distortion's dry/wet mix, a level in `[0, 1]`. Quantum-rate.
-    pub const DISTORTION_MIX: ParameterId = ParameterId::new(2);
-    /// A delay's left time, in seconds (`SOUND-INV-033`). Quantum-rate.
-    pub const DELAY_TIME_LEFT: ParameterId = ParameterId::new(0);
-    /// A delay's right time, in seconds. Quantum-rate.
-    pub const DELAY_TIME_RIGHT: ParameterId = ParameterId::new(1);
-    /// A delay's feedback, a level in `[0, 1]`. Quantum-rate.
-    pub const DELAY_FEEDBACK: ParameterId = ParameterId::new(2);
-    /// A delay's dry/wet mix, a level in `[0, 1]`. Quantum-rate.
-    pub const DELAY_MIX: ParameterId = ParameterId::new(3);
-    /// A delay's feedback high cut, a level in `[0, 1]`. Quantum-rate.
-    pub const DELAY_TONE: ParameterId = ParameterId::new(4);
-    /// A spectral blur's freeze toggle (`>= 0.5` locks spectrum under `ThresholdedBoolean`). Quantum-rate.
-    pub const SPECTRAL_BLUR_FREEZE: ParameterId = ParameterId::new(0);
-    /// A granular effect's freeze toggle (`>= 0.5` locks capture ring under `ThresholdedBoolean`). Quantum-rate.
-    pub const GRANULAR_FX_FREEZE: ParameterId = ParameterId::new(0);
 }
 
 /// Quarter-note beats per bar for [`TransportClockSource::BarPhase`].
@@ -2185,7 +2055,7 @@ impl GraphIr {
         named
     }
 
-    fn slot_bytes(&self, node: &IrNode) -> u64 {
+    pub(crate) fn slot_bytes(&self, node: &IrNode) -> u64 {
         // As `CompiledPlan::needs_parameter_layers`, before there is a plan.
         let previous = |edge: &IrModulation| {
             matches!(
@@ -2680,11 +2550,10 @@ impl GraphIr {
     /// The mutable state bytes this plan's nodes occupy, with the node responsible.
     ///
     /// One state record per scheduled record, plus the parameter slots (`SOUND-INV-023`)
-    /// each node's writable controls need — slot, buffer offset and per-frame buffer — and
-    /// the per-node run table of those buffers (`SOUND-INV-024`): `HOST` admits slots
-    /// through this row rather than as a count of their own, and the renderer allocates
-    /// exactly this much. The attribution stays the node whose state payload is widest; a
-    /// slot belongs to its node and is charged with it.
+    /// each node's writable controls need: `HOST` admits
+    /// slots through this row rather than as a count of their own, and the renderer
+    /// allocates exactly this much. The attribution stays the node whose state payload is
+    /// widest; a slot belongs to its node and is charged with it.
     pub fn mutable_bytes(&self, inserted: u64, rate: SampleRate) -> (PreparedBytes, IrObject) {
         // The attribution walks the payloads; the total is over **state** records, which is
         // what the renderer allocates one of per voice instance (`P06-S001`).
@@ -2697,28 +2566,22 @@ impl GraphIr {
         );
         let records = u64::from(self.state_records(inserted).get());
         let voices = u64::from(self.voice_instances().get());
-        // The slots and buffers of a voice-scope node exist once per instance: voice-local
+        // The slots of a voice-scope node exist once per instance: voice-local
         // parameter state, one row per instance of each control.
         let slots = self.nodes.iter().fold(0_u64, |total, node| {
-            let rate = self.scope_rate(node.scope());
-            let extra = (u64::from(rate.multiplier()) - 1) * crate::render::slot::RAMP_BUFFER_BYTES;
-            let ramped = |control: &crate::node::ControlSpec<'_>| {
-                control.control.as_driven().is_none()
-                    && matches!(control.rate, crate::plan::ControlRate::Quantum)
-            };
-            let quantum_rows = self.controls(node).filter(ramped).count() as u64;
-            let per_instance = self
-                .slot_bytes(node)
-                .saturating_add(quantum_rows.saturating_mul(extra));
             let instances = u64::from(self.scope_voice_instances(node.scope()).get());
-            total.saturating_add(per_instance.saturating_mul(instances))
+            total.saturating_add(self.slot_bytes(node).saturating_mul(instances))
         });
-        // The per-node run table of `SOUND-INV-024`'s buffers: one entry per state record
-        // and a terminator, sized exactly as preparation sizes it.
+        // The per-node run table of the slots: one entry per state record and a
+        // terminator, sized exactly as preparation sizes it.
         let table = records
             .saturating_add(1)
-            .saturating_mul(crate::node::ramp_table_bytes_per_record())
-            .saturating_add(records.saturating_mul(crate::node::history_table_bytes_per_record()));
+            .saturating_mul(crate::node::slot_table_bytes_per_record())
+            .saturating_add(records.saturating_mul(crate::node::history_table_bytes_per_record()))
+            .saturating_add(
+                u64::from(self.scheduled_records(inserted).get())
+                    .saturating_mul(crate::node::held_bytes_per_record()),
+            );
         // The history a kind declares (`SOUND-INV-033`): the frames of signal it keeps between
         // quanta, which the renderer allocates once per scheduled step of it — per instance
         // where the node is in the voice scope — at its output port's width. A function of
@@ -3165,11 +3028,6 @@ impl GraphIr {
             | IrNodeKind::SpectralBlur { .. }
             | IrNodeKind::Vocoder { .. } => 2.5,
             IrNodeKind::Distortion { .. }
-            | IrNodeKind::HardClipDistortion { .. }
-            | IrNodeKind::TubeDistortion { .. }
-            | IrNodeKind::FoldbackDistortion { .. }
-            | IrNodeKind::BitcrushDistortion { .. }
-            | IrNodeKind::VariableDistortion { .. }
             | IrNodeKind::Waveshaper { .. }
             | IrNodeKind::Phaser { .. }
             | IrNodeKind::Univibe { .. }

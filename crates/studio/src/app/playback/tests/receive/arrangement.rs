@@ -83,8 +83,6 @@ fn an_installed_update_rebases_previews_and_rejections() -> TestResult {
     let entry = (commit.id, before.clone());
     state.pending_committed.borrow_mut().push_back(entry);
     state.waiting.set(Some((commit.id, Phase::Committed)));
-    // The device cannot play the new cutoff, so that preview has nothing to restore.
-    state.rate.set(DeviceSampleRate::new(2_000)?);
     let targets = BTreeSet::from([cutoff()?, kept.clone(), missing.clone()]);
     let event = Event::ArrangementUpdated(installed.clone(), targets.clone(), Some("Loud".into()));
     rig.send(event)?;
@@ -94,7 +92,8 @@ fn an_installed_update_rebases_previews_and_rejections() -> TestResult {
         .iter()
         .map(|(target, draft)| (target.clone(), draft.restore_value.map(|v| v.as_f32())))
         .collect();
-    assert_eq!(drafts, [(kept.clone(), Some(0.4))]);
+    let rebased = [(cutoff()?, Some(1300.)), (kept.clone(), Some(0.4))];
+    assert_eq!(drafts, rebased);
     let rejected: BTreeSet<_> = state.rejected.borrow().keys().cloned().collect();
     assert_eq!(rejected, targets);
     let shown = state.rejection.get()?;
@@ -113,15 +112,10 @@ fn an_installed_update_rebases_previews_and_rejections() -> TestResult {
         state.live.get()?,
         format!("Arrangement · revision {ordinal}")
     );
-    // At a rate that can play it, the cutoff restores to the installed value.
-    state.rate.set(RATE);
-    rig.draft(cutoff()?, 0.1)?;
+    // A preview that waits for its confirmation keeps on waiting.
     let preview = (rig.publish(Phase::Preview, 700.)?.id, Phase::Preview);
     state.waiting.set(Some(preview));
     rig.send(Event::ArrangementUpdated(installed, targets, None))?;
-    let drafts = state.drafts.borrow();
-    let restored = drafts.get(&cutoff()?).ok_or("draft")?.restore_value;
-    assert_eq!(restored, Some(ParameterValue::new(1300.)?));
     assert_eq!(state.waiting.get(), Some(preview));
     assert_eq!(state.warning.get()?, "");
     Ok(())
@@ -433,7 +427,7 @@ fn a_late_receipt_does_not_hide_a_plan_that_is_still_compiling() -> TestResult {
             assert_eq!(rig.running(), Some(committed.revision()));
         }
         if !updating {
-            assert_eq!(state.live.get()?, "Cutoff 700 Hz applied · Filter 43");
+            assert_eq!(state.live.get()?, "cutoff 700 applied · Node 43");
             continue;
         }
         assert_eq!(state.live.get()?, "Updating arrangement");
@@ -680,9 +674,9 @@ fn the_running_plan_outranks_older_gestures_and_rejections() -> TestResult {
             None,
         ))?;
         rig.send(Event::Applied)?;
-        assert!(state.live.get()?.contains("900 Hz"));
+        assert!(state.live.get()?.contains("cutoff 900"));
         // So is one that is read before the report of the plan.
-        for (superseded, message) in [(false, "900 Hz"), (true, "Arrangement · revision")] {
+        for (superseded, message) in [(false, "cutoff 900"), (true, "Arrangement · revision")] {
             state.show_updating()?;
             let gesture = rig.publish(phase, 900.)?;
             state.waiting.set(Some((gesture.id, phase)));
@@ -767,5 +761,43 @@ fn the_end_never_says_that_the_mix_continues() -> TestResult {
         rig.state().status.get()?,
         "Arrangement finished · Edit pending · Live parameter update rejected"
     );
+    Ok(())
+}
+
+/// The new settings take a moment. Until then the song plays the value that was let go, and
+/// the end of the drag does not put the old one back.
+#[test]
+fn a_dial_that_is_let_go_keeps_its_value_until_the_settings_arrive() -> TestResult {
+    let mut song = arranged()?;
+    song.apply(crate::app::mixer::returns::draft(
+        &song.core.snapshot(),
+        Some(("eq", "EQ")),
+    )?)?;
+    let before = song.core.snapshot();
+    let node = before.document().data().returns[0].effects.nodes[0].id;
+    let dial = |path: &str| LiveParameterTarget::NodeField {
+        node,
+        path: path.into(),
+    };
+    let (taken, held) = (dial("/mid_gain"), dial("/mix"));
+    let rig = Rig::new(&before, source(&before), false)?;
+    let state = rig.state();
+    let targets = BTreeSet::from([taken.clone(), held.clone()]);
+    state.available.replace(Some(targets));
+    rig.draft(taken.clone(), 0.)?;
+    rig.draft(held.clone(), 1.)?;
+
+    song.write_field_json(before.revision().expected(), node, "/mid_gain", "-6")?;
+    let after = song.core.snapshot();
+    rig.controller.changed(&after)?;
+    assert_eq!(pushed(&rig)?, Some(after.revision()));
+    let left: Vec<_> = state.drafts.borrow().keys().cloned().collect();
+    assert_eq!(left, [held]);
+    let sent = rig.press.controls.take()?;
+    assert_eq!(sent.len(), 1);
+    let edit = &sent[0].edit;
+    assert_eq!((&edit.target, edit.value.as_f32()), (&taken, -6.));
+    assert_eq!(edit.phase, Phase::Committed);
+    assert_eq!(edit.revision, after.revision());
     Ok(())
 }

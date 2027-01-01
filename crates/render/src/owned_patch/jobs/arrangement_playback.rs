@@ -16,7 +16,7 @@ use replace::PendingReplacement;
 pub use replace::{ReplaceAttempt, ReplaceCompiledAttempt, ReplacementStatus};
 pub use settings::SettingsAttempt;
 
-use super::live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue};
+use super::live_parameters::{Dial, LiveParameterTable, LiveParameterTarget, ParameterValue};
 use super::observation::ObservationMap;
 use super::settings::{PreparedSettings, SettingsBase};
 use super::{JobError, JobStage, grid_refusal, offline_export, preparation, selected_sources};

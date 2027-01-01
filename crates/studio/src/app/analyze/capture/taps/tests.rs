@@ -9,7 +9,7 @@ use perty_project::{
     document::Oversampling,
     graph::NodeDefinition,
 };
-use perty_render::owned_patch::jobs::audition::CutoffControls;
+use perty_render::owned_patch::jobs::audition::LiveControls;
 
 #[test]
 fn fixed_slots_share_no_aliases_and_preserve_the_device_clock() -> Result<(), Error> {
@@ -29,8 +29,7 @@ fn fixed_slots_share_no_aliases_and_preserve_the_device_clock() -> Result<(), Er
         }))
         .map_err(crate::document::app_error)?;
         let rate = DeviceSampleRate::DVD_QUALITY;
-        let prepare =
-            |s| Audition::prepare(s, instrument, MidiNote::A4, rate, CutoffControls::Available);
+        let prepare = |s| Audition::prepare(s, instrument, MidiNote::A4, rate, LiveControls::On);
         let before = song.core.snapshot();
         let mut plain = prepare(&before)?;
         let settings = serde_json::from_value(serde_json::json!({

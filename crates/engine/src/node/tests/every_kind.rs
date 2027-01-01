@@ -65,7 +65,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
             pitch_tracking: crate::sample::PitchTracking::Follow,
             fine_tune: crate::quantities::Cents::ZERO,
             map: crate::sample::SampleMapRef::new(0),
-            level: Amplitude::UNITY,
+            level: crate::quantities::Gain::UNITY,
             velocity_sensitivity: NormalizedValue::FULL,
             start_offset: NormalizedValue::ZERO,
             play_mode: crate::sample::SamplerPlayMode::Sustain,
@@ -75,7 +75,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
             pitch_tracking: crate::sample::PitchTracking::Follow,
             fine_tune: crate::quantities::Cents::ZERO,
             map: crate::sample::SampleMapRef::new(0),
-            level: Amplitude::UNITY,
+            level: crate::quantities::Gain::UNITY,
             velocity_sensitivity: NormalizedValue::FULL,
             start_offset: NormalizedValue::ZERO,
             play_mode: crate::sample::SamplerPlayMode::Sustain,
@@ -181,7 +181,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         },
         IrNodeKind::FrequencyShifter {
             settings: crate::inserts::FrequencyShifterSettings {
-                shift: crate::quantities::Hertz::new(0.0).unwrap(),
+                shift: crate::quantities::FrequencyOffset::new(0.0).unwrap(),
                 mix: crate::quantities::NormalizedValue::new(1.0).unwrap(),
                 mode: crate::quantities::NormalizedValue::new(0.0).unwrap(),
             },
@@ -324,8 +324,10 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
             },
         },
         IrNodeKind::VectorMixer {
-            x: crate::controller::BipolarValue::CENTER,
-            y: crate::controller::BipolarValue::CENTER,
+            settings: crate::voice::VectorMixerSettings {
+                x: crate::controller::BipolarValue::CENTER,
+                y: crate::controller::BipolarValue::CENTER,
+            },
         },
         IrNodeKind::LadderFilter {
             settings: crate::voice::LadderFilterSettings {
@@ -410,14 +412,16 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
             },
         },
         IrNodeKind::AudioInput {
-            settings: crate::quantities::Gain::new(1.0).unwrap(),
+            settings: crate::voice::AudioInputSettings {
+                level: crate::quantities::Gain::UNITY,
+            },
         },
         IrNodeKind::Wavetable {
             settings: crate::voice::WavetableSettings {
                 bank: crate::voice::WavetableSelect::Basic,
                 position: crate::quantities::NormalizedValue::ZERO,
                 detune: crate::quantities::PitchCents::new(0.0).unwrap(),
-                octave: crate::quantities::Semitones::new(0.0).unwrap(),
+                octave: crate::quantities::Octaves::ZERO,
                 level: crate::quantities::Gain::new(1.0).unwrap(),
                 glide_time: crate::quantities::Seconds::new(0.0).unwrap(),
             },
@@ -434,7 +438,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
                 loop_start: crate::voice::MsegSlot::new(0).unwrap(),
                 loop_end: crate::voice::MsegSlot::new(1).unwrap(),
                 loop_enabled: false,
-                scale: crate::voice::EnvelopeTimeScale::UNITY,
+                time_scale: crate::voice::EnvelopeTimeScale::UNITY,
             },
         },
         IrNodeKind::MechanicalNoise {
@@ -702,74 +706,49 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
             },
         },
         IrNodeKind::MidSide {
-            width: NormalizedValue::FULL,
-            mid_gain: crate::quantities::Gain::UNITY,
-            side_gain: crate::quantities::Gain::UNITY,
-            rotation: crate::controller::BipolarValue::ZERO,
-            mix: NormalizedValue::FULL,
+            settings: crate::inserts::MidSideSettings {
+                width: NormalizedValue::FULL,
+                mid_gain: crate::quantities::Decibels::ZERO,
+                side_gain: crate::quantities::Decibels::ZERO,
+                rotation: crate::controller::BipolarValue::ZERO,
+                mix: NormalizedValue::FULL,
+            },
         },
         IrNodeKind::TiltEq {
-            tilt: crate::controller::BipolarValue::ZERO,
-            center: CutoffFrequency::new(800.0).expect("positive"),
-            mix: NormalizedValue::FULL,
+            settings: crate::inserts::TiltEqSettings {
+                tilt: crate::controller::BipolarValue::ZERO,
+                center_freq: crate::quantities::Hertz::new(800.0).unwrap(),
+                mix: NormalizedValue::FULL,
+            },
         },
         IrNodeKind::Distortion {
-            drive: NormalizedValue::ZERO,
-            tone: NormalizedValue::FULL,
-            mix: NormalizedValue::FULL,
-        },
-        IrNodeKind::HardClipDistortion {
-            drive: NormalizedValue::ZERO,
-            tone: NormalizedValue::FULL,
-            mix: NormalizedValue::FULL,
-        },
-        IrNodeKind::TubeDistortion {
-            drive: NormalizedValue::ZERO,
-            tone: NormalizedValue::FULL,
-            mix: NormalizedValue::FULL,
-        },
-        IrNodeKind::FoldbackDistortion {
-            drive: NormalizedValue::ZERO,
-            tone: NormalizedValue::FULL,
-            mix: NormalizedValue::FULL,
-        },
-        IrNodeKind::BitcrushDistortion {
-            drive: NormalizedValue::ZERO,
-            tone: NormalizedValue::FULL,
-            mix: NormalizedValue::FULL,
-            bit_depth: crate::quantities::BitDepth::DEFAULT,
-        },
-        IrNodeKind::VariableDistortion {
-            drive: NormalizedValue::ZERO,
-            tone: NormalizedValue::FULL,
-            mix: NormalizedValue::FULL,
+            mode: crate::inserts::DistortionMode::SoftClip,
+            settings: crate::inserts::DistortionSettings::default(),
         },
         IrNodeKind::Delay {
             sync_division: None,
             mode: crate::inserts::DelayMode::Mono,
-            time_left: crate::quantities::DelayTime::MIN,
-            time_right: crate::quantities::DelayTime::MIN,
-            feedback: crate::quantities::DelayFeedback::ZERO,
-            mix: NormalizedValue::ZERO,
-            tone: NormalizedValue::FULL,
+            settings: crate::inserts::DelaySettings::default(),
         },
         IrNodeKind::Latency {
             frames: FrameCount::new(7),
         },
         IrNodeKind::Compressor {
-            settings: crate::dynamics::CompressorSettings::default(),
+            settings: crate::inserts::CompressorSettings::default(),
         },
         IrNodeKind::Amplifier,
         IrNodeKind::Monitor,
         IrNodeKind::VoiceAmplifier {
-            level: crate::quantities::Amplitude::UNITY,
+            level: crate::quantities::Gain::UNITY,
             pan: crate::controller::BipolarValue::ZERO,
             cv_bipolar: false,
         },
         IrNodeKind::VoiceOutput {
-            master: crate::quantities::NormalizedValue::FULL,
-            pan: crate::controller::BipolarValue::ZERO,
-            muted: false,
+            settings: crate::output::VoiceOutputSettings {
+                level: crate::quantities::Gain::UNITY,
+                pan: crate::controller::BipolarValue::ZERO,
+                mute: false,
+            },
             limiting: crate::output::OutputLimiting::SoftKnee,
             dither: false,
         },

@@ -90,7 +90,7 @@ fn inserted_latency_state_and_reset_scratch_are_charged_as_allocated() {
     assert_eq!(
         requested(ResourceField::MutableStateBytes),
         renderer.slot_bytes_held() as u64
-            + renderer.ramp_table_bytes_held() as u64
+            + renderer.slot_table_bytes_held() as u64
             + renderer.history_bytes_held() as u64
             + u64::from(renderer.prepared_record_count().get())
                 * crate::node::state_bytes_per_node()

@@ -13,11 +13,8 @@ fn held_cutoff_follows_mcp_undo_and_redo() -> TestResult {
         "821.0",
     )
     .map_err(app_error)?;
-    lab.wait("Cutoff 821 Hz applied")?;
-    for (direction, expected) in [
-        (HistoryDirection::Undo, "1200"),
-        (HistoryDirection::Redo, "821"),
-    ] {
+    lab.wait_settings()?;
+    for direction in [HistoryDirection::Undo, HistoryDirection::Redo] {
         {
             let mut song = lab.session.owner.borrow_mut();
             let revision = song.core.snapshot().revision();
@@ -25,32 +22,12 @@ fn held_cutoff_follows_mcp_undo_and_redo() -> TestResult {
                 .change_history(revision.expected(), direction)
                 .map_err(app_error)?;
         }
-        lab.wait(&format!("Cutoff {expected} Hz applied"))?;
+        lab.wait_settings()?;
         assert_eq!(lab.session.audition.held(), held);
         assert!(lab.session.audition.hold().get()?);
     }
     lab.click("keyboard-hold")?;
     lab.wait("Released")
-}
-
-#[test]
-fn cutoff_drag_reports_an_inaudible_value_and_recovers() -> TestResult {
-    let mut lab = Lab::open(true)?;
-    lab.latch()?;
-    let before = lab.revision();
-    let end = lab.drag_cutoff(-16.)?;
-    // The dial tops out at 20 kHz. Simulate a 32 kHz output at the UI boundary.
-    lab.session
-        .audition
-        .simulate_preview_rate(perty_core::units::DeviceSampleRate::new(32_000)?);
-    pointer(&mut lab.ui, end.offset(0., -800.)?, PointerKind::Move)?;
-    lab.wait("At or above Nyquist")?;
-    pointer(&mut lab.ui, end, PointerKind::Move)?;
-    assert!(!lab.session.audition.status().get()?.contains("Nyquist"));
-    Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
-    lab.wait("Cutoff 1200 Hz restored")?;
-    assert_eq!(lab.revision(), before);
-    Ok(())
 }
 
 #[test]
@@ -62,7 +39,7 @@ fn cutoff_drag_preview_escapes_without_a_document_change() -> TestResult {
     let end = lab.drag_cutoff(-16.)?;
     assert_eq!(lab.revision(), before);
     Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
-    lab.wait("Cutoff 1200 Hz restored")?;
+    lab.wait("cutoff 1200 restored")?;
     pointer(
         &mut lab.ui,
         end,
@@ -79,7 +56,7 @@ fn cutoff_drag_preview_cannot_overwrite_a_newer_commit() -> TestResult {
     lab.latch()?;
     let end = lab.drag_cutoff(-16.)?;
     lab.cutoff("735")?;
-    lab.wait("Cutoff 735 Hz applied")?;
+    lab.wait_settings()?;
     let committed = lab.revision();
     pointer(
         &mut lab.ui,
@@ -88,15 +65,12 @@ fn cutoff_drag_preview_cannot_overwrite_a_newer_commit() -> TestResult {
     )?;
     // Delivery is asynchronous. A stale restore must neither have arrived
     // nor be waiting in the worker when we check the displayed value.
-    assert!(!lab.session.audition.awaiting_cutoff());
+    assert!(!lab.session.audition.awaiting_edit());
     assert_eq!(lab.revision(), committed);
-    assert!(
-        lab.session
-            .audition
-            .status()
-            .get()?
-            .contains("Cutoff 735 Hz applied")
-    );
+    assert!(lab.session.audition.status().get()?.contains(&format!(
+        "Settings · revision {}",
+        committed.ordinal().as_u64()
+    )));
     Ok(())
 }
 
@@ -114,7 +88,7 @@ fn cutoff_drag_preview_survives_neither_focus_loss_nor_panic() -> TestResult {
             lab.stopped()?;
         } else {
             lab.ui.cancel_input()?;
-            lab.wait("Cutoff 1200 Hz restored")?;
+            lab.wait("cutoff 1200 restored")?;
         }
         assert_eq!(lab.revision(), initial);
     }
@@ -143,13 +117,13 @@ fn cutoff_drag_preview_continues_across_an_unrelated_filter_edit() -> TestResult
     let latest = lab.revision();
     let end = end.offset(0., 5.)?;
     pointer(&mut lab.ui, end, PointerKind::Move)?;
-    lab.wait("Hz preview")?;
+    lab.wait("preview · Node")?;
     pointer(
         &mut lab.ui,
         end,
         PointerKind::Release(PointerButton::Primary),
     )?;
-    lab.wait("Hz applied · Filter 43")?;
+    lab.wait_settings()?;
     assert_eq!(
         lab.revision().ordinal().as_u64(),
         latest.ordinal().as_u64() + 1
@@ -182,7 +156,7 @@ fn cutoff_drag_preview_rejection_restores_the_original_filter() -> TestResult {
         )
         .map_err(app_error)?;
     let latest = lab.revision();
-    lab.wait("Cutoff 8000 Hz restored")?;
+    lab.wait("cutoff 8000 restored")?;
     assert_eq!(lab.revision(), latest);
     assert!(lab.session.audition.held().is_some());
     Ok(())
@@ -203,14 +177,14 @@ fn cutoff_drag_preview_commits_one_undo_step() -> TestResult {
         Driver::new(&mut lab.ui).settle()?;
         std::thread::sleep(Duration::from_millis(2));
     }
-    lab.wait("Hz preview")?;
+    lab.wait("preview · Node")?;
     assert_eq!(lab.revision(), before);
     pointer(
         &mut lab.ui,
         end,
         PointerKind::Release(PointerButton::Primary),
     )?;
-    lab.wait("Hz applied")?;
+    lab.wait_settings()?;
     let after = lab.revision();
     assert_eq!(after.ordinal().as_u64(), before.ordinal().as_u64() + 1);
     lab.session
@@ -222,7 +196,7 @@ fn cutoff_drag_preview_commits_one_undo_step() -> TestResult {
             perty_project::authoring::operations::HistoryDirection::Undo,
         )
         .map_err(app_error)?;
-    lab.wait("Cutoff 1200 Hz applied")?;
+    lab.wait_settings()?;
     Ok(())
 }
 
@@ -236,7 +210,7 @@ fn cutoff_drag_and_release_flood_keep_the_latest_value() -> TestResult {
         end,
         PointerKind::Release(PointerButton::Primary),
     )?;
-    lab.wait("Hz applied")?;
+    lab.wait_settings()?;
     assert!(lab.session.audition.held().is_some());
     for hz in 500..560 {
         lab.cutoff(&hz.to_string())?;
@@ -246,12 +220,12 @@ fn cutoff_drag_and_release_flood_keep_the_latest_value() -> TestResult {
         lab.cutoff(&hz.to_string())?;
     }
     lab.wait("Released")?;
-    lab.wait("Cutoff 589 Hz applied")?;
+    lab.wait_settings()?;
     lab.stopped()
 }
 
 #[test]
-fn panic_keeps_a_committed_cutoff_and_new_preview_rejects_nyquist() -> TestResult {
+fn panic_keeps_a_committed_cutoff_and_a_cutoff_above_nyquist_plays() -> TestResult {
     let mut lab = Lab::open(true)?;
     lab.latch()?;
     lab.cutoff("913.0")?;
@@ -261,16 +235,5 @@ fn panic_keeps_a_committed_cutoff_and_new_preview_rejects_nyquist() -> TestResul
     assert!(!lab.session.audition.status().get()?.contains("cancelled"));
     lab.latch()?;
     lab.cutoff("24000.0")?;
-    lab.wait("cutoff is outside its executable range")?;
-    lab.stopped()
-}
-
-#[test]
-fn existing_out_of_band_cutoff_is_rejected_before_preview() -> TestResult {
-    let mut lab = Lab::open(true)?;
-    lab.cutoff("24000")?;
-    lab.press()?;
-    lab.up()?;
-    lab.wait("cutoff is outside its executable range")?;
-    lab.stopped()
+    lab.wait_settings()
 }

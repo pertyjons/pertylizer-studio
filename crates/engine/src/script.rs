@@ -1155,7 +1155,7 @@ impl ScriptProgram {
         position: &mut usize,
         _emitted: &mut usize,
     ) -> Option<crate::node::ControlSpec<'a>> {
-        use crate::node::{ControlSpec, ModulationLaw, ParameterDefault, Smoothing};
+        use crate::node::{ControlSpec, ModulationLaw, ParameterDefault};
         let index = *position;
         let parameter = self.parameters.get(index)?;
         *position += 1;
@@ -1165,7 +1165,6 @@ impl ScriptProgram {
             name: parameter.declaration.name(),
             default: ParameterDefault::ScriptScalar(self.parameter_initial(parameter)),
             law: ModulationLaw::PhysicalLinearAdditive,
-            smoothing: Smoothing::None,
             control: crate::node::kernels::ControlIndex::new(
                 u8::try_from(index).unwrap_or(u8::MAX),
             ),
