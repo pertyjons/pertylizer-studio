@@ -540,7 +540,7 @@ fn settings_opens_both_pages_from_one_menu_action() -> Checked {
     window.find(json!({"key":"calibrate"}))?;
     window.row(json!({"key":"settings-tabs"}), "Appearance")?;
     window.find(json!({"key":"choose-interface"}))?;
-    window.click(json!({"key":"ok","role":"Button"}))?;
+    window.click(json!({"key":"close","role":"Button"}))?;
     assert!(window.running()?);
     Ok(())
 }

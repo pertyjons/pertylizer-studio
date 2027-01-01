@@ -113,7 +113,7 @@ impl Page {
             Action::Apply | Action::Ok if state.invalid => {
                 return owner
                     .message
-                    .set("Choose Use for session or replace invalid settings.".into());
+                    .set("Choose what to do under Problem first.".into());
             }
             _ => {}
         }
