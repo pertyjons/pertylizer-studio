@@ -1,5 +1,10 @@
 //! Script source and binding factories with target checks.
 use super::*;
+use crate::{
+    authoring::parameter_fields::FieldError,
+    mod_matrix::{ControlScriptNode, ModMatrixPosition, ModMatrixSlot},
+    values::BipolarAmount,
+};
 
 pub(in super::super) fn script_source(
     candidate: &mut ProjectCandidate,
@@ -9,20 +14,17 @@ pub(in super::super) fn script_source(
     reserve_names: Vec<ParameterKey>,
     touched: &mut BTreeSet<EditedEntity>,
 ) -> Result<(), EditError> {
-    let target = candidate
-        .dsp_graphs_mut()
-        .find(|g| g.id == graph)
-        .and_then(|g| g.nodes.iter_mut().find(|n| n.id == node))
-        .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
-    let NodeDefinition::Script(definition) = &mut target.definition else {
-        return Err(EditError::ParameterKind);
-    };
+    let missing = || EditError::Missing(EntityIdentity::of(node));
+    let target = candidate.dsp_graphs_mut().find(|g| g.id == graph);
+    let target = target.ok_or_else(missing)?;
+    let module = target.module_of_script(node).ok_or_else(missing)?;
+    let definition = target.script_mut(node).ok_or_else(missing)?;
     *definition = definition.stage_source(source, reserve_names)?;
-    touched.insert(EditedEntity::Node(node));
+    touched.insert(EditedEntity::Node(module));
     Ok(())
 }
 
-/// Replaces a root Script's binding table after validating every target port and
+/// Replaces a Script's binding table after validating every target port and
 /// parameter key against the containing graph's declared node ports and parameter domains.
 pub(in super::super) fn script_bindings(
     candidate: &mut ProjectCandidate,
@@ -35,27 +37,68 @@ pub(in super::super) fn script_bindings(
         .dsp_graphs_mut()
         .find(|g| g.id == graph)
         .ok_or(EditError::Missing(EntityIdentity::of(graph)))?;
-    if !target_graph
-        .nodes
-        .iter()
-        .any(|n| n.id == node && matches!(n.definition, NodeDefinition::Script(_)))
-    {
-        return if target_graph.nodes.iter().any(|n| n.id == node) {
-            Err(EditError::ParameterKind)
-        } else {
-            Err(EditError::Missing(EntityIdentity::of(node)))
-        };
-    }
     validate_script_binding_targets_in_graph(target_graph, &bindings)?;
-    let target = target_graph
-        .nodes
-        .iter_mut()
-        .find(|n| n.id == node)
+    let missing = || EditError::Missing(EntityIdentity::of(node));
+    let module = target_graph.module_of_script(node).ok_or_else(missing)?;
+    let definition = target_graph.script_mut(node).ok_or_else(missing)?;
+    *definition = definition.with_bindings(bindings);
+    touched.insert(EditedEntity::Node(module));
+    Ok(())
+}
+
+pub(in super::super) fn row_script(
+    id: NodeId,
+    state: crate::identity::ScriptStateId,
+    source: ScriptSourceText,
+    reserve_names: Vec<ParameterKey>,
+) -> Result<ControlScriptNode, EditError> {
+    let definition = ScriptDefinition::new(
+        ScriptDomain::Control,
+        source.clone(),
+        state,
+        ScriptParameterState::empty(),
+        ScriptBindingTable::empty(),
+    )
+    .stage_source(source, reserve_names)?;
+    ControlScriptNode::new(id, String::new(), definition)
+        .map_err(|error| FieldError::from(error).into())
+}
+
+/// Gives a Mod Matrix row a Script, or removes the row.
+pub(in super::super) fn row(
+    candidate: &mut ProjectCandidate,
+    graph: GraphId,
+    node: NodeId,
+    row: ModMatrixPosition,
+    script: Option<ControlScriptNode>,
+    touched: &mut BTreeSet<EditedEntity>,
+) -> Result<(), EditError> {
+    let target = candidate
+        .dsp_graphs_mut()
+        .find(|g| g.id == graph)
+        .and_then(|g| g.nodes.iter_mut().find(|n| n.id == node))
         .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
-    let NodeDefinition::Script(definition) = &mut target.definition else {
+    let NodeDefinition::ModMatrix(matrix) = &mut target.definition else {
         return Err(EditError::ParameterKind);
     };
-    *definition = definition.with_bindings(bindings);
+    let mut slots = matrix.slots().to_vec();
+    let old = slots.iter().position(|slot| slot.position == row);
+    let old = old.map(|index| slots.remove(index));
+    if let Some(script) = script {
+        let mut slot = old.unwrap_or_else(|| ModMatrixSlot::empty(row));
+        if slot.script.is_some() {
+            return Err(EditError::Invalid("the Mod Matrix row has a Script"));
+        }
+        if slot.amount == BipolarAmount::ZERO {
+            slot.amount = BipolarAmount::FULL;
+        }
+        slot.source = None;
+        slot.script = Some(script);
+        slots.push(slot);
+    } else if old.is_none() {
+        return Err(EditError::Invalid("the Mod Matrix has no such row"));
+    }
+    **matrix = matrix.with_slots(slots).map_err(FieldError::from)?;
     touched.insert(EditedEntity::Node(node));
     Ok(())
 }

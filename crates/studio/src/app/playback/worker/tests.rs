@@ -99,7 +99,15 @@ fn released_tail_with_a_temporary_cutoff_is_not_reused() -> Result<(), Box<dyn s
                 }
                 assert!(sender.send(next).is_ok());
             });
-            render(&press, plan, None, &incoming, &reports.sender(), None)
+            render(
+                &press,
+                plan,
+                None,
+                &incoming,
+                &reports.sender(),
+                |_, _| None,
+                true,
+            )
         })?
         .ok_or("missing tail")?;
         assert_eq!(tail.can_reuse(&next.press), end.is_some());
@@ -166,7 +174,8 @@ fn released_during_preload_reports_rendered_signal() -> Result<(), Box<dyn std::
         Some(device),
         &incoming,
         &reports.sender(),
-        None,
+        |_, _| None,
+        true,
     )?;
     Driver::new(&mut ui).settle()?;
     assert_eq!(signal.get(), Some(true));
@@ -232,10 +241,85 @@ fn chord_keys_join_a_held_key_and_leave_with_it() -> Result<(), Box<dyn std::err
     let (sender, incoming) = mpsc::channel();
     drop(sender);
     // The loop only ends when every key has been released.
-    render(&press, plan, None, &incoming, &reports.sender(), None)?;
+    render(
+        &press,
+        plan,
+        None,
+        &incoming,
+        &reports.sender(),
+        |_, _| None,
+        true,
+    )?;
     Driver::new(&mut ui).settle()?;
     let refused = refused.borrow();
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(refused[0].starts_with("E5 is silent"), "{refused:?}");
+    Ok(())
+}
+
+#[test]
+fn a_held_key_takes_a_cable_edit_or_plays_on_without_it() -> Result<(), Box<dyn std::error::Error>>
+{
+    use perty_project::authoring::operations::{GraphEdit, ProjectOperation};
+    let mut song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
+    let apart = song.core.snapshot();
+    let cable = song.case.take().ok_or("cable")?.cable;
+    song.connect(cable.clone())
+        .map_err(crate::document::app_error)?;
+    let joined = song.core.snapshot();
+    let edges = &joined.document().data().instruments[0].patch.graph.edges;
+    let past = edges.iter().find(|edge| edge.from.node == cable.to.node);
+    let mut around = cable;
+    around.to = past.ok_or("filter output")?.to.clone();
+    song.apply(ProjectOperation::Graph(GraphEdit::Connect(around)))
+        .map_err(crate::document::app_error)?;
+    let around = song.core.snapshot();
+
+    let instrument = perty_project::identity::InstrumentId::try_from(23)?;
+    let (key, rate) = (MidiNote::new(60)?, DeviceSampleRate::DVD_QUALITY);
+    for (edit, expected, programs) in [
+        (around, &["prepared", "prepared", "taken"][..], 2),
+        (apart, &["prepared", "refused"][..], 1),
+    ] {
+        let mut ui = crate::test_runtime();
+        let heard = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let received = heard.clone();
+        let reports = ui.mailbox(Capacity::new(16)?, move |_, report: Report| {
+            received.borrow_mut().push(match report.event {
+                Event::Prepared(..) => "prepared",
+                Event::SettingsTaken(_) => "taken",
+                Event::SettingsRefused(_) => "refused",
+                _ => return Ok(()),
+            });
+            Ok(())
+        })?;
+        let press = Arc::new(Press {
+            missing_at_press: perty_engine::time::FrameCount::ZERO,
+            output: None,
+            source: Source::Key(instrument, key, None),
+            keys: Default::default(),
+            revision: joined.revision(),
+            controls: live_edit::Lane::default(),
+            latch: false,
+            release: AtomicBool::new(true),
+            stop: AtomicBool::new(false),
+            load: Default::default(),
+        });
+        let mut plan = Audition::prepare(&joined, instrument, key, rate, LiveControls::On)?;
+        plan.press()?;
+        press.controls.change_settings(edit)?;
+        let (sender, incoming) = mpsc::channel();
+        drop(sender);
+        let observed = std::cell::Cell::new(0);
+        let observe = |_: &mut Audition, _| {
+            observed.set(observed.get() + 1);
+            None
+        };
+        let sender = reports.sender();
+        render(&press, plan, None, &incoming, &sender, observe, true)?;
+        Driver::new(&mut ui).settle()?;
+        assert_eq!(*heard.borrow(), expected);
+        assert_eq!(observed.get(), programs);
+    }
     Ok(())
 }

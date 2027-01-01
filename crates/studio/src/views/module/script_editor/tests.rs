@@ -1,5 +1,6 @@
 use super::*;
-use perty_project::values::ParameterKey;
+use perty_project::{scripts::ScriptDomain, values::ParameterKey};
+use perty_script::completion::Dialect;
 
 /// A reference to an LFO's output or rate is proposed; one to its
 /// waveform choice or retrigger switch is not.
@@ -16,14 +17,14 @@ fn only_bindable_targets_are_proposed() -> Result<(), Error> {
     let graph: GraphDefinition = serde_json::from_value(graph.clone())?;
     let names = PatchNames::new(&graph.nodes)?;
     let script: NodeId = serde_json::from_value(serde_json::json!("99"))?;
-    let offers = offers(&graph, script, &names)?;
+    let offers = offers(&graph, script, ScriptDomain::Control, &names)?;
     let proposed = |member: &str| -> Result<bool, Error> {
         let selector = ScriptModuleSelector::new(
             ParameterKey::try_from("lfo".to_owned())?,
             perty_project::script_bindings::ScriptModuleInstance::new(1),
             ParameterKey::try_from(member.to_owned())?,
         )?;
-        Ok(offered(&graph, script, &selector, &offers).is_some())
+        Ok(offered(&graph, &selector, &offers).is_some())
     };
     assert!(proposed("out")?);
     assert!(proposed("rate")?);
@@ -56,7 +57,6 @@ fn filter_proposal_reads_physical_hertz_in_an_active_script() -> Result<(), Erro
             GraphEdit, GraphTarget, NativeNodeFactory, NodeDraft, ProjectOperation,
         },
         script_bindings::ScriptParameterRepresentation,
-        scripts::ScriptDomain,
     };
     use perty_render::owned_patch::jobs::audition::{Audition, LiveControls};
     let mut song = crate::song::Song::connection_lab()?;
@@ -94,13 +94,13 @@ fn filter_proposal_reads_physical_hertz_in_an_active_script() -> Result<(), Erro
         .node;
     cv.to.port = "cv".to_owned().try_into()?;
     song.apply(ProjectOperation::Graph(GraphEdit::Connect(cv)))?;
-    let selector = script::check(ScriptDomain::Control, source)
+    let selector = script::check(Dialect::Control, source)
         .references
         .pop()
         .ok_or("selector")?;
     let names = PatchNames::new(&graph.nodes)?;
-    let choices = offers(graph, id, &names)?;
-    let proposed = offered(graph, id, &selector, &choices).ok_or("proposal")?;
+    let choices = offers(graph, id, ScriptDomain::Control, &names)?;
+    let proposed = offered(graph, &selector, &choices).ok_or("proposal")?;
     let mut render = |binding: ScriptBindingTarget| -> Result<Vec<u32>, Error> {
         let snapshot = song.core.snapshot();
         let graph = &snapshot.document().data().instruments[0].patch.graph;
@@ -164,6 +164,7 @@ fn parameter_menu_excludes_pitch_aliases_and_unreadable_dials() -> Result<(), Er
     let choices = offers(
         graph,
         NodeId::try_from(99)?,
+        ScriptDomain::Control,
         &PatchNames::new(&graph.nodes)?,
     )?;
     for node in &graph.nodes {
@@ -198,5 +199,48 @@ fn parameter_menu_excludes_pitch_aliases_and_unreadable_dials() -> Result<(), Er
             "{keys:?}"
         );
     }
+    Ok(())
+}
+
+/// An audio Script reads each channel of an audio output, a control Script only control
+/// signals, and both read the parameters of another Script.
+#[test]
+fn a_script_is_offered_what_its_kind_can_read() -> Result<(), Error> {
+    let script = |id: &str, domain: &str, text: &str| {
+        serde_json::json!({"id": id, "description": "", "definition": {"script": {
+            "version": 2, "domain": domain, "source": text, "state": format!("{id}1"),
+            "parameter_state": {
+                "history": {"next": "1", "entries": [{"name": "deep", "id": "0"}]}, "values": [],
+            },
+            "bindings": {"rows": []},
+        }}})
+    };
+    let text = "param deep = 0.5\nout = deep";
+    let mut project = crate::song::Song::fixture()?;
+    let graph = &mut project["instruments"][0]["patch"]["graph"];
+    let nodes = graph["nodes"].as_array_mut().ok_or("nodes")?;
+    nodes.push(script("70", "control", text));
+    nodes.push(script("71", "audio_mono", text));
+    nodes.push(script("72", "audio_stereo", text));
+    let graph: GraphDefinition = serde_json::from_value(graph.clone())?;
+    let names = PatchNames::new(&graph.nodes)?;
+    let offered_to = |id: u64, reader| -> Result<Vec<String>, Error> {
+        let offers = offers(&graph, NodeId::try_from(id)?, reader, &names)?;
+        Ok((offers.iter())
+            .map(|offer| format!("{} › {}", offer.group, offer.leaf))
+            .collect())
+    };
+    let control = offered_to(70, ScriptDomain::Control)?;
+    let audio = offered_to(71, ScriptDomain::AudioMono)?;
+    let has = |all: &[String], name: &str| all.iter().any(|offer| offer == name);
+    assert!(!has(&control, "Oscillator 1 › Out") && has(&audio, "Oscillator 1 › Out"));
+    assert!(has(&audio, "Script 1 › Out 3"));
+    assert!(has(&audio, "Script 3 › Out left") && has(&audio, "Script 3 › Out right"));
+    assert!(has(&control, "Script 2 › deep"), "{control:?}");
+    let offers = offers(&graph, NodeId::try_from(70)?, ScriptDomain::Control, &names)?;
+    let selector = script::check(Dialect::Control, "src d = scr-2.deep\nout = d");
+    let selector = selector.references.first().ok_or("reference")?;
+    let found = offered(&graph, selector, &offers).ok_or("proposal")?;
+    assert_eq!(describe(&found, &offers, &names), "Script 2 › deep");
     Ok(())
 }

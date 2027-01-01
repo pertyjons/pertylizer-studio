@@ -8,6 +8,7 @@ mod clipboard;
 mod editor;
 mod lane;
 mod notice;
+mod picked;
 mod rows;
 mod shape;
 mod targets;
@@ -28,6 +29,7 @@ use perty_project::{
     notes::TickSpan,
     timeline::Placement,
 };
+use picked::{Group, Picked, members};
 pub(super) use rows::{Cell, CopiedRows, RowLane, Rows, rows};
 use std::{cell::RefCell, rc::Rc};
 pub(super) use view::{Host, KEY, window};
@@ -106,6 +108,10 @@ impl Sheet {
     fn column(self, at: TickSpan) -> f64 {
         at.as_u64() as f64 / self.unit.as_u64() as f64
     }
+
+    fn ticks(self, column: f64) -> f64 {
+        column * self.unit.as_u64() as f64
+    }
 }
 
 /// What the tools and the curve share.
@@ -116,12 +122,13 @@ struct Curves {
     subject: ReadSignal<Subject>,
     /// The lane chosen last. Another owner shows its first lane instead.
     lane: Signal<Option<AutomationLaneId>>,
-    /// The selected point, by its lane and time.
-    point: Signal<Option<(AutomationLaneId, TickSpan)>>,
+    picked: Signal<Picked>,
     snap: Signal<TickSpan>,
     /// The points copied last, in any of the panels.
     copied: Signal<Option<Copied>>,
     message: Signal<Message>,
+    /// The curve on screen.
+    editor: Rc<RefCell<Option<WidgetId>>>,
     /// The parameters offered last. The renderer looks through the whole song for them.
     offered: Rc<RefCell<Option<Offered>>>,
 }
@@ -149,16 +156,29 @@ impl Curves {
             revision: objects.revision(),
             subject: host.subject,
             lane: host.lane,
-            point: ui.signal(None),
+            picked: ui.signal(Picked::default()),
             snap: ui.signal(super::phrase::STEP),
             copied: session.copied_lane.clone(),
             message: host.message,
+            editor: Rc::default(),
             offered: Rc::default(),
         }
     }
 
     fn snapshot(&self) -> ProjectSnapshot {
         self.song.borrow().core.snapshot()
+    }
+
+    /// Shows a lane that the user chose, and gives its curve the keyboard. A menu takes
+    /// the keyboard back when it closes, so this waits until then.
+    fn open(&self, cx: &EventContext, lane: Option<AutomationLaneId>) -> Result<(), RuntimeError> {
+        self.lane.set(lane)?;
+        let editor = self.editor.borrow().clone();
+        cx.defer(move |ui| match editor {
+            Some(editor) if ui.can_focus(&editor)? => ui.focus(&editor),
+            _ => Ok(()),
+        })?;
+        Ok(())
     }
 
     fn sections(

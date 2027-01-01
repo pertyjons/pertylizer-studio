@@ -137,8 +137,7 @@ cable edits, undo, redo and native reload. The
 [written-out tests](../../crates/studio/src/app/tests/grids/written_out.rs) play
 all twelve types against the same notes entered without a graph and require
 identical samples. They also cover cable order, note before pattern graphs, seeds,
-the clip's end and refusals. Humanize is checked for its unvaried and seeded
-behavior, not against written-out values. Each comparison starts a new
+the clip's end and refusals. Each comparison starts a new
 transport. Live replacement and physical audio output are separate checks.
 On 2026-12-25 each note processor was added to a bound graph in `--note-grid-lab`,
 chosen as **Output** and played, without audio output. A refusal starts with the
@@ -147,11 +146,19 @@ message. [grid_refusal.rs](../../crates/render/src/owned_patch/jobs/grid_refusal
 owns these texts for arrangements, pattern loops and WAV export.
 The [timeline tests](../../crates/studio/src/app/tests/grids/written_out/timeline.rs)
 compare Euclidean, Step LFO, Note LFO, Note Envelope, Script, Arpeggiator, Delay,
-Chord and Ratchet with written-out notes in arrangements: in repeated and shortened
-clips, and through a tempo step and a tempo ramp. Every pass starts its grid over. A
+Chord, Humanize and Ratchet with written-out notes in repeated and shortened
+clips and through a tempo step and a tempo ramp. Every pass starts its grid over. A
 note must start inside its pass but may be held past the end. A Probability Gate with
-a fixed probability drops the same authored notes in every pass. An Arpeggiator in
-hertz keeps its time when the tempo changes.
+a fixed probability drops the same authored notes in every pass. Humanize repeats
+each note's velocity and duration, while a Script that calls `rand()` draws a new
+velocity on each pass. An Arpeggiator in hertz keeps its time when the tempo changes.
+
+The [pattern loop tests](../../crates/studio/src/app/tests/grids/written_out/timeline/pattern_loop.rs)
+compare three passes and the start of the fourth with written-out notes at 48 kHz.
+A step and a ramp both take the tempo from 120 to 60 bpm. Ratchet follows the
+tempo, while the 4 Hz Arpeggiator keeps its pulses 250 ms apart to the nearest
+tick. Both loops return to the start after exactly 36,000 frames per pass.
+
 Keep [P07-R001](../ROADMAP.md#open-engine-obligations)
-open for unverified playback paths, such as other settings of each module, Humanize
-and random Scripts in repeated clips, and tempo changes in pattern loops.
+open for unverified playback paths, such as other module settings
+and other Note Grid processors in pattern loops with tempo changes.

@@ -1372,6 +1372,12 @@ impl IrNode {
         self.derived_identity
     }
 
+    pub(crate) fn identity(&self) -> Option<crate::logical::NodeIdentity> {
+        use crate::logical::NodeIdentity::{Authored, Derived};
+        let authored = self.logical_identity.map(Authored);
+        authored.or(self.derived_identity.map(Derived))
+    }
+
     /// This node's compact execution address.
     pub const fn id(&self) -> NodeId {
         self.id

@@ -1,29 +1,6 @@
 //! An arrangement compiled for playback.
 use super::*;
 
-/// The LFOs of Mod Grids in one plan. They run on through an edit.
-#[derive(Debug, Default)]
-pub(super) struct GridLfos(BTreeMap<DerivedNodeIdentity, CoreNode>);
-
-impl GridLfos {
-    fn for_program(program: &NativeProgram) -> Self {
-        let lfos = program
-            .derived
-            .iter()
-            .filter(|(identity, _)| matches!(identity.role(), DerivedNodeRole::ModGridLfo { .. }));
-        Self(lfos.map(|(identity, node)| (*identity, *node)).collect())
-    }
-
-    /// The nodes in both plans of every LFO that `next` still has.
-    pub(super) fn shared_with(&self, next: &Self) -> Vec<(CoreNode, CoreNode)> {
-        let found = self
-            .0
-            .iter()
-            .map(|(identity, node)| Some((*node, *next.0.get(identity)?)));
-        found.flatten().collect()
-    }
-}
-
 /// Off-audio compiled arrangement candidate that can be built on a background thread
 /// and handed to [`ArrangementPlayback::replace_running_compiled`] without stalling
 /// paced audio production.
@@ -36,7 +13,6 @@ pub struct PreparedArrangementProgram {
     pub(super) end_frame: FrameCount,
     pub(super) params: LiveParameterTable,
     pub(super) observation: ObservationMap,
-    pub(super) lfos: GridLfos,
     /// What the arrangement plays without.
     pub(super) missing: Option<String>,
     pub(super) host: HostProfile,
@@ -72,7 +48,6 @@ impl PreparedArrangementProgram {
         }
         let params = LiveParameterTable::for_program(snapshot, &program);
         let observation = ObservationMap::for_program(snapshot, &program);
-        let lfos = GridLfos::for_program(&program);
         let settings = SettingsBase {
             snapshot: snapshot.clone(),
             plan: std::sync::Arc::clone(program.shared_plan()),
@@ -89,7 +64,6 @@ impl PreparedArrangementProgram {
             end_frame,
             params,
             observation,
-            lfos,
             missing: missing(program.dispositions()),
             host,
             rate,

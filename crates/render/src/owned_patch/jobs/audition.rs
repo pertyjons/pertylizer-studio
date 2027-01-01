@@ -5,7 +5,8 @@ mod prepare;
 mod render;
 mod samplers;
 use super::{
-    JobError, JobStage, grid_refusal,
+    JobError, JobStage, MidiVelocityByte, grid_refusal,
+    handover::Handover,
     live_parameters::{Dial, LiveParameterTable, LiveParameterTarget, ParameterValue},
     observation::ObservationMap,
     offline_export, preparation,
@@ -35,7 +36,7 @@ use perty_project::{
     sampling::KeyRange,
 };
 use prepare::{check_pitch, mapped_key};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 const HOST_BYTES: PreparedBytes = PreparedBytes::measured(128 << 20);
 /// Keys that can be held at once, and events that can wait for one block.
@@ -47,6 +48,8 @@ const KEYS: EventCount = EventCount::measured(32);
 pub struct Audition {
     stream: LiveInputStream,
     settings: SettingsBase,
+    handover: Option<Handover>,
+    instrument: InstrumentId,
     host: HostProfile,
     observation: ObservationMap,
     samplers: Vec<samplers::Sampler>,
@@ -66,10 +69,11 @@ pub struct Audition {
     onset: Option<AuditionId>,
     release: Option<AuditionId>,
     held: bool,
-    /// The channel of the first key.
+    /// The channel of the first key, and how hard it was pressed.
     channel: MidiChannel,
+    velocity: MidiVelocityByte,
     /// Mapped keys held besides the first one.
-    chord: Vec<(MidiChannel, MidiNote)>,
+    chord: BTreeMap<(MidiChannel, MidiNote), MidiVelocityByte>,
     /// Chord edges that no block has taken yet, in order.
     waiting: VecDeque<[u8; 3]>,
     /// Chord edges in the stream.

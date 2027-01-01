@@ -271,6 +271,21 @@ impl ModMatrixDefinition {
     pub fn slot(&self, position: ModMatrixPosition) -> Option<&ModMatrixSlot> {
         self.slots.iter().find(|slot| slot.position == position)
     }
+    pub(crate) fn script(&self, id: NodeId) -> Option<&ScriptDefinition> {
+        let mut scripts = self.slots.iter().filter_map(|slot| slot.script.as_ref());
+        scripts
+            .find(|script| script.id == id)
+            .map(|script| &script.definition)
+    }
+    pub(crate) fn script_mut(&mut self, id: NodeId) -> Option<&mut ScriptDefinition> {
+        let mut scripts = self
+            .slots
+            .iter_mut()
+            .filter_map(|slot| slot.script.as_mut());
+        scripts
+            .find(|script| script.id == id)
+            .map(|script| &mut script.definition)
+    }
     /// The row that a new route gets, or none when the matrix is full.
     #[must_use]
     pub fn free_slot(&self) -> Option<ModMatrixPosition> {

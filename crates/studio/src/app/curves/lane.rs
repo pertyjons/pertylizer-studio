@@ -1,5 +1,5 @@
 //! A lane as the document holds it, and the edits that change it.
-use super::*;
+use super::{targets::Scale, *};
 use perty_project::{
     authoring::operations::{
         AutomationEdit, AutomationLaneDraft, AutomationLaneOwner, DeleteEntity, NodeSlotDraft,
@@ -208,6 +208,14 @@ pub(super) fn shape_after(before: &[Knot], stepped: bool) -> AutomationCurve {
     }
 }
 
+/// The points that are not in `group`.
+pub(super) fn without(points: &[Knot], group: &Group) -> Vec<Knot> {
+    let kept = points.iter().enumerate();
+    kept.filter(|(index, _)| !group.contains(index))
+        .map(|(_, point)| *point)
+        .collect()
+}
+
 /// The multiple of `snap` nearest to `at`.
 pub(super) fn snapped(at: f64, snap: TickSpan) -> TickSpan {
     let step = snap.as_u64().max(1);
@@ -215,28 +223,46 @@ pub(super) fn snapped(at: f64, snap: TickSpan) -> TickSpan {
     TickSpan::new((at.max(0.) / step as f64).round() as u64 * step)
 }
 
-/// Where the point at `index` can go when it is dragged to `at`. It stays between its
-/// neighbours, and keeps its time when no step of `snap` lies there on the way.
+/// How far all of `group` can move together, back and on. Each point stays between the
+/// neighbours that do not move.
+fn room(points: &[Knot], group: &Group, end: TickSpan) -> (u64, u64) {
+    let (mut back, mut on) = (u64::MAX, u64::MAX);
+    let time = |index: usize| points.get(index).map(|point| point.at.as_u64());
+    for &index in group {
+        let Some(own) = time(index) else {
+            continue;
+        };
+        let before = index.checked_sub(1);
+        if before.is_none_or(|before| !group.contains(&before)) {
+            let low = before.and_then(time).map_or(0, |at| at.saturating_add(1));
+            back = back.min(own.saturating_sub(low));
+        }
+        if !group.contains(&(index + 1)) {
+            // A pattern that was shortened keeps its later points. They can move towards
+            // the end, and no other point can follow them out.
+            let limit = end.as_u64().max(own);
+            let high = time(index + 1).map_or(limit, |at| at.saturating_sub(1).min(limit));
+            on = on.min(high.saturating_sub(own));
+        }
+    }
+    (back, on)
+}
+
+/// Where the point at `index` can go when it is dragged to `at` with the rest of `group`.
+/// It keeps its time when no step of `snap` lies on the way.
 pub(super) fn between(
     points: &[Knot],
+    group: &Group,
     index: usize,
     at: TickSpan,
     snap: TickSpan,
     end: TickSpan,
 ) -> TickSpan {
     let step = snap.as_u64().max(1);
-    let low = index
-        .checked_sub(1)
-        .and_then(|before| points.get(before))
-        .map_or(0, |point| point.at.as_u64().saturating_add(1));
     let wanted = at.as_u64();
     let own = points.get(index).map_or(wanted, |point| point.at.as_u64());
-    // A pattern that was shortened keeps its later points. They can move towards the
-    // end, and no other point can follow them out.
-    let limit = end.as_u64().max(own);
-    let high = points.get(index + 1).map_or(limit, |point| {
-        point.at.as_u64().saturating_sub(1).min(limit)
-    });
+    let (back, on) = room(points, group, end);
+    let (low, high) = (own.saturating_sub(back), own.saturating_add(on));
     let nearest = if wanted < low {
         low.div_ceil(step).saturating_mul(step)
     } else if wanted > high {
@@ -251,6 +277,45 @@ pub(super) fn between(
     } else {
         TickSpan::new(own)
     }
+}
+
+/// The points after the one at `index` moves to `at` and `level`, and the rest of `group`
+/// as far. They stop together at the highest and the lowest value, so that the curve
+/// keeps its shape. Without a level they keep their values.
+pub(super) fn shifted(
+    points: &[Knot],
+    group: &Group,
+    index: usize,
+    at: TickSpan,
+    level: Option<f32>,
+    scale: Scale,
+) -> Result<Vec<Knot>, Error> {
+    let mut points = points.to_vec();
+    let held = *points.get(index).ok_or("Select the points again")?;
+    // Twice the precision of a value, so that a sum of them is exact.
+    let value = |point: &Knot| f64::from(shape::level(point));
+    let levels = members(&points, group).map(value);
+    let (lowest, highest) = levels.fold((1_f64, 0_f64), |(low, high), level| {
+        (low.min(level), high.max(level))
+    });
+    let up = match level {
+        Some(level) => {
+            let wanted = f64::from(scale.value(level)?.as_normalized().as_f32());
+            (wanted - value(&held)).clamp(-lowest, 1. - highest)
+        }
+        None => 0.,
+    };
+    for index in group {
+        let Some(point) = points.get_mut(*index) else {
+            continue;
+        };
+        let moved = point.at.as_u64().saturating_add(at.as_u64());
+        point.at = TickSpan::new(moved.saturating_sub(held.at.as_u64()));
+        if up != 0. {
+            point.value = scale.value((value(point) + up) as f32)?;
+        }
+    }
+    Ok(points)
 }
 
 #[cfg(test)]

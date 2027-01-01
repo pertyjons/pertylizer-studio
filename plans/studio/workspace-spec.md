@@ -117,7 +117,7 @@ Mod Grid assignment and observed value separately. Show scope and resolved
 target for a track-relative destination. Identify a signal tap and its position
 in the chain. On an unresolved reference, retain the authored reference and
 explain the failure. A control may only display a measured value if the selected
-host actually supplies it. See [module presentation](module-presentation.md).
+host actually supplies it.
 
 **Audition.** Distinguish raw sample preview, pattern playback, keyboard audition
 and song playback. Show the active target and an unavailable state if missing.

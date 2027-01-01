@@ -27,3 +27,22 @@ fn points_fit_another_lane_of_their_kind_and_length() {
     }
     assert!(line.fit(false, end(959)).is_err());
 }
+
+#[test]
+fn copied_points_keep_their_distances_from_another_start() {
+    let points = [
+        knot(480, AutomationCurve::SCurve),
+        knot(960, AutomationCurve::Step),
+    ];
+    let copied = Copied::new(&points, false).starting(TickSpan::new(1920));
+    assert_eq!(
+        copied.fit(false, None).ok(),
+        Some(
+            &[
+                knot(1920, AutomationCurve::SCurve),
+                knot(2400, AutomationCurve::Step)
+            ][..]
+        )
+    );
+    assert!(copied.fit(false, Some(TickSpan::new(2399))).is_err());
+}

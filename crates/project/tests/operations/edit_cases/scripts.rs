@@ -534,3 +534,101 @@ fn script_factory_and_source_commit_preserve_invalid_text_state_and_reservation_
             )))
     );
 }
+
+/// A Mod Matrix row gets a Script, which is edited like one that is a module, and loses it
+/// together with the row. Undo and redo bring back each step.
+#[test]
+fn a_matrix_row_gets_a_script_and_is_removed_with_it() {
+    use perty_project::{
+        mod_matrix::{ModMatrixDefinition, ModMatrixPosition},
+        script_bindings::ScriptBindingTable,
+        values::BipolarAmount,
+    };
+    let mut f = routed();
+    let graph = (f.core.snapshot().document().data().instruments[0]
+        .patch
+        .graph)
+        .id;
+    let at = GraphTarget::Existing(graph);
+    let matrix = |core: &ApplicationCore| -> (NodeId, ModMatrixDefinition) {
+        let snapshot = core.snapshot();
+        let nodes = &snapshot.document().data().instruments[0].patch.graph.nodes;
+        nodes
+            .iter()
+            .find_map(|node| match &node.definition {
+                NodeDefinition::ModMatrix(matrix) => Some((node.id, (**matrix).clone())),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let run = |core: &mut ApplicationCore, operation| {
+        let revision = core.snapshot().revision().expected();
+        core.execute(revision, AtomicEdit::single(operation))
+            .unwrap()
+    };
+    let added = ProjectOperation::AddNode {
+        graph: at,
+        draft: NodeDraft {
+            description: String::new(),
+            factory: NativeNodeFactory::ModMatrix,
+        },
+    };
+    assert_eq!(run(&mut f.core, added).effect(), OperationEffect::Complete);
+    let (id, empty) = matrix(&f.core);
+    let row = empty.free_slot().unwrap();
+    let add = |row: ModMatrixPosition| ProjectOperation::AddRowScript {
+        graph: at,
+        matrix: NodeTarget::Existing(id),
+        row,
+        source: "out = 1".to_owned().into(),
+        reserve_names: Vec::new(),
+    };
+    let before = f.core.snapshot();
+    let result = run(&mut f.core, add(row));
+    assert_eq!(result.effect(), OperationEffect::Complete);
+    assert_eq!(result.created().len(), 2);
+    let after = f.core.snapshot();
+    assert_compound_history_round_trip(&mut f.core, &before, &after);
+    let (_, filled) = matrix(&f.core);
+    let slot = filled.slot(row).unwrap();
+    let script = slot.script.as_ref().unwrap().id();
+    assert_eq!(slot.amount, BipolarAmount::FULL);
+
+    let source = ProjectOperation::SetScriptSource {
+        graph: at,
+        node: NodeTarget::Existing(script),
+        source: "out = gate".to_owned().into(),
+        reserve_names: Vec::new(),
+    };
+    let applied = run(&mut f.core, source);
+    assert_eq!(
+        applied.effect(),
+        OperationEffect::Complete,
+        "{:?}",
+        applied.diagnostics()
+    );
+    let edited = f.core.snapshot();
+    let edited_graph = &edited.document().data().instruments[0].patch.graph;
+    let found = edited_graph.script(script).unwrap();
+    assert_eq!(found.source().as_str(), "out = gate");
+    assert_eq!(found.bindings(), &ScriptBindingTable::empty());
+
+    let again = run(&mut f.core, add(row));
+    assert_unchanged(&f.core, &edited, &again);
+    let remove = ProjectOperation::RemoveRow {
+        graph: at,
+        matrix: NodeTarget::Existing(id),
+        row,
+    };
+    assert_eq!(
+        run(&mut f.core, remove.clone()).effect(),
+        OperationEffect::Complete
+    );
+    let (_, emptied) = matrix(&f.core);
+    assert!(emptied.slots().is_empty() && emptied.free_slot() > Some(row));
+    let gone = f.core.snapshot();
+    let refused = run(&mut f.core, remove);
+    assert_unchanged(&f.core, &gone, &refused);
+
+    assert_compound_history_round_trip(&mut f.core, &edited, &gone);
+}

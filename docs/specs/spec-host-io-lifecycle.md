@@ -63,8 +63,10 @@ out over `Q` frames. Sounding notes end with the old plan. If the session is bus
 tries again at a later block with the same plan. If the edit moves the end before the playhead,
 playback stops or repeats as it does at every end. A refused edit leaves the running plan alone.
 
-**Global LFOs** run on through the change when waveform, seed and tempo sync are the same. Other
-state starts afresh.
+**What is not in a voice goes on.** Effects on channels, returns and the master, and the modules of
+Mod Grids, keep their state and memory through the change, so echoes, reverb and LFOs run on. The
+new plan must have the same module, and its state must fit by the same test as for new settings. An
+effect of another kind, or with a memory of another size, starts afresh. So do voices and scripts.
 
 **Meters and scopes.** `SessionAudio::render_observed` passes the rendered quanta on. Analyze
 follows to the new plan when the fade begins, and reads the new sound before the fade gain. The
@@ -75,6 +77,12 @@ mixer meters get new readers when the fade is over; during the fade only the mas
 `LiveInputStream` plays the keys of the user interface in previews and pattern loops. It owns one
 plan and one live producer, and keeps track of held keys and the pedal. A newer parameter value
 replaces one that still waits. Stop and panic always have room.
+
+A preview or a pattern loop takes new settings in the running plan, as a song does. For an edit of
+modules or cables it gets a new stream. The old one fades out over `Q` frames, effects keep their
+state by the same rule as in a song, and the loop goes on from the same place. Held keys and notes
+start again there. Sustain, bend and controllers of a keyboard start from rest until they
+move again. A patch that cannot play leaves the old stream playing, with the reason shown.
 
 - **IO-INV-007** — On Linux a user can connect one ALSA Sequencer input.
   Each connection owns its event and failure mailboxes. Loss ends its held

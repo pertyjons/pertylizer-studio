@@ -243,6 +243,13 @@ pub(super) fn emit(
                 *next = next
                     .checked_add(1)
                     .ok_or(Fault::Overflow("mod grid node address"))?;
+                // A track that is listed again gives an equal run, which needs no identity.
+                builder = if first {
+                    let id = signals::module_identity(snapshot, node.id, assigned_track)?;
+                    builder.derived_node(core_id, id, kind, ExecutionScope::Global)
+                } else {
+                    builder.node(core_id, kind, ExecutionScope::Global)
+                };
                 let mut heard = None;
                 if let Some(tapped) = tap_source {
                     let downmix_id = CoreNode::new(*next);
@@ -256,7 +263,6 @@ pub(super) fn emit(
                             IrNodeKind::StereoToMono { side: None },
                             ExecutionScope::Global,
                         )
-                        .node(core_id, kind, ExecutionScope::Global)
                         .connect(
                             (tapped, PortId::FIRST),
                             (downmix_id, PortId::FIRST),
@@ -267,14 +273,6 @@ pub(super) fn emit(
                             (core_id, PortId::FIRST),
                             SignalDomain::Audio,
                         );
-                } else {
-                    builder = builder.node(core_id, kind, ExecutionScope::Global);
-                }
-                if first && is_lfo(&node.config) {
-                    let lfo = signals::lfo_identity(snapshot, node.id, assigned_track)?;
-                    if derived.insert(lfo, core_id).is_some() {
-                        return Err(Fault::ProjectGraph("duplicate Mod Grid LFO identity"));
-                    }
                 }
                 for (_, port) in module_outlets(&node.config).iter().filter(|_| observed) {
                     let signal = signals::identity(snapshot, node.id, *port, assigned_track)?;

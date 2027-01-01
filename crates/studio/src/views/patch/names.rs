@@ -2,7 +2,7 @@
 use crate::{document::Error, views::module::ModuleType};
 use perty_project::{
     authoring::presentation::{PortDirection, socket_key},
-    graph::{GraphDefinition, GraphEndpoint, GraphNode},
+    graph::{GraphDefinition, GraphEndpoint, GraphNode, NodeDefinition},
     identity::NodeId,
 };
 use std::collections::BTreeMap;
@@ -14,13 +14,18 @@ fn title(key: &str) -> String {
     })
 }
 
-/// Each node's display name and native variant.
+/// Each node's display name and native variant, and the names of the Scripts in Mod Matrix
+/// rows.
 #[derive(Clone)]
-pub(crate) struct PatchNames(BTreeMap<NodeId, (String, ModuleType)>);
+pub(crate) struct PatchNames(
+    BTreeMap<NodeId, (String, ModuleType)>,
+    BTreeMap<NodeId, String>,
+);
 impl PatchNames {
     pub fn new<'a>(nodes: impl IntoIterator<Item = &'a GraphNode>) -> Result<Self, Error> {
         let mut names = BTreeMap::new();
         let mut occurrences = BTreeMap::new();
+        let mut scripts = BTreeMap::new();
         for node in nodes {
             let kind = ModuleType::of(&node.definition)?;
             let number = occurrences.entry(kind.variant().to_owned()).or_insert(0);
@@ -28,9 +33,16 @@ impl PatchNames {
             let caption = kind
                 .info
                 .map_or_else(|| title(kind.variant()), |m| m.short_name.to_owned());
-            names.insert(node.id, (format!("{caption} {number}"), kind));
+            let name = format!("{caption} {number}");
+            if let NodeDefinition::ModMatrix(matrix) = &node.definition {
+                scripts.extend(matrix.slots().iter().filter_map(|slot| {
+                    let row = slot.position.as_u16() + 1;
+                    Some((slot.script.as_ref()?.id(), format!("{name} · Slot {row}")))
+                }));
+            }
+            names.insert(node.id, (name, kind));
         }
-        Ok(Self(names))
+        Ok(Self(names, scripts))
     }
     /// Resolve the display metadata shared by the canvas and Inspector.
     /// Script and matrix source eligibility still use their own contracts.
@@ -57,7 +69,9 @@ impl PatchNames {
     pub fn module(&self, id: NodeId) -> Result<&str, Error> {
         self.0
             .get(&id)
-            .map(|(name, _)| name.as_str())
+            .map(|(name, _)| name)
+            .or_else(|| self.1.get(&id))
+            .map(String::as_str)
             .ok_or_else(|| "Unknown module in patch".into())
     }
     pub fn connection(&self, from: &GraphEndpoint, to: &GraphEndpoint) -> Result<String, Error> {

@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::arena::{self, ArenaPolicy};
 use crate::diagnostics::{CompileError, CompileWarning};
 use crate::ir::{GraphIr, IrNodeKind, IrObject, NodeId, PlanDeclarations, PortId};
+use crate::logical::StateIdentity;
 use crate::node::kernels::{MAX_INPUTS, PreparedNode};
 use crate::node::{self, NodeDescriptor, NoteMagnitude};
 use crate::plan::{
@@ -1157,7 +1158,8 @@ struct Lowered {
     fault: Option<CompileError>,
     prepared_nodes: Vec<PreparedNode>,
     node_timings: Vec<(NodeId, crate::node::NodeTiming)>,
-    state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
+    state_nodes: Vec<(NodeId, NodeSlot)>,
+    lasting: Vec<(StateIdentity, NodeSlot)>,
     parameter_targets: Vec<ParameterTarget>,
     parameter_addresses: Vec<ParameterAddress>,
     taps: Vec<crate::plan::TapTarget>,
@@ -1231,6 +1233,7 @@ impl Lowered {
             self.prepared_nodes,
             self.node_timings,
             self.state_nodes,
+            self.lasting,
             self.parameter_targets,
             self.parameter_addresses,
             self.taps,
@@ -1299,6 +1302,7 @@ fn lower(
         .collect();
     // The lines of the delayed cables. Each reads a buffer that is written later.
     let mut lines = Vec::new();
+    let mut lasting = Vec::new();
     let compensation: BTreeMap<_, _> = paths
         .edges()
         .iter()
@@ -1518,6 +1522,14 @@ fn lower(
                     );
                     if late {
                         lines.push((slot, *from, *outlet, in_voice.then_some(instance)));
+                    }
+                    let identity = |node| ir.node(node).and_then(crate::ir::IrNode::identity);
+                    if !in_voice
+                        && let (Some(source), Some(target)) = (identity(*from), identity(*id))
+                    {
+                        let from = (source, *outlet);
+                        let to = (target, port.id());
+                        lasting.push((StateIdentity::Cable { from, to }, slot));
                     }
                     if in_voice && buffers.is_empty() {
                         instance_groups.push(slot);
@@ -2188,10 +2200,12 @@ fn lower(
         }
     }
 
-    let state_nodes = node_slots
-        .iter()
-        .filter_map(|(id, slot)| Some((*id, ir.scope_of(*id)?, *slot)))
-        .collect();
+    let state_nodes = node_slots.iter().map(|(id, slot)| (*id, *slot)).collect();
+
+    lasting.extend(ir.nodes().iter().filter_map(|node| {
+        let slot = (!node.scope().is_voice()).then(|| node_slots.get(&node.id()))??;
+        Some((StateIdentity::Node(node.identity()?), *slot))
+    }));
 
     Lowered {
         id: plan_id,
@@ -2203,6 +2217,7 @@ fn lower(
         prepared_nodes: state.prepared_nodes,
         node_timings,
         state_nodes,
+        lasting,
         instance_groups,
         instance_group_owners,
         sum_groups,

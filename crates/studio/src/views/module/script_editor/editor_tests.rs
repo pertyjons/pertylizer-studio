@@ -85,3 +85,65 @@ fn exercise_editor(original: String, edit: bool) -> TestResult {
     assert_eq!(saved.borrow()[1].0, original);
     Ok(())
 }
+
+#[test]
+fn a_reference_can_read_a_constant_that_is_typed() -> TestResult {
+    let source = format!("{DEPTH}\nsrc fixed = lfo-1.out\nout = fixed * depth");
+    let project = Project::with(source.clone());
+    let project = project.map_err(|e| e.to_string())?;
+    let snapshot = project.song.core.snapshot();
+    let mut graph = snapshot.document().data().master.effects.clone();
+    let selector = script::check(perty_script::completion::Dialect::Control, &source)
+        .references
+        .remove(0);
+    let constant = |value: f32| {
+        ScriptBindingConstant::try_from(value)
+            .map(|value| Bindings::from([(selector.clone(), ScriptBindingTarget::Constant(value))]))
+    };
+    for entry in &mut graph.nodes {
+        if let NodeDefinition::Script(script) = &mut entry.definition {
+            let rows = constant(0.25)?
+                .into_iter()
+                .map(
+                    |(selector, target)| perty_project::script_bindings::ScriptBinding {
+                        selector,
+                        target,
+                    },
+                )
+                .collect();
+            let table = perty_project::script_bindings::ScriptBindingTable::new(rows)?;
+            *script = script.with_bindings(table);
+        }
+    }
+    let names = PatchNames::new(&graph.nodes).map_err(|e| e.to_string())?;
+    let node = project.script;
+    let mut ui = crate::test_runtime();
+    ui.set_viewport(Viewport::new(420., 760., 1.)?)?;
+    let icons = crate::icons::Icons::register(&ui)?;
+    let saved = Rc::new(RefCell::new(None));
+    let received = saved.clone();
+    let shown = ui.signal(());
+    let session = Dynamic::new(shown.read_only(), move |cx, _| {
+        let received = received.clone();
+        let actions = Actions {
+            apply: Rc::new(move |_, _, bindings| {
+                received.replace(Some(bindings));
+                Ok(())
+            }),
+            revert: Rc::new(|_| Ok(())),
+        };
+        editor(cx, &graph, node, &names, &icons, actions).unwrap().0
+    });
+    let root = ui.mount_tree(session.key("session"))?;
+    Driver::new(&mut ui).settle()?;
+    let field = ui.find_descendant(&root, "constant")?.ok_or("field")?;
+    ui.focus(&field)?;
+    let mut driver = Driver::new(&mut ui);
+    driver.type_text("0.7")?;
+    driver.key(KeyCode::Enter)?;
+    driver.settle()?;
+    let apply = ui.find_descendant(&root, "apply")?.ok_or("apply")?;
+    Driver::new(&mut ui).click(&apply)?;
+    assert_eq!(saved.borrow().as_ref(), Some(&constant(0.7)?));
+    Ok(())
+}

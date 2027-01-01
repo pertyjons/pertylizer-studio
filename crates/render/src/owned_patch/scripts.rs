@@ -20,7 +20,7 @@ use perty_project::{
         ScriptModuleSelector, ScriptParameterRepresentation,
     },
     scripts::{ScriptDefinition, ScriptDomain, ScriptParameterId},
-    values::ParameterKey,
+    values::{ParameterKey, PortKey},
 };
 use perty_script::{
     AudioInputChannel,
@@ -53,6 +53,52 @@ pub fn script_parameter_binding(
         layer: ModulationParameterLayer::Base,
         representation: ScriptParameterRepresentation::Physical,
     })
+}
+
+/// Whether a row of a Mod Matrix can take its signal from an output.
+#[must_use]
+pub fn is_matrix_source(definition: &NodeDefinition, port: &str) -> bool {
+    perty_project::voice_signals::is_intrinsic_control_source(definition)
+        && modulation_outlet(definition, port).is_some()
+}
+
+/// What a Script of the domain `reader` can read of an output: a control signal, or each
+/// channel of an audio signal. `mixers` are the Mixers of the graph that mix control signals.
+#[must_use]
+pub fn script_signal_bindings(
+    mixers: &BTreeSet<NodeId>,
+    node: &perty_project::graph::GraphNode,
+    port: &PortKey,
+    reader: ScriptDomain,
+) -> Vec<ScriptBindingTarget> {
+    use perty_project::voice_signals::ControlMixers;
+    use {ScriptAudioChannel as Channel, ScriptAudioLayout as Layout};
+    if modulation_outlet(&node.definition, port.as_str()).is_none() {
+        return Vec::new();
+    }
+    if mixers.drives_control(node) {
+        return vec![ScriptBindingTarget::Signal {
+            node: node.id,
+            port: port.clone(),
+        }];
+    }
+    let channels: &[_] = if reader == ScriptDomain::Control {
+        &[]
+    } else if is_stereo_output_port(&node.definition, port.as_str()) {
+        &[
+            (Layout::Stereo, Channel::Left),
+            (Layout::Stereo, Channel::Right),
+        ]
+    } else {
+        &[(Layout::Mono, Channel::Mono)]
+    };
+    let target = |&(layout, channel)| ScriptBindingTarget::AudioSignal {
+        node: node.id,
+        port: port.clone(),
+        layout,
+        channel,
+    };
+    channels.iter().map(target).collect()
 }
 
 /// Where a Script runs, which decides how many outputs something can read.

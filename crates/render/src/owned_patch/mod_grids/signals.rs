@@ -64,8 +64,8 @@ pub(in super::super) fn identity(
     })?)
 }
 
-/// The identity of an LFO, which finds it again in the plan of an edited project.
-pub(super) fn lfo_identity(
+/// The identity of a module, which finds it again in the plan of an edited project.
+pub(super) fn module_identity(
     snapshot: &ProjectSnapshot,
     node: NodeId,
     track: Option<TrackId>,
@@ -74,7 +74,7 @@ pub(super) fn lfo_identity(
     let track = track
         .map(|track| LogicalTrackIdentity::new(namespace, track.as_u64()))
         .transpose()?;
-    Ok(DerivedNodeIdentity::new(DerivedNodeRole::ModGridLfo {
+    Ok(DerivedNodeIdentity::new(DerivedNodeRole::ModGridModule {
         owner: LogicalNodeIdentity::new(namespace, node.as_u64())?,
         track,
     })?)

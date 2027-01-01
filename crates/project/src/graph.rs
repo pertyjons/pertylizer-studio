@@ -204,6 +204,36 @@ impl GraphDefinition {
         }
         Ok(())
     }
+    /// A Script of this graph, as a module or in a row of a Mod Matrix.
+    #[must_use]
+    pub fn script(&self, id: NodeId) -> Option<&crate::scripts::ScriptDefinition> {
+        self.nodes.iter().find_map(|node| match &node.definition {
+            NodeDefinition::Script(script) if node.id == id => Some(script),
+            NodeDefinition::ModMatrix(matrix) => matrix.script(id),
+            _ => None,
+        })
+    }
+    /// The module that is the Script, or that has it in a row.
+    #[must_use]
+    pub fn module_of_script(&self, id: NodeId) -> Option<NodeId> {
+        let mut nodes = self.nodes.iter();
+        let found = nodes.find(|node| match &node.definition {
+            NodeDefinition::Script(_) => node.id == id,
+            NodeDefinition::ModMatrix(matrix) => matrix.script(id).is_some(),
+            _ => false,
+        });
+        found.map(|node| node.id)
+    }
+    pub(crate) fn script_mut(
+        &mut self,
+        id: NodeId,
+    ) -> Option<&mut crate::scripts::ScriptDefinition> {
+        (self.nodes.iter_mut()).find_map(|node| match &mut node.definition {
+            NodeDefinition::Script(script) if node.id == id => Some(script),
+            NodeDefinition::ModMatrix(matrix) => matrix.script_mut(id),
+            _ => None,
+        })
+    }
     pub fn canonicalize(&mut self) {
         self.nodes.sort_by_key(|node| node.id);
         self.edges.sort_by_key(|edge| edge.id);

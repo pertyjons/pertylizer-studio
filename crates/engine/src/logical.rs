@@ -41,6 +41,23 @@ impl LogicalNodeIdentity {
     }
 }
 
+/// What a node is in every plan of a project, where it has such an identity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum NodeIdentity {
+    Authored(LogicalNodeIdentity),
+    Derived(DerivedNodeIdentity),
+}
+
+/// What keeps a state outside the voices: a node, or the delay that aligns a cable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum StateIdentity {
+    Node(NodeIdentity),
+    Cable {
+        from: (NodeIdentity, crate::ir::PortId),
+        to: (NodeIdentity, crate::ir::PortId),
+    },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum LogicalIdentityError {
     #[error("a canonical logical node ordinal must be positive")]
