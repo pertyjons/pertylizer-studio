@@ -35,6 +35,8 @@ pub(crate) struct Coordinator {
     pub(super) midi: super::midi::Destination,
     pub(in crate::app) storage: RefCell<Storage>,
     pub(in crate::app) working: Signal<bool>,
+    /// The work only reads what the devices offer.
+    pub(in crate::app) scanning: Signal<bool>,
     pub(in crate::app) choices: Signal<Option<Vec<Output>>>,
     pub(in crate::app) enabled: Signal<bool>,
     probe: RefCell<Option<Probe>>,
@@ -49,6 +51,7 @@ impl Coordinator {
             midi: Default::default(),
             storage: RefCell::new(Storage::load(None).0),
             working: ui.signal(false),
+            scanning: ui.signal(false),
             choices: ui.signal(None),
             enabled: ui.signal(cfg!(all(target_os = "linux", not(test)))),
             probe: RefCell::default(),
@@ -59,6 +62,11 @@ impl Coordinator {
 
     pub(super) fn busy(&self) -> bool {
         self.probe.borrow().is_some()
+    }
+
+    /// A test or a check of the output runs, which a change of tab would hide.
+    pub(in crate::app) fn testing(&self) -> Result<bool, RuntimeError> {
+        Ok(self.working.get()? && !self.scanning.get()?)
     }
 
     pub(in crate::app) fn calibration_status(&self) -> Option<(String, bool)> {
@@ -134,6 +142,7 @@ impl Coordinator {
             return Ok(());
         };
         self.working.set(false)?;
+        self.scanning.set(false)?;
         let success = result.is_ok() && !gate.cancelled() && !gate.failed();
         let (level, text) = match result {
             _ if gate.cancelled() && !gate.failed() => (Level::Info, "Audio test stopped".into()),
@@ -275,7 +284,7 @@ impl Controller {
                     }
                     let mut list = Vec::new();
                     let mut errors = Vec::new();
-                    for endpoint in [Endpoint::System, Endpoint::PipeWire] {
+                    for endpoint in Endpoint::ALL {
                         if worker.cancelled() {
                             break;
                         }
@@ -318,6 +327,7 @@ impl Controller {
             after: None,
             success,
         }));
+        owner.scanning.set(scan)?;
         owner.working.set(true)
     }
 }

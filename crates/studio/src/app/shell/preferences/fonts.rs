@@ -1,7 +1,7 @@
-//! Search installed families lazily and preview without changing runtime defaults.
+//! Search installed families lazily and use the chosen ones.
 use super::{Family, Preferences, Selection};
 use pert_ui::{
-    FontData, FontFamilyId, FontManager, FontRole, PickChoice, PickItem, QuickPick,
+    FontData, FontFamilyId, FontManager, FontRole, PickChoice, PickItem, Property, QuickPick,
     QuickPickController, RichText, TextSpan, prelude::*,
 };
 use std::{collections::BTreeMap, rc::Rc};
@@ -155,8 +155,9 @@ impl Preferences {
         self: &Rc<Self>,
         ui: &Runtime,
         role: FontRole,
-        draft: &Signal<Sample>,
-    ) -> Result<Element, RuntimeError> {
+        page: &Rc<super::appearance::Appearance>,
+        chosen: &Signal<Sample>,
+    ) -> Result<Property, RuntimeError> {
         let (key, title, example, system) = if role == FontRole::Body {
             (
                 "interface",
@@ -176,7 +177,7 @@ impl Preferences {
         let open = picker.clone();
         let data = self.clone();
         let fallback = system.clone();
-        let caption = draft.map(move |sample| match &sample.choice {
+        let caption = chosen.map(move |sample| match &sample.choice {
             Family::System => "System default".to_owned(),
             Family::Installed(name) if sample.family == fallback => format!("{name} (unavailable)"),
             Family::Installed(name) => name.clone(),
@@ -196,8 +197,9 @@ impl Preferences {
         .key(format!("choose-{key}"));
         let data = self.clone();
         let fonts = ui.fonts();
-        let selected = draft.clone();
-        let picker = QuickPick::new(picker, button, move |_, item| {
+        let selected = chosen.clone();
+        let page = page.clone();
+        let picker = QuickPick::new(picker, button, move |cx, item| {
             let sample = if item.key == "system" {
                 Sample::system(&system)
             } else {
@@ -210,21 +212,17 @@ impl Preferences {
                 }
             };
             selected.set(sample)?;
+            page.submit(&data, cx)?;
             Ok(PickChoice::Done)
         })
         .name(title)
         .placeholder("Search fonts")
         .key("picker");
-        let preview = draft.map(move |sample| {
+        let preview = chosen.map(move |sample| {
             RichText::new().span(TextSpan::new(example).font_family(sample.family.clone()))
         })?;
-        Ok(Column::new([
-            Label::new(title).key("label"),
-            picker,
-            Label::new(preview).key("preview"),
-        ])
-        .gap(4)
-        .key(key))
+        let choice = Column::new([picker, Label::new(preview).key("preview")]).gap(4);
+        Ok(Property::new(key, title, choice.key("font")))
     }
 }
 

@@ -148,12 +148,12 @@ The pinned pert-ui resolves system defaults but cannot enumerate installed
 families for a picker (see the pert-ui wishlist).
 [Font selection](../../crates/studio/src/app/shell/preferences/fonts.rs) uses fontdb on first search
 or when restoring a saved family. A QuickPick for each role sits inside a
-Dialog. TextSpan previews a registered family without changing defaults.
+Dialog. TextSpan shows a sample in the chosen family.
 Registration is cached by face. The runtime keeps registered faces until
 shutdown and reports a budget error in the picker if registration fails.
 The picker accepts a fixed-pitch flag or the word Mono, since the variable
 Noto Sans Mono fixture lacks that flag. Check
-`appearance_fonts_preview_cancel_apply_and_restore` and the
+`appearance_fonts_apply_at_once_and_restore` and the
 `appearance_file_` tests with fixed fonts and temporary configuration.
 
 The Play inspector now uses `RangeSlider::on_change`. Exact entry and undo

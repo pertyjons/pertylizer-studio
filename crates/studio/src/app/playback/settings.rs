@@ -71,12 +71,25 @@ impl Period {
         self.value()
             .map_or_else(|| "Auto".into(), |n| format!("{} frames", n.as_u64()))
     }
+    /// The label with how long one buffer lasts. Auto tries 48 kHz first.
+    pub(in crate::app) fn timed(self, rate: Rate) -> String {
+        let Some(frames) = self.value() else {
+            return self.label();
+        };
+        let (hertz, guess) = match rate.value() {
+            Some(rate) => (rate, ""),
+            None => (DeviceSampleRate::DVD_QUALITY, " at 48 kHz"),
+        };
+        let time = 1000. * frames.as_u64() as f64 / f64::from(hertz.as_u32());
+        format!("{} · {time:.1} ms{guess}", self.label())
+    }
 }
 impl Endpoint {
+    pub(in crate::app) const ALL: [Self; 2] = [Self::System, Self::PipeWire];
     pub(in crate::app) fn label(self) -> &'static str {
         match self {
             Self::System => "System default",
-            Self::PipeWire => "PipeWire (alsa:pipewire)",
+            Self::PipeWire => "PipeWire",
         }
     }
 }
@@ -111,8 +124,19 @@ pub(in crate::app) struct Storage {
     previous: Option<Vec<u8>>,
     pub(in crate::app) invalid: bool,
     pub(in crate::app) applied: Option<Output>,
+    /// The file holds something else than what is applied.
+    pub(in crate::app) session: bool,
 }
 impl Storage {
+    /// Applies an output without writing it.
+    pub(in crate::app) fn use_for_session(&mut self, output: Output) {
+        self.applied = Some(output);
+        self.session = self.path.is_some();
+    }
+    /// The file is invalid but could be read, so a copy of it can be kept.
+    pub(in crate::app) fn replaceable(&self) -> bool {
+        self.invalid && self.can_save()
+    }
     pub(in crate::app) fn load(path: Option<PathBuf>) -> (Self, Option<String>) {
         let mut state = Self {
             path,
@@ -149,6 +173,7 @@ impl Storage {
         let (mut current, warning) = Self::load(self.path.clone());
         if current.invalid && self.invalid {
             current.applied = self.applied;
+            current.session = self.session;
         }
         *self = current;
         warning
@@ -199,6 +224,7 @@ impl Storage {
         self.previous = Some(bytes);
         self.invalid = false;
         self.applied = Some(output);
+        self.session = false;
         Ok(())
     }
 }

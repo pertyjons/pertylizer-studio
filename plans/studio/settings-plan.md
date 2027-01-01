@@ -1,5 +1,12 @@
 # Studio Settings implementation plan
 
+> Amended 2027-01-01. Settings has no search, because two tabs hold its few controls.
+> Recovery actions appear only when something needs recovery. The devices are read
+> when Audio opens, if output is on and nothing plays. MIDI input is a list on Audio.
+> Appearance has no draft: each choice applies and is saved at once. Only Audio has
+> Apply, OK, Cancel and the question before a change of tab.
+> This replaces the requirements below and in the draft that say otherwise.
+
 Implementation on `studio/settings` · 2026-12-26 · [Linux evidence](settings-alsa.md)
 
 This is the proposed sequence after the [design review](settings-review.md).

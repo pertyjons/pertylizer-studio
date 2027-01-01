@@ -348,12 +348,7 @@ fn settings_window_survives_replacement_and_stays_out_of_layout_recovery() -> Te
     click(&mut ui, "in")?;
     ui.focus(&tabs)?;
     Driver::new(&mut ui).key(KeyCode::ArrowRight)?;
-    assert!(ui.find_descendant(&view, "in")?.ok_or("zoom")?.is_visible());
-    click(&mut ui, "stay")?;
-    ui.focus(&tabs)?;
-    Driver::new(&mut ui).key(KeyCode::ArrowRight)?;
-    assert!(ui.find_descendant(&view, "in")?.ok_or("zoom")?.is_visible());
-    click(&mut ui, "discard")?;
+    assert!(!ui.find_descendant(&view, "in")?.ok_or("zoom")?.is_visible());
     click(&mut ui, "stop")?;
     click(&mut ui, "panic")?;
     for (width, height) in [(900., 600.), (1280., 820.)] {
@@ -374,6 +369,8 @@ fn settings_window_survives_replacement_and_stays_out_of_layout_recovery() -> Te
         }
     }
     ui.ui_settings().set_zoom(pert_ui::UiZoom::default())?;
+    // As the status bar does.
+    commands.preferences.save(&ui)?;
     ui.focus(&tabs)?;
     Driver::new(&mut ui).key(KeyCode::ArrowLeft)?;
     ui.set_viewport(Viewport::new(900., 600., 1.)?)?;
@@ -381,9 +378,6 @@ fn settings_window_survives_replacement_and_stays_out_of_layout_recovery() -> Te
     let zoom = ui.find_descendant(&view, "in")?.ok_or("zoom")?;
     let before = ui.ui_settings().zoom()?;
     Driver::new(&mut ui).click(&zoom)?;
-    assert_eq!(ui.ui_settings().zoom()?, before);
-    let apply = ui.find_descendant(&view, "apply")?.ok_or("Apply")?;
-    Driver::new(&mut ui).click(&apply)?;
     assert_eq!(ui.ui_settings().zoom()?, before.increased());
     ui.select_window(&ui.primary_window())?;
     let close = initial
@@ -408,13 +402,18 @@ fn settings_window_survives_replacement_and_stays_out_of_layout_recovery() -> Te
     assert!(commands.preferences.settings_root().is_none());
     assert!(ui.children(&view).is_err());
     assert!(ui.focused().is_some());
-    for key in ["cancel", "ok"] {
+    for key in ["close", "cancel-audio", "ok-audio"] {
         open(&mut ui)?;
         let view = commands
             .preferences
             .settings_root()
             .ok_or("reopened dialog")?;
         let target = ui.find_descendant(&view, key)?.ok_or("action")?;
+        if !target.is_visible() {
+            let tabs = ui.find_descendant(&view, "settings-tabs")?.ok_or("tabs")?;
+            ui.focus(&tabs)?;
+            Driver::new(&mut ui).key(KeyCode::ArrowRight)?;
+        }
         Driver::new(&mut ui).click(&target)?;
         Driver::new(&mut ui).settle()?;
         assert!(

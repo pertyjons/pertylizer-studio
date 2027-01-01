@@ -1,8 +1,10 @@
 //! Draft validation, recovery and output controls.
 use super::*;
 use crate::app::playback::Operation;
+use pert_ui::{Choice, ColorRole, Justify, Select};
+
 #[derive(Clone, Copy, PartialEq)]
-enum Action {
+pub(super) enum Action {
     Refresh,
     Calibrate,
     Recommend,
@@ -14,7 +16,7 @@ enum Action {
     Reload,
 }
 impl Page {
-    fn run(
+    pub(super) fn run(
         self: &Rc<Self>,
         ui: &mut Runtime,
         prefs: &Rc<Preferences>,
@@ -38,11 +40,6 @@ impl Page {
         };
         match action {
             Action::Reload => {
-                if state.path.is_none() {
-                    return owner
-                        .message
-                        .set("No audio preferences file for this session.".into());
-                }
                 if player.output_busy()? {
                     return owner
                         .message
@@ -52,9 +49,11 @@ impl Page {
                 self.report.set(None)?;
                 let dirty = self.dirty(prefs)?;
                 let warning = owner.storage.borrow_mut().reload();
+                self.follow(prefs)?;
                 if let Some(message) = warning {
                     return owner.message.set(message);
                 }
+                self.failed.set(false)?;
                 if !dirty {
                     self.request
                         .set(owner.storage.borrow().applied.unwrap_or_default())?;
@@ -88,7 +87,7 @@ impl Page {
                     self.request.set(output)?;
                     owner
                         .message
-                        .set("Recommendation selected. Apply to validate and save.".into())?;
+                        .set("Recommendation chosen. Click Apply to check and save it.".into())?;
                 }
                 return Ok(());
             }
@@ -97,7 +96,7 @@ impl Page {
                 return Ok(());
             }
             Action::Replace => {
-                if !state.invalid || !state.can_save() {
+                if !state.replaceable() {
                     return owner
                         .message
                         .set("Only readable invalid settings can be replaced.".into());
@@ -114,7 +113,7 @@ impl Page {
             Action::Apply | Action::Ok if state.invalid => {
                 return owner
                     .message
-                    .set("Choose Use for session or replace invalid settings.".into());
+                    .set("Choose what to do under Problem first.".into());
             }
             _ => {}
         }
@@ -129,7 +128,7 @@ impl Page {
             let owner = &data.audio;
             let session = action == Action::Session || state.path.is_none();
             if session {
-                owner.storage.borrow_mut().applied = Some(request);
+                owner.storage.borrow_mut().use_for_session(request);
             } else if let Err(error) = owner
                 .storage
                 .borrow_mut()
@@ -137,8 +136,11 @@ impl Page {
             {
                 let message = format!("Audio settings not saved: {error}");
                 data.warning(&message);
+                page.failed.set(true)?;
                 return owner.message.set(message);
             }
+            page.failed.set(false)?;
+            page.follow(&data)?;
             let outcome = if session {
                 "Applied for this session"
             } else {
@@ -156,66 +158,185 @@ impl Page {
         });
         player.test_output(ui, request, Operation::Validate(commit))
     }
-    fn field(
+    /// A list of values for one part of the request. It marks those that the device does
+    /// not offer together with the other parts.
+    fn choice<T: Copy + Eq + 'static>(
         self: &Rc<Self>,
         ui: &Runtime,
         prefs: &Preferences,
-        key: &'static str,
-        title: &'static str,
-        label: fn(Output) -> String,
-        options: fn(Output) -> Vec<Output>,
-    ) -> Result<Element, RuntimeError> {
-        let picker = QuickPickController::new(ui);
-        let open = picker.clone();
-        let current = self.request.clone();
-        let choices = prefs.audio.choices.clone();
-        let button = Button::new(current.map(move |v| label(*v))?, move |_| {
-            let list = choices.get()?;
-            let items = options(current.get()?)
-                .into_iter()
-                .map(|value| {
-                    let name = label(value);
-                    let unavailable = list.as_ref().is_some_and(|list| !list.contains(&value));
-                    PickItem::new(
-                        name.clone(),
-                        if unavailable {
-                            format!("{name} (unavailable)")
-                        } else {
-                            name
-                        },
-                    )
-                })
-                .collect();
-            open.open(items)
-        })
-        .enabled(prefs.audio.working.map(|busy| !*busy)?)
-        .trailing_icon(pert_ui::Icon::ChevronDown)
-        .key(key);
+        (key, title): (&'static str, &'static str),
+        value: &Signal<T>,
+        all: &'static [T],
+        part: fn(Output, T) -> (Output, String),
+    ) -> Result<Property, RuntimeError> {
+        let owner = &prefs.audio;
+        let options = ReadSignal::combine(
+            (&owner.choices, &self.request.read()?),
+            move |(list, now)| {
+                let choices = all.iter().map(|value| {
+                    let (output, name) = part(*now, *value);
+                    let offered = list.as_ref().is_none_or(|list| list.contains(&output));
+                    let name = if offered {
+                        name
+                    } else {
+                        format!("{name} (unavailable)")
+                    };
+                    Choice::new(*value, name)
+                });
+                choices.collect::<Vec<_>>()
+            },
+        )?;
         let page = self.clone();
-        let owner = prefs.audio.clone();
-        let picker = QuickPick::new(picker, button, move |_, item| {
-            if owner.working.get()? {
-                return Ok(PickChoice::Refused("Wait for audio to stop".into()));
-            }
-            if let Some(value) = options(page.request.get()?)
-                .into_iter()
-                .find(|v| label(*v) == item.key)
-            {
+        let select = Select::bound(ui, value.clone(), options)
+            .enabled(ReadSignal::combine(
+                (&owner.working, &owner.scanning),
+                |(busy, scanning)| !*busy || *scanning,
+            )?)
+            .on_change(move |_, _| {
                 page.confirm.set(false)?;
-                page.report.set(None)?;
-                page.request.set(value)?;
-            }
-            Ok(PickChoice::Done)
-        })
-        .name(title)
-        .key("picker");
-        Ok(Row::new([
-            Label::new(title).key("title"),
-            Tooltip::new(picker, title).key("control"),
-        ])
-        .gap(8)
-        .key(format!("{key}-row")))
+                page.report.set(None)
+            });
+        Ok(Property::new(format!("{key}-row"), title, select.key(key)))
     }
+
+    /// What the chosen device says about the request, when that needs attention.
+    fn availability(&self, prefs: &Preferences) -> Result<ReadSignal<String>, RuntimeError> {
+        let owner = &prefs.audio;
+        ReadSignal::combine(
+            (
+                &owner.enabled,
+                &owner.scanning,
+                &owner.choices,
+                &self.request.read()?,
+            ),
+            |(enabled, scanning, list, request)| {
+                match list {
+                    _ if !enabled => "Turn on audio output to test or apply changes.",
+                    _ if *scanning => "Looking for devices…",
+                    None => "Stop playback and refresh to see what the devices offer.",
+                    Some(list) if !list.contains(request) => {
+                        "The device does not offer this combination. Choose another."
+                    }
+                    Some(_) => "",
+                }
+                .to_owned()
+            },
+        )
+    }
+
+    fn output(
+        self: &Rc<Self>,
+        ui: &Runtime,
+        prefs: &Rc<Preferences>,
+        refresh: Element,
+    ) -> Result<Element, RuntimeError> {
+        let data = prefs.clone();
+        let enabled =
+            pert_ui::Toggle::new(prefs.audio.enabled.clone(), "").on_change(move |_, _| {
+                if let Some(open) = data.window.borrow().as_ref() {
+                    (open.session)()?.audition.output_changed()?;
+                }
+                Ok(())
+            });
+        let rows = [
+            Property::new("output-row", "Audio output", enabled.key("enable-output")),
+            self.choice(
+                ui,
+                prefs,
+                ("device", "Output device"),
+                &self.request.endpoint,
+                &Endpoint::ALL,
+                |now, endpoint| (Output { endpoint, ..now }, endpoint.label().into()),
+            )?,
+            self.choice(
+                ui,
+                prefs,
+                ("rate", "Sample rate"),
+                &self.request.rate,
+                &Rate::ALL,
+                |now, rate| (Output { rate, ..now }, rate.label()),
+            )?,
+            self.choice(
+                ui,
+                prefs,
+                ("period", "Buffer size"),
+                &self.request.period,
+                &Period::ALL,
+                |now, period| (Output { period, ..now }, period.timed(now.rate)),
+            )?,
+        ];
+        let help = concat!(
+            "Auto takes the first rate that works of 48, 44.1 and 96 kHz, and 256 frames if ",
+            "the device allows it. The time is for one buffer. The whole delay is longer."
+        );
+        let path = prefs.audio.storage.borrow().path.clone();
+        let saved = ReadSignal::combine(
+            (&self.applied, &self.invalid, &self.session),
+            move |(applied, invalid, session)| {
+                let choice = applied.map_or_else(|| "nothing chosen".into(), Output::label);
+                match &path {
+                    Some(path) if !invalid && !session => {
+                        format!("Saved: {choice}\n{}", path.display())
+                    }
+                    _ => format!("For this session: {choice}"),
+                }
+            },
+        )?;
+        Ok(panels::titled(
+            "output",
+            "Output",
+            [
+                PropertyGrid::new(rows)
+                    .resizable(false)
+                    .persist(false)
+                    .key("output-choices"),
+                panels::note("availability", &self.availability(prefs)?)?,
+                Label::new(help).color_role(ColorRole::Muted).key("auto"),
+                SelectableText::new(saved).key("applied"),
+                Row::new([refresh]).key("output-actions"),
+            ],
+        ))
+    }
+
+    /// What to do about settings that could not be read or written.
+    fn recovery(&self, [session, reload, replace]: [Element; 3]) -> Result<Element, RuntimeError> {
+        let problem = ReadSignal::combine(
+            (&self.invalid, &self.applied, &self.session, &self.failed),
+            |(invalid, applied, session, failed)| {
+                match (invalid, applied) {
+                    (true, None) => {
+                        "The saved audio settings cannot be read. Playback waits until you choose what to do."
+                    }
+                    (true, Some(_)) => {
+                        "The saved audio settings cannot be read. Your choice lasts for this session."
+                    }
+                    _ if *failed => "The audio settings could not be saved.",
+                    _ if *session => {
+                        "Your audio choice lasts for this session. Click Apply to save it."
+                    }
+                    _ => "",
+                }
+                .to_owned()
+            },
+        )?;
+        let replace = View::new(replace)
+            .visible_signal(self.replaceable.read_only())
+            .key("replace-invalid");
+        let shown = problem.map(|text| !text.is_empty())?;
+        Ok(View::new(panels::titled(
+            "problem",
+            "Problem",
+            [
+                SelectableText::new(problem).key("problem-text"),
+                Row::new([session, reload, replace])
+                    .gap(6)
+                    .key("session-actions"),
+            ],
+        ))
+        .visible_signal(shown)
+        .key("recovery"))
+    }
+
     pub(super) fn fields(
         self: &Rc<Self>,
         ui: &Runtime,
@@ -237,6 +358,19 @@ impl Page {
         let ready = owner.working.map(|busy| !*busy)?;
         let enabled =
             ReadSignal::combine((&owner.enabled, &owner.working), |(on, busy)| *on && !*busy)?;
+        let changed = ReadSignal::combine(
+            (
+                &enabled,
+                &self.request.read()?,
+                &self.applied,
+                &self.session,
+                &self.invalid,
+            ),
+            |(enabled, request, applied, session, invalid)| {
+                let changed = *request != applied.unwrap_or_default();
+                *enabled && !*invalid && (changed || *session)
+            },
+        )?;
         let confirm = self.confirm.map(|yes| {
             if *yes {
                 "Confirm replacement".to_owned()
@@ -244,99 +378,37 @@ impl Page {
                 "Replace invalid settings…".to_owned()
             }
         })?;
-        let help = concat!(
-            "Auto tries 48, 44.1 and 96 kHz. It prefers 256 frames within the ",
-            "device range or the backend default. Period duration excludes other latency."
-        );
-        let stop = owner.clone();
-        let reset = self.clone();
-        let data = prefs.clone();
-        let output = pert_ui::Toggle::new(owner.enabled.clone(), "Audio output")
-            .on_change(move |_, _| {
-                if let Some(open) = data.window.borrow().as_ref() {
-                    (open.session)()?.audition.output_changed()?;
-                }
-                Ok(())
-            })
-            .key("enable-output");
-        let performance =
-            self.performance(prefs, invoke(Action::Calibrate), invoke(Action::Recommend))?;
-        let form = Column::new([
-            midi,
-            output,
-            self.field(
-                ui,
-                prefs,
-                "device",
-                "Output device",
-                |v| v.endpoint.label().into(),
-                |v| {
-                    [Endpoint::System, Endpoint::PipeWire]
-                        .map(|endpoint| Output { endpoint, ..v })
-                        .to_vec()
-                },
-            )?,
-            self.field(
-                ui,
-                prefs,
-                "rate",
-                "Sample rate",
-                |v| v.rate.label(),
-                |v| Rate::ALL.map(|rate| Output { rate, ..v }).to_vec(),
-            )?,
-            self.field(
-                ui,
-                prefs,
-                "period",
-                "Buffer period",
-                |v| v.period.label(),
-                |v| Period::ALL.map(|period| Output { period, ..v }).to_vec(),
-            )?,
-            SelectableText::new(help).wrap(true).key("auto"),
-            Label::new(self.available.read_only()).key("availability"),
-            Row::new([
-                Button::new("Refresh devices", invoke(Action::Refresh))
-                    .enabled(enabled.clone())
-                    .key("refresh"),
-                Button::new("Test sound", invoke(Action::Test))
-                    .enabled(enabled.clone())
-                    .key("test-audio"),
-                Button::new("Stop test", move |_| {
-                    stop.cancel();
-                    Ok(())
-                })
-                .enabled(owner.working.read_only())
-                .key("stop-test"),
-            ])
-            .gap(6)
-            .key("test"),
-            performance,
-            SelectableText::new(self.active.read_only())
-                .wrap(true)
-                .key("active"),
-            SelectableText::new(self.applied.read_only())
-                .wrap(true)
-                .key("applied"),
-            Row::new([
-                Button::new("Use for session", invoke(Action::Session))
-                    .enabled(enabled.clone())
-                    .key("session"),
-                Button::new("Retry reading", invoke(Action::Reload))
-                    .enabled(ready.clone())
-                    .key("retry-read"),
-            ])
-            .gap(6)
-            .key("session-actions"),
-            Button::new(confirm, invoke(Action::Replace))
+        let refresh = Button::new("Refresh devices", invoke(Action::Refresh))
+            .enabled(enabled.clone())
+            .key("refresh");
+        let recovery = self.recovery([
+            Button::new("Use for session", invoke(Action::Session))
                 .enabled(enabled.clone())
+                .key("session"),
+            Button::new("Retry reading", invoke(Action::Reload))
+                .enabled(ready.clone())
+                .key("retry-read"),
+            Button::new(confirm, invoke(Action::Replace))
+                .enabled(enabled)
                 .key("replace"),
+        ])?;
+        let form = Column::new([
+            recovery,
+            self.output(ui, prefs, refresh)?,
+            self.tests(
+                prefs,
+                invoke(Action::Test),
+                invoke(Action::Calibrate),
+                invoke(Action::Recommend),
+            )?,
+            midi,
         ])
-        .gap(8)
+        .gap(18)
+        .align(pert_ui::Align::Stretch)
         .key("form");
+        let reset = self.clone();
         let footer = Column::new([
-            SelectableText::new(owner.message.read_only())
-                .wrap(true)
-                .key("audio-operation"),
+            panels::note("audio-operation", &owner.message.read_only())?,
             Row::new([
                 Button::new("Restore defaults", move |_| {
                     reset.confirm.set(false)?;
@@ -345,23 +417,28 @@ impl Page {
                 })
                 .enabled(ready.clone())
                 .key("reset-audio"),
-                Button::new("Cancel", prefs.dismiss()).key("cancel-audio"),
-                Button::new("Apply", invoke(Action::Apply))
-                    .enabled(enabled)
-                    .key("apply-audio"),
-                Button::new("OK", invoke(Action::Ok))
-                    .enabled(ready)
-                    .key("ok-audio"),
+                Row::new([
+                    Button::new("Cancel", prefs.dismiss()).key("cancel-audio"),
+                    Button::new("Apply", invoke(Action::Apply))
+                        .enabled(changed)
+                        .key("apply-audio"),
+                    Button::new("OK", invoke(Action::Ok))
+                        .enabled(ready)
+                        .key("ok-audio"),
+                ])
+                .gap(6)
+                .key("decide"),
             ])
-            .gap(6)
+            .justify(Justify::SpaceBetween)
             .key("commit"),
         ])
         .gap(6)
+        .align(pert_ui::Align::Stretch)
         .key("footer");
         Ok(pert_ui::RegionLayout::new()
             .fixed()
             .top(playback)
-            .center(ScrollArea::new(form).key("scroll"))
+            .center(ScrollArea::new(panels::inset(form)).key("scroll"))
             .bottom(footer)
             .key("audio"))
     }

@@ -68,9 +68,10 @@ impl Page {
             .key("calibration-dialog"))
     }
 
-    pub(super) fn performance(
+    pub(super) fn tests(
         &self,
         prefs: &Preferences,
+        listen: impl Fn(&mut EventContext) -> Result<(), RuntimeError> + 'static,
         run: impl Fn(&mut EventContext) -> Result<(), RuntimeError> + 'static,
         select: impl Fn(&mut EventContext) -> Result<(), RuntimeError> + 'static,
     ) -> Result<Element, RuntimeError> {
@@ -78,41 +79,62 @@ impl Page {
         let ready = ReadSignal::combine((&owner.enabled, &owner.working), |(enabled, busy)| {
             *enabled && !*busy
         })?;
-        let can_select = ReadSignal::combine(
-            (&ready, &self.report, &self.request),
-            |(ready, report, draft)| {
-                *ready
-                    && report
-                        .as_ref()
-                        .and_then(|r| r.recommendation)
-                        .is_some_and(|o| o.endpoint == draft.endpoint)
-            },
-        )?;
+        let testing =
+            ReadSignal::combine((&owner.working, &owner.scanning), |(busy, scanning)| {
+                *busy && !*scanning
+            })?;
+        let caption =
+            testing.map(|testing| if *testing { "Stop test" } else { "Test sound" }.to_owned())?;
+        let tester = owner.clone();
+        let sound = Button::new(caption, move |cx| {
+            if tester.testing()? {
+                tester.cancel();
+                return Ok(());
+            }
+            listen(cx)
+        })
+        .enabled(ReadSignal::combine(
+            (&ready, &testing),
+            |(ready, testing)| *ready || *testing,
+        )?);
+        let recommended =
+            ReadSignal::combine((&self.report, &self.request.read()?), |(report, draft)| {
+                report
+                    .as_ref()
+                    .and_then(|r| r.recommendation)
+                    .is_some_and(|o| o.endpoint == draft.endpoint)
+            })?;
         let results = self.report.map(|report| {
             report.as_ref().map_or_else(String::new, |report| {
                 format!("{}\n{}", report.summary(), report.details)
             })
         })?;
         let help = concat!(
-            "Silent synth test on the selected output. Percentages show DSP time ",
-            "as a share of each block. Use recommendation edits the draft only."
+            "The performance test is silent and takes about 15 seconds. It measures how much ",
+            "of each buffer's time the synth needs, and recommends a rate and a buffer size."
         );
-        Ok(Column::new([
-            Row::new([
-                Button::new("Run performance test", run)
-                    .enabled(ready)
-                    .key("calibrate"),
-                Button::new("Use recommendation", select)
-                    .enabled(can_select)
-                    .key("recommend"),
-            ])
-            .gap(6)
-            .key("actions"),
-            SelectableText::new(help).wrap(true).key("performance-help"),
-            SelectableText::new(results).wrap(true).key("measurements"),
-        ])
-        .gap(6)
-        .key("performance"))
+        let recommend = Button::new("Use recommendation", select).enabled(ready.clone());
+        Ok(panels::titled(
+            "performance",
+            "Test",
+            [
+                Row::new([
+                    sound.key("test-audio"),
+                    Button::new("Run performance test", run)
+                        .enabled(ready)
+                        .key("calibrate"),
+                    View::new(recommend.key("recommend"))
+                        .visible_signal(recommended)
+                        .key("recommended"),
+                ])
+                .gap(6)
+                .key("actions"),
+                panels::note("measurements", &results)?,
+                Label::new(help)
+                    .color_role(pert_ui::ColorRole::Muted)
+                    .key("performance-help"),
+            ],
+        ))
     }
 }
 
