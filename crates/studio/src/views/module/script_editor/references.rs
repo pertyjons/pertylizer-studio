@@ -1,12 +1,20 @@
 //! Module references in a script and their bindings.
 use super::*;
-use crate::views::module::addressable;
+use crate::views::module::{addressable, spec::script_parameters};
+use perty_project::{
+    mod_matrix::ModulationParameterLayer,
+    script_bindings::{ScriptAudioChannel, ScriptParameterRepresentation},
+    scripts::{ScriptDefinition, ScriptDomain},
+};
+use perty_render::owned_patch::script_signal_bindings;
 
 /// A target the binding menus offer, under its module's heading.
 #[derive(Clone, PartialEq)]
 pub(super) struct Offer {
     pub(super) group: String,
     pub(super) leaf: String,
+    /// The node and the member that a reference to it spells, if one can.
+    pub(super) member: Option<(NodeId, String)>,
     pub(super) target: ScriptBindingTarget,
 }
 
@@ -14,7 +22,6 @@ pub(super) struct Offer {
 /// offer the same output or readable physical parameter.
 pub(super) fn offered(
     graph: &GraphDefinition,
-    script: NodeId,
     selector: &ScriptModuleSelector,
     offers: &[Offer],
 ) -> Option<ScriptBindingTarget> {
@@ -22,55 +29,77 @@ pub(super) fn offered(
     let node = graph
         .nodes
         .iter()
-        .filter(|n| n.id != script)
         .filter(|n| script::module_name(&n.definition) == Some(selector.module().as_str()))
         .nth(instance.checked_sub(1)?)?;
     // Offers list outputs first, preserving their precedence over fields.
     offers
         .iter()
-        .find(|offer| offer.member() == Some((node.id, selector.member().as_str())))
+        .find(|offer| {
+            (offer.member.as_ref())
+                .is_some_and(|(id, member)| *id == node.id && member == selector.member().as_str())
+        })
         .map(|offer| offer.target.clone())
 }
 
-impl Offer {
-    pub(super) fn member(&self) -> Option<(NodeId, &str)> {
-        match &self.target {
-            ScriptBindingTarget::Signal { node, port } => Some((*node, port.as_str())),
-            ScriptBindingTarget::Parameter {
-                address: ScriptParameterAddress::Native { node, parameter },
-                ..
-            } => Some((*node, parameter.as_str())),
-            _ => None,
-        }
-    }
-}
-
-/// Outputs and settings with readable physical base values, grouped by module.
-/// Other Scripts have no lexical module name and are omitted.
+/// The outputs that a Script of the domain `reader` can read, and the settings with readable
+/// physical base values, grouped by module.
 pub(super) fn offers(
     graph: &GraphDefinition,
     script: NodeId,
+    reader: ScriptDomain,
     names: &PatchNames,
 ) -> Result<Vec<Offer>, Error> {
+    let mixers = perty_project::voice_signals::control_mixers(graph);
     let mut offers = Vec::new();
     for node in graph.nodes.iter().filter(|n| n.id != script) {
-        if matches!(node.definition, NodeDefinition::Script(_)) {
-            continue;
+        let group = names.module(node.id)?;
+        let outputs: Vec<_> = if let NodeDefinition::Script(other) = &node.definition {
+            script::outputs(other.domain()).to_vec()
+        } else {
+            let kind = super::super::ModuleType::of(&node.definition)?;
+            (kind.outputs())
+                .map(|port| (port.key, port.short_name))
+                .collect()
+        };
+        for (key, name) in outputs {
+            let port = PortKey::try_from(key.to_owned())?;
+            for target in script_signal_bindings(&mixers, node, &port, reader) {
+                let side = match &target {
+                    ScriptBindingTarget::AudioSignal { channel, .. } => match channel {
+                        ScriptAudioChannel::Left => " left",
+                        ScriptAudioChannel::Right => " right",
+                        ScriptAudioChannel::Mono => "",
+                    },
+                    _ => "",
+                };
+                offers.push(Offer {
+                    group: group.to_owned(),
+                    leaf: format!("{name}{side}"),
+                    member: Some((node.id, key.to_owned())),
+                    target,
+                });
+            }
         }
-        let group = names.module(node.id)?.to_owned();
-        let kind = super::super::ModuleType::of(&node.definition)?;
-        for port in kind.outputs() {
-            offers.push(Offer {
-                group: group.clone(),
-                leaf: port.short_name.to_owned(),
-                target: ScriptBindingTarget::Signal {
-                    node: node.id,
-                    port: PortKey::try_from(port.key.to_owned())?,
-                },
-            });
+        match &node.definition {
+            NodeDefinition::Script(other) => {
+                offers.extend(parameters(node.id, other, group, true)?);
+                continue;
+            }
+            NodeDefinition::ModMatrix(matrix) => {
+                let rows = matrix
+                    .slots()
+                    .iter()
+                    .filter_map(|slot| slot.script.as_ref());
+                for other in rows.filter(|other| other.id() != script) {
+                    let group = names.module(other.id())?;
+                    offers.extend(parameters(other.id(), other.definition(), group, false)?);
+                }
+            }
+            _ => {}
         }
         for field in addressable(&node.definition)? {
-            let (heading, key) = (field.heading(&group), ParameterKey::try_from(field.key)?);
+            let (heading, member) = (field.heading(group), field.key.clone());
+            let key = ParameterKey::try_from(field.key)?;
             let Some(target) = perty_render::owned_patch::script_parameter_binding(node, key)
             else {
                 continue;
@@ -78,11 +107,40 @@ pub(super) fn offers(
             offers.push(Offer {
                 group: heading,
                 leaf: field.label,
+                member: Some((node.id, member)),
                 target,
             });
         }
     }
     Ok(offers)
+}
+
+/// The parameters of another Script. A reference can spell those of a module.
+fn parameters(
+    node: NodeId,
+    script: &ScriptDefinition,
+    group: &str,
+    spelled: bool,
+) -> Result<Vec<Offer>, Error> {
+    let history = script.parameter_state().history();
+    let parameters = script_parameters(script)?.into_iter().map(|(id, label)| {
+        let mut names = history.entries().iter();
+        let name = names.find(|entry| entry.id == id).filter(|_| spelled);
+        Offer {
+            group: group.to_owned(),
+            leaf: label,
+            member: name.map(|entry| (node, entry.name.as_str().to_owned())),
+            target: ScriptBindingTarget::Parameter {
+                address: ScriptParameterAddress::Script {
+                    node,
+                    parameter: id,
+                },
+                layer: ModulationParameterLayer::Base,
+                representation: ScriptParameterRepresentation::Physical,
+            },
+        }
+    });
+    Ok(parameters.collect())
 }
 
 /// A target as a reader sees it: its module and its name there, as a closed

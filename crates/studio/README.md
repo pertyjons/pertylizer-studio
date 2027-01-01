@@ -1719,7 +1719,9 @@ source socket with a square and its destination dial with a small grid. The
 eye button on a route selects the matrix and outlines the cards the route
 joins.
 
-**Add module** also offers a Script. **Edit source** on a Script card opens the
+**Add module** also offers a Script, which has four outputs. A route in a Mod Matrix can also
+have one: the pen on the route puts a Script in place of its source, and the amount of the
+route scales what it computes. **Edit source** on a Script card or a route opens the
 **Script** panel on the right. The line under the source reports compilation
 errors as you type.
 
@@ -1732,8 +1734,9 @@ text mode without completion to preserve their source.
 
 A module reference such as `lfo-1.out` or
 `flt-1.cutoff` reads the node its binding names, and the **Bindings** table lists
-one row per reference with a dropdown of the graph's outputs and dials under a
-heading per module. An unbound reference is marked, and **Use …** offers the module of that
+one row per reference with a dropdown of the graph's outputs and settings under a
+heading per module, the parameters of other Scripts and a constant. An audio Script can also
+read audio outputs. An unbound reference is marked, and **Use …** offers the module of that
 name and number for you to confirm. Nothing is written until **Apply**, which
 stores the source and its bindings as one edit; a source that does not compile
 may be applied, and the panel says the Script will not run until it does.

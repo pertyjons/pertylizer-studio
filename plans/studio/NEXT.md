@@ -282,8 +282,8 @@ drag hint, read-only parameter semantics on `ProgressiveKnob`, live
 `MetricRole::ControlHeight` row heights on control trees, and an 18-point
 caption row so `port-links` clears advisory `SmallHitArea` at default canvas
 zoom. See the [README](../../crates/studio/README.md) for running, MCP use and the interaction
-walkthrough, and the [parameter consistency plan](parameter-consistency-plan.md)
-for the field register and its playback evidence.
+walkthrough, and the [parameter table](../../crates/project/src/authoring/parameter_domains/v2-parameter-domains.csv)
+for the range, unit and default of every setting.
 
 ## Current state
 
@@ -343,7 +343,7 @@ A Mod Matrix card lists its routes (`views/module/routes.rs`): the slots that
 hold a route and the one for the next route, each with source and destination
 dropdowns over its graph (pert-ui grouped choices: a heading per module, plus
 Macros, in the card and the tree rows alike), an amount dial, an On switch, a remove button and a status that
-says whether the owned-patch path plays the route. The slot fields keep their
+says whether the route plays. A Script can take the place of the source, and the amount scales it too. The slot fields keep their
 tree rows. Cable drags and **Connections** create direct cables only. Use
 the card to assign a matrix route explicitly. Routes
 mark their source sockets and destination dials through a signal that the
@@ -351,9 +351,10 @@ matrices' slot fields update, so the marks follow every edit. A route's eye
 button selects its matrix and outlines the cards it joins.
 
 The Script editor (`views/module/script_editor.rs`, `src/script.rs`) is a tool
-window that **Edit source** on a root Script's card opens. It compiles the
+window that **Edit source** on a Script's card or on a Mod Matrix route opens. It compiles the
 draft as it is typed and lists one binding row per module reference, with
-a grouped dropdown over the graph's outputs and dial fields and a name-based
+a grouped dropdown over the graph's outputs and settings, the parameters of other Scripts and
+a constant, and a name-based
 proposal for an unbound one, offered only when the dropdown holds the same
 target. A draft whose parameter range is not finite or does not hold its
 default is refused, as the document refuses it. **Apply** writes `SetScriptSource` (reserving
@@ -371,31 +372,15 @@ a format change and needs approval.
 
 ## Open work
 
-- **Mod Matrix follow-ups.** Under ADR-0104 Stage 8, direct LFO → Filter
-  `cutoff_cv`/`res_cv` cables and all Stage 8 Mod Matrix sources (executable
-  control signals, all six macros, physical parameter layers, and hosted Control
-  Scripts) and destinations (filter, oscillator, amplifier, LFO, envelope,
-  sampler, and Script parameters on active nodes) are now reflected as playable
-  in Studio. A hosted Script in a slot still shows as a route that only its
-  Script removes.
-- **Script editor follow-ups.** A Script hosted in a Mod Matrix slot has no
-  editor. Bindings offer native outputs and dial fields only: not another
-  Script's parameters, constants or audio-signal targets, and a parameter is
-  bound at its physical base value. The menus show the graph as the editor
-  opened it; **Revert** reads it again. Studio does not yet show what a
-  compiled Script computes.
-- **Envelope curves and time scale.** Completed in ADR-0104 Stage 4 (ADR-0105):
-  V2's voice envelope plays `attack_curve`, `decay_curve`, `release_curve`, and
-  `time_scale`, and Studio's ADSR graph draws and edits the power curves
-  directly with hollow bend handles and shows the scaled duration. The remaining
-  general task is marking fields whose values the owned-patch path still refuses
-  (such as `sampler/play_mode = Loop` on a zone without a loop).
+- **Script editor follow-ups.** A parameter is bound at its physical base value, and a
+  constant as a plain number. The menus show the graph as the editor opened it; **Revert**
+  reads it again. Studio does not yet show what a compiled Script computes.
 - **Optional dial work.** Other open-ended times (envelope and MSEG times,
   glide, delay) could join `PROGRESSIVE`.
 - **Structural live reload.** The arrangement plays on through every edit: settings
-  are exchanged in the running plan, and topology, module, cable and note edits fade in
-  a new plan, which restarts what sounds. Keeping voices and tails over such a plan
-  remains open, and a held key or a loop still stops for one.
+  are exchanged in the running plan, and module, cable and note edits fade in a new plan,
+  which restarts the notes that sound. Carrying voices over was built and removed again, see
+  the [decisions](../../docs/decisions/README.md).
 - **Render budgets.** [Settings → Audio](settings-plan.md) controls Linux
   output device, sample rate and period. Exposing Core V2
   admission budgets (such as voice and `max_observation_taps` limits) remains
@@ -409,8 +394,6 @@ a format change and needs approval.
 - **Not connected.** Help → About and
   the module kebab menu's settings. The [workspace plan](workspace-plan.md)
   distinguishes layout previews from connected workflows.
-- **Per-field acceptance.** Steps 4 and 5 of the parameter consistency plan
-  close fields one at a time; no field is recorded as closed.
 
 ## Deferred ideas
 

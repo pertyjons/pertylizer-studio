@@ -112,6 +112,7 @@ impl ScriptModuleSelector {
 #[must_use]
 pub struct ScriptBindingConstant(ScriptKnobValue);
 impl ScriptBindingConstant {
+    pub const ZERO: Self = Self(ScriptKnobValue::ZERO);
     pub const fn as_f32(self) -> f32 {
         self.0.as_f32()
     }

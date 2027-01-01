@@ -98,8 +98,6 @@ in 69 modules have one, and a test hears each of them while it moves. The rest s
 The audit of December 2026 is closed. Its faults are fixed, and the [rules](../docs/specs/README.md)
 describe what is built. These questions remain:
 
-- Should scripts be able to read `beat`, `age`, `gate` and similar names while playing, and write
-  `out2` to `out4`? The bundled project "YAMS Script Lab" uses `out2` and does not play today.
 - A pattern loop starts a held note again after a seek or an edit. An arrangement leaves it silent
   until its next start. Should both do the same?
 - **Apply** in the Record panel removes the whole take, also the passes that were not chosen. Should

@@ -170,6 +170,9 @@ bipolar!(
     BipolarAmount,
     ZERO
 );
+impl BipolarAmount {
+    pub const FULL: Self = Self(BipolarValue::MAX);
+}
 
 macro_rules! key {
     ($name:ident) => {

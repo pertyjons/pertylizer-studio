@@ -90,6 +90,7 @@ module_id  = name [ "-" instance ]      # instance defaults to 1 if omitted
 
 `lfo-1.out`, `env-2.out`. The member is usually an **output port** (`out`,
 `out1`, …), but it may also be a **parameter** (`flt-1.cutoff`, `flt-1.resonance`).
+Another Script is `scr-1`, with its outputs and the parameters that it declares.
 
 > **Parameter sources read the physical base value.** `flt-1.cutoff` reads hertz,
 > not `0..1`. Scale it yourself. Automation and modulation are not included

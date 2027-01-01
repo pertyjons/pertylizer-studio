@@ -1,4 +1,4 @@
-//! The Script editor: a root Script's source, checked as it is typed, and the
+//! The Script editor: a Script's source, checked as it is typed, and the
 //! binding table that says which node each of its module references reads.
 //!
 //! Nothing is written until Apply. A reference with no binding is marked, and
@@ -20,7 +20,9 @@ use pert_ui::{
 use perty_project::{
     graph::{GraphDefinition, NodeDefinition},
     identity::NodeId,
-    script_bindings::{ScriptBindingTarget, ScriptModuleSelector, ScriptParameterAddress},
+    script_bindings::{
+        ScriptBindingConstant, ScriptBindingTarget, ScriptModuleSelector, ScriptParameterAddress,
+    },
     values::{ParameterKey, PortKey},
 };
 use std::{collections::BTreeMap, rc::Rc};
@@ -45,7 +47,7 @@ pub(crate) struct Draft {
     pub bindings: ReadSignal<Bindings>,
 }
 
-/// The editor for one root Script of a graph, and what it holds.
+/// The editor for one Script of a graph, and what it holds.
 pub(crate) fn editor(
     cx: &DescribeContext<'_>,
     graph: &GraphDefinition,
@@ -54,28 +56,28 @@ pub(crate) fn editor(
     icons: &Rc<crate::icons::Icons>,
     actions: Actions,
 ) -> Result<(Element, Draft), Error> {
-    let NodeDefinition::Script(definition) = &graph
-        .nodes
-        .iter()
-        .find(|n| n.id == node)
-        .ok_or("The Script was removed")?
-        .definition
-    else {
-        return Err("The module is not a Script".into());
-    };
-    let domain = definition.domain();
-    let offers = Rc::new(offers(graph, node, names)?);
+    let definition = graph.script(node).ok_or("The Script was removed")?;
+    let dialect = script::dialect(graph, node, definition.domain());
+    let offers = Rc::new(offers(graph, node, definition.domain(), names)?);
     let completion::Source {
         heading,
         field,
         draft,
-    } = completion::source(cx, definition, graph, &offers, names.module(node)?, icons)?;
+    } = completion::source(
+        cx,
+        definition,
+        dialect,
+        graph,
+        &offers,
+        names.module(node)?,
+        icons,
+    )?;
     let bindings = cx.signal(script::bound(definition));
     let edited = Draft {
         text: draft.clone(),
         bindings: bindings.read_only(),
     };
-    let checked = draft.map(move |text| script::check(domain, text))?;
+    let checked = draft.map(move |text| script::check(dialect, text))?;
     let state = ReadSignal::combine((&checked, &bindings), |(check, bound)| {
         (summary(check, bound), references(check, bound))
     })?;
@@ -90,7 +92,7 @@ pub(crate) fn editor(
                 .iter()
                 .enumerate()
                 .map(|(index, reference)| {
-                    let proposal = offered(&graph, node, &reference.selector, &offers);
+                    let proposal = offered(&graph, &reference.selector, &offers);
                     row(cx, reference, proposal, &bindings, &offers, &names)
                         .map(|row| pert_ui::Container::new(row).key(format!("reference-{index}")))
                 })
@@ -177,11 +179,13 @@ fn row(
         }
     };
     // The menu's choices: Unbound, every offer under its module's heading in
-    // graph order, and last a target the graph does not offer, kept as bound.
-    let kept = reference
-        .target
-        .clone()
-        .filter(|target| !offers.iter().any(|o| &o.target == target));
+    // graph order, a constant, and last a target the graph does not offer, kept as bound.
+    let constant = match &reference.target {
+        Some(ScriptBindingTarget::Constant(value)) => Some(*value),
+        _ => None,
+    };
+    let kept = (reference.target.clone())
+        .filter(|target| constant.is_none() && !offers.iter().any(|o| &o.target == target));
     let mut choices = vec![Choice::new(0, "Unbound")];
     let mut groups: Vec<(String, Vec<Choice<usize>>)> = Vec::new();
     for (index, offer) in offers.iter().enumerate() {
@@ -196,27 +200,30 @@ fn row(
             .into_iter()
             .flat_map(|(group, choices)| ChoiceGroup::new(group, choices)),
     );
+    let (fixed, other) = (offers.len() + 1, offers.len() + 2);
+    choices.push(Choice::new(fixed, "Constant"));
     if let Some(target) = &kept {
-        choices.push(Choice::new(
-            offers.len() + 1,
-            describe(target, offers, names),
-        ));
+        choices.push(Choice::new(other, describe(target, offers, names)));
     }
     let current = match &reference.target {
         None => 0,
+        Some(ScriptBindingTarget::Constant(_)) => fixed,
         Some(target) => offers
             .iter()
             .position(|o| &o.target == target)
-            .map_or(offers.len() + 1, |index| index + 1),
+            .map_or(other, |index| index + 1),
     };
     let chosen = {
         let (bindings, selector) = (bindings.clone(), reference.selector.clone());
-        let targets: Vec<ScriptBindingTarget> = offers.iter().map(|o| o.target.clone()).collect();
+        let mut targets: Vec<_> = offers.iter().map(|o| o.target.clone()).collect();
+        targets.push(ScriptBindingTarget::Constant(
+            constant.unwrap_or(ScriptBindingConstant::ZERO),
+        ));
+        targets.extend(kept);
         move |_: &mut EventContext, index: &usize| {
-            let target = match index.checked_sub(1) {
-                None => None,
-                Some(index) => targets.get(index).cloned().or_else(|| kept.clone()),
-            };
+            let target = index
+                .checked_sub(1)
+                .and_then(|index| targets.get(index).cloned());
             bindings.update(|map| match target {
                 Some(target) => {
                     map.insert(selector.clone(), target);
@@ -271,21 +278,40 @@ fn row(
         .key("unread"),
         (Some(_), Use::Read | Use::Unknown, _) => Label::new("").key("bound"),
     };
+    let value = constant.map(|value| {
+        let (bindings, selector) = (bindings.clone(), reference.selector.clone());
+        let save = move |_: &mut EventContext, value: f64| {
+            // The shortest decimal of the number, read as the f32 that the project keeps.
+            let value =
+                (value.to_string().parse::<f32>()).map_err(pert_ui::ApplicationError::new)?;
+            let value = ScriptBindingConstant::try_from(value);
+            let value = value.map_err(pert_ui::ApplicationError::new)?;
+            bindings.update(|map| {
+                map.insert(selector.clone(), ScriptBindingTarget::Constant(value));
+            })
+        };
+        pert_ui::InlineDecimal::new(cx.signal(f64::from(value.as_f32())))
+            .label("Value")
+            .on_save(save)
+            .key("constant")
+    });
     // Each state is its own child, so a row can change state in place.
     let state = pert_ui::Container::new(state).key("state");
     // The state goes beneath the reference and its menu, whose width is that
     // of its longest choice.
-    Ok(Column::new([
-        Row::new([
+    Ok(Column::new(
+        [Row::new([
             Label::new(script::spelling(&reference.selector))
                 .style(TextStyle::Monospace)
                 .key("reference"),
             menu,
         ])
         .gap(8)
-        .key("line"),
-        state,
-    ])
+        .key("line")]
+        .into_iter()
+        .chain(value)
+        .chain([state]),
+    )
     .gap(2)
     .key("row"))
 }

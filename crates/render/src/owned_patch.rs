@@ -115,7 +115,7 @@ fn transport_clock(
 }
 mod native_kinds;
 mod scripts;
-pub use scripts::script_parameter_binding;
+pub use scripts::{script_parameter_binding, script_signal_bindings};
 
 fn compile_route(
     snapshot: &ProjectSnapshot,

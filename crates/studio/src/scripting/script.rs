@@ -10,6 +10,7 @@ use perty_project::{
         parameter_fields::ParameterOwner,
         presentation,
     },
+    document::InstrumentInstance,
     graph::{GraphDefinition, NodeDefinition},
     identity::NodeId,
     script_bindings::{
@@ -19,7 +20,10 @@ use perty_project::{
     scripts::{ScriptDefinition, ScriptDomain},
     values::ParameterKey,
 };
-use perty_script::playback::{OutputSlots, refused_outputs};
+use perty_script::{
+    completion::Dialect,
+    playback::{OutputSlots, refused_outputs},
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The source of a new control Script.
@@ -28,6 +32,12 @@ pub(crate) const STARTER: &str = "\
 # and bind each such reference in the Script editor.
 param depth = 0.5 [0, 1] \"Depth\"
 out1 = depth
+";
+
+/// The source of a new Script in a Mod Matrix row.
+pub(crate) const ROW_STARTER: &str = "\
+# Computes the signal of this route, which its amount scales.
+out = sin(phasor(1) * tau)
 ";
 
 /// One diagnostic, placed in the source by line and column, both from 1.
@@ -53,9 +63,29 @@ pub(crate) struct Check {
     pub references: Vec<ScriptModuleSelector>,
 }
 
-/// Compiles a draft as the document's declaration reader does for the domain.
-pub(crate) fn check(domain: ScriptDomain, text: &str) -> Check {
-    let control = domain == ScriptDomain::Control;
+/// What a Script of a graph can use. One in a row of a Mod Matrix has no inputs and one
+/// output.
+pub(crate) fn dialect(graph: &GraphDefinition, node: NodeId, domain: ScriptDomain) -> Dialect {
+    match domain {
+        ScriptDomain::Control if graph.nodes.iter().any(|entry| entry.id == node) => {
+            Dialect::Control
+        }
+        ScriptDomain::Control => Dialect::ModMatrix,
+        ScriptDomain::AudioMono => Dialect::AudioMono,
+        ScriptDomain::AudioStereo => Dialect::AudioStereo,
+    }
+}
+
+/// The graph of an instrument that has the Script, as a module or in a Mod Matrix row.
+pub(crate) fn graph_of(instance: &InstrumentInstance, node: NodeId) -> Option<&GraphDefinition> {
+    [&instance.patch.graph, &instance.channel.inserts]
+        .into_iter()
+        .find(|graph| graph.script(node).is_some())
+}
+
+/// Compiles a draft as the document's declaration reader does for the dialect.
+pub(crate) fn check(dialect: Dialect, text: &str) -> Check {
+    let control = matches!(dialect, Dialect::Control | Dialect::ModMatrix);
     let (program, diagnostics) = perty_script::compile(
         text,
         &perty_script::CompileOptions {
@@ -140,10 +170,10 @@ pub(crate) fn check(domain: ScriptDomain, text: &str) -> Check {
         }
     }
     let refused = problems.len() > reported;
-    let slots = match domain {
-        ScriptDomain::Control => OutputSlots::FOUR,
-        ScriptDomain::AudioMono => OutputSlots::ONE,
-        ScriptDomain::AudioStereo => OutputSlots::STEREO,
+    let slots = match dialect {
+        Dialect::Control => OutputSlots::FOUR,
+        Dialect::AudioStereo => OutputSlots::STEREO,
+        Dialect::ModMatrix | Dialect::AudioMono | Dialect::Note => OutputSlots::ONE,
     };
     let unplayed = refused_outputs(text, slots);
     problems.extend(unplayed.iter().map(problem));
@@ -174,6 +204,19 @@ fn place(text: &str, offset: u32) -> (usize, usize) {
         .map_or(0, |last| last.chars().count())
         + 1;
     (line, column)
+}
+
+/// The outputs that other modules can read of a Script: the port and its name.
+pub(crate) const fn outputs(domain: ScriptDomain) -> &'static [(&'static str, &'static str)] {
+    match domain {
+        ScriptDomain::Control => &[
+            ("out", "Out 1"),
+            ("out2", "Out 2"),
+            ("out3", "Out 3"),
+            ("out4", "Out 4"),
+        ],
+        ScriptDomain::AudioMono | ScriptDomain::AudioStereo => &[("out", "Out")],
+    }
 }
 
 /// A reference as the source spells it, `flt-1.cutoff`.
@@ -207,7 +250,7 @@ pub(crate) fn operations(
     draft: &str,
     bindings: &BTreeMap<ScriptModuleSelector, ScriptBindingTarget>,
 ) -> Result<Vec<ProjectOperation>, Error> {
-    let check = check(definition.domain(), draft);
+    let check = check(dialect(graph, node, definition.domain()), draft);
     let mut operations = Vec::new();
     if draft != definition.source().as_str() {
         let reserve_names = check

@@ -48,17 +48,19 @@ impl Choices {
             let name = scope.names.module(node.id)?;
             if let NodeDefinition::Script(script) = &node.definition {
                 if script.domain() == ScriptDomain::Control {
-                    let value = serde_json::to_value(ModulationSource::Signal {
-                        node: node.id,
-                        port: PortKey::try_from("out".to_owned())?,
-                    })?;
-                    choices.group(&value, name);
-                    choices.playable_sources.push(value.clone());
-                    choices.sources.push(ChoiceOption {
-                        value,
-                        label: "Out".to_owned(),
-                        help: Some("Control output computed by this Script."),
-                    });
+                    for &(port, label) in crate::scripting::script::outputs(script.domain()) {
+                        let value = serde_json::to_value(ModulationSource::Signal {
+                            node: node.id,
+                            port: PortKey::try_from(port.to_owned())?,
+                        })?;
+                        choices.group(&value, name);
+                        choices.playable_sources.push(value.clone());
+                        choices.sources.push(ChoiceOption {
+                            value,
+                            label: label.to_owned(),
+                            help: Some("Control output computed by this Script."),
+                        });
+                    }
                 }
                 for (id, label) in script_parameters(script)? {
                     let target = ModulationParameter {
@@ -200,6 +202,13 @@ impl Choices {
                 "A field of this route holds a value Studio cannot read.",
             );
         };
+        let resting = || {
+            muted(
+                "Zero amount",
+                "The route has no effect until its amount differs from zero.",
+            )
+        };
+        let rests = route.amount.abs().to_bits() == 0;
         if route.hosted {
             return if destination.is_null() {
                 warning(
@@ -214,11 +223,12 @@ impl Choices {
                     "The owned-patch path plays a route only into a supported modulatable \
                      parameter on an active node.",
                 )
+            } else if rests {
+                resting()
             } else {
                 muted(
                     "Script route",
-                    "A hosted Control Script computes this route at unity scale on the \
-                     owned-patch path. Studio itself has no audio output.",
+                    "A Script computes the signal of this route.",
                 )
             };
         }
@@ -243,11 +253,8 @@ impl Choices {
                  parameter on an active node (filter, oscillator, amplifier, LFO, envelope, \
                  sampler or Script).",
             )
-        } else if route.amount.abs().to_bits() == 0 {
-            muted(
-                "Zero amount",
-                "The route has no effect until its amount differs from zero.",
-            )
+        } else if rests {
+            resting()
         } else {
             muted(
                 "Playable",

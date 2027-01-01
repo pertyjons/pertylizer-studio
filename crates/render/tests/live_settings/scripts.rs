@@ -124,3 +124,36 @@ fn a_full_matrix_plays() -> Test {
     assert!(play(&song)?.iter().any(|sample| sample.abs() > 1e-3));
     Ok(())
 }
+
+/// An audio Script that is bound to the oscillator gives what the oscillator gives.
+#[test]
+fn an_audio_script_reads_the_sound_of_a_module_it_is_bound_to() -> Test {
+    let through = |bound: bool| -> Result<Vec<f32>, Failure> {
+        let mut song = song()?;
+        let graph = &mut song["instruments"][0]["patch"]["graph"];
+        let mut script = definition("src tone = osc-1.out\nout = tone");
+        script["domain"] = json!("audio_mono");
+        script["bindings"] = json!({"rows": [{
+            "selector": {"module": "osc", "instance": 1, "member": "out"},
+            "target": {"audio_signal": {
+                "node": "18", "port": "out", "layout": "mono", "channel": "mono",
+            }},
+        }]});
+        let nodes = graph["nodes"].as_array_mut().ok_or("nodes")?;
+        nodes.push(json!({
+            "id": "50", "description": "", "definition": {"script": script},
+        }));
+        if bound {
+            for edge in graph["edges"].as_array_mut().ok_or("edges")? {
+                if edge["from"]["node"] == "18" {
+                    edge["from"]["node"] = json!("50");
+                }
+            }
+        }
+        play(&song)
+    };
+    let (direct, scripted) = (through(false)?, through(true)?);
+    assert!(direct.iter().any(|sample| sample.abs() > 1e-3));
+    assert!(direct == scripted);
+    Ok(())
+}
