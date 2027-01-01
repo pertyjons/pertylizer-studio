@@ -4,7 +4,7 @@ use perty_engine::{
     ir::{ModulationUnit, ParameterId},
     node::{NodeKindId, ParameterUnit, driven},
 };
-use perty_project::authoring::parameter_domains;
+use perty_project::authoring::parameter_domains::{self, DialCurve, current_key};
 
 macro_rules! modules {
     ($($kind:ident $name:literal)+) => {
@@ -29,16 +29,8 @@ pub(super) fn fields(
         .flat_map(|(_, kind)| driven::fields(kind))
 }
 
-/// The name that a setting has now. Projects from V1 have the others.
-fn current<'a>(node: &NodeDefinition, key: &'a str) -> &'a str {
-    match (node, key) {
-        (NodeDefinition::Delay(_), "tone") => "high_cut_position",
-        _ => key,
-    }
-}
-
 pub(super) fn field(node: &NodeDefinition, key: &str) -> Option<(ParameterId, ParameterUnit)> {
-    let key = current(node, key);
+    let key = current_key(node, key);
     let (_, parameter, unit) = fields(node).find(|(name, ..)| *name == key)?;
     Some((parameter, unit))
 }
@@ -51,7 +43,7 @@ pub fn is_driven(node: &NodeDefinition, key: &str) -> bool {
 
 /// The values that the travel of the dial goes through.
 fn travel(node: &NodeDefinition, key: &str) -> Option<ValueMap> {
-    let path = format!("/{}", current(node, key));
+    let path = format!("/{}", current_key(node, key));
     let dial = parameter_domains::field(kind(node)?.0, &path)?;
     if dial.authored_type == "bool" {
         return Some(ValueMap::Bool);
@@ -59,10 +51,10 @@ fn travel(node: &NodeDefinition, key: &str) -> Option<ValueMap> {
     #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     let end = |end: i64| dial.to_native(end as f64) as f32;
     let (min, max) = (end(dial.minimum?), end(dial.maximum?));
-    Some(match dial.scale {
-        "logarithmic" => ValueMap::LogRange { min, max },
-        "exponential" | "squared" | "quadratic (Studio)" => ValueMap::SquareRange { min, max },
-        _ => ValueMap::LinearRange { min, max },
+    Some(match dial.curve() {
+        DialCurve::Logarithmic => ValueMap::LogRange { min, max },
+        DialCurve::Quadratic => ValueMap::SquareRange { min, max },
+        DialCurve::Linear => ValueMap::LinearRange { min, max },
     })
 }
 

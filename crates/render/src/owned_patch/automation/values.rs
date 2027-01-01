@@ -1,5 +1,6 @@
 //! Reads authored values and maps curve positions.
 use super::*;
+use perty_project::authoring::parameter_domains::current_key;
 
 #[derive(Clone, Copy)]
 pub(in crate::owned_patch) enum ValueMap {
@@ -80,63 +81,73 @@ pub(super) fn node_parameter(
     let ParameterSelector::Native(key) = selector else {
         return Err(unsupported(node.id, "automation parameter selector"));
     };
-    Ok(match (&node.definition, key.as_str()) {
-        (NodeDefinition::Filter(_), "cutoff") => (
-            parameters::FILTER_CUTOFF,
-            ValueMap::LogRange {
-                min: 20.0,
-                max: 20_000.0,
-            },
-        ),
-        (NodeDefinition::Filter(_), "resonance") => (parameters::FILTER_RESONANCE, ValueMap::Unit),
-        (NodeDefinition::Oscillator(_), "level") => (parameters::OSCILLATOR_LEVEL, ValueMap::Unit),
-        // V1 projects name it `uni_detune`.
-        (NodeDefinition::Oscillator(_), "unison_detune" | "uni_detune") => (
-            parameters::OSCILLATOR_UNISON_DETUNE,
-            ValueMap::LinearRange {
-                min: 0.0,
-                max: 100.0,
-            },
-        ),
-        (NodeDefinition::SidOscillator(_), "pw_reg") => {
-            (parameters::SID_OSCILLATOR_PULSE_WIDTH, ValueMap::Unit)
-        }
-        (NodeDefinition::Amplifier(_), "level") => {
-            (parameters::VOICE_AMPLIFIER_LEVEL, ValueMap::Unit)
-        }
-        (NodeDefinition::Amplifier(_), "pan") => {
-            (parameters::VOICE_AMPLIFIER_PAN, ValueMap::Bipolar)
-        }
-        (NodeDefinition::Envelope(_), "attack") => (
-            parameters::ENVELOPE_ATTACK,
-            ValueMap::LinearRange {
-                min: 0.0,
-                max: 10.0,
-            },
-        ),
-        (NodeDefinition::Envelope(_), "decay") => (
-            parameters::ENVELOPE_DECAY,
-            ValueMap::LinearRange {
-                min: 0.0,
-                max: 10.0,
-            },
-        ),
-        (NodeDefinition::Envelope(_), "sustain") => (parameters::ENVELOPE_SUSTAIN, ValueMap::Unit),
-        (NodeDefinition::Envelope(_), "release") => (
-            parameters::ENVELOPE_RELEASE,
-            ValueMap::LinearRange {
-                min: 0.0,
-                max: 10.0,
-            },
-        ),
-        (NodeDefinition::Envelope(_), "velocity_sensitivity") => {
-            (parameters::ENVELOPE_VELOCITY_SENSITIVITY, ValueMap::Unit)
-        }
-        (NodeDefinition::Sampler(_), "level") => (parameters::SAMPLER_LEVEL, ValueMap::Unit),
-        (NodeDefinition::Sampler(_), "velocity_sensitivity") => {
-            (parameters::SAMPLER_VELOCITY_SENSITIVITY, ValueMap::Unit)
-        }
-        (definition, key) => crate::owned_patch::driven::automation(definition, key)
-            .ok_or_else(|| unsupported(node.id, "automation node parameter"))?,
-    })
+    Ok(
+        match (
+            &node.definition,
+            current_key(&node.definition, key.as_str()),
+        ) {
+            (NodeDefinition::Filter(_), "cutoff") => (
+                parameters::FILTER_CUTOFF,
+                ValueMap::LogRange {
+                    min: 20.0,
+                    max: 20_000.0,
+                },
+            ),
+            (NodeDefinition::Filter(_), "resonance") => {
+                (parameters::FILTER_RESONANCE, ValueMap::Unit)
+            }
+            (NodeDefinition::Oscillator(_), "level") => {
+                (parameters::OSCILLATOR_LEVEL, ValueMap::Unit)
+            }
+            (NodeDefinition::Oscillator(_), "unison_detune") => (
+                parameters::OSCILLATOR_UNISON_DETUNE,
+                ValueMap::LinearRange {
+                    min: 0.0,
+                    max: 100.0,
+                },
+            ),
+            (NodeDefinition::SidOscillator(_), "pw_reg") => {
+                (parameters::SID_OSCILLATOR_PULSE_WIDTH, ValueMap::Unit)
+            }
+            (NodeDefinition::Amplifier(_), "level") => {
+                (parameters::VOICE_AMPLIFIER_LEVEL, ValueMap::Unit)
+            }
+            (NodeDefinition::Amplifier(_), "pan") => {
+                (parameters::VOICE_AMPLIFIER_PAN, ValueMap::Bipolar)
+            }
+            (NodeDefinition::Envelope(_), "attack") => (
+                parameters::ENVELOPE_ATTACK,
+                ValueMap::LinearRange {
+                    min: 0.0,
+                    max: 10.0,
+                },
+            ),
+            (NodeDefinition::Envelope(_), "decay") => (
+                parameters::ENVELOPE_DECAY,
+                ValueMap::LinearRange {
+                    min: 0.0,
+                    max: 10.0,
+                },
+            ),
+            (NodeDefinition::Envelope(_), "sustain") => {
+                (parameters::ENVELOPE_SUSTAIN, ValueMap::Unit)
+            }
+            (NodeDefinition::Envelope(_), "release") => (
+                parameters::ENVELOPE_RELEASE,
+                ValueMap::LinearRange {
+                    min: 0.0,
+                    max: 10.0,
+                },
+            ),
+            (NodeDefinition::Envelope(_), "velocity_sensitivity") => {
+                (parameters::ENVELOPE_VELOCITY_SENSITIVITY, ValueMap::Unit)
+            }
+            (NodeDefinition::Sampler(_), "level") => (parameters::SAMPLER_LEVEL, ValueMap::Unit),
+            (NodeDefinition::Sampler(_), "velocity_sensitivity") => {
+                (parameters::SAMPLER_VELOCITY_SENSITIVITY, ValueMap::Unit)
+            }
+            (definition, key) => crate::owned_patch::driven::automation(definition, key)
+                .ok_or_else(|| unsupported(node.id, "automation node parameter"))?,
+        },
+    )
 }

@@ -493,16 +493,15 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
             // exemption is by **position** — inside that function — not by what the line
             // says: an earlier revision accepted any line mentioning `PreparedNode::`, which
             // a trailing comment could supply, and an independent review found it.
-            // Both sampler roles use the same preparation law. Only that
-            // explicitly named entry may destructure the direct role too.
-            let preparation_name = if name == "NoteSampler" {
-                "Sampler"
-            } else {
-                name
+            // Kinds that differ in their kernel only have one entry together.
+            let entry = match name {
+                "NoteSampler" => "Sampler",
+                _ if name.ends_with("Distortion") => "Distortion",
+                _ => name,
             };
-            let prepares = entry_range("prepare_", preparation_name)
-                .is_some_and(|range| range.contains(&index))
-                || entry_range("timing_", name).is_some_and(|range| range.contains(&index));
+            let prepares = ["prepare_", "timing_"].iter().any(|prefix| {
+                entry_range(prefix, entry).is_some_and(|range| range.contains(&index))
+            });
             let field_forward = trimmed
                 .strip_prefix(field_prefix.as_str())
                 .and_then(|rest| rest.strip_suffix("),"))
@@ -1282,11 +1281,7 @@ fn discovery_and_validation_describe_the_same_ports() {
             NodeKindId::Delay => IrNodeKind::Delay {
                 sync_division: None,
                 mode: perty_engine::inserts::DelayMode::Mono,
-                time_left: perty_engine::quantities::DelayTime::MIN,
-                time_right: perty_engine::quantities::DelayTime::MIN,
-                feedback: perty_engine::quantities::DelayFeedback::ZERO,
-                mix: perty_engine::quantities::NormalizedValue::ZERO,
-                tone: perty_engine::quantities::NormalizedValue::FULL,
+                settings: perty_engine::inserts::DelaySettings::default(),
             },
             NodeKindId::Latency => IrNodeKind::Latency {
                 frames: FrameCount::new(7),

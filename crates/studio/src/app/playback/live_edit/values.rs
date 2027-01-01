@@ -29,7 +29,10 @@ pub(super) fn field_value(
         .ok()?
         .into_iter()
         .find(|d| d["path"].as_str() == Some(path))?;
-    let value: f32 = serde_json::from_value(descriptor["native_value"].clone()).ok()?;
+    let value = match &descriptor["native_value"] {
+        serde_json::Value::Bool(on) => f32::from(*on),
+        value => serde_json::from_value(value.clone()).ok()?,
+    };
     let in_range = descriptor["playback_diagnostic"].is_null();
     Some((value, in_range))
 }

@@ -18,8 +18,8 @@ use perty_engine::offline::{OfflineEvent, render_offline};
 use perty_engine::plan::CompiledPlan;
 use perty_engine::profile::HostProfile;
 use perty_engine::quantities::{
-    Amplitude, ChannelLayout, DelayFeedback, DelayTime, EventCount, HeldNoteCount, Hertz,
-    NormalizedValue, ParameterValue, SampleRate, Seconds,
+    Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, NormalizedValue, ParameterValue,
+    SampleRate, Seconds,
 };
 use perty_engine::render::{AudioBlockMut, Renderer, TimedEvents};
 use perty_engine::schedule::CompiledPayload;
@@ -56,11 +56,13 @@ fn delay(time_left: f32, time_right: f32, feedback: f32, mix: f32, tone: f32) ->
     IrNodeKind::Delay {
         sync_division: None,
         mode: perty_engine::inserts::DelayMode::Mono,
-        time_left: DelayTime::new(time_left).expect("in range"),
-        time_right: DelayTime::new(time_right).expect("in range"),
-        feedback: DelayFeedback::new(feedback).expect("in range"),
-        mix: level(mix),
-        tone: level(tone),
+        settings: perty_engine::inserts::DelaySettings {
+            time_left: Seconds::new(time_left).expect("in range"),
+            time_right: Seconds::new(time_right).expect("in range"),
+            feedback: NormalizedValue::new(feedback).expect("in range"),
+            mix: level(mix),
+            high_cut_position: level(tone),
+        },
     }
 }
 

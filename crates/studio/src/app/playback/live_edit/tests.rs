@@ -455,3 +455,34 @@ fn a_setting_without_a_live_edit_can_be_dragged_and_put_back() -> Result<(), cra
     );
     Ok(())
 }
+
+/// A switch that sources move is restored as the others are after a preview.
+#[test]
+fn a_switch_has_a_value_to_restore() -> Result<(), crate::document::Error> {
+    use perty_project::authoring::operations::{GraphTarget, NodeDraft, ProjectOperation};
+    for kind in ["spectral_blur", "granular_fx"] {
+        let mut song = crate::song::Song::connection_lab()?;
+        let master = song.core.snapshot().document().data().master.effects.id;
+        song.apply(ProjectOperation::AddNode {
+            graph: GraphTarget::Existing(master),
+            draft: NodeDraft {
+                description: String::new(),
+                factory: crate::app::patch::canvas::creation::factory(kind, None)?,
+            },
+        })?;
+        let data = song.core.snapshot();
+        let nodes = &data.document().data().master.effects.nodes;
+        let node = nodes.last().ok_or("node")?;
+        let target = LiveParameterTarget::node_field(node, "/freeze");
+        for (written, expected) in [("true", 1.0), ("false", 0.0)] {
+            let before = song.core.snapshot();
+            let revision = before.revision();
+            if field_value(&before, node.id, "/freeze").map(|(value, _)| value) != Some(expected) {
+                song.write_field_json(revision.expected(), node.id, "/freeze", written)?;
+            }
+            let value = read_target_value(&song.core.snapshot(), &target);
+            assert_eq!(value.map(ParameterValue::as_f32), Some(expected), "{kind}");
+        }
+    }
+    Ok(())
+}

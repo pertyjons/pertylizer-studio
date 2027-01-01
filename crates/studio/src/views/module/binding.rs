@@ -4,7 +4,7 @@
 mod control;
 mod gesture;
 mod scalar;
-use super::field::{Curve, Field, Kind, Travel};
+use super::field::{Field, Kind, Travel};
 use crate::components::status::Message;
 use crate::{
     document::{Error, app_error},
@@ -13,6 +13,7 @@ use crate::{
 pub(super) use control::{Control, control};
 use gesture::{Preview, bind_with_preview};
 use pert_ui::{Capacity, Mailbox, parameter::*, prelude::*};
+use perty_project::authoring::parameter_domains::DialCurve;
 use perty_project::{authoring::revision::ExpectedRevision, identity::NodeId};
 pub(super) use scalar::Scalar;
 use serde_json::Value;

@@ -15,8 +15,8 @@ pub(in crate::views::module) fn dial_spec(
     }
     let maximum = travel.maximum.max(initial).max(reset);
     let mapping = match travel.curve {
-        Curve::Logarithmic if minimum > 0. => ParameterMapping::Logarithmic,
-        Curve::Quadratic => ParameterMapping::Power(pert_ui::PowerExponent::new(2.)?),
+        DialCurve::Logarithmic if minimum > 0. => ParameterMapping::Logarithmic,
+        DialCurve::Quadratic => ParameterMapping::Power(pert_ui::PowerExponent::new(2.)?),
         _ => ParameterMapping::Linear,
     };
     Ok(ParameterSpec::new(label, minimum, maximum, reset)?.with_mapping(mapping)?)

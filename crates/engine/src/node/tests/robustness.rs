@@ -211,8 +211,8 @@ fn all_stateful_voice_and_insert_kernels_survive_nonfinite_and_extreme_inputs() 
                 *mix = NormalizedValue::FULL;
                 ("VariableDistortion", ChannelLayout::Stereo, true)
             }
-            IrNodeKind::Delay { mix, .. } => {
-                *mix = NormalizedValue::FULL;
+            IrNodeKind::Delay { settings, .. } => {
+                settings.mix = NormalizedValue::FULL;
                 ("Delay", ChannelLayout::Stereo, true)
             }
             IrNodeKind::Reverb { settings } => {

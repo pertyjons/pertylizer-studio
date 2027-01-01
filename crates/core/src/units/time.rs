@@ -27,6 +27,9 @@ impl Seconds {
     /// One second.
     pub const ONE: Self = Self(1.0);
 
+    /// One millisecond.
+    pub const MILLISECOND: Self = Self(0.001);
+
     /// Construct a duration in seconds.
     ///
     /// Refuses non-finite values and values strictly below zero. Preserves the

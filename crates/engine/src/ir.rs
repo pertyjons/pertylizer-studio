@@ -22,10 +22,9 @@ pub use voice_groups::{VoiceGroup, VoiceGroupError, VoiceGroupGrant};
 mod resource_tests;
 
 use crate::quantities::{
-    Amplitude, CostRatio, CutoffFrequency, DelayFeedback, DelayTime, EventCount, Gain,
-    HeldNoteCount, Hertz, InstructionCount, NodeCount, NormalizedValue, PhaseOffset, PreparedBytes,
-    RecordCount, Resonance, SampleRate, ScriptWorkPerQuantum, Seconds, SlotCount, VoiceCount,
-    WritesPerNote,
+    Amplitude, CostRatio, CutoffFrequency, EventCount, Gain, HeldNoteCount, Hertz,
+    InstructionCount, NodeCount, NormalizedValue, PhaseOffset, PreparedBytes, RecordCount,
+    Resonance, SampleRate, ScriptWorkPerQuantum, Seconds, SlotCount, VoiceCount, WritesPerNote,
 };
 use crate::sample::{PlayDirection, PreparedSample, SampleMap, SampleMapRef, SamplerPlayMode};
 use crate::time::{FrameCount, PlanPosition};
@@ -903,17 +902,9 @@ pub enum IrNodeKind {
         mode: crate::inserts::DelayMode,
         /// Beat division read from the transport tempo map when synchronized.
         sync_division: Option<crate::quantities::BeatDivision>,
-        /// The left side's delay time, in V1's own domain of `0.001..=2` s.
-        time_left: DelayTime,
-        /// The right side's delay time.
-        time_right: DelayTime,
-        /// The feedback, in V1's own domain of `0..=0.95`, so the repeats decay and the tail
-        /// the kind declares exists.
-        feedback: DelayFeedback,
-        /// The dry/wet mix.
-        mix: NormalizedValue,
-        /// The feedback high cut, `0` at a 200 Hz corner through `1` at 20 kHz.
-        tone: NormalizedValue,
+        /// Times from `0.001` to `2` s and a feedback of at most `0.95`, so the repeats decay
+        /// and the tail the kind declares exists.
+        settings: crate::inserts::DelaySettings,
     },
     /// Stereo compressor with a separately routed detector.
     Compressor {

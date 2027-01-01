@@ -286,6 +286,20 @@ pub struct DelaySettings {
     pub high_cut_position: crate::quantities::NormalizedValue,
 }
 
+/// One short repeat that is not mixed in.
+impl Default for DelaySettings {
+    fn default() -> Self {
+        use crate::quantities::{NormalizedValue, Seconds};
+        Self {
+            time_left: Seconds::MILLISECOND,
+            time_right: Seconds::MILLISECOND,
+            feedback: NormalizedValue::ZERO,
+            mix: NormalizedValue::ZERO,
+            high_cut_position: NormalizedValue::FULL,
+        }
+    }
+}
+
 /// The settings of a low-frequency oscillator.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LfoSettings {

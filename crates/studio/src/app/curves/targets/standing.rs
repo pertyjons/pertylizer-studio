@@ -1,7 +1,7 @@
 //! How a lane reads, and whether the arrangement plays it. The lane can be one that
 //! Studio does not offer, such as for an instrument that its track no longer plays.
 use super::*;
-use perty_project::graph::NodeDefinition;
+use perty_project::{authoring::parameter_domains, graph::NodeDefinition};
 
 /// What is known of a lane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,23 +82,16 @@ pub(super) fn node(data: &ProjectCandidate, id: NodeId) -> Option<&GraphNode> {
     instruments.chain(effects).find(|node| node.id == id)
 }
 
-/// A module's parameter by the name that Studio shows. The renderer knows the tone of a
-/// delay by an older name as well.
+/// A module's parameter by the name that Studio shows.
 pub(in crate::app::curves) fn current(
     definition: &NodeDefinition,
     parameter: &ParameterSelector,
 ) -> Result<ParameterSelector, Error> {
-    Ok(match (definition, parameter) {
-        (NodeDefinition::Delay(_), ParameterSelector::Native(key)) if key.as_str() == "tone" => {
-            ParameterKey::try_from("high_cut_position".to_owned())?.into()
-        }
-        (NodeDefinition::Oscillator(_), ParameterSelector::Native(key))
-            if key.as_str() == "uni_detune" =>
-        {
-            ParameterKey::try_from("unison_detune".to_owned())?.into()
-        }
-        _ => parameter.clone(),
-    })
+    let ParameterSelector::Native(key) = parameter else {
+        return Ok(parameter.clone());
+    };
+    let key = parameter_domains::current_key(definition, key.as_str());
+    Ok(ParameterKey::try_from(key.to_owned())?.into())
 }
 
 /// Whether a module has the parameter and can change it during playback. A module that

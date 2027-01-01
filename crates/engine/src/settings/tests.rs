@@ -4,10 +4,7 @@ use crate::{
     ir::{ExecutionScope, IrNodeKind, NodeId, PortId, SignalDomain},
     node::tests::every_kind,
     profile::HostProfile,
-    quantities::{
-        Amplitude, ChannelLayout, Decibels, DelayFeedback, DelayTime, Hertz, NormalizedValue,
-        SampleRate,
-    },
+    quantities::{Amplitude, ChannelLayout, Decibels, Hertz, NormalizedValue, SampleRate, Seconds},
     render::{AudioBlockMut, PreparedRenderer, Renderer, TimedEvents},
     stream::StreamControl,
     tests::render_allocation::count_allocs,
@@ -164,11 +161,13 @@ fn delay(feedback: f32, mix: f32) -> IrNodeKind {
     IrNodeKind::Delay {
         sync_division: None,
         mode: crate::inserts::DelayMode::Stereo,
-        time_left: DelayTime::new(0.05).unwrap(),
-        time_right: DelayTime::new(0.05).unwrap(),
-        feedback: DelayFeedback::new(feedback).unwrap(),
-        mix: NormalizedValue::new(mix).unwrap(),
-        tone: NormalizedValue::FULL,
+        settings: crate::inserts::DelaySettings {
+            time_left: Seconds::new(0.05).unwrap(),
+            time_right: Seconds::new(0.05).unwrap(),
+            feedback: NormalizedValue::new(feedback).unwrap(),
+            mix: NormalizedValue::new(mix).unwrap(),
+            high_cut_position: NormalizedValue::FULL,
+        },
     }
 }
 
@@ -419,8 +418,8 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
             // The curve that uses every setting.
             settings.curve = crate::inserts::WaveshaperCurve::Asymmetric;
         }
-        if let IrNodeKind::Delay { feedback, .. } = &mut kind {
-            *feedback = DelayFeedback::new(0.5).unwrap();
+        if let IrNodeKind::Delay { settings, .. } = &mut kind {
+            settings.feedback = NormalizedValue::new(0.5).unwrap();
         }
         let Some(declared) = crate::node::descriptor(kind) else {
             continue;

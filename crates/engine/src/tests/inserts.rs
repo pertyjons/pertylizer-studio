@@ -4,9 +4,7 @@
 use crate::compile::{RenderConfig, compile};
 use crate::ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain};
 use crate::profile::HostProfile;
-use crate::quantities::{
-    Amplitude, ChannelLayout, DelayFeedback, DelayTime, NormalizedValue, SampleRate, Seconds,
-};
+use crate::quantities::{Amplitude, ChannelLayout, NormalizedValue, SampleRate, Seconds};
 use crate::stream::StreamControl;
 use crate::time::{FrameCount, PlanPosition, SampleTime, StreamAnchor};
 
@@ -27,11 +25,13 @@ fn delay() -> IrNodeKind {
     IrNodeKind::Delay {
         sync_division: None,
         mode: crate::inserts::DelayMode::Mono,
-        time_left: DelayTime::new(0.25).expect("in range"),
-        time_right: DelayTime::new(0.25).expect("in range"),
-        feedback: DelayFeedback::new(0.45).expect("in range"),
-        mix: NormalizedValue::new(0.5).expect("a level"),
-        tone: NormalizedValue::new(0.4).expect("a level"),
+        settings: crate::inserts::DelaySettings {
+            time_left: Seconds::new(0.25).expect("in range"),
+            time_right: Seconds::new(0.25).expect("in range"),
+            feedback: NormalizedValue::new(0.45).expect("in range"),
+            mix: NormalizedValue::new(0.5).expect("a level"),
+            high_cut_position: NormalizedValue::new(0.4).expect("a level"),
+        },
     }
 }
 

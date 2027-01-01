@@ -1062,95 +1062,45 @@ fn prepare_distortion(
     kind: IrNodeKind,
     ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
-    let IrNodeKind::Distortion { drive, tone, mix } = kind else {
-        return Err(declared_for_another_kind(node));
-    };
-    Ok(PreparedNode::Distortion {
-        settings: DistortionSettings { drive, tone, mix },
-        rate: ctx.rate.as_f32(),
-    })
-}
-
-fn prepare_hardclipdistortion(
-    node: NodeId,
-    kind: IrNodeKind,
-    ctx: &mut PrepareContext<'_>,
-) -> Result<PreparedNode, CompileError> {
-    let IrNodeKind::HardClipDistortion { drive, tone, mix } = kind else {
-        return Err(declared_for_another_kind(node));
-    };
-    Ok(PreparedNode::HardClipDistortion {
-        settings: DistortionSettings { drive, tone, mix },
-        rate: ctx.rate.as_f32(),
-    })
-}
-
-fn prepare_tubedistortion(
-    node: NodeId,
-    kind: IrNodeKind,
-    ctx: &mut PrepareContext<'_>,
-) -> Result<PreparedNode, CompileError> {
-    let IrNodeKind::TubeDistortion { drive, tone, mix } = kind else {
-        return Err(declared_for_another_kind(node));
-    };
-    Ok(PreparedNode::TubeDistortion {
-        settings: DistortionSettings { drive, tone, mix },
-        rate: ctx.rate.as_f32(),
-    })
-}
-
-fn prepare_foldbackdistortion(
-    node: NodeId,
-    kind: IrNodeKind,
-    ctx: &mut PrepareContext<'_>,
-) -> Result<PreparedNode, CompileError> {
-    let IrNodeKind::FoldbackDistortion { drive, tone, mix } = kind else {
-        return Err(declared_for_another_kind(node));
-    };
-    Ok(PreparedNode::FoldbackDistortion {
-        settings: DistortionSettings { drive, tone, mix },
-        rate: ctx.rate.as_f32(),
-    })
-}
-
-fn prepare_bitcrushdistortion(
-    node: NodeId,
-    kind: IrNodeKind,
-    ctx: &mut PrepareContext<'_>,
-) -> Result<PreparedNode, CompileError> {
-    let IrNodeKind::BitcrushDistortion {
-        drive,
-        tone,
-        mix,
-        bit_depth,
-    } = kind
-    else {
-        return Err(declared_for_another_kind(node));
-    };
-    Ok(PreparedNode::BitcrushDistortion {
-        settings: DistortionSettings { drive, tone, mix },
-        rate: ctx.rate.as_f32(),
-        bit_depth,
-        levels: 2.0_f32.powf(bit_depth.as_f32().max(1.0)),
-    })
-}
-
-fn prepare_variabledistortion(
-    node: NodeId,
-    kind: IrNodeKind,
-    ctx: &mut PrepareContext<'_>,
-) -> Result<PreparedNode, CompileError> {
-    let IrNodeKind::VariableDistortion { drive, tone, mix } = kind else {
-        return Err(declared_for_another_kind(node));
-    };
-    Ok(PreparedNode::VariableDistortion {
-        settings: DistortionSettings { drive, tone, mix },
-        rate: ctx.rate.as_f32(),
+    let rate = ctx.rate.as_f32();
+    Ok(match kind {
+        IrNodeKind::Distortion { drive, tone, mix } => PreparedNode::Distortion {
+            settings: DistortionSettings { drive, tone, mix },
+            rate,
+        },
+        IrNodeKind::HardClipDistortion { drive, tone, mix } => PreparedNode::HardClipDistortion {
+            settings: DistortionSettings { drive, tone, mix },
+            rate,
+        },
+        IrNodeKind::TubeDistortion { drive, tone, mix } => PreparedNode::TubeDistortion {
+            settings: DistortionSettings { drive, tone, mix },
+            rate,
+        },
+        IrNodeKind::FoldbackDistortion { drive, tone, mix } => PreparedNode::FoldbackDistortion {
+            settings: DistortionSettings { drive, tone, mix },
+            rate,
+        },
+        IrNodeKind::VariableDistortion { drive, tone, mix } => PreparedNode::VariableDistortion {
+            settings: DistortionSettings { drive, tone, mix },
+            rate,
+        },
+        IrNodeKind::BitcrushDistortion {
+            drive,
+            tone,
+            mix,
+            bit_depth,
+        } => PreparedNode::BitcrushDistortion {
+            settings: DistortionSettings { drive, tone, mix },
+            rate,
+            bit_depth,
+            levels: 2.0_f32.powf(bit_depth.as_f32().max(1.0)),
+        },
+        _ => return Err(declared_for_another_kind(node)),
     })
 }
 
 /// Prepare a delay: its settings, the rate, and the line length V1 keeps per side
-/// (`SOUND-INV-033`). The feedback and the times arrive in types that have their ranges.
+/// (`SOUND-INV-033`).
 fn prepare_delay(
     node: NodeId,
     kind: IrNodeKind,
@@ -1159,11 +1109,7 @@ fn prepare_delay(
     let IrNodeKind::Delay {
         mode,
         sync_division,
-        time_left,
-        time_right,
-        feedback,
-        mix,
-        tone,
+        settings,
     } = kind
     else {
         return Err(declared_for_another_kind(node));
@@ -1178,17 +1124,21 @@ fn prepare_delay(
     {
         return Err(insert_range(node, "delay tempo map"));
     }
-    let out_of_range = |_| insert_range(node, "delay setting");
+    let times = 0.001..=kernels::MAX_DELAY_SECONDS;
+    if !times.contains(&settings.time_left.as_f32()) {
+        return Err(insert_range(node, "time_left"));
+    }
+    if !times.contains(&settings.time_right.as_f32()) {
+        return Err(insert_range(node, "time_right"));
+    }
+    // A loop near unity does not decay, and the tail would not exist.
+    if settings.feedback.as_f32() > 0.95 {
+        return Err(insert_range(node, "feedback"));
+    }
     Ok(PreparedNode::Delay {
         mode,
         sync_division,
-        settings: crate::inserts::DelaySettings {
-            time_left: Seconds::new(time_left.as_f32()).map_err(out_of_range)?,
-            time_right: Seconds::new(time_right.as_f32()).map_err(out_of_range)?,
-            feedback: NormalizedValue::new(feedback.as_f32()).map_err(out_of_range)?,
-            mix,
-            high_cut_position: tone,
-        },
+        settings,
         rate: ctx.rate.as_f32(),
         line: delay_line_frames(ctx.rate),
     })
@@ -1238,52 +1188,19 @@ fn timing_latency(kind: IrNodeKind, _: SampleRate) -> NodeTiming {
     }
 }
 
-fn timing_distortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
-    let IrNodeKind::Distortion { tone, .. } = kind else {
-        return NodeTiming::UNDECLARED;
-    };
-    tone_timing(tone, rate)
-}
-
-fn timing_hardclipdistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
-    let IrNodeKind::HardClipDistortion { tone, .. } = kind else {
-        return NodeTiming::UNDECLARED;
-    };
-    tone_timing(tone, rate)
-}
-
-fn timing_tubedistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
-    let IrNodeKind::TubeDistortion { tone, .. } = kind else {
-        return NodeTiming::UNDECLARED;
-    };
-    tone_timing(tone, rate)
-}
-
-fn timing_foldbackdistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
-    let IrNodeKind::FoldbackDistortion { tone, .. } = kind else {
-        return NodeTiming::UNDECLARED;
-    };
-    tone_timing(tone, rate)
-}
-
-fn timing_bitcrushdistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
-    let IrNodeKind::BitcrushDistortion { tone, .. } = kind else {
-        return NodeTiming::UNDECLARED;
-    };
-    tone_timing(tone, rate)
-}
-
-fn timing_variabledistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
-    let IrNodeKind::VariableDistortion { tone, .. } = kind else {
-        return NodeTiming::UNDECLARED;
-    };
-    tone_timing(tone, rate)
-}
-
 /// A distortion's timing (`SOUND-INV-033`): no latency, no history, and a tail of the
 /// frames its tone filter takes to decay by 60 dB at the authored tone — the one state it
 /// keeps, a one-pole whose coefficient is `e^(−2π f / rate)` for `f = 200 + tone² × 15000`.
-fn tone_timing(tone: NormalizedValue, rate: SampleRate) -> NodeTiming {
+fn timing_distortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let (IrNodeKind::Distortion { tone, .. }
+    | IrNodeKind::HardClipDistortion { tone, .. }
+    | IrNodeKind::TubeDistortion { tone, .. }
+    | IrNodeKind::FoldbackDistortion { tone, .. }
+    | IrNodeKind::BitcrushDistortion { tone, .. }
+    | IrNodeKind::VariableDistortion { tone, .. }) = kind
+    else {
+        return NodeTiming::UNDECLARED;
+    };
     let p = f64::from(kernels::distortion_tone_coefficient(
         tone.as_f32(),
         rate.as_f32(),
@@ -1318,38 +1235,32 @@ fn tone_timing(tone: NormalizedValue, rate: SampleRate) -> NodeTiming {
 fn timing_delay(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
     let IrNodeKind::Delay {
         mode,
-        time_left,
-        time_right,
-        feedback,
-        tone,
-        ..
+        sync_division,
+        settings,
     } = kind
     else {
         return NodeTiming::UNDECLARED;
     };
     let line = delay_line_frames(rate);
-    let frames_of = |time: crate::quantities::DelayTime| {
+    let frames_of = |time: Seconds| {
         // The kernel's own clamp, in the kernel's own arithmetic, then the frames the read
         // reaches back: the two taps sit at the floor and the frame before.
         let frames = (time.as_f32() * rate.as_f32()).min(line.saturating_sub(1) as f32);
         f64::from(frames).ceil().max(1.0)
     };
-    let (left, right) = if matches!(
-        kind,
-        IrNodeKind::Delay {
-            sync_division: Some(_),
-            ..
-        }
-    ) {
+    let (left, right) = if sync_division.is_some() {
         (line as f64, line as f64)
     } else {
-        (frames_of(time_left), frames_of(time_right))
+        (
+            frames_of(settings.time_left),
+            frames_of(settings.time_right),
+        )
     };
     let p = f64::from(kernels::delay_high_cut_coefficient(
-        tone.as_f32(),
+        settings.high_cut_position.as_f32(),
         rate.as_f32(),
     ));
-    let feedback = f64::from(feedback.as_f32());
+    let feedback = f64::from(settings.feedback.as_f32());
     let mode = if mode == crate::inserts::DelayMode::Mono {
         delay_loop_mode(feedback, p, left, right)
     } else {
@@ -6752,8 +6663,8 @@ pub(crate) static HARD_CLIP_DISTORTION: NodeDeclaration = NodeDeclaration {
     in_place_safe: true,
     note_control: None,
     taps: &[],
-    prepare: prepare_hardclipdistortion,
-    timing: timing_hardclipdistortion,
+    prepare: prepare_distortion,
+    timing: timing_distortion,
     prepared_bytes: size_of::<(DistortionSettings, f32)>() as u64,
     state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
 };
@@ -6768,8 +6679,8 @@ pub(crate) static TUBE_DISTORTION: NodeDeclaration = NodeDeclaration {
     in_place_safe: true,
     note_control: None,
     taps: &[],
-    prepare: prepare_tubedistortion,
-    timing: timing_tubedistortion,
+    prepare: prepare_distortion,
+    timing: timing_distortion,
     prepared_bytes: size_of::<(DistortionSettings, f32)>() as u64,
     state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
 };
@@ -6784,8 +6695,8 @@ pub(crate) static FOLDBACK_DISTORTION: NodeDeclaration = NodeDeclaration {
     in_place_safe: true,
     note_control: None,
     taps: &[],
-    prepare: prepare_foldbackdistortion,
-    timing: timing_foldbackdistortion,
+    prepare: prepare_distortion,
+    timing: timing_distortion,
     prepared_bytes: size_of::<(DistortionSettings, f32)>() as u64,
     state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
 };
@@ -6800,8 +6711,8 @@ pub(crate) static BITCRUSH_DISTORTION: NodeDeclaration = NodeDeclaration {
     in_place_safe: true,
     note_control: None,
     taps: &[],
-    prepare: prepare_bitcrushdistortion,
-    timing: timing_bitcrushdistortion,
+    prepare: prepare_distortion,
+    timing: timing_distortion,
     prepared_bytes: size_of::<(DistortionSettings, f32, crate::quantities::BitDepth, f32)>() as u64,
     state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
 };
@@ -6816,8 +6727,8 @@ pub(crate) static VARIABLE_CLIP_DISTORTION: NodeDeclaration = NodeDeclaration {
     in_place_safe: true,
     note_control: None,
     taps: &[],
-    prepare: prepare_variabledistortion,
-    timing: timing_variabledistortion,
+    prepare: prepare_distortion,
+    timing: timing_distortion,
     prepared_bytes: size_of::<(DistortionSettings, f32)>() as u64,
     state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
 };

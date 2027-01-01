@@ -15,7 +15,7 @@ fn extended_dial_adds_a_reset_tick_and_only_a_resolvable_arc() -> Result<(), Err
         let travel = field::Travel {
             minimum: 20.,
             maximum: 20000.,
-            curve: field::Curve::Linear,
+            curve: perty_project::authoring::parameter_domains::DialCurve::Linear,
             scale: None,
         };
         let knob = dial_face(&parameter, guided.then_some(&travel))?;

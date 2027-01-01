@@ -363,23 +363,13 @@ pub(in super::super) fn kind(
                         )
                     })
                     .transpose()?,
-                time_left: parameter(
-                    node.id,
-                    "time_left",
-                    DelayTime::new(fx.time_left.as_seconds().as_f32()),
-                )?,
-                time_right: parameter(
-                    node.id,
-                    "time_right",
-                    DelayTime::new(fx.time_right.as_seconds().as_f32()),
-                )?,
-                feedback: parameter(
-                    node.id,
-                    "feedback",
-                    DelayFeedback::new(fx.feedback.as_normalized().as_f32()),
-                )?,
-                mix: fx.mix.as_normalized(),
-                tone: fx.high_cut_position.as_normalized(),
+                settings: perty_engine::inserts::DelaySettings {
+                    time_left: fx.time_left.as_seconds(),
+                    time_right: fx.time_right.as_seconds(),
+                    feedback: fx.feedback.as_normalized(),
+                    mix: fx.mix.as_normalized(),
+                    high_cut_position: fx.high_cut_position.as_normalized(),
+                },
             },
             (!fx.tempo_sync).then_some("sync_division"),
         ),

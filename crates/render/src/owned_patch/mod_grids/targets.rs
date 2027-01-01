@@ -1,5 +1,6 @@
 //! Resolves the parameters and audio taps a Mod Grid uses.
 use super::*;
+use perty_project::authoring::parameter_domains::current_key;
 
 /// Names the parameter that a destination does not offer to a Mod Grid.
 pub(super) fn unknown_parameter(selector: &ParameterSelector) -> LowerError {
@@ -30,68 +31,73 @@ pub(super) fn node_mod_spec(
     let ParameterSelector::Native(key) = selector else {
         return Err(unknown_parameter(selector));
     };
-    Ok(match (&node.definition, key.as_str()) {
-        (NodeDefinition::Filter(_), "cutoff") => {
-            (parameters::FILTER_CUTOFF, ModulationUnit::Semitones, 48.0)
-        }
-        (NodeDefinition::Filter(_), "resonance") => (
-            parameters::FILTER_RESONANCE,
-            ModulationUnit::Normalized,
-            1.0,
-        ),
-        (NodeDefinition::Oscillator(_), "level") => {
-            (parameters::OSCILLATOR_LEVEL, ModulationUnit::Physical, 1.0)
-        }
-        (NodeDefinition::Oscillator(_), "unison_detune" | "uni_detune") => (
-            parameters::OSCILLATOR_UNISON_DETUNE,
-            ModulationUnit::Physical,
-            100.0,
-        ),
-        (NodeDefinition::SidOscillator(_), "pw_reg") => (
-            parameters::SID_OSCILLATOR_PULSE_WIDTH,
-            ModulationUnit::Normalized,
-            1.0,
-        ),
-        (NodeDefinition::Amplifier(_), "level") => (
-            parameters::VOICE_AMPLIFIER_LEVEL,
-            ModulationUnit::Decibels,
-            24.0,
-        ),
-        (NodeDefinition::Amplifier(_), "pan") => (
-            parameters::VOICE_AMPLIFIER_PAN,
-            ModulationUnit::Bipolar,
-            1.0,
-        ),
-        (NodeDefinition::Envelope(_), "attack") => {
-            (parameters::ENVELOPE_ATTACK, ModulationUnit::Physical, 1.0)
-        }
-        (NodeDefinition::Envelope(_), "decay") => {
-            (parameters::ENVELOPE_DECAY, ModulationUnit::Physical, 1.0)
-        }
-        (NodeDefinition::Envelope(_), "sustain") => (
-            parameters::ENVELOPE_SUSTAIN,
-            ModulationUnit::Normalized,
-            1.0,
-        ),
-        (NodeDefinition::Envelope(_), "release") => {
-            (parameters::ENVELOPE_RELEASE, ModulationUnit::Physical, 1.0)
-        }
-        (NodeDefinition::Envelope(_), "velocity_sensitivity") => (
-            parameters::ENVELOPE_VELOCITY_SENSITIVITY,
-            ModulationUnit::Normalized,
-            1.0,
-        ),
-        (NodeDefinition::Sampler(_), "level") => {
-            (parameters::SAMPLER_LEVEL, ModulationUnit::Decibels, 24.0)
-        }
-        (NodeDefinition::Sampler(_), "velocity_sensitivity") => (
-            parameters::SAMPLER_VELOCITY_SENSITIVITY,
-            ModulationUnit::Normalized,
-            1.0,
-        ),
-        (definition, key) => crate::owned_patch::driven::modulation(definition, key)
-            .ok_or_else(|| unknown_parameter(selector))?,
-    })
+    Ok(
+        match (
+            &node.definition,
+            current_key(&node.definition, key.as_str()),
+        ) {
+            (NodeDefinition::Filter(_), "cutoff") => {
+                (parameters::FILTER_CUTOFF, ModulationUnit::Semitones, 48.0)
+            }
+            (NodeDefinition::Filter(_), "resonance") => (
+                parameters::FILTER_RESONANCE,
+                ModulationUnit::Normalized,
+                1.0,
+            ),
+            (NodeDefinition::Oscillator(_), "level") => {
+                (parameters::OSCILLATOR_LEVEL, ModulationUnit::Physical, 1.0)
+            }
+            (NodeDefinition::Oscillator(_), "unison_detune") => (
+                parameters::OSCILLATOR_UNISON_DETUNE,
+                ModulationUnit::Physical,
+                100.0,
+            ),
+            (NodeDefinition::SidOscillator(_), "pw_reg") => (
+                parameters::SID_OSCILLATOR_PULSE_WIDTH,
+                ModulationUnit::Normalized,
+                1.0,
+            ),
+            (NodeDefinition::Amplifier(_), "level") => (
+                parameters::VOICE_AMPLIFIER_LEVEL,
+                ModulationUnit::Decibels,
+                24.0,
+            ),
+            (NodeDefinition::Amplifier(_), "pan") => (
+                parameters::VOICE_AMPLIFIER_PAN,
+                ModulationUnit::Bipolar,
+                1.0,
+            ),
+            (NodeDefinition::Envelope(_), "attack") => {
+                (parameters::ENVELOPE_ATTACK, ModulationUnit::Physical, 1.0)
+            }
+            (NodeDefinition::Envelope(_), "decay") => {
+                (parameters::ENVELOPE_DECAY, ModulationUnit::Physical, 1.0)
+            }
+            (NodeDefinition::Envelope(_), "sustain") => (
+                parameters::ENVELOPE_SUSTAIN,
+                ModulationUnit::Normalized,
+                1.0,
+            ),
+            (NodeDefinition::Envelope(_), "release") => {
+                (parameters::ENVELOPE_RELEASE, ModulationUnit::Physical, 1.0)
+            }
+            (NodeDefinition::Envelope(_), "velocity_sensitivity") => (
+                parameters::ENVELOPE_VELOCITY_SENSITIVITY,
+                ModulationUnit::Normalized,
+                1.0,
+            ),
+            (NodeDefinition::Sampler(_), "level") => {
+                (parameters::SAMPLER_LEVEL, ModulationUnit::Decibels, 24.0)
+            }
+            (NodeDefinition::Sampler(_), "velocity_sensitivity") => (
+                parameters::SAMPLER_VELOCITY_SENSITIVITY,
+                ModulationUnit::Normalized,
+                1.0,
+            ),
+            (definition, key) => crate::owned_patch::driven::modulation(definition, key)
+                .ok_or_else(|| unknown_parameter(selector))?,
+        },
+    )
 }
 
 pub(super) fn resolve_audio_tap(

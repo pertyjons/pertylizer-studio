@@ -747,11 +747,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         IrNodeKind::Delay {
             sync_division: None,
             mode: crate::inserts::DelayMode::Mono,
-            time_left: crate::quantities::DelayTime::MIN,
-            time_right: crate::quantities::DelayTime::MIN,
-            feedback: crate::quantities::DelayFeedback::ZERO,
-            mix: NormalizedValue::ZERO,
-            tone: NormalizedValue::FULL,
+            settings: crate::inserts::DelaySettings::default(),
         },
         IrNodeKind::Latency {
             frames: FrameCount::new(7),
