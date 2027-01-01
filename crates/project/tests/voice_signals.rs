@@ -30,7 +30,7 @@ fn cable(id: u64, from: u64, to: u64, port: &str) -> GraphEdge {
 }
 
 #[test]
-fn promotion_recomputes_chains_and_never_guesses_through_cycles_or_missing_sources() {
+fn promotion_follows_chains_and_circles_and_never_guesses_at_a_missing_source() {
     let mut graph = chain();
     let both = BTreeSet::from([NodeId::try_from(2).unwrap(), NodeId::try_from(3).unwrap()]);
     assert_eq!(control_mixers(&graph), both);
@@ -38,13 +38,20 @@ fn promotion_recomputes_chains_and_never_guesses_through_cycles_or_missing_sourc
     graph.nodes.reverse();
     graph.edges.reverse();
     assert_eq!(control_mixers(&graph), both);
-    for other in [2, 5, 99] {
+    for (other, expected) in [
+        (2, both.clone()),
+        (5, BTreeSet::new()),
+        (99, BTreeSet::new()),
+    ] {
         graph.edges.push(cable(8, other, 3, "in2"));
-        assert!(control_mixers(&graph).is_empty());
+        assert_eq!(control_mixers(&graph), expected);
         graph.edges.retain(|e| e.id.as_u64() != 8);
         assert_eq!(control_mixers(&graph), both);
     }
     graph.edges.retain(|e| e.id.as_u64() != 7);
+    assert!(control_mixers(&graph).is_empty());
+    // A circle that nothing drives carries audio, which is silence.
+    graph.edges.push(cable(8, 2, 3, "in1"));
     assert!(control_mixers(&graph).is_empty());
 }
 

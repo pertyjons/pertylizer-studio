@@ -1,38 +1,7 @@
 //! Gives the engine each route.
 use super::*;
-use crate::owned_patch::{driven::Players, scripts::SharedSources};
+use crate::owned_patch::{driven::Players, order::SameQuantum, scripts::SharedSources};
 use perty_engine::ir::{GraphIrBuilder, ModulationTiming};
-
-/// The modulations that read what their source gives in the same quantum.
-#[derive(Default)]
-struct Current(Vec<(CoreNode, CoreNode)>);
-
-impl Current {
-    fn reaches(&self, from: CoreNode, to: CoreNode) -> bool {
-        let mut found = BTreeSet::from([from]);
-        let mut waiting = vec![from];
-        while let Some(node) = waiting.pop() {
-            if node == to {
-                return true;
-            }
-            for (_, next) in self.0.iter().filter(|(source, _)| *source == node) {
-                if found.insert(*next) {
-                    waiting.push(*next);
-                }
-            }
-        }
-        false
-    }
-
-    /// Modules that steer each other hear what the other gave in the quantum before.
-    fn timing(&mut self, source: CoreNode, target: CoreNode) -> ModulationTiming {
-        if self.reaches(target, source) {
-            return ModulationTiming::PreviousQuantum;
-        }
-        self.0.push((source, target));
-        ModulationTiming::CurrentQuantum
-    }
-}
 
 /// Adds the routes, and says which route each modulation comes from. `prepass` says whether
 /// the signal of a module is there before the modules that it modulates.
@@ -47,14 +16,22 @@ pub(in super::super) fn emit(
         let player = players.at(place.node, place.row);
         player.ok_or_else(|| unsupported(place.node, "execution address"))
     };
-    let mut current = Current::default();
+    // Modules that steer each other hear what the other gave in the quantum before.
+    let mut order = SameQuantum::default();
+    let mut current = |source, target| {
+        if order.reads_late(source, target) {
+            ModulationTiming::PreviousQuantum
+        } else {
+            ModulationTiming::CurrentQuantum
+        }
+    };
     let mut identities = Vec::new();
     for route in routes {
         let target = core(route.target)?;
         let signal = |node| core(Place { node, row: None });
         let mut timing = |node, source, target| {
             if prepass(node) {
-                current.timing(source, target)
+                current(source, target)
             } else {
                 ModulationTiming::PreviousQuantum
             }
@@ -93,7 +70,7 @@ pub(in super::super) fn emit(
             (row, PortId::FIRST),
             (target, route.parameter),
             route.depth,
-            current.timing(row, target),
+            current(row, target),
         );
         identities.extend([route.identity; 2]);
     }

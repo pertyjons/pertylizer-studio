@@ -7,7 +7,7 @@
 use super::super::NativeProgram;
 use super::super::{
     DerivedNodeIdentity, DerivedNodeRole, GraphProduct, LogicalBusIdentity, LogicalChannelIdentity,
-    mod_grids, namespace,
+    LogicalInstrumentIdentity, lower, mod_grids, namespace,
 };
 use perty_engine::{
     ir::{NodeId as CoreNode, PortId},
@@ -186,8 +186,9 @@ impl ObservationMap {
             if single_instrument.is_some_and(|only| inst.id != only) {
                 continue;
             }
-            map.collect_graph_observers(&inst.patch.graph, plan, authored, Some(inst.id));
-            map.collect_graph_observers(&inst.channel.inserts, plan, authored, None);
+            map.collect_graph_observers(&inst.patch.graph, plan, authored);
+            map.collect_graph_observers(&inst.channel.inserts, plan, authored);
+            map.collect_voice_output(inst, ns, plan, authored, derived);
             map.titles.insert(
                 ObservationTarget::InstrumentChannel {
                     channel: inst.channel.id,
@@ -237,7 +238,7 @@ impl ObservationMap {
                 ObservationTarget::ReturnBus { bus: bus.id },
                 bus.metadata.name.clone(),
             );
-            map.collect_graph_observers(&bus.effects, plan, authored, None);
+            map.collect_graph_observers(&bus.effects, plan, authored);
             if let Ok(bus_owner) = LogicalBusIdentity::new(ns, bus.id.as_u64())
                 && let Ok(identity) =
                     DerivedNodeIdentity::new(DerivedNodeRole::ReturnMix { owner: bus_owner })
@@ -254,7 +255,7 @@ impl ObservationMap {
         }
 
         // 3. Master bus monitor tap and master effect observers.
-        map.collect_graph_observers(&data.master.effects, plan, authored, None);
+        map.collect_graph_observers(&data.master.effects, plan, authored);
         if let Ok(master_owner) = LogicalBusIdentity::new(ns, data.master.id.as_u64())
             && let Ok(identity) = DerivedNodeIdentity::new(DerivedNodeRole::MasterMonitor {
                 owner: master_owner,
@@ -293,12 +294,43 @@ impl ObservationMap {
         map
     }
 
+    /// What each voice of an instrument gives: its Stereo Output, or the sum of several.
+    fn collect_voice_output(
+        &mut self,
+        instrument: &InstrumentInstance,
+        ns: ProjectNamespace,
+        plan: &CompiledPlan,
+        authored: &BTreeMap<NodeId, CoreNode>,
+        derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
+    ) {
+        let sum = LogicalInstrumentIdentity::new(ns, instrument.id.as_u64())
+            .ok()
+            .and_then(|owner| {
+                DerivedNodeIdentity::new(DerivedNodeRole::InstrumentVoiceSum { owner }).ok()
+            })
+            .and_then(|identity| derived.get(&identity));
+        let output = || {
+            let outputs = lower::outputs(&instrument.patch.graph).ok()?;
+            outputs.first().and_then(|(node, _)| authored.get(node))
+        };
+        let Some(&core_node) = sum.or_else(output) else {
+            return;
+        };
+        for index in 0..usize::try_from(plan.voice_instances().get()).unwrap_or(0) {
+            let instance = VoiceInstanceIndex::new(index);
+            let target = ObservationTarget::InstrumentVoiceOutput {
+                instrument: instrument.id,
+                instance,
+            };
+            self.insert_tap(plan, target, core_node, PortId::FIRST, instance);
+        }
+    }
+
     fn collect_graph_observers(
         &mut self,
         graph: &GraphDefinition,
         plan: &CompiledPlan,
         authored: &BTreeMap<NodeId, CoreNode>,
-        instrument: Option<InstrumentId>,
     ) {
         let voice_instances = usize::try_from(plan.voice_instances().get()).unwrap_or(0);
         for node in &graph.nodes {
@@ -376,18 +408,6 @@ impl ObservationMap {
                             PortId::FIRST,
                             instance,
                         );
-                        if let Some(inst_id) = instrument {
-                            self.insert_tap(
-                                plan,
-                                ObservationTarget::InstrumentVoiceOutput {
-                                    instrument: inst_id,
-                                    instance,
-                                },
-                                core_node,
-                                PortId::FIRST,
-                                instance,
-                            );
-                        }
                     }
                 }
                 _ => {}

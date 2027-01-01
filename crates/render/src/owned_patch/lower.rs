@@ -1,6 +1,10 @@
 //! Lowers one instrument graph.
 use super::*;
-use perty_project::voice_signals::{ControlMixers, resolve_control_mixers};
+use perty_engine::ir::GraphIrBuilder;
+use perty_project::{
+    graph::{GraphEdge, GraphEndpoint, GraphNode},
+    voice_signals::{ControlMixers, resolve_control_mixers},
+};
 
 struct VoiceKinds(BTreeMap<NodeId, Option<IrNodeKind>>);
 
@@ -19,6 +23,26 @@ impl ControlMixers for VoiceKinds {
             .insert(id, Some(IrNodeKind::ControlMixer { settings }));
         Ok(())
     }
+}
+
+/// What a voice gives: every Stereo Output, or the other module that the graph names.
+pub(super) fn outputs(graph: &GraphDefinition) -> Result<Vec<(NodeId, PortId)>> {
+    let stereo = |node: &GraphNode| matches!(node.definition, NodeDefinition::StereoOutput(_));
+    if let Some(named) = &graph.output {
+        let node = graph.nodes.iter().find(|node| node.id == named.node);
+        if !node.is_some_and(stereo) {
+            return node
+                .and_then(|node| authored_outlet(&node.definition, named.port.as_str()))
+                .map(|port| vec![(named.node, port)])
+                .ok_or_else(|| unsupported(graph.id, "output port"));
+        }
+    }
+    let found = graph.nodes.iter().filter(|node| stereo(node));
+    let found: Vec<_> = found.map(|node| (node.id, PortId::FIRST)).collect();
+    if found.is_empty() {
+        return Err(unsupported(graph.id, "missing graph output"));
+    }
+    Ok(found)
 }
 
 pub(super) fn active_nodes(
@@ -44,22 +68,10 @@ pub(super) fn active_nodes(
             limit: limits.graph_edges,
         });
     }
-    let output = graph
-        .output
-        .as_ref()
-        .ok_or_else(|| unsupported(graph.id, "missing graph output"))?;
-    if graph
-        .nodes
-        .iter()
-        .find(|n| n.id == output.node)
-        .and_then(|n| authored_outlet(&n.definition, output.port.as_str()))
-        .is_none()
-    {
-        return Err(unsupported(graph.id, "output port"));
-    }
     // Note routing is an undirected voice-island property, including side branches.
-    let mut active = BTreeSet::new();
-    active.insert(output.node);
+    let mut active: BTreeSet<_> = (outputs(graph)?.into_iter())
+        .map(|(node, _)| node)
+        .collect();
     loop {
         let before = active.len();
         for edge in &graph.edges {
@@ -641,8 +653,17 @@ fn lower_rows(
             .copied()
             .ok_or_else(|| unsupported(id, "execution address"))
     };
-    let mut fan_in_sums: Vec<((CoreNode, PortId, SignalDomain), CoreNode)> = Vec::new();
-    let mut script_input_sums: Vec<((NodeId, &str), CoreNode)> = Vec::new();
+    let late = order::late_cables(graph, &active);
+    let is_stereo = |cable: &GraphEdge| {
+        let source = graph.nodes.iter().find(|node| node.id == cable.from.node);
+        source.is_some_and(|source| {
+            scripts::is_stereo_output_port(&source.definition, cable.from.port.as_str())
+        })
+    };
+    let mut sides = BTreeMap::new();
+    let mut sums: Vec<((&GraphEndpoint, SignalDomain), CoreNode)> = Vec::new();
+    // A Script reads its inputs itself, when it is compiled below.
+    let mut script_inputs = scripts::ScriptInputs::new();
     for edge in graph
         .edges
         .iter()
@@ -653,8 +674,37 @@ fn lower_rows(
             .iter()
             .find(|node| node.id == edge.from.node)
             .ok_or_else(|| unsupported(edge.id, "source"))?;
-        let outlet = authored_outlet(&source.definition, edge.from.port.as_str())
-            .ok_or_else(|| unsupported(edge.id, "source port"))?;
+        let outlet = edge.from.port.as_str();
+        let side = scripts::output_side(&source.definition, outlet);
+        let from = if let Some(side) = side {
+            let node = match sides.get(&(source.id, outlet)) {
+                Some(node) => *node,
+                None => {
+                    let node = CoreNode::new(next);
+                    next = next
+                        .checked_add(1)
+                        .ok_or(Fault::Overflow("script side node address"))?;
+                    builder = builder
+                        .node(
+                            node,
+                            IrNodeKind::StereoToMono { side: Some(side) },
+                            ExecutionScope::Voice,
+                        )
+                        .connect(
+                            (core(source.id)?, PortId::FIRST),
+                            (node, PortId::FIRST),
+                            SignalDomain::Audio,
+                        );
+                    sides.insert((source.id, outlet), node);
+                    node
+                }
+            };
+            (node, PortId::FIRST)
+        } else {
+            let outlet = authored_outlet(&source.definition, outlet)
+                .ok_or_else(|| unsupported(edge.id, "source port"))?;
+            (core(source.id)?, outlet)
+        };
         let target = graph
             .nodes
             .iter()
@@ -664,85 +714,74 @@ fn lower_rows(
             return Err(unsupported(edge.id, "terminating output source"));
         }
         let domain = cables::transport(source, &simple);
-        if let NodeDefinition::Script(script_def) = &target.definition {
-            if !scripts::validate_script_input_port(script_def, edge.to.port.as_str(), domain) {
-                return Err(unsupported(edge.id, "target port/domain"));
+        let input = match &target.definition {
+            NodeDefinition::Script(script) => {
+                if !scripts::validate_script_input_port(script, edge.to.port.as_str(), domain) {
+                    return Err(unsupported(edge.id, "target port/domain"));
+                }
+                None
             }
-            let fan_in = graph
-                .edges
-                .iter()
-                .filter(|candidate| {
-                    active.contains(&candidate.from.node) && candidate.to == edge.to
-                })
-                .count()
-                > 1;
-            if fan_in {
-                let key = (edge.to.node, edge.to.port.as_str());
-                let sum_id = if let Some(&(_, existing)) =
-                    script_input_sums.iter().find(|&&(k, _)| k == key)
-                {
-                    existing
-                } else {
-                    let sum_id = CoreNode::new(next);
-                    next = next
-                        .checked_add(1)
-                        .ok_or(Fault::Overflow("fan-in sum node address"))?;
-                    let sum_kind = match domain {
-                        SignalDomain::Audio => IrNodeKind::MonoSum,
-                        SignalDomain::Control => IrNodeKind::ControlSum,
-                        _ => return Err(unsupported(edge.id, "fan-in signal domain")),
-                    };
-                    builder = builder.node(sum_id, sum_kind, ExecutionScope::Voice);
-                    script_input_sums.push((key, sum_id));
-                    sum_id
+            _ => {
+                let port = cables::input(target, edge.to.port.as_str(), domain, &simple)
+                    .ok_or_else(|| unsupported(edge.id, "target port/domain"))?;
+                Some((core(edge.to.node)?, port))
+            }
+        };
+        let connect = match late.contains(&edge.id) {
+            true => GraphIrBuilder::connect_delayed,
+            false => GraphIrBuilder::connect,
+        };
+        let script_input = (edge.to.node, edge.to.port.as_str());
+        let arriving = (graph.edges.iter())
+            .filter(|other| active.contains(&other.from.node) && other.to == edge.to);
+        if arriving.clone().count() == 1 {
+            if let Some(input) = input {
+                builder = connect(builder, from, input, domain);
+                continue;
+            }
+            // A Script names its sources and cannot say that one is late. A sum can.
+            if !late.contains(&edge.id) {
+                let input = scripts::ScriptInput {
+                    from,
+                    stereo: is_stereo(edge),
+                    runs_ahead: scripts::is_prepass_signal_node(graph, source.id),
                 };
-                builder = builder.connect(
-                    (core(edge.from.node)?, outlet),
-                    (sum_id, PortId::FIRST),
-                    domain,
-                );
+                script_inputs.insert(script_input, input);
+                continue;
             }
-            // Standalone Script single input cables (or fan-in sums) are bound inside `builder.script`.
-            continue;
         }
-        let port = cables::input(target, edge.to.port.as_str(), domain, &simple)
-            .ok_or_else(|| unsupported(edge.id, "target port/domain"))?;
-        let target_core = core(edge.to.node)?;
-        let fan_in = graph
-            .edges
-            .iter()
-            .filter(|candidate| active.contains(&candidate.from.node) && candidate.to == edge.to)
-            .count()
-            > 1;
-        if fan_in {
-            let key = (target_core, port, domain);
-            let sum_id = if let Some(&(_, existing)) = fan_in_sums.iter().find(|&&(k, _)| k == key)
-            {
-                existing
-            } else {
-                let sum_id = CoreNode::new(next);
+        let key = (&edge.to, domain);
+        let sum = match sums.iter().find(|(other, _)| *other == key) {
+            Some((_, sum)) => *sum,
+            None => {
+                let sum = CoreNode::new(next);
                 next = next
                     .checked_add(1)
                     .ok_or(Fault::Overflow("fan-in sum node address"))?;
-                let sum_kind = match domain {
+                let stereo = domain == SignalDomain::Audio && arriving.clone().any(is_stereo);
+                let kind = match domain {
+                    SignalDomain::Audio if stereo => IrNodeKind::Mix,
                     SignalDomain::Audio => IrNodeKind::MonoSum,
                     SignalDomain::Control => IrNodeKind::ControlSum,
                     _ => return Err(unsupported(edge.id, "fan-in signal domain")),
                 };
-                builder = builder
-                    .node(sum_id, sum_kind, ExecutionScope::Voice)
-                    .connect((sum_id, PortId::FIRST), (target_core, port), domain);
-                fan_in_sums.push((key, sum_id));
-                sum_id
-            };
-            builder = builder.connect(
-                (core(edge.from.node)?, outlet),
-                (sum_id, PortId::FIRST),
-                domain,
-            );
-        } else {
-            builder = builder.connect((core(edge.from.node)?, outlet), (target_core, port), domain);
-        }
+                builder = builder.node(sum, kind, ExecutionScope::Voice);
+                let from = (sum, PortId::FIRST);
+                if let Some(input) = input {
+                    builder = builder.connect(from, input, domain);
+                } else {
+                    let input = scripts::ScriptInput {
+                        from,
+                        stereo,
+                        runs_ahead: false,
+                    };
+                    script_inputs.insert(script_input, input);
+                }
+                sums.push((key, sum));
+                sum
+            }
+        };
+        builder = connect(builder, from, (sum, PortId::FIRST), domain);
     }
     // Compile and install every active standalone and hosted Script after fan-in sum synthesis.
     let players = driven::Players::new(snapshot, &authored, &derived);
@@ -752,11 +791,10 @@ fn lower_rows(
             scripts::ScriptGraph {
                 snapshot,
                 graph,
-                active: &active,
                 players,
                 shared: &shared,
                 song: matches!(route, GraphRoute::Arrangement(_)),
-                script_input_sums: &script_input_sums,
+                inputs: &script_inputs,
             },
             script_id,
             core_id,
@@ -772,25 +810,55 @@ fn lower_rows(
     };
     let identities;
     (builder, identities) = modulation::emit(builder, &routes, players, &shared, prepass)?;
-    let endpoint = graph
-        .output
-        .as_ref()
-        .ok_or_else(|| unsupported(graph.id, "output"))?;
-    let endpoint_is_control = graph
-        .nodes
-        .iter()
-        .find(|node| node.id == endpoint.node)
-        .is_some_and(|node| simple.drives_control(node));
-    if endpoint_is_control {
+    let outputs = outputs(graph)?;
+    let is_control = |id| {
+        let node = graph.nodes.iter().find(|node| node.id == id);
+        node.is_some_and(|node| simple.drives_control(node))
+    };
+    if outputs.iter().any(|(node, _)| is_control(*node)) {
         return Err(unsupported(graph.id, "control output is not audio"));
     }
-    let mut previous = core(endpoint.node)?;
-    let mut previous_port = graph
-        .nodes
-        .iter()
-        .find(|n| n.id == endpoint.node)
-        .and_then(|n| authored_outlet(&n.definition, endpoint.port.as_str()))
-        .ok_or_else(|| unsupported(graph.id, "output port"))?;
+    let (mut previous, mut previous_port) = if let [(node, port)] = outputs[..] {
+        (core(node)?, port)
+    } else {
+        let sum = CoreNode::new(next);
+        let voice = CoreNode::new(
+            next.checked_add(1)
+                .ok_or(Fault::Overflow("voice sum node address"))?,
+        );
+        next = next
+            .checked_add(2)
+            .ok_or(Fault::Overflow("voice sum node address"))?;
+        let role = DerivedNodeRole::InstrumentVoiceSum {
+            owner: instance_owner,
+        };
+        let identity = checked(DerivedNodeIdentity::new(role))?;
+        builder = builder
+            .node(sum, IrNodeKind::Mix, ExecutionScope::Voice)
+            // Meters read the voice here.
+            .derived_node(
+                voice,
+                identity,
+                IrNodeKind::StereoMonitor,
+                ExecutionScope::Voice,
+            )
+            .connect(
+                (sum, PortId::FIRST),
+                (voice, PortId::FIRST),
+                SignalDomain::Audio,
+            );
+        for (node, port) in outputs {
+            builder = builder.connect(
+                (core(node)?, port),
+                (sum, PortId::FIRST),
+                SignalDomain::Audio,
+            );
+        }
+        if derived.insert(identity, voice).is_some() {
+            return Err(unsupported(instance.id, "duplicate derived identity"));
+        }
+        (voice, PortId::FIRST)
+    };
     let gate_address = core(gate)?;
     let patch_owner = checked(LogicalPatchIdentity::new(ns, instance.patch.id.as_u64()))?;
     let channel_owner = checked(LogicalChannelIdentity::new(

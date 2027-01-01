@@ -1,5 +1,6 @@
 //! Script sockets and macro sources.
 use super::*;
+use perty_project::authoring::presentation::{PortDirection, PortType, script_ports};
 
 /// A value of the note, the keyboard or the transport that an instrument's rows and Scripts
 /// share. One node supplies it to all of them.
@@ -103,14 +104,31 @@ pub(in super::super) fn validate_script_input_port(
     port: &str,
     domain: SignalDomain,
 ) -> bool {
-    match def.domain() {
-        ScriptDomain::Control => {
-            domain == SignalDomain::Control && matches!(port, "in1" | "in2" | "in3" | "in4")
-        }
-        ScriptDomain::AudioMono => domain == SignalDomain::Audio && port == "in",
-        ScriptDomain::AudioStereo => {
-            domain == SignalDomain::Audio && matches!(port, "in" | "in_l" | "in_r")
-        }
+    let signal = match domain {
+        SignalDomain::Control => PortType::Control,
+        _ => PortType::Audio,
+    };
+    script_ports(def.domain()).iter().any(|socket| {
+        socket.direction == PortDirection::Input && socket.key == port && socket.signal == signal
+    })
+}
+
+/// The inputs that hear both channels of a cable. The rest are mono.
+pub(in super::super) fn takes_stereo(def: &NodeDefinition, port: &str) -> bool {
+    match def {
+        NodeDefinition::StereoOutput(_) => port == "in",
+        NodeDefinition::Script(script) => script.domain() == ScriptDomain::AudioStereo,
+        _ => false,
+    }
+}
+
+/// The side that an output of a stereo Script gives by itself.
+pub(in super::super) fn output_side(def: &NodeDefinition, port: &str) -> Option<ScriptChannel> {
+    match (def, port) {
+        (NodeDefinition::Script(script), _) if script.domain() != ScriptDomain::AudioStereo => None,
+        (NodeDefinition::Script(_), "out_l") => Some(ScriptChannel::Left),
+        (NodeDefinition::Script(_), "out_r") => Some(ScriptChannel::Right),
+        _ => None,
     }
 }
 
