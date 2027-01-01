@@ -14,13 +14,13 @@ use perty_render::owned_patch::jobs::{
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-const RATE: DeviceSampleRate = DeviceSampleRate::DVD_QUALITY;
+pub(crate) const RATE: DeviceSampleRate = DeviceSampleRate::DVD_QUALITY;
 
-type Failure = Box<dyn std::error::Error>;
+pub(crate) type Failure = Box<dyn std::error::Error>;
 
 /// Two notes through a formant filter in each voice and an equalizer after them. Nothing
 /// moves either.
-fn song() -> Result<Value, Failure> {
+pub(crate) fn song() -> Result<Value, Failure> {
     let bytes = include_bytes!("../../../../fixtures/native-projects/mod-matrix.ptz.zip");
     let DecodedArchive::Native { document, .. } =
         archive::decode(&mut Cursor::new(bytes), ArchiveLimits::DEFAULT)?
@@ -47,14 +47,14 @@ fn song() -> Result<Value, Failure> {
     Ok(song)
 }
 
-fn route(nodes: &mut Value, source: &str, field: &str, amount: f32) {
+pub(crate) fn route(nodes: &mut Value, source: &str, field: &str, amount: f32) {
     let slot = &mut nodes[6]["definition"]["mod_matrix"]["slots"][0];
     slot["source"]["signal"]["node"] = json!(source);
     slot["destination"]["parameter"]["native"] = json!(field);
     slot["amount"] = json!(amount);
 }
 
-fn open(song: &Value) -> Result<ProjectSnapshot, Failure> {
+pub(crate) fn open(song: &Value) -> Result<ProjectSnapshot, Failure> {
     let song: ProjectCandidate = serde_json::from_value(song.clone())?;
     Ok(editable(song, CanonicalAssets::default())?.snapshot())
 }
@@ -67,7 +67,7 @@ fn addresses(song: &Value) -> Result<usize, Failure> {
     Ok(count)
 }
 
-fn play(song: &Value) -> Result<Vec<f32>, Failure> {
+pub(crate) fn play(song: &Value) -> Result<Vec<f32>, Failure> {
     let mut playback = ArrangementPlayback::prepare(&open(song)?, RATE)?;
     let pcm = render(&mut playback, 300)?;
     playback.stop()?;

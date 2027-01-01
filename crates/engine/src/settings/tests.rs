@@ -520,7 +520,7 @@ fn a_place_starts_from_the_setting_itself() {
         held.change(&moving(sine(), kind, &all));
         assert_eq!(free.render(40), held.render(40), "{kind:?}");
     }
-    assert_eq!(covered, 71);
+    assert_eq!(covered, 72);
 }
 
 /// The kind with the choices that let every setting of it be heard.
@@ -599,10 +599,22 @@ fn audible(mut kind: IrNodeKind) -> IrNodeKind {
             settings.pulse = true;
             settings.sawtooth = false;
             settings.track_pitch = false;
-            settings.seq_len = crate::voice::SidSequenceLength::try_from(4).unwrap();
+            settings.seq_len = crate::voice::SidSequenceLength::try_from(16).unwrap();
+            settings.seq_loop = true;
+            settings.seq_freq_mask = crate::voice::SidFrequencyMask::try_from(0xFFFF).unwrap();
+            settings.frequency_steps =
+                [crate::voice::SidFrequencyRegister::try_from(4_000).unwrap(); 16];
             settings.waveform_steps =
                 std::array::from_fn(|step| [4, 2, 1, 4][step % 4].try_into().unwrap());
             settings.freq_reg = crate::voice::SidFrequencyRegister::try_from(4_000).unwrap();
+        }
+        IrNodeKind::Mseg { settings } => {
+            settings.active = crate::voice::StepCount::new(16);
+            settings.sustain = crate::voice::MsegSlot::new(15).unwrap();
+            for (index, segment) in settings.segments.iter_mut().enumerate() {
+                segment.time = Seconds::new(0.0002).unwrap();
+                segment.level = [full, half][index % 2];
+            }
         }
         _ => {}
     }
@@ -647,7 +659,7 @@ fn a_slot_reaches_both_ends_of_every_setting() {
             covered += 1;
         }
     }
-    assert_eq!(covered, 319);
+    assert_eq!(covered, 423);
 }
 
 /// A frequency can go above what a low sample rate holds.
@@ -697,8 +709,8 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
         // Beats and notes, for those that listen for them.
         let source = match kind {
             IrNodeKind::BeatDetector { .. } => sine_at(4.0),
-            // A sine needs no more than the lowest order.
-            IrNodeKind::Vocoder { .. } => IrNodeKind::Saw {
+            // A sine needs no more than the lowest order, and this one is too soft for a sync.
+            IrNodeKind::Vocoder { .. } | IrNodeKind::SidOscillator { .. } => IrNodeKind::Saw {
                 frequency: Hertz::A4,
                 amplitude: Amplitude::UNITY,
             },
@@ -712,6 +724,13 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
         let driven = |spec: &crate::node::ControlSpec<'_>| spec.control.as_driven().is_some();
         for spec in declared.controls.iter().filter(driven) {
             covered += 1;
+            let mut kind = kind;
+            if let IrNodeKind::SidOscillator { settings } = &mut kind
+                && ["triangle", "sawtooth", "pulse", "noise", "freq_reg"].contains(&spec.name)
+            {
+                // The steps have waveforms and frequencies of their own.
+                settings.seq_len = crate::voice::SidSequenceLength::try_from(0).unwrap();
+            }
             let mut still = Playing::start(&wired(source, kind, &all, cables));
             let mut moved = Playing::start(&wired(source, kind, &all, cables));
             let _ = (still.render(1), moved.render(1));
@@ -731,6 +750,7 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
                     "pitch" => 261.625_58,
                     "key_number" => 0.9,
                     "velocity" => 0.5,
+                    "value" => 1.0,
                     _ => continue,
                 };
                 still.write(other.parameter, true, value);
@@ -765,7 +785,7 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(covered, 319);
+    assert_eq!(covered, 423);
 }
 
 #[test]
@@ -903,7 +923,7 @@ fn a_held_dial_sounds_as_if_its_value_were_the_setting_and_lets_go() {
             }
         }
     }
-    assert_eq!(covered, 319);
+    assert_eq!(covered, 423);
 
     let (before, after) = (chain(sine(), eq(440.0)), chain(sine(), eq(3000.0)));
     let mut held = Playing::start(&before);

@@ -12,6 +12,7 @@ pub(super) mod grid;
 mod mseg;
 mod native;
 mod waveform;
+pub(super) use faders::unused_inputs;
 
 use super::{
     binding::{Bound, Control, Live, Scalar, Target},

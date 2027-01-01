@@ -39,6 +39,7 @@ modules! {
     MechanicalNoise "mechanical_noise" MechanicalNoise
     MidSide "mid_side" MidSide
     Mixer "mixer" Mixer
+    ModMatrix "mod_matrix" ModulationAmount
     ModalResonator "modal_resonator" ModalResonator
     Mseg "mseg" Mseg
     Noise "noise" Noise

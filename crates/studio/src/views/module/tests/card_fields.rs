@@ -5,8 +5,10 @@ fn every_registered_field_has_one_place_on_its_card() -> Result<(), Error> {
     let mut covered = 0;
     for (variant, configuration) in cases() {
         let fields = fields(variant, &configuration)?;
-        let paths: BTreeSet<_> = fields.iter().map(|f| f.path.as_str()).collect();
-        let expected: BTreeSet<_> = parameter_domains::fields(variant).map(|d| d.path).collect();
+        let paths: BTreeSet<_> = fields.iter().map(|f| f.path.clone()).collect();
+        let expected: BTreeSet<_> = parameter_domains::fields(variant)
+            .flat_map(|d| (0..d.entries()).map(|position| d.path_at(position)))
+            .collect();
         assert_eq!(paths, expected, "{variant}");
         let plan = plan::plan(&fields);
         let tables = plan
@@ -26,7 +28,8 @@ fn every_registered_field_has_one_place_on_its_card() -> Result<(), Error> {
         assert_eq!(placed, (0..fields.len()).collect::<Vec<_>>(), "{variant}");
         covered += fields.len();
     }
-    assert_eq!(covered, REGISTER.len());
+    let registered: usize = REGISTER.iter().map(|domain| domain.entries()).sum();
+    assert_eq!(covered, registered);
     Ok(())
 }
 
@@ -35,7 +38,7 @@ fn every_registered_field_has_one_place_on_its_card() -> Result<(), Error> {
 fn controls_follow_the_registers_types_travel_and_defaults() -> Result<(), Error> {
     for (variant, configuration) in cases() {
         for field in fields(variant, &configuration)? {
-            let domain = parameter_domains::field(variant, &field.path).ok_or("domain")?;
+            let (domain, position) = parameter_domains::at(variant, &field.path).ok_or("domain")?;
             let at = format!("{variant}{}", field.path);
             match &field.kind {
                 Kind::Dial(travel) => {
@@ -51,7 +54,7 @@ fn controls_follow_the_registers_types_travel_and_defaults() -> Result<(), Error
                 Kind::Choice { options, .. } => assert!(options.len() > 1, "{at}"),
                 Kind::Reference(_) => assert_eq!(domain.minimum, None, "{at}"),
             }
-            match domain.default_value {
+            match domain.default_at(position) {
                 Some(token) => {
                     assert_eq!(field.reset, serde_json::from_str::<Value>(token)?, "{at}")
                 }
@@ -132,7 +135,7 @@ fn long_tables_start_closed() -> Result<(), Error> {
     for (variant, title, open) in [
         ("mseg", "table-segments", false),
         ("sid_oscillator", "table-steps", false),
-        ("mod_matrix", "table-slots", false),
+        ("mod_matrix", "table-slots", true),
     ] {
         let (song, node) = document(variant, &configuration(variant)?)?;
         let mounted = mount(&song, &node)?;
@@ -164,7 +167,7 @@ fn a_table_opens_and_edits_its_rows() -> Result<(), Error> {
         mounted.text("tree", "segments-3-level")?,
         Some(SemanticValue::Text("41.5".into()))
     );
-    // The first row is segment 0, as the loop and sustain fields count.
+    // The first row is segment 1, as targets name it.
     let first = mounted
         .ui
         .find_descendant(&table, "row-0")?
@@ -174,7 +177,7 @@ fn a_table_opens_and_edits_its_rows() -> Result<(), Error> {
             .semantics(&first)?
             .name
             .as_deref(),
-        Some("0")
+        Some("1")
     );
     Ok(())
 }

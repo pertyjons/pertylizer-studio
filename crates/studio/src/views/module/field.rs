@@ -125,7 +125,12 @@ impl Field {
                 |_| value.to_string(),
                 |native| self.readout.with_unit(&self.readout.compact(native)),
             ),
-            Kind::Step { .. } | Kind::Reference(_) => self.readout.with_unit(&value.to_string()),
+            Kind::Step { .. } => self.readout.with_unit(
+                &value
+                    .as_i64()
+                    .map_or_else(|| value.to_string(), |native| self.readout.whole(native)),
+            ),
+            Kind::Reference(_) => self.readout.with_unit(&value.to_string()),
         }
     }
     /// The array, row and column of an indexed field.
@@ -184,10 +189,4 @@ pub(super) fn kind(domain: &ParameterDomain) -> Result<Kind, Error> {
             Kind::Dial,
         ),
     })
-}
-
-/// The number of an array's first row. Segments are numbered as the loop and
-/// sustain fields refer to them.
-pub(super) fn first_row(array: &str) -> usize {
-    usize::from(array != "segments")
 }

@@ -92,25 +92,3 @@ pub enum NativeConfigurationError {
     #[error("MSEG repeats fixed parameter slot {0:?}")]
     DuplicateMsegSlot(MsegSegmentSlot),
 }
-
-/// Static segment parameter roles; these are not independently allocated entities.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MsegSegmentParameter {
-    Time,
-    Level,
-    Curve,
-}
-impl MsegSegmentSlot {
-    /// Construct the declared descriptor key off the audio thread.
-    pub fn parameter_key(
-        self,
-        parameter: MsegSegmentParameter,
-    ) -> Result<crate::values::ParameterKey, crate::values::ValueError> {
-        let suffix = match parameter {
-            MsegSegmentParameter::Time => "time",
-            MsegSegmentParameter::Level => "level",
-            MsegSegmentParameter::Curve => "curve",
-        };
-        crate::values::ParameterKey::try_from(format!("seg{}_{}", self.as_u8(), suffix))
-    }
-}

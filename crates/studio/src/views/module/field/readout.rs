@@ -12,6 +12,8 @@ pub(in crate::views::module) struct Readout {
 pub(super) enum Scale {
     Native,
     Percent,
+    /// The position of an entry in a list, which is read as its number.
+    Entry,
     Register(&'static ParameterDomain),
 }
 
@@ -20,6 +22,7 @@ impl Readout {
         // Units that only exist to make travel ends whole numbers read better
         // as the native quantity they subdivide.
         let (scale, unit) = match domain.display_unit {
+            _ if domain.authored_type == "MsegSegmentSlot" => (Scale::Entry, ""),
             "hundredths of native value" => (Scale::Native, "×"),
             "tenths of Q" => (Scale::Native, "Q"),
             "mHz" => (Scale::Native, "Hz"),
@@ -65,7 +68,7 @@ impl Readout {
             Scale::Percent => 0.01,
             Scale::Register(domain) if domain.display_unit == "s" => 0.01,
             Scale::Register(domain) => domain.to_native(1.0),
-            Scale::Native => 0.01,
+            Scale::Native | Scale::Entry => 0.01,
         }
     }
 
@@ -75,10 +78,31 @@ impl Readout {
             Scale::Native if native != 0.0 && !(1e-6..1e9).contains(&native.abs()) => {
                 format!("{native:e}")
             }
-            Scale::Native => native.to_string(),
+            Scale::Native | Scale::Entry => native.to_string(),
             Scale::Percent => parameter_domains::display_percent(native),
             Scale::Register(domain) => domain.display_text(native),
         }
+    }
+
+    /// A whole number.
+    pub fn whole(&self, native: i64) -> String {
+        let first = i64::from(matches!(self.scale, Scale::Entry));
+        native.saturating_add(first).to_string()
+    }
+
+    /// Whole numbers in the Inspector.
+    pub fn inspector_whole(&self) -> pert_ui::NumberFormat<i64> {
+        let (display, parse) = (self.clone(), self.clone());
+        pert_ui::NumberFormat::new(
+            "-0000000000",
+            move |value| display.whole(value),
+            move |text| {
+                parse
+                    .native_token(text.trim())
+                    .and_then(|token| token.parse().ok())
+                    .ok_or(pert_ui::NumberInputError::InvalidNumber)
+            },
+        )
     }
 
     /// Four significant digits, for a readout that must fit its cell.
@@ -122,6 +146,7 @@ impl Readout {
         match self.scale {
             Scale::Native => Some(text.to_owned()),
             Scale::Percent => parameter_domains::parse_percent(text).ok(),
+            Scale::Entry => Some(text.parse::<i64>().ok()?.checked_sub(1)?.to_string()),
             Scale::Register(domain) => domain.display_token_to_native(text).ok(),
         }
     }

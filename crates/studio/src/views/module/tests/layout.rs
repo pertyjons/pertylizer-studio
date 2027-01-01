@@ -63,13 +63,13 @@ fn cards_line_up_and_contain_their_controls() -> Result<(), Error> {
 /// it shows a dial, and the floor follows a density change without a rebuild.
 #[test]
 fn every_grid_keeps_dial_wide_columns_through_a_density_change() -> Result<(), Error> {
-    fn grids(ui: &Runtime, id: &WidgetId, found: &mut Vec<(String, f32)>) -> Result<(), Error> {
+    fn grids(ui: &Runtime, id: &WidgetId, found: &mut Vec<f32>) -> Result<(), Error> {
         for child in ui.children(id)? {
             let key = ui.key(&child)?;
             if ["choices", "numbers", "switches"].contains(&key) {
                 // A grid in a closed section is hidden and has no bounds.
                 if let Some(bounds) = ui.bounds(&child)? {
-                    found.push((key.to_owned(), bounds.width()));
+                    found.push(bounds.width());
                 }
             } else {
                 grids(ui, &child, found)?;
@@ -87,7 +87,6 @@ fn every_grid_keeps_dial_wide_columns_through_a_density_change() -> Result<(), E
         assert!(width >= crate::components::dial_diameter(theme.density()?) + 46.);
         Ok(width)
     };
-    let mut dial_free = Vec::new();
     for (variant, configuration) in cases() {
         if variant == "sampler" {
             continue;
@@ -108,7 +107,6 @@ fn every_grid_keeps_dial_wide_columns_through_a_density_change() -> Result<(), E
         let content = ui.find_descendant(&root, "content")?.ok_or("content")?;
         // Per density: the floor and the narrowest grid observed.
         let mut seen = Vec::new();
-        let mut dials = false;
         for density in [Density::Standard, Density::Comfortable, Density::Compact] {
             ui.theme().set_density(density)?;
             Driver::new(&mut ui).settle()?;
@@ -118,14 +116,13 @@ fn every_grid_keeps_dial_wide_columns_through_a_density_change() -> Result<(), E
             // A closed section takes no width, so the floor must come from a
             // grid that stays visible.
             assert!(!found.is_empty() || !has_grid, "{variant} shows no grid");
-            let Some(narrowest) = found.iter().map(|(_, width)| *width).reduce(f32::min) else {
+            let Some(narrowest) = found.into_iter().reduce(f32::min) else {
                 break;
             };
             assert!(
                 narrowest >= floor - 0.01,
                 "{variant} {density:?} {narrowest} < {floor}"
             );
-            dials |= found.iter().any(|(key, _)| key == "numbers");
             seen.push((floor, narrowest));
         }
         // A card at its floor follows the density both ways, observed. A card
@@ -138,13 +135,8 @@ fn every_grid_keeps_dial_wide_columns_through_a_density_change() -> Result<(), E
             for (floor, narrowest) in &seen {
                 assert!((narrowest - floor).abs() < 0.5, "{variant} {seen:?}");
             }
-            if !dials {
-                dial_free.push(variant);
-            }
         }
     }
-    // Cards that show no dial hold the floor by themselves.
-    assert!(dial_free.contains(&"mod_matrix"), "{dial_free:?}");
     Ok(())
 }
 

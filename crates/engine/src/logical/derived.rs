@@ -135,6 +135,11 @@ pub enum DerivedNodeRole {
         output: crate::ir::PortId,
         track: Option<LogicalTrackIdentity>,
     },
+    /// The amount of one row of a Mod Matrix.
+    ModulationRow {
+        owner: super::LogicalNodeIdentity,
+        row: u16,
+    },
     /// One free-running or synced LFO of a Mod Grid, for each track the grid runs on.
     ModGridLfo {
         owner: super::LogicalNodeIdentity,
@@ -154,7 +159,9 @@ impl DerivedNodeRole {
             | Self::TrackSendTrim { owner }
             | Self::TrackSendInsert { owner, .. }
             | Self::TrackSend { owner, .. } => owner.namespace(),
-            Self::ModGridSignal { owner, .. } | Self::ModGridLfo { owner, .. } => owner.namespace(),
+            Self::ModGridSignal { owner, .. }
+            | Self::ModGridLfo { owner, .. }
+            | Self::ModulationRow { owner, .. } => owner.namespace(),
             Self::ChannelMix { owner } | Self::ChannelLimiter { owner } => owner.namespace(),
             Self::ReturnInputSum { owner }
             | Self::ReturnMix { owner }

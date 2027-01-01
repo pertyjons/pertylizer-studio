@@ -43,10 +43,10 @@ pub(super) fn native(owner: ParameterOwner<'_>) -> Result<Vec<Field>, Error> {
     let mut fields = Vec::new();
     for descriptor in owner.descriptors()? {
         let path = descriptor["path"].as_str().ok_or("Missing field path")?;
-        let domain = parameter_domains::field(&variant, path).ok_or("Unregistered field")?;
+        let (domain, entry) = parameter_domains::at(&variant, path).ok_or("Unregistered field")?;
+        let row = domain.in_list().then_some(entry);
         let mut parts = path.trim_start_matches('/').split('/');
         let root = parts.next().unwrap_or_default();
-        let row = parts.next().and_then(|row| row.parse::<usize>().ok());
         let position = declared.iter().position(|key| key == root);
         let (place, order, mut label, short, about) = match authored.and_then(|m| m.field(path)) {
             Some(placed) => {
@@ -73,7 +73,7 @@ pub(super) fn native(owner: ParameterOwner<'_>) -> Result<Vec<Field>, Error> {
             ),
         };
         if let Some(row) = row {
-            label = format!("{label} {}", row + first_row(root));
+            label = format!("{label} {}", row + 1);
         }
         let kind = kind(domain)?;
         let named = match about {
@@ -87,7 +87,7 @@ pub(super) fn native(owner: ParameterOwner<'_>) -> Result<Vec<Field>, Error> {
         };
         let value = descriptor["native_value"].clone();
         let reset = match &descriptor["default_value"] {
-            Value::Null if domain.default_value.is_none() => value.clone(),
+            Value::Null if domain.default_at(0).is_none() => value.clone(),
             default => default.clone(),
         };
         fields.push((

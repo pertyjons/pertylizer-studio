@@ -242,7 +242,7 @@ fn hosted_script_updates_its_declared_field_without_losing_siblings() -> Result<
     let mut slots = Vec::new();
     for n in (0..16).rev() {
         slots.push(ModMatrixSlot {
-            position: n.try_into()?,
+            position: ModMatrixPosition::new(n),
             amount: 0.0.try_into()?,
             enabled: false,
             source: None,
@@ -250,8 +250,7 @@ fn hosted_script_updates_its_declared_field_without_losing_siblings() -> Result<
             script: if n == 14 { hosted.take() } else { None },
         });
     }
-    let matrix =
-        ModMatrixDefinition::new(perty_core::modulation::ModMatrixGridSize::Grid1x1, slots)?;
+    let matrix = ModMatrixDefinition::new(slots)?;
     root.candidate.mod_grids.push(
         ModGridCandidate {
             version: ModGridVersion,

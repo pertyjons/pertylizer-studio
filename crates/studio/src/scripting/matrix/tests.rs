@@ -8,8 +8,7 @@ fn following_a_slot_field_keeps_the_list_in_order() -> Result<(), Error> {
         Ok(serde_json::from_value(serde_json::json!(n.to_string()))?)
     };
     let (first, second) = (id(70)?, id(5)?);
-    let at = |n: u8| ModMatrixPosition::try_from(n);
-    let (p0, p1, p4) = (at(0)?, at(1)?, at(4)?);
+    let [p0, p1, p4] = [0, 1, 4].map(ModMatrixPosition::new);
     let order = [first, second];
     let mut list = Vec::new();
     let lfo = serde_json::json!({"signal": {"node": "60", "port": "out"}});

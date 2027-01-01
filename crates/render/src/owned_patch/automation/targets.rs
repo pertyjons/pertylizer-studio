@@ -191,9 +191,9 @@ impl Targets<'_> {
         let node = nodes
             .find(|node| node.id == node_id)
             .ok_or_else(|| unsupported(node_id, "automation node target"))?;
-        let core_node = *self
-            .authored
-            .get(&node_id)
+        let players = driven::Players::new(self.snapshot, self.authored, self.derived);
+        let core_node = players
+            .of(node, selector)
             .ok_or_else(|| unsupported(node_id, "automation node outside compiled graph"))?;
         let (param, mut map) = node_parameter(node, selector)?;
         let slot_of = |core| {

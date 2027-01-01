@@ -24,6 +24,7 @@ impl Palette {
         let before = context.chosen().get()?;
         context.follow(instruments.iter().map(|i| (i.id, i.name.clone())).collect())?;
         let mut items = Vec::new();
+        let mut changed = false;
         // Refresh every editor even if a control fails. Report the first
         // failure to the caller, just as each instrument does for its controls.
         let mut outcome = Ok(());
@@ -31,6 +32,7 @@ impl Palette {
             let key = crate::app::context::Instruments::key(instance.id);
             if let Some(editor) = self.editor(&key) {
                 outcome = outcome.and(editor.settings.follow(instance));
+                changed |= *editor.entries.borrow() != entries(instance);
                 items.push(crate::views::outline::BrowserInstrument {
                     key,
                     name: instance.name.clone(),
@@ -65,10 +67,40 @@ impl Palette {
             self.roster.tree.selection().set_active(key.clone())?;
             self.show_instrument(key.as_deref())?;
         }
+        if changed && !self.queued.replace(true) {
+            self.refresh.sender().send(()).map_err(|error| {
+                self.queued.set(false);
+                crate::document::app_error(format!("{error:?}").into())
+            })?;
+        }
         outcome
     }
 
-    /// Rebuild changed instruments, including those hidden by another tab.
+    /// Rebuilds the canvases whose cards have other entries than the project.
+    pub(in crate::app) fn follow_entries(&self, ui: &mut Runtime) -> Result<(), Error> {
+        let Some(root) = self.root.borrow().clone() else {
+            return Ok(());
+        };
+        let editors = self.instruments.borrow().clone();
+        for (key, editor) in &editors {
+            let snapshot = editor.song.borrow().core.snapshot();
+            let instruments = &snapshot.document().data().instruments;
+            let instance = instruments.iter().find(|entry| entry.id == editor.id);
+            if instance.is_none_or(|instance| *editor.entries.borrow() == entries(instance)) {
+                continue;
+            }
+            let host = ui
+                .find_descendant(&root, &format!("slot-{key}"))?
+                .ok_or("Missing canvas")?;
+            let focus = focused_path(ui, &host)?;
+            self.rebuild(ui, key, editor, &snapshot, &host)?;
+            if let Some(path) = focus {
+                restore_focus(ui, &host, &path)?;
+            }
+        }
+        Ok(())
+    }
+
     /// The module that is selected on the open canvas.
     pub(in crate::app) fn module(&self) -> Result<Option<String>, RuntimeError> {
         self.selection.active().get()
@@ -84,6 +116,7 @@ impl Palette {
         Ok(())
     }
 
+    /// Rebuilds changed instruments, including those hidden by another tab.
     pub(in crate::app) fn project_history(
         self: &Rc<Self>,
         ui: &mut Runtime,
@@ -361,8 +394,60 @@ impl Palette {
             return Err(error.into());
         }
         editor.modules.replace(modules);
+        *editor.entries.borrow_mut() = entries(instance);
         Ok(())
     }
+}
+
+/// The keys from `host` to the widget that has the focus, if it is inside.
+fn focused_path(ui: &Runtime, host: &WidgetId) -> Result<Option<Vec<String>>, RuntimeError> {
+    fn search(
+        ui: &Runtime,
+        at: &WidgetId,
+        focused: &WidgetId,
+        path: &mut Vec<String>,
+    ) -> Result<bool, RuntimeError> {
+        for child in ui.children(at)? {
+            path.push(ui.key(&child)?.to_owned());
+            if child == *focused || search(ui, &child, focused, path)? {
+                return Ok(true);
+            }
+            path.pop();
+        }
+        Ok(false)
+    }
+    let mut path = Vec::new();
+    let Some(focused) = ui.focused() else {
+        return Ok(None);
+    };
+    Ok(search(ui, host, &focused, &mut path)?.then_some(path))
+}
+
+/// Gives the focus back to the control that made the edit, in the canvas that replaced its own.
+fn restore_focus(ui: &mut Runtime, host: &WidgetId, path: &[String]) -> Result<(), RuntimeError> {
+    // What was just built cannot take the focus before it is shown.
+    ui.flush(ui.now())?;
+    // The canvas itself has a new key.
+    let Some(mut at) = ui.children(host)?.into_iter().next() else {
+        return Ok(());
+    };
+    for key in path.iter().skip(1) {
+        let mut found = None;
+        for child in ui.children(&at)? {
+            if ui.key(&child)? == key {
+                found = Some(child);
+                break;
+            }
+        }
+        let Some(child) = found else {
+            return Ok(());
+        };
+        at = child;
+    }
+    if ui.can_focus(&at)? {
+        ui.focus(&at)?;
+    }
+    Ok(())
 }
 
 pub(in crate::app) fn refresh_parameters(

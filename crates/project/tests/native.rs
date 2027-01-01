@@ -522,16 +522,6 @@ fn mseg_fixed_addresses_survive_storage_reorder_with_inactive_and_inverted_loops
         let slot = u8::try_from(i).unwrap();
         assert_eq!(segment.slot.as_u8(), slot);
         assert_eq!(segment.time.as_seconds().as_f32(), f32::from(slot) * 0.125);
-        for (parameter, suffix) in [
-            (MsegSegmentParameter::Time, "time"),
-            (MsegSegmentParameter::Level, "level"),
-            (MsegSegmentParameter::Curve, "curve"),
-        ] {
-            assert_eq!(
-                segment.slot.parameter_key(parameter).unwrap().as_str(),
-                format!("seg{i}_{suffix}")
-            );
-        }
     }
     for (field, bad) in [
         ("active_count", json!(0)),

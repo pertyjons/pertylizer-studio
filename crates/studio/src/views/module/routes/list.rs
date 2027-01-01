@@ -13,27 +13,21 @@ pub(super) struct Route {
 
 /// The card's list of routes, or none when a slot lacks a field.
 pub(in crate::views::module) fn list(
-    ui: &mut Runtime,
     parts: &[Part],
     choices: Rc<Choices>,
     matrix: &ModMatrixDefinition,
     commit: Commit,
     show: Option<ShowRoute>,
 ) -> Result<Option<Element>, Error> {
-    let mut slots = Vec::new();
-    for entry in matrix.slots() {
-        // The register addresses a slot by its array index, which is its
-        // position: a matrix holds every position once, in order.
-        let Some(found) = Slot::find(parts, usize::from(entry.position.as_u8())) else {
+    // The canvas builds the card again when a row comes or goes.
+    let rows = (matrix.slots().iter()).map(|slot| (slot.position, true, slot.script.is_some()));
+    let next = matrix.free_slot().map(|free| (free, false, false));
+    let mut routes = Vec::new();
+    for (position, used, hosted) in rows.chain(next) {
+        let index = position.as_u16();
+        let Some(slot) = Slot::find(parts, position.index()) else {
             return Ok(None);
         };
-        slots.push((entry.position, entry.script.is_some(), found));
-    }
-    let mut routes = Vec::new();
-    // Whether every slot before this one holds a route.
-    let mut filled: ReadSignal<bool> = ui.signal(true).read_only();
-    for (position, hosted, slot) in &slots {
-        let (position, hosted, index) = (*position, *hosted, position.as_u8());
         let (Some(source), Some(destination)) =
             (Slot::token(slot.source)?, Slot::token(slot.destination)?)
         else {
@@ -44,11 +38,6 @@ pub(in crate::views::module) fn list(
         else {
             return Ok(None);
         };
-        let used = ReadSignal::combine((&source, &destination), move |(source, destination)| {
-            hosted || source != "null" || destination != "null"
-        })?;
-        let shown = ReadSignal::combine((&used, &filled), |(used, filled)| *used || *filled)?;
-        filled = ReadSignal::combine((&filled, &used), |(filled, used)| *filled && *used)?;
         let amount_state = amount.parameter.snapshot().map(|state| state.base)?;
         let enabled_state = enabled.parameter.snapshot().map(|state| state.base)?;
         let route = ReadSignal::combine(
@@ -63,23 +52,19 @@ pub(in crate::views::module) fn list(
         )?;
         let judged = choices.clone();
         let status = route.map(move |route| judged.status(route))?;
-        let number = index + 1;
-        let heading = used.map(move |used| {
-            if *used {
-                format!("Route {number}")
-            } else {
-                "New route".to_owned()
-            }
-        })?;
+        let heading = if used {
+            format!("Slot {}", index + 1)
+        } else {
+            "New route".to_owned()
+        };
         let arrow = amount_state.map(|amount| if *amount < 0.0 { "↑" } else { "↓" }.to_owned())?;
         // A Script's route keeps its slot: only its own vocabulary removes it.
-        let removable = used.map(move |used| *used && !hosted)?;
-        let reveal = show.clone().map(|show| {
+        let removable = used && !hosted;
+        let reveal = show.clone().filter(|_| used).map(|show| {
             let button = Button::icon(Icon::Visibility, "Show route", move |_| show(position))
                 .frameless()
                 .key("button");
-            View::new(Tooltip::new(button, "Outline the route's modules").key("tip"))
-                .visible_signal(used.clone())
+            Container::new(Tooltip::new(button, "Outline the route's modules").key("tip"))
                 .key("show")
         });
         let clear = commit.clone();
@@ -87,15 +72,19 @@ pub(in crate::views::module) fn list(
             .iter()
             .map(|part| part.target.path.clone())
             .collect();
-        let remove = Button::icon(Icon::Delete, "Remove route", move |_| {
-            let fields = paths
-                .iter()
-                .zip(["null", "null", "0", "true"])
-                .map(|(path, token)| (path.clone(), token.to_owned()))
-                .collect();
-            clear.send(fields, clear.revision())
-        })
-        .frameless();
+        let remove = removable.then(|| {
+            let button = Button::icon(Icon::Delete, "Remove route", move |_| {
+                let fields = paths
+                    .iter()
+                    .zip(["null", "null", "0", "true"])
+                    .map(|(path, token)| (path.clone(), token.to_owned()))
+                    .collect();
+                clear.send(fields, clear.revision())
+            })
+            .frameless()
+            .key("button");
+            Container::new(Tooltip::new(button, "Remove route").key("tip")).key("remove")
+        });
         let header = Row::new([
             Row::new([
                 Tooltip::new(
@@ -118,15 +107,9 @@ pub(in crate::views::module) fn list(
             ])
             .gap(6)
             .key("title"),
-            Row::new(
-                reveal.into_iter().chain([View::new(
-                    Tooltip::new(remove.key("button"), "Remove route").key("tip"),
-                )
-                .visible_signal(removable)
-                .key("remove")]),
-            )
-            .gap(2)
-            .key("actions"),
+            Row::new(reveal.into_iter().chain(remove))
+                .gap(2)
+                .key("actions"),
         ])
         .justify(pert_ui::Justify::SpaceBetween)
         .key("header");
@@ -148,15 +131,10 @@ pub(in crate::views::module) fn list(
         .gap(4)
         .align(pert_ui::Align::Stretch)
         .key("route");
-        // The space between routes is inside each, so a hidden one takes none.
         routes.push(
-            View::new(
-                Container::new(Group::new(content).key("frame"))
-                    .padding(3)
-                    .key("space"),
-            )
-            .visible_signal(shown)
-            .key(format!("route-{index}")),
+            Container::new(Group::new(content).key("frame"))
+                .padding(3)
+                .key(format!("route-{index}")),
         );
     }
     Ok(Some(

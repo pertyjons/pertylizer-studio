@@ -341,3 +341,38 @@ fn songs_that_automate_module_fields_play() -> Checked {
     }
     Ok(())
 }
+
+/// The rows of a Mod Matrix play one by one.
+#[test]
+fn a_row_that_is_not_complete_silences_only_itself() -> Checked {
+    let mut song = open("Neon Horizon")?;
+    let snapshot = song.core.snapshot();
+    let nodes = snapshot.document().data().dsp_nodes();
+    let matrix = (nodes.into_iter())
+        .find(|node| matches!(node.definition, NodeDefinition::ModMatrix(_)))
+        .ok_or("matrix")?
+        .id;
+    song.write_field_json(
+        snapshot.revision().expected(),
+        matrix,
+        "/slots/1/amount",
+        "0.5",
+    )?;
+    let snapshot = song.core.snapshot();
+    let mut refusals = Vec::new();
+    for track in instrument_tracks(snapshot.document().data()) {
+        for section in sections(&snapshot, Owner::Track(track.id))? {
+            for choice in section.choices {
+                if let Target::Track(TrackLaneTarget::Absolute(target)) = &choice.target
+                    && target.owner == TargetOwner::Node(matrix)
+                {
+                    refusals.push((choice.key, choice.refusal));
+                }
+            }
+        }
+    }
+    let row = |number| format!("slot_{number}_amount");
+    assert_eq!(refusals, [(row(1), None), (row(2), Some(Refusal::Silent))]);
+    agrees(&mut song)?;
+    Ok(())
+}

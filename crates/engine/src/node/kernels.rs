@@ -947,6 +947,11 @@ pub enum PreparedNode {
     ControlMixer {
         settings: crate::voice::MixerSettings,
     },
+    /// A modulation times an amount.
+    ModulationAmount {
+        /// What every source can move.
+        settings: crate::voice::ModulationAmountSettings,
+    },
     /// Prepared Wavetable controls.
     Wavetable {
         settings: crate::voice::WavetableSettings,
@@ -1567,7 +1572,7 @@ pub enum NodeState {
     /// Per-instance Mseg state.
     Mseg(crate::voice::MsegState),
     /// The master level of a mixer.
-    Mixer(crate::dsp::Glide),
+    Mixer(crate::voice::MixerState),
     /// MechanicalNoise signal history.
     MechanicalNoise(crate::voice::MechanicalNoiseState),
     /// Per-voice KineticModulator history.
@@ -2115,6 +2120,7 @@ impl NodeState {
             | PreparedNode::Amplifier
             | PreparedNode::Constant { .. }
             | PreparedNode::ControlConstant { .. }
+            | PreparedNode::ModulationAmount { .. }
             | PreparedNode::TransportClock { .. }
             | PreparedNode::Impulse { .. }
             | PreparedNode::Gain { .. } => Self::Stateless,
@@ -2615,6 +2621,7 @@ pub(crate) fn authored_value(
         PreparedNode::Silence
         | PreparedNode::Constant { .. }
         | PreparedNode::ControlConstant { .. }
+        | PreparedNode::ModulationAmount { .. }
         | PreparedNode::TransportClock { .. }
         | PreparedNode::Impulse { .. }
         | PreparedNode::Gain { .. }
@@ -7333,10 +7340,19 @@ fn sampler_rate(
 pub fn control_source(_: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
     io.out.fill(slot(io, 0, 0.0));
 }
+/// The value that comes in, times the amount.
+pub fn modulation_amount(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
+    let PreparedNode::ModulationAmount { settings } = prepared else {
+        return;
+    };
+    io.out.fill(slot(io, 0, 0.0) * settings.amount.as_f32());
+}
 /// The source's sole quantum-rate control.
 pub const SOURCE_VALUE: ControlIndex = ControlIndex::new(0);
 /// Stateless control-source kernel.
 pub const CONTROL_SOURCE: Kernel = Kernel(control_source);
+/// Runs [`modulation_amount`].
+pub const MODULATION_AMOUNT: Kernel = Kernel(modulation_amount);
 
 /// What a kernel borrows beside the arena: the plan's immutable tables, and the one mutable
 /// thing that is neither arena nor state — the step's history (`SOUND-INV-033`).
@@ -10044,7 +10060,7 @@ fn finite_audio(sample: f32) -> f32 {
 pub fn mixer(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let (
         PreparedNode::Mixer { settings } | PreparedNode::ControlMixer { settings },
-        NodeState::Mixer(master),
+        NodeState::Mixer(gains),
     ) = (prepared, state)
     else {
         return;
@@ -10054,12 +10070,17 @@ pub fn mixer(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
     } else {
         settings.master.as_f32()
     };
-    let mut master = master.to(level, io.out.len());
-    let mut patched: [(&[f32], f64); 8] = [(&[], 0.0); 8];
+    let frames = io.out.len();
+    let mut master = gains.master.to(level, frames);
+    let mut patched: [(&[f32], crate::dsp::GlideLine); 8] = Default::default();
     let mut count = 0_usize;
-    for (input, gain) in io.inputs.iter().zip(settings.input_levels) {
-        if let InputBuffer::Patched(samples) = input {
-            patched[count] = (samples, f64::from(gain.as_f32()));
+    let levels = gains.inputs.iter_mut().zip(settings.input_levels);
+    for (input, (gain, level)) in io.inputs.iter().zip(levels) {
+        let line = gain.to(level.as_f32(), frames);
+        if let InputBuffer::Patched(samples) = input
+            && let Some(place) = patched.get_mut(count)
+        {
+            *place = (samples, line);
             count += 1;
         }
     }
@@ -10068,12 +10089,15 @@ pub fn mixer(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
         while let Some(event) = voice_control(io.controls, &mut next, frame) {
             if event.control == ControlIndex::RESET {
                 master.settle();
+                for (_, gain) in &mut patched {
+                    gain.settle();
+                }
             }
         }
         let mut sum = 0.0_f64;
-        for (samples, gain) in &patched[..count] {
+        for (samples, gain) in patched.iter_mut().take(count) {
             let sample = samples.get(frame).copied().unwrap_or(0.0);
-            sum += f64::from(finite_or_zero(sample)) * gain;
+            sum += f64::from(finite_or_zero(sample)) * f64::from(gain.next());
         }
         let output = sum * f64::from(master.next());
         *out = if settings.limiter_enabled {

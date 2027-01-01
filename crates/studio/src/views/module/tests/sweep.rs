@@ -45,17 +45,16 @@ fn sampler() -> Result<(Owner, GraphNode, Value), Error> {
 // Author one end of each slot so all sixteen route cards are visible.
 fn matrix() -> Result<(Owner, GraphNode), Error> {
     matrix_document_with(|graph| {
-        let slots = graph["nodes"]
+        let matrix = graph["nodes"]
             .as_array_mut()
             .ok_or("nodes")?
             .iter_mut()
             .find(|node| node["definition"].get("mod_matrix").is_some())
-            .ok_or("matrix")?["definition"]["mod_matrix"]["slots"]
-            .as_array_mut()
-            .ok_or("slots")?;
-        for slot in slots {
-            slot["source"] = json!({"signal":{"node":"60","port":"out"}});
-        }
+            .ok_or("matrix")?;
+        matrix["definition"]["mod_matrix"] = json!({"next_slot":1,"slots":[{"position":0,
+            "source":{"signal":{"node":"60","port":"out"}},
+            "destination":{"node":"45","parameter":{"native":"pan"}},
+            "amount":0,"enabled":true,"script":null}]});
         Ok(())
     })
 }
@@ -79,7 +78,7 @@ fn fields_for(song: &Owner, node: &GraphNode) -> Result<Vec<Field>, Error> {
             show: None,
             edit: None,
         };
-        super::super::routes::Choices::new(&scope, node.id)?.apply(&mut fields, &scope);
+        super::super::routes::Choices::new(&scope)?.apply(&mut fields, &scope);
     }
     Ok(fields)
 }
@@ -161,7 +160,7 @@ fn edit(m: &mut Mounted, f: &Field, map: &Value, id: &WidgetId) -> Result<Value,
             } else {
                 minimum
             };
-            m.enter_value(id, &end.to_string())?;
+            m.enter_value(id, &f.readout.whole(*end))?;
             json!(end)
         }
         Kind::Switch => {
@@ -221,10 +220,8 @@ fn history(
     settle(m)
 }
 
-fn card(m: &mut Mounted, variant: &str, f: &Field) -> Result<Option<WidgetId>, Error> {
-    let id = match (variant, f.key()) {
-        // The route list replaces the grid on the card. The outline retains it.
-        ("mod_matrix", "grid_size") => return Ok(None),
+fn card(m: &mut Mounted, variant: &str, f: &Field) -> Result<WidgetId, Error> {
+    Ok(match (variant, f.key()) {
         ("mod_matrix", _) => {
             let (_, slot, part) = f.cell().ok_or("Missing slot")?;
             let route =
@@ -249,15 +246,14 @@ fn card(m: &mut Mounted, variant: &str, f: &Field) -> Result<Option<WidgetId>, E
                 .ok_or("Missing fader")?
         }
         _ => control(m, f, "content")?,
-    };
-    Ok(Some(id))
+    })
 }
 
 #[derive(Debug, PartialEq)]
 struct State {
     native: Value,
     tree: SemanticValue,
-    card: Option<SemanticValue>,
+    card: SemanticValue,
 }
 
 fn state(
@@ -270,16 +266,16 @@ fn state(
     let native = read_back(song, node, &f.path)?;
     let id = control(m, f, "tree")?;
     let tree = value(m, &id)?;
-    let card = card(m, variant, f)?
-        .map(|widget| value(m, &widget))
-        .transpose()?;
+    let card = card(m, variant, f)?;
+    let card = value(m, &card)?;
     let correct = match (&f.kind, &tree) {
         (Kind::Dial(_), SemanticValue::Text(text)) => {
             *text == f.readout.exact(serde_json::from_value(native.clone())?)
         }
-        (Kind::Step { .. } | Kind::Reference(_), SemanticValue::Text(text)) => {
-            *text == serde_json::to_string(&native)?
+        (Kind::Step { .. }, SemanticValue::Text(text)) => {
+            *text == f.readout.whole(serde_json::from_value(native.clone())?)
         }
+        (Kind::Reference(_), SemanticValue::Text(text)) => *text == serde_json::to_string(&native)?,
         (Kind::Switch, SemanticValue::Bool(on)) => native == *on,
         (Kind::Choice { .. }, SemanticValue::Choice { label: Some(_), .. }) => {
             chosen(&mut Driver::new(&mut m.ui), &id)? == f.shown(&native)
@@ -291,17 +287,16 @@ fn state(
     }
     let agrees = match (&card, &tree) {
         (
-            Some(SemanticValue::Text(label)),
+            SemanticValue::Text(label),
             SemanticValue::Choice {
                 label: Some(choice),
                 ..
             },
         ) => label == choice,
-        (Some(SemanticValue::Number { value, .. }), _) => {
+        (SemanticValue::Number { value, .. }, _) => {
             *value == f64::from(serde_json::from_value::<f32>(native.clone())?)
         }
-        (Some(view), _) => *view == tree,
-        (None, _) => variant == "mod_matrix" && f.key() == "grid_size",
+        (view, _) => *view == tree,
     };
     if !agrees {
         return Err(format!("Card {card:?} disagrees with {tree:?}").into());
@@ -322,13 +317,11 @@ fn state(
     Ok(State { native, tree, card })
 }
 
-fn siblings(song: &Owner, node: &GraphNode, f: &Field) -> Result<Value, Error> {
-    let mut fields = song.borrow().parameters(node.id)?;
-    fields
-        .as_array_mut()
-        .ok_or("Missing parameters")?
-        .retain(|other| other["path"] != f.path);
-    Ok(fields)
+fn siblings(song: &Owner, node: &GraphNode, f: &Field) -> Result<Vec<Value>, Error> {
+    let fields = song.borrow().parameters(node.id)?;
+    let fields = fields.as_array().ok_or("Missing parameters")?;
+    let others = fields.iter().filter(|other| other["path"] != f.path);
+    Ok(others.cloned().collect())
 }
 
 fn exercise(
@@ -356,10 +349,8 @@ fn exercise(
         // Reacquire after history. Dynamic content can replace a control.
         let id = if side == "tree" {
             control(m, f, "tree")?
-        } else if let Some(widget) = card(m, variant, f)? {
-            widget
         } else {
-            continue;
+            card(m, variant, f)?
         };
         if fixed {
             if !diagnostic(m)?.is_empty() {
@@ -389,11 +380,13 @@ fn exercise(
         if !valid
             || after.native == before.native
             || after.tree == before.tree
-            || after.card.is_some() && after.card == before.card
+            || after.card == before.card
         {
             return Err(format!("{side} was {before:?} expected {expected} got {after:?}").into());
         }
-        if siblings(song, node, f)? != unchanged {
+        // A row for the next route may have joined them.
+        let others = siblings(song, node, f)?;
+        if !unchanged.iter().all(|other| others.contains(other)) {
             return Err(format!("{side} changed a sibling parameter").into());
         }
         let changed = song.borrow().core.snapshot();
@@ -422,7 +415,7 @@ fn distinct_controls(m: &mut Mounted, variant: &str, fields: &[Field]) -> Result
     let mut ids = BTreeSet::new();
     for field in fields {
         let tree = control(m, field, "tree")?;
-        for widget in [Some(tree), card(m, variant, field)?].into_iter().flatten() {
+        for widget in [tree, card(m, variant, field)?] {
             if !ids.insert(m.ui.inspection_id(&widget)?) || m.ui.bounds(&widget)?.is_none() {
                 return Err(
                     format!("Shared or unmeasured control for {variant}{}", field.path).into(),
@@ -543,12 +536,14 @@ fn registered_fields_and_script_declarations() -> Result<(), Error> {
         assert!(seen.insert((variant, path)), "Duplicate {variant}{path}");
     }
     for domain in REGISTER {
-        assert!(
-            seen.contains(&(domain.variant, domain.path)),
-            "Missing {}{}",
-            domain.variant,
-            domain.path
-        );
+        for position in 0..domain.entries() {
+            let path = domain.path_at(position);
+            let variant = domain.variant;
+            assert!(
+                seen.contains(&(variant, path.as_str())),
+                "Missing {variant}{path}"
+            );
+        }
     }
     assert_eq!(
         seen.iter()
@@ -556,6 +551,12 @@ fn registered_fields_and_script_declarations() -> Result<(), Error> {
             .count(),
         3
     );
-    assert_eq!(rows.len(), REGISTER.len() + 3);
+    let registered: usize = REGISTER.iter().map(|domain| domain.entries()).sum();
+    // The matrix has a row for the next route too, and a Script has three parameters.
+    let next = REGISTER
+        .iter()
+        .filter(|domain| domain.variant == "mod_matrix")
+        .count();
+    assert_eq!(rows.len(), registered + next + 3);
     Ok(())
 }

@@ -128,27 +128,3 @@ impl MacroSource {
         Self::ALL.into_iter().find(|source| source.id() == id)
     }
 }
-
-choice! {
-    /// How many slots the modulation matrix shows.
-    ModMatrixGridSize {
-        Grid1x1 = "1×1", "1×1 grid — 1 visible position.";
-        #[default]
-        Grid2x2 = "2×2", "2×2 grid — 4 visible positions.";
-        Grid3x3 = "3×3", "3×3 grid — 9 visible positions.";
-        Grid4x4 = "4×4", "4×4 grid — 16 visible positions.";
-    }
-}
-
-impl ModMatrixGridSize {
-    /// The number of slots.
-    #[must_use]
-    pub const fn slot_count(self) -> usize {
-        match self {
-            Self::Grid1x1 => 1,
-            Self::Grid2x2 => 4,
-            Self::Grid3x3 => 9,
-            Self::Grid4x4 => 16,
-        }
-    }
-}

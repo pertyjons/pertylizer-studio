@@ -4,7 +4,13 @@ use perty_engine::{
     ir::{ModulationUnit, ParameterId},
     node::{NodeKindId, ParameterUnit, driven},
 };
-use perty_project::authoring::parameter_domains::{self, DialCurve, current_key};
+use perty_project::{
+    authoring::parameter_domains::{self, DialCurve, current_key},
+    graph::GraphNode,
+    mod_matrix::ModMatrixPosition,
+    parameter_reference::ParameterSelector,
+    values::BipolarAmount,
+};
 
 macro_rules! modules {
     ($($kind:ident $name:literal $played:ident)+) => {
@@ -29,10 +35,102 @@ pub(super) fn fields(
         .flat_map(|(_, kind)| driven::fields(kind))
 }
 
+/// A setting by its key, and the position of its entry where it is in a list.
+fn setting(
+    node: &NodeDefinition,
+    key: &str,
+) -> Option<(&'static parameter_domains::ParameterDomain, usize)> {
+    parameter_domains::named(kind(node)?.0, current_key(node, key))
+}
+
 pub(super) fn field(node: &NodeDefinition, key: &str) -> Option<(ParameterId, ParameterUnit)> {
-    let key = current_key(node, key);
+    let key = match node {
+        // Each row is a node of its own, which has the amount.
+        NodeDefinition::ModMatrix(_) => setting(node, key)?.0.path.rsplit('/').next()?,
+        _ => current_key(node, key),
+    };
     let (_, parameter, unit) = fields(node).find(|(name, ..)| *name == key)?;
     Some((parameter, unit))
+}
+
+/// The row of a Mod Matrix that a parameter belongs to.
+pub(super) fn row(
+    node: &NodeDefinition,
+    selector: &ParameterSelector,
+) -> Option<ModMatrixPosition> {
+    let (NodeDefinition::ModMatrix(_), ParameterSelector::Native(key)) = (node, selector) else {
+        return None;
+    };
+    let (_, position) = setting(node, key.as_str())?;
+    Some(ModMatrixPosition::new(u16::try_from(position).ok()?))
+}
+
+/// The amount of a row. One that was removed has none, so what reads it gets zero.
+pub(super) fn amount(
+    graph: &GraphDefinition,
+    matrix: NodeId,
+    row: ModMatrixPosition,
+) -> perty_engine::controller::BipolarValue {
+    let slot = graph.nodes.iter().find_map(|node| match &node.definition {
+        NodeDefinition::ModMatrix(found) if node.id == matrix => found.slot(row),
+        _ => None,
+    });
+    slot.map_or(BipolarAmount::ZERO, |slot| slot.amount)
+        .as_bipolar()
+}
+
+/// The identity of the node that plays a row of a Mod Matrix.
+pub(super) fn row_identity(
+    ns: ProjectNamespace,
+    matrix: NodeId,
+    row: ModMatrixPosition,
+) -> Result<DerivedNodeIdentity> {
+    checked(DerivedNodeIdentity::new(DerivedNodeRole::ModulationRow {
+        owner: checked(LogicalNodeIdentity::new(ns, matrix.as_u64()))?,
+        row: row.as_u16(),
+    }))
+}
+
+/// The nodes that play a project.
+#[derive(Clone, Copy)]
+pub(super) struct Players<'a> {
+    ns: ProjectNamespace,
+    pub(super) authored: &'a BTreeMap<NodeId, CoreNode>,
+    derived: &'a BTreeMap<DerivedNodeIdentity, CoreNode>,
+}
+
+impl<'a> Players<'a> {
+    pub(super) fn new(
+        snapshot: &ProjectSnapshot,
+        authored: &'a BTreeMap<NodeId, CoreNode>,
+        derived: &'a BTreeMap<DerivedNodeIdentity, CoreNode>,
+    ) -> Self {
+        Self {
+            ns: namespace(snapshot),
+            authored,
+            derived,
+        }
+    }
+
+    /// The node that plays a setting of a module.
+    pub(super) fn of(self, node: &GraphNode, selector: &ParameterSelector) -> Option<CoreNode> {
+        self.at(node.id, row(&node.definition, selector))
+    }
+
+    /// The node that plays a module, or one row of a Mod Matrix.
+    pub(super) fn at(self, node: NodeId, row: Option<ModMatrixPosition>) -> Option<CoreNode> {
+        let player = match row {
+            Some(row) => self.derived.get(&row_identity(self.ns, node, row).ok()?),
+            None => self.authored.get(&node),
+        };
+        player.copied()
+    }
+}
+
+/// The path of a setting that the engine calls `name`.
+pub(super) fn path(node: &NodeDefinition, name: &str) -> Option<String> {
+    let (setting, position) = setting(node, name)?;
+    Some(setting.path_at(position))
 }
 
 /// Whether every source can move this setting while it plays.
@@ -41,10 +139,15 @@ pub fn is_driven(node: &NodeDefinition, key: &str) -> bool {
     field(node, key).is_some()
 }
 
+/// The same for the setting at a path.
+pub(super) fn is_driven_at(node: &NodeDefinition, path: &str) -> bool {
+    let found = kind(node).and_then(|(module, _)| parameter_domains::at(module, path));
+    found.is_some_and(|(setting, position)| is_driven(node, &setting.key_at(position)))
+}
+
 /// The values that the travel of the dial goes through.
 fn travel(node: &NodeDefinition, key: &str) -> Option<ValueMap> {
-    let path = format!("/{}", current_key(node, key));
-    let dial = parameter_domains::field(kind(node)?.0, &path)?;
+    let (dial, _) = setting(node, key)?;
     if dial.authored_type == "bool" {
         return Some(ValueMap::Bool);
     }

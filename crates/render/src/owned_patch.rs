@@ -77,7 +77,7 @@ pub use mod_grids::{MixChannel, ModGridReach, ModGridRefusal, mod_grid_channels}
 mod modulation;
 pub(super) mod project_graph;
 mod sources;
-pub use modulation::{LoweredModulation, ModGridTargetIdentity, NativeModulationIdentity};
+pub use modulation::{Audible, LoweredModulation, ModGridTargetIdentity, NativeModulationIdentity};
 pub use sources::{NativeIntent, VoiceFilter};
 
 type Result<T> = std::result::Result<T, Fault>;

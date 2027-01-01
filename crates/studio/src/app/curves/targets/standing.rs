@@ -147,10 +147,7 @@ pub(super) fn absolute(
     }
     let known = (addressable(&node.definition)?.into_iter())
         .find(|parameter| parameter.selector == absolute.parameter);
-    let scale = match &known {
-        Some(parameter) if parameter.switch => Scale::Switch,
-        _ => Scale::Percent,
-    };
+    let scale = known.as_ref().map_or(Scale::Percent, Scale::of);
     let silent = choices
         .iter()
         .any(|choice| choice.refusal == Some(Refusal::Silent));

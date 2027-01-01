@@ -2,7 +2,6 @@
 use super::*;
 use perty_core::{
     midi::MidiNote,
-    modulation::ModMatrixGridSize,
     sampler::{PlayDirection, SamplerPlayMode},
 };
 
@@ -49,7 +48,7 @@ macro_rules! native_factories {
         pub enum NativeNodeFactory {
             $($variant($definition),)*
             Mseg(Box<crate::native::MsegDefinition>),
-            ModMatrix(ModMatrixGridSize),
+            ModMatrix,
             Sampler {map:SampleMapTarget,parameters:SamplerParameters},
             Script { domain: ScriptDomain, source: ScriptSourceText, reserve_names: Vec<ParameterKey> },
         }
@@ -58,7 +57,7 @@ macro_rules! native_factories {
                 Ok(match self {
                     $(Self::$variant(config) => NodeDefinition::$variant(config),)*
                     Self::Mseg(config)=>NodeDefinition::Mseg(*config),
-                    Self::ModMatrix(grid_size)=>NodeDefinition::ModMatrix(Box::new(crate::mod_matrix::ModMatrixDefinition::empty(grid_size))),
+                    Self::ModMatrix=>NodeDefinition::ModMatrix(Box::default()),
                     Self::Sampler {map,parameters} => {
                         let map=samples.resolve_map(base,map)?;
                         let SamplerParameters {pitch_tracking,level,play_mode,direction,velocity_sensitivity,fine_tune,start_offset}=parameters;

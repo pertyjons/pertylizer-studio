@@ -26,7 +26,7 @@ impl RouteEnds {
         }
     }
 
-    /// The node and the key of the dial the route modulates: a native
+    /// The node and the key of what the route modulates: a native
     /// field, `cutoff`, or a Script parameter as its card keys it,
     /// `parameters-3`.
     pub fn field(&self) -> Option<(NodeId, String)> {
@@ -79,11 +79,9 @@ pub(crate) enum End {
 impl End {
     pub const BOTH: [Self; 2] = [Self::Source, Self::Destination];
 
-    /// The field's path in its slot, `/slots/3/source`. The register
-    /// addresses a slot by its index in the array, which is its position: a
-    /// matrix holds every position once, in order.
+    /// The field's path in its slot, `/slots/3/source`.
     pub fn path(self, slot: ModMatrixPosition) -> String {
-        let index = slot.as_u8();
+        let index = slot.as_u16();
         match self {
             Self::Source => format!("/slots/{index}/source"),
             Self::Destination => format!("/slots/{index}/destination"),

@@ -4,9 +4,26 @@ use crate::document::Error;
 use pert_ui::{Align, Dynamic, NumberFormat, NumberInputError, Parameter, TextStyle, prelude::*};
 use pert_ui_extras::{Fader, FaderOrigin};
 use perty_core::units::Gain;
-use perty_project::authoring::parameter_domains;
+use perty_project::{authoring::parameter_domains, graph::GraphDefinition, identity::NodeId};
 
 pub(super) const HELP: &str = "Drag up or down. Levels are percentages. Marks show unity (100) and silence (0). An input below silence is inverted. Double-click to reset.";
+
+/// The levels of a mixer's inputs without a cable, apart from the first, which the next
+/// cable can take.
+pub(in crate::views::module) fn unused_inputs(
+    graph: &GraphDefinition,
+    node: NodeId,
+) -> Vec<String> {
+    let wired = |input: &usize| {
+        let port = format!("in{input}");
+        (graph.edges.iter()).any(|edge| edge.to.node == node && edge.to.port.as_str() == port)
+    };
+    (1..=8)
+        .filter(|input| !wired(input))
+        .skip(1)
+        .map(|input| format!("input_levels/{}", input - 1))
+        .collect()
+}
 
 pub(super) fn bank(fields: &Fields<'_>) -> Result<Option<Element>, Error> {
     let mut strips = Vec::new();

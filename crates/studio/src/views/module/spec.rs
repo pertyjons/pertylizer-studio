@@ -3,12 +3,11 @@
 mod ports;
 use super::{
     editor,
-    field::{self, Field, Kind},
+    field::{self, Field},
 };
 use crate::{document::Error, views::module_frame::Chrome};
 use perty_project::{
     authoring::{
-        parameter_domains,
         parameter_fields::ParameterOwner,
         presentation::{self, ModulePresentation, PortDirection},
     },
@@ -79,27 +78,6 @@ impl ModuleType {
             .iter()
             .filter(|p| p.direction == PortDirection::Output)
     }
-
-    /// The scalar controls addressable by both Script bindings and matrix routes.
-    /// Each editor adds its own virtual targets and execution checks.
-    pub(super) fn continuous(&self) -> Result<Vec<Continuous>, Error> {
-        let mut fields = Vec::new();
-        for domain in parameter_domains::fields(&self.variant) {
-            let key = domain.path.trim_start_matches('/');
-            if key.contains('/') || !matches!(field::kind(domain)?, Kind::Dial(_)) {
-                continue;
-            }
-            let placed = self.info.and_then(|m| m.field(domain.path));
-            fields.push(Continuous {
-                key,
-                label: placed
-                    .as_ref()
-                    .map_or_else(|| field::caption(key), |p| p.text.label.to_owned()),
-                help: placed.map(|p| p.text.description),
-            });
-        }
-        Ok(fields)
-    }
 }
 
 /// What a Script declares to modulate, with the names it gives its parameters.
@@ -124,12 +102,6 @@ pub(super) fn script_parameters(
     Ok(parameters)
 }
 
-pub(super) struct Continuous {
-    pub key: &'static str,
-    pub label: String,
-    pub help: Option<&'static str>,
-}
-
 fn owner(definition: &NodeDefinition) -> ParameterOwner<'_> {
     match definition {
         NodeDefinition::Script(definition) => ParameterOwner::Script {
@@ -150,7 +122,7 @@ pub(super) struct Parameters {
 impl Parameters {
     pub fn prefix(&self) -> String {
         self.slot
-            .map_or_else(String::new, |slot| format!("slot-{}/", slot.as_u8() + 1))
+            .map_or_else(String::new, |slot| format!("slot-{}/", slot.as_u16() + 1))
     }
 
     pub fn read(node: NodeId, source: ParameterOwner<'_>) -> Self {

@@ -23,6 +23,7 @@ TYPES = {
     "SidFrequencyRegister": "SidFrequencyRegister",
     "SidPulseWidthRegister": "SidPulseWidthRegister",
     "SidSequenceLength": "SidSequenceLength", "SidSequenceRate": "SidSequenceRate",
+    "SidWaveformMask": "SidWaveformMask",
     "KeyboardCenter": "MidiNote",
     "ShiftFrequency": "FrequencyOffset", "TimeMultiplier": "EnvelopeTimeScale",
     "EuclideanSteps": "StepCount", "EuclideanPulses": "StepCount",
@@ -34,10 +35,13 @@ KINDS = {
     "envelope": ["Envelope", "AuxEnvelope"],
     "filter": ["MultimodeFilter"],
     "mixer": ["Mixer", "ControlMixer"],
+    "mod_matrix": ["ModulationAmount"],
     "sampler": ["Sampler", "NoteSampler"],
     "stereo_output": ["VoiceOutput"],
     "wavetable_oscillator": ["Wavetable"],
 }
+# How many entries the engine keeps of each list. A row of a Mod Matrix is a node of its own.
+LISTS = {"input_levels": 8, "segments": 16, "frequency_steps": 16, "waveform_steps": 16}
 
 
 STAGE_VARIANTS = {
@@ -64,7 +68,7 @@ def playback_class_expr(key, row):
     if kind == "played":
         if not probe:
             raise ValueError(f"{key}: played field must be executable")
-        if route.startswith(("Unavailable", "Declared inert", "Presentation")):
+        if route.startswith(("Unavailable", "Declared inert")):
             raise ValueError(f"{key}: played field has non-played playback_route {route!r}")
         if "changed rendered audio" not in behavior:
             raise ValueError(f"{key}: played field effective_behavior must confirm audio change")
@@ -72,7 +76,7 @@ def playback_class_expr(key, row):
     if kind == "reference":
         if not probe:
             raise ValueError(f"{key}: reference field must be executable")
-        if route.startswith(("Unavailable", "Declared inert", "Presentation")):
+        if route.startswith(("Unavailable", "Declared inert")):
             raise ValueError(f"{key}: reference field has non-played playback_route {route!r}")
         if "changed rendered audio" not in behavior:
             raise ValueError(f"{key}: reference field effective_behavior must confirm audio change")
@@ -89,12 +93,6 @@ def playback_class_expr(key, row):
             if not route.startswith("Unavailable"):
                 raise ValueError(f"{key}: unavailable refused field must start with Unavailable")
         return "PlaybackClass::Refused"
-    if kind == "presentation":
-        if not probe:
-            raise ValueError(f"{key}: presentation field must be executable")
-        if not route.startswith("Presentation only") or "unchanged" not in behavior:
-            raise ValueError(f"{key}: presentation field playback columns must declare non-audio invariance")
-        return "PlaybackClass::Presentation"
     if kind == "observation":
         if probe:
             raise ValueError(f"{key}: observation field is not probed yet")
@@ -114,6 +112,26 @@ def quantity(row):
     return QUANTITIES[row["native_unit"]]
 
 
+def key_of(row):
+    """The name of a setting in a lane or a route, where `*` is the number of an entry."""
+    path = row["field_path"]
+    if ("*" in path) != bool(row["key"]) or row["key"].count("*") > 1 or path.count("*") > 1:
+        raise ValueError(f"{path}: a setting in a list needs a key with the same number")
+    return row["key"] or path.removeprefix("/")
+
+
+def places(row):
+    """Each name that the engine has for a setting, and where its record keeps it."""
+    head, star, tail = row["field_path"].removeprefix("/").partition("/*")
+    if not star:
+        return [(head, head)]
+    if head not in LISTS:
+        return [(tail.removeprefix("/"),) * 2]
+    member = tail.replace("/", ".")
+    return [(key_of(row).replace("*", str(entry + 1)), f"{head}[{entry}]{member}")
+            for entry in range(LISTS[head])]
+
+
 def generate_driven(rows):
     modules = {}
     for row in rows:
@@ -126,7 +144,7 @@ def generate_driven(rows):
         kinds = KINDS.get(variant, [kind])
         names.append(f'    {kind} "{variant}" {kinds[0]}')
         settings = []
-        for index, row in enumerate(fields):
+        for row in fields:
             key = (variant, row["field_path"])
             low, high = (float(end) for end in row["moved_range"].split(" to "))
             if row["playback_class"] != "played" or not low < high:
@@ -134,8 +152,9 @@ def generate_driven(rows):
             # A switch has no native range.
             if low < float(row["native_min"] or 0) or high > float(row["native_max"] or 1):
                 raise ValueError(f"{key}: moved_range outside the native range")
-            name = row["field_path"].removeprefix("/")
-            settings.append(f"        {index} {name}: {quantity(row)}, {low} to {high};")
+            settings.extend(f"        {{}} {name} ({place}): {quantity(row)}, {low} to {high};"
+                            for name, place in places(row))
+        settings = [line.format(index) for index, line in enumerate(settings)]
         for played in kinds:
             table.extend([f"    {played} {{", *settings, "    }"])
     return ["\n".join(lines + ["}"]) + "\n" for lines in (table, names)]
@@ -153,8 +172,9 @@ def generate(rows):
         if any(geometry) and (not all(geometry) or int(geometry[0]) >= int(geometry[1])):
             raise ValueError(key)
         bounds = [f"Some({int(value)})" if value else "None" for value in geometry]
-        text = [row[name] for name in (
-            "node_variant", "field_path", "authored_type", "authored_domain", "display_unit",
+        text = [row["node_variant"], row["field_path"], key_of(row)]
+        text += [row[name] for name in (
+            "authored_type", "authored_domain", "display_unit",
             "scale", "minimum_reason", "maximum_reason", "core_check", "adapter_check", "playback_route", "effective_behavior", "step_or_precision",
         )]
         args = [json.dumps(value, ensure_ascii=False) for value in text] + bounds
@@ -182,10 +202,15 @@ def generate(rows):
                            and row["proposed_max"]
                            and float(row["proposed_max"]) == factor * float(row["native_max"]))
         args.extend([f"{factor}.0", str(bool(upper_exclusive)).lower()])
-        default = row["default_value"]
-        if default:
+        # A list has one for each entry, and the last for the rest.
+        defaults = row["default_value"].split("|") if row["default_value"] else []
+        if len(defaults) > 1 and "*" not in key[1]:
+            raise ValueError(f"{key}: more than one default")
+        for default in defaults:
             json.loads(default)
-        args.append("Some(" + json.dumps(default) + ")" if default else "None")
+        entries = LISTS.get(key[1].removeprefix("/").partition("/*")[0], len(defaults))
+        defaults += defaults[-1:] * (entries - len(defaults))
+        args.append("&[" + ", ".join(json.dumps(default) for default in defaults) + "]")
         args.append(playback_class_expr(key, row))
         lines.append("    domain!(" + ", ".join(args) + "),")
     lines.append("]")

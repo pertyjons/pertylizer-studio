@@ -3,7 +3,7 @@ mod pattern;
 mod standing;
 use super::*;
 use crate::views::{
-    module::{Addressable, addressable},
+    module::{Addressable, Shape, addressable, in_group},
     patch::PatchNames,
 };
 use lane::NewSlot;
@@ -11,7 +11,7 @@ pub(super) use pattern::{hears, meant, module};
 use perty_project::{
     automation::{AbsoluteTarget, TargetOwner, TrackLaneTarget},
     document::{InstrumentInstance, InstrumentTrack, Track},
-    graph::GraphNode,
+    graph::{GraphNode, NodeDefinition},
     identity::{GraphId, NodeId},
     mod_grid::{ModGridCandidate, ModGridDefinition, ModGridScope, ModGridTarget, ModGridVersion},
     parameter_reference::ParameterSelector,
@@ -73,6 +73,15 @@ impl Scale {
         }
     }
 
+    /// How a module's parameter reads.
+    fn of(parameter: &Addressable) -> Self {
+        if parameter.shape == Shape::Switch {
+            Self::Switch
+        } else {
+            Self::Percent
+        }
+    }
+
     pub fn stepped(self) -> bool {
         matches!(self, Self::Mute | Self::Switch)
     }
@@ -117,10 +126,19 @@ fn mix_scale(parameter: &ParameterSelector) -> Scale {
 /// One parameter that a lane can change.
 pub(super) struct Choice {
     pub key: String,
+    /// The entry of a list that it belongs to, such as a segment.
+    pub group: Option<String>,
     pub label: String,
     pub target: Target,
     pub scale: Scale,
     pub refusal: Option<Refusal>,
+}
+
+impl Choice {
+    /// The name that tells it from all others in its section.
+    pub fn name(&self) -> String {
+        in_group(self.group.as_deref(), &self.label)
+    }
 }
 
 /// Why the arrangement cannot play a lane.
@@ -221,6 +239,7 @@ impl<'a> Reach<'a> {
         };
         Choice {
             key: key.to_owned(),
+            group: None,
             label: label.to_owned(),
             refusal: self.ask(&target),
             target: Target::Track(TrackLaneTarget::Absolute(target)),
@@ -252,26 +271,26 @@ impl<'a> Reach<'a> {
             .into_iter()
             .filter(|parameter| is_live_candidate(&node.definition, &parameter.path))
             .map(|parameter| {
+                let scale = Scale::of(&parameter);
                 let Addressable {
                     key,
+                    group,
                     label,
                     selector,
-                    switch,
                     ..
                 } = parameter;
-                let scale = if switch {
-                    Scale::Switch
-                } else {
-                    Scale::Percent
-                };
-                self.choice(&owner, selector, &key, &label, scale)
+                Choice {
+                    group,
+                    ..self.choice(&owner, selector, &key, &label, scale)
+                }
             })
             .collect();
         // A module that does not play silences all its parameters, including those
-        // that a Mod Grid cannot answer for.
-        if choices
-            .iter()
-            .any(|choice| choice.refusal == Some(Refusal::Silent))
+        // that a Mod Grid cannot answer for. The rows of a Mod Matrix play one by one.
+        if !matches!(node.definition, NodeDefinition::ModMatrix(_))
+            && choices
+                .iter()
+                .any(|choice| choice.refusal == Some(Refusal::Silent))
         {
             for choice in &mut choices {
                 choice.refusal = Some(Refusal::Silent);
@@ -417,7 +436,7 @@ pub(super) fn name(
     }
     find(sections, target).map_or_else(
         || "Unlisted parameter".to_owned(),
-        |(section, choice)| format!("{} → {}", section.label, choice.label),
+        |(section, choice)| format!("{} → {}", section.label, choice.name()),
     )
 }
 

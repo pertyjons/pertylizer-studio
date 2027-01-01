@@ -27,7 +27,7 @@ pub(in crate::views::module) fn caption(key: &str) -> String {
 }
 
 /// The register's note on a field, shown under its description.
-pub(in crate::views::module) fn help(domain: &ParameterDomain) -> String {
+pub(in crate::views::module) fn help(domain: &'static ParameterDomain) -> String {
     let mut lines = Vec::new();
     if let Some(bounds) = domain.native_bounds {
         let bound_text = |value: f64| {
@@ -57,7 +57,7 @@ pub(in crate::views::module) fn help(domain: &ParameterDomain) -> String {
 }
 
 /// Where a field's control travels, and why its ends are there.
-pub(super) fn travel_note(domain: &ParameterDomain) -> Option<String> {
+pub(super) fn travel_note(domain: &'static ParameterDomain) -> Option<String> {
     let (Some(min), Some(max)) = (domain.minimum, domain.maximum) else {
         return None;
     };
@@ -66,6 +66,8 @@ pub(super) fn travel_note(domain: &ParameterDomain) -> Option<String> {
     } else {
         ""
     };
+    let readout = Readout::of(domain);
+    let (min, max) = (readout.whole(min), readout.whole(max));
     Some(format!(
         "Preferred travel: {min}–{max} {}{end}. {} {}",
         domain.display_unit, domain.minimum_reason, domain.maximum_reason

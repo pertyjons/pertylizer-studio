@@ -323,7 +323,8 @@ and through a drag an editor holds the document's own types, such as
 `AuthoredSeconds`, `UnitValue`, `CurveShape` and `MsegSegmentSlot`; it converts
 at the dials' plain pert-ui numbers and reports a value outside a type rather
 than replacing it. Waveform buttons replace the card's list and faders replace
-the level table; every field keeps its tree row. The ADSR graph draws Attack,
+the level table: on a canvas only the inputs with a cable and one free. Every field keeps its
+tree row. The ADSR graph draws Attack,
 Decay and Release with V2's ADR-0105 power-curve law, offers hollow bend handles
 for their curves, and reflects `time_scale` in its total duration readout. MSEG
 draws the same segment power curves used by its native playback kernel.
@@ -339,7 +340,7 @@ receives requests through a `Runtime::mailbox`, so a request wakes the
 application even with every window hidden.
 
 A Mod Matrix card lists its routes (`views/module/routes.rs`): the slots that
-hold a route and the first free one, each with source and destination
+hold a route and the one for the next route, each with source and destination
 dropdowns over its graph (pert-ui grouped choices: a heading per module, plus
 Macros, in the card and the tree rows alike), an amount dial, an On switch, a remove button and a status that
 says whether the owned-patch path plays the route. The slot fields keep their
@@ -382,10 +383,7 @@ a format change and needs approval.
   Script's parameters, constants or audio-signal targets, and a parameter is
   bound at its physical base value. The menus show the graph as the editor
   opened it; **Revert** reads it again. Studio does not yet show what a
-  compiled Script computes. `SetScriptBindings` checks only that a target node
-  is in the Script's graph, not that its port or field exists; a stricter check
-  must use the converter's key scheme (`seg3_time`, `slot_1_amount`) and a port
-  table for every type.
+  compiled Script computes.
 - **Envelope curves and time scale.** Completed in ADR-0104 Stage 4 (ADR-0105):
   V2's voice envelope plays `attack_curve`, `decay_curve`, `release_curve`, and
   `time_scale`, and Studio's ADSR graph draws and edits the power curves

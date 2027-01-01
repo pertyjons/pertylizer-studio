@@ -97,6 +97,7 @@ fn instantiate(
         *child = ControlScriptNode::new(id, child.description().to_owned(), definition)
             .map_err(|_| EditError::Invalid("Invalid matrix child"))?;
     }
-    ModMatrixDefinition::new(matrix.grid_size(), slots)
+    matrix
+        .with_slots(slots)
         .map_err(|_| EditError::Invalid("Invalid matrix template"))
 }

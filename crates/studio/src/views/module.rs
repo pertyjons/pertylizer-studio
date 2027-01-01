@@ -10,7 +10,7 @@ mod cell;
 mod editor;
 mod field;
 mod inspector;
-pub(crate) use address::{Addressable, addressable};
+pub(crate) use address::{Addressable, Shape, addressable, in_group, part_key};
 pub(crate) use editor::graph as curve_plot;
 pub(crate) use inspector::ModuleContext;
 mod number;

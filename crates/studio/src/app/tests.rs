@@ -4,6 +4,7 @@ mod canvas;
 mod cards;
 mod console_ui;
 mod documents;
+mod entries;
 pub(crate) mod global_tools;
 mod grids;
 mod navigation;

@@ -59,12 +59,12 @@ impl Song {
     }
 
     pub fn read_field(&self, node: NodeId, path: &str) -> Result<Value, Error> {
-        let Value::Array(fields) = self.parameters(node)? else {
-            return Err("Invalid parameter discovery result".into());
-        };
-        fields
-            .into_iter()
-            .find(|f| f["path"] == path)
+        let snapshot = self.core.snapshot();
+        let (_, _, owner) = parameter_fields::nodes(snapshot.document())
+            .find(|(_, id, _)| *id == node)
+            .ok_or("Unknown project node")?;
+        owner
+            .descriptor(path)?
             .ok_or_else(|| "Unknown parameter path".into())
     }
 

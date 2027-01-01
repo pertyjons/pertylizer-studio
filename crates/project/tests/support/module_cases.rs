@@ -36,7 +36,7 @@ pub fn tagged_cases() -> BTreeMap<String, Value> {
         "direction":PlayDirection::default(),"velocity_sensitivity":0.5,"fine_tune":-3.5,"start_offset":0.125
     }));
     result.insert("mod_matrix".into(), json!({
-        "grid_size":"Grid1x1","slots":(0..16).map(|position|json!({
+        "next_slot":16,"slots":(0..16).map(|position|json!({
             "position":position,"source":null,"destination":null,"amount":-0.25,"enabled":false,"script":null
         })).collect::<Vec<_>>()
     }));
@@ -84,14 +84,15 @@ pub fn defaulted(kind: &str, saved: &Value) -> NodeDefinition {
     let variant = saved.as_object().unwrap().keys().next().unwrap();
     let mut node: NodeDefinition = serde_json::from_str(&saved.to_string()).unwrap();
     for field in parameter_domains::fields(variant) {
-        let Some(token) = field.default_value else {
+        let Some(token) = field.default_at(0) else {
             assert_eq!((kind, field.path), ("sampler", "/map"));
             continue;
         };
-        FieldChange::new(field.path, token)
+        let path = field.path_at(0);
+        FieldChange::new(&path, token)
             .unwrap()
             .apply(&mut node)
-            .unwrap_or_else(|e| panic!("{variant}{} = {token}: {e}", field.path));
+            .unwrap_or_else(|e| panic!("{variant}{path} = {token}: {e}"));
     }
     node
 }

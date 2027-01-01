@@ -190,7 +190,7 @@ fn every_effect(
             Some(1.)
         } else {
             perty_project::authoring::parameter_domains::field(module.variant, "/mix")
-                .and_then(|field| field.default_value)
+                .and_then(|field| field.default_at(0))
                 .map(str::parse)
                 .transpose()?
         };
