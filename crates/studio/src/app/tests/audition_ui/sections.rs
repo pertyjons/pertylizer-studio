@@ -10,11 +10,11 @@ use perty_project::{
     transport::{Section, SectionKind},
 };
 
-type Checked<T> = Result<T, Box<dyn std::error::Error>>;
+pub(super) type Checked<T> = Result<T, Box<dyn std::error::Error>>;
 
-const BAR: u64 = 3840;
+pub(super) const BAR: u64 = 3840;
 
-fn open(song: crate::song::Song) -> Checked<Lab> {
+pub(super) fn open(song: crate::song::Song) -> Checked<Lab> {
     let mut lab = Lab::mount(song)?;
     lab.ui.set_viewport(Viewport::new(1920., 1000., 1.)?)?;
     let editor = Editor::Preview(Workspace::Arrangement);
@@ -23,14 +23,14 @@ fn open(song: crate::song::Song) -> Checked<Lab> {
     Ok(lab)
 }
 
-fn arranged() -> Checked<Lab> {
+pub(super) fn arranged() -> Checked<Lab> {
     let mut lab = open(arrangement::lab().map_err(app_error)?)?;
     toggle_inspector(&mut lab)?;
     Ok(lab)
 }
 
 /// Inspector is the first panel of the right edge.
-fn toggle_inspector(lab: &mut Lab) -> TestResult {
+pub(super) fn toggle_inspector(lab: &mut Lab) -> TestResult {
     let panels = (lab.ui.find_descendant(&lab.root, "arrangement-panels")?).ok_or("panels")?;
     let edge = (lab.ui.find_descendant(&panels, "stripe-right")?).ok_or("stripe")?;
     let r = lab.ui.bounds(&edge)?.ok_or("bounds")?;
@@ -41,14 +41,23 @@ fn toggle_inspector(lab: &mut Lab) -> TestResult {
 
 /// A place in the strip, in bars from the start of the song. Four bars are in view.
 fn place(lab: &Lab, bar: f32) -> Checked<Point> {
+    below(lab, bar, arrangement::TOP - 10.)
+}
+
+/// The same, so far below the top of the timeline.
+pub(super) fn below(lab: &Lab, bar: f32, y: f32) -> Checked<Point> {
     let timeline = (lab.ui.find_descendant(&lab.root, "timeline")?).ok_or("timeline")?;
     let r = lab.ui.bounds(&timeline)?.ok_or("bounds")?;
     let x = r.x() + arrangement::LEFT + bar * (r.width() - arrangement::LEFT) / 4.;
-    Ok(Point::new(x, r.y() + arrangement::TOP - 10.)?)
+    Ok(Point::new(x, r.y() + y)?)
 }
 
 fn drag(lab: &mut Lab, from: f32, to: f32) -> TestResult {
     let (from, to) = (place(lab, from)?, place(lab, to)?);
+    drag_to(lab, from, to)
+}
+
+pub(super) fn drag_to(lab: &mut Lab, from: Point, to: Point) -> TestResult {
     Driver::new(&mut lab.ui).drag(from, to)?;
     Driver::new(&mut lab.ui).settle()?;
     Ok(())
@@ -56,13 +65,17 @@ fn drag(lab: &mut Lab, from: f32, to: f32) -> TestResult {
 
 fn click(lab: &mut Lab, bar: f32, button: PointerButton) -> TestResult {
     let at = place(lab, bar)?;
+    click_at(lab, at, button)
+}
+
+pub(super) fn click_at(lab: &mut Lab, at: Point, button: PointerButton) -> TestResult {
     pointer(&mut lab.ui, at, PointerKind::Press(button))?;
     pointer(&mut lab.ui, at, PointerKind::Release(button))?;
     Driver::new(&mut lab.ui).settle()?;
     Ok(())
 }
 
-fn key(lab: &mut Lab, code: KeyCode) -> TestResult {
+pub(super) fn key(lab: &mut Lab, code: KeyCode) -> TestResult {
     Driver::new(&mut lab.ui).key(code)?;
     Driver::new(&mut lab.ui).settle()?;
     Ok(())
@@ -85,8 +98,8 @@ fn inspected(lab: &Lab, section: &Section) -> Checked<bool> {
     Ok(lab.ui.find_descendant(&lab.root, &key)?.is_some())
 }
 
-fn menu_open(lab: &mut Lab) -> Checked<bool> {
-    let menu = (lab.ui.find_descendant(&lab.root, "timeline-menu")?).ok_or("menu")?;
+pub(super) fn menu_open(lab: &mut Lab, key: &str) -> Checked<bool> {
+    let menu = (lab.ui.find_descendant(&lab.root, key)?).ok_or("menu")?;
     let items = Driver::new(&mut lab.ui).exposed_part(&menu, "items")?;
     Ok(ui_pilot::inspect(&lab.ui, &items)?.visible)
 }
@@ -157,9 +170,9 @@ fn a_section_has_a_menu_and_the_toolbar_adds_one() -> TestResult {
     // The new one is in view, so the strip starts at its first bar.
     let second = sections(&lab.snapshot())[1].clone();
     assert!(inspected(&lab, &second)?);
-    assert!(!menu_open(&mut lab)?);
+    assert!(!menu_open(&mut lab, "timeline-menu")?);
     click(&mut lab, 1.5, PointerButton::Secondary)?;
-    assert!(menu_open(&mut lab)?);
+    assert!(menu_open(&mut lab, "timeline-menu")?);
     let menu = (lab.ui.find_descendant(&lab.root, "timeline-menu")?).ok_or("menu")?;
     let mut driver = Driver::new(&mut lab.ui);
     let items = driver.exposed_part(&menu, "items")?;
@@ -214,7 +227,10 @@ fn a_song_without_a_timeline_gets_no_hidden_sections() -> TestResult {
         lab.click("add-section")?;
         assert_eq!(spans(&lab), []);
         click(&mut lab, 1.5, PointerButton::Secondary)?;
-        assert!(!menu_open(&mut lab)?, "No section to have a menu");
+        assert!(
+            !menu_open(&mut lab, "timeline-menu")?,
+            "No section to have a menu"
+        );
     }
     Ok(())
 }
@@ -280,7 +296,7 @@ fn a_list_chooses_shows_and_removes_sections() -> TestResult {
     assert_eq!(sections(&lab.snapshot())[0].name, "Opening");
     // It is scrolled back into view, where its menu opens.
     click(&mut lab, 1.5, PointerButton::Secondary)?;
-    assert!(menu_open(&mut lab)?);
+    assert!(menu_open(&mut lab, "timeline-menu")?);
     key(&mut lab, KeyCode::Escape)?;
     lab.click("remove-section")?;
     assert_eq!(spans(&lab), [(4, 8), (8, 12)]);

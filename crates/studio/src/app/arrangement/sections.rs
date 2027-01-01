@@ -3,17 +3,14 @@ mod gesture;
 mod list;
 mod paint;
 use super::*;
-use crate::{
-    app::{playback::Controller, roll::inspector::Inspector},
-    document::Error,
-};
-use pert_ui::{MenuItem, WidgetId};
+use crate::{app::playback::Controller, document::Error};
+use pert_ui::MenuItem;
 use perty_project::{
     authoring::operations::SectionDraft,
     transport::{SectionKind, SectionLength},
     values::ProjectColor,
 };
-use std::{cell::RefCell, rc::Rc};
+use std::rc::Rc;
 
 pub(super) use gesture::Drag;
 
@@ -114,12 +111,8 @@ pub(in crate::app) fn placed(
 /// is chosen.
 #[derive(Clone)]
 pub(super) struct Sections {
-    pub owner: SongOwner,
-    pub inspector: Inspector,
+    pub marks: marks::Marks,
     pub audition: Rc<Controller>,
-    pub message: Signal<Message>,
-    /// Where the name field is looked up.
-    pub root: Rc<RefCell<Option<WidgetId>>>,
     /// Whether the timeline scrolls along with the playhead.
     pub follow: Signal<bool>,
     /// The section that the timeline scrolls to.
@@ -127,22 +120,10 @@ pub(super) struct Sections {
 }
 
 impl Sections {
-    /// Whether the edit was accepted. The reason is shown when it was not.
-    fn apply(
-        &self,
-        edit: impl FnOnce(&ProjectSnapshot) -> Result<Op, Error>,
-    ) -> Result<bool, RuntimeError> {
-        let snapshot = self.owner.borrow().core.snapshot();
-        let result = edit(&snapshot).and_then(|op| self.owner.borrow_mut().apply(op));
-        let accepted = result.is_ok();
-        self.message.set(Message::outcome(result))?;
-        Ok(accepted)
-    }
-
     /// Makes a section and chooses it.
     fn create(&self, start: SongTick, end: SongTick) -> Result<(), RuntimeError> {
         let ids = || -> BTreeSet<_> {
-            let snapshot = self.owner.borrow().core.snapshot();
+            let snapshot = self.marks.owner.borrow().core.snapshot();
             let sections = &snapshot.document().data().transport.sections;
             sections.iter().map(|section| section.id).collect()
         };
@@ -152,7 +133,7 @@ impl Sections {
         } else {
             SectionKind::Verse
         };
-        self.apply(|_| {
+        self.marks.apply(|_| {
             Ok(Op::CreateSection(SectionDraft {
                 name: String::new(),
                 kind,
@@ -162,17 +143,17 @@ impl Sections {
             }))
         })?;
         match ids().difference(&known).next() {
-            Some(id) => self.inspector.section(*id),
+            Some(id) => self.marks.inspector.section(*id),
             None => Ok(()),
         }
     }
 
     /// Adds four bars after the last section and shows them.
     pub fn append(&self) -> Result<(), RuntimeError> {
-        let snapshot = self.owner.borrow().core.snapshot();
+        let snapshot = self.marks.owner.borrow().core.snapshot();
         // The strip is a part of the timeline, which needs both to be drawn.
         if edit::tracks(&snapshot).next().is_none() || !edit::regular_meter(&snapshot) {
-            return self.message.set(NEEDS.into());
+            return self.marks.message.set(NEEDS.into());
         }
         let sections = &snapshot.document().data().transport.sections;
         let end = sections.iter().map(|section| section.end().as_u64()).max();
@@ -189,15 +170,14 @@ impl Sections {
     }
 
     fn chosen(&self) -> Result<Option<SectionId>, RuntimeError> {
-        self.inspector.chosen_section()
+        self.marks.inspector.chosen_section()
     }
 
     pub fn remove(&self) -> Result<(), RuntimeError> {
-        let Some(id) = self.chosen()? else {
-            return Ok(());
-        };
-        if self.apply(|_| Ok(Op::Delete(DeleteEntity::Section(id))))? {
-            self.inspector.leave_section()?;
+        if let Some(id) = self.chosen()?
+            && (self.marks).apply(|_| Ok(Op::Delete(DeleteEntity::Section(id))))?
+        {
+            self.marks.inspector.leave_mark()?;
         }
         Ok(())
     }
@@ -207,15 +187,15 @@ impl Sections {
         let Some(id) = self.chosen()? else {
             return Ok(());
         };
-        let snapshot = self.owner.borrow().core.snapshot();
+        let snapshot = self.marks.owner.borrow().core.snapshot();
         let start = match find(&snapshot, id) {
             Ok(section) => section.start,
-            Err(error) => return self.message.set(Message::error(error)),
+            Err(error) => return self.marks.message.set(Message::error(error)),
         };
         self.reveal.set(Some(id))?;
         if !self.audition.seek_song(start)? {
             let text = "Start arrangement playback to go to a section";
-            self.message.set(text.into())?;
+            self.marks.message.set(text.into())?;
         }
         Ok(())
     }
@@ -225,21 +205,8 @@ impl Sections {
         let Some(id) = self.chosen()? else {
             return Ok(());
         };
-        self.inspector.controller.expand("inspector")?;
-        let (root, message) = (self.root.borrow().clone(), self.message.clone());
-        // The menu takes the keyboard back when it closes, so this waits until then.
-        cx.defer(move |ui| {
-            // Inspector builds its page first.
-            ui.flush(ui.now())?;
-            let page = format!("section-inspector-{}", id.as_u64());
-            let page = root.map_or(Ok(None), |root| ui.find_descendant(&root, &page))?;
-            let name = page.map_or(Ok(None), |page| ui.find_descendant(&page, NAME_FIELD))?;
-            match name {
-                Some(name) => ui.reveal_and_focus(&name).map(|_| ()),
-                None => message.set("Unpin Inspector to rename the section".into()),
-            }
-        })?;
-        Ok(())
+        let page = format!("section-inspector-{}", id.as_u64());
+        self.marks.edit_field(cx, page, NAME_FIELD)
     }
 
     /// The menu of the chosen section.
@@ -253,7 +220,7 @@ impl Sections {
             let sections = self.clone();
             MenuItem::new(name, name, move |_| {
                 if let Some(section) = sections.chosen()? {
-                    sections.apply(|snapshot| {
+                    sections.marks.apply(|snapshot| {
                         let draft = retyped(find(snapshot, section)?, kind);
                         Ok(Op::SetSection { section, draft })
                     })?;

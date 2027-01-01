@@ -12,10 +12,10 @@ impl Sections {
         session: &Session,
     ) -> Result<pert_ui::ToolWindow, RuntimeError> {
         const KEY: &str = "section-browser";
-        let chosen = self.inspector.section_signal()?;
+        let chosen = self.marks.inspector.section_signal()?;
         let data = ReadSignal::combine(
             (
-                &self.inspector.controller.expanded_binding(ui, KEY)?,
+                &self.marks.inspector.controller.expanded_binding(ui, KEY)?,
                 &session.nav.objects.revision(),
                 &chosen,
             ),
@@ -26,7 +26,7 @@ impl Sections {
             let Some((_, chosen)) = state else {
                 return Label::new("").key("closed");
             };
-            let snapshot = sections.owner.borrow().core.snapshot();
+            let snapshot = sections.marks.owner.borrow().core.snapshot();
             let all = &snapshot.document().data().transport.sections;
             if all.is_empty() {
                 return Label::new("No sections").key("empty");
@@ -82,7 +82,7 @@ impl Sections {
             selected,
         }
         .build("choose".to_owned(), move || {
-            sections.inspector.section(id)?;
+            sections.marks.inspector.section(id)?;
             sections.show()
         });
         Ok(pert_ui::Row::new([color, select.with_grow(1)])

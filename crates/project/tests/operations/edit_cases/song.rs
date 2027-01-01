@@ -51,6 +51,71 @@ fn the_song_name_and_its_first_tempo_change_and_return_with_undo() {
 }
 
 #[test]
+fn tempo_changes_are_set_together_with_undo() {
+    let point = |quarters, value, shape| TempoChange {
+        at: SongTick::new(quarters * SongTick::TICKS_PER_QUARTER),
+        bpm: bpm(value),
+        shape,
+    };
+    let (mut candidate, assets, _, _) = fixture();
+    candidate.transport.default_tempo = bpm(110.0);
+    candidate.transport.tempo_changes.clear();
+    let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
+        .open(candidate, assets)
+        .unwrap();
+    let mut core = ApplicationCore::new(owner, limits()).unwrap();
+    let points = |core: &ApplicationCore| {
+        let snapshot = core.snapshot();
+        snapshot.document().data().transport.tempo_points()
+    };
+    assert_eq!(points(&core), [point(0, 110.0, TempoShape::Step)]);
+    for next in [
+        vec![
+            point(0, 100.0, TempoShape::Step),
+            point(4, 90.0, TempoShape::LinearPeriod),
+            point(8, 140.0, TempoShape::Step),
+        ],
+        vec![
+            point(0, 100.0, TempoShape::LinearPeriod),
+            point(6, 90.0, TempoShape::Step),
+        ],
+        vec![point(0, 120.0, TempoShape::Step)],
+    ] {
+        let before = core.snapshot();
+        let edit = AtomicEdit::single(ProjectOperation::SetTempoPoints(next.clone()));
+        let result = core.execute(before.revision().expected(), edit.clone());
+        assert_eq!(result.unwrap().affected(), &[AffectedReference::Song]);
+        let after = core.snapshot();
+        assert_eq!(points(&core), next);
+        let transport = &after.document().data().transport;
+        assert_eq!(transport.default_tempo, next[0].bpm);
+        let equal = core.execute(after.revision().expected(), edit).unwrap();
+        assert_unchanged(&core, &after, &equal);
+        assert_compound_history_round_trip(&mut core, &before, &after);
+    }
+
+    let current = core.snapshot();
+    for refused in [
+        vec![],
+        vec![point(1, 100.0, TempoShape::Step)],
+        vec![
+            point(0, 100.0, TempoShape::Step),
+            point(0, 90.0, TempoShape::Step),
+        ],
+        vec![
+            point(0, 100.0, TempoShape::Step),
+            point(4, 90.0, TempoShape::Step),
+            point(4, 80.0, TempoShape::Step),
+        ],
+    ] {
+        let edit = AtomicEdit::single(ProjectOperation::SetTempoPoints(refused));
+        let result = core.execute(current.revision().expected(), edit).unwrap();
+        assert_unchanged(&core, &current, &result);
+        assert!(!result.diagnostics().is_empty());
+    }
+}
+
+#[test]
 fn a_section_is_made_changed_and_removed_with_undo() {
     use perty_project::{
         authoring::operations::SectionDraft,

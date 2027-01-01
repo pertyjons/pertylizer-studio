@@ -19,6 +19,7 @@ impl Timeline {
             ("bar_width", Value::from(g.width())),
             ("first_bar_x", Value::from(g.x(first))),
             ("sections", self.inspect_sections(g)),
+            ("tempo", self.inspect_tempo(g)),
             ("tracks", self.inspect_tracks(g)),
             (
                 "playing_bar",

@@ -3,6 +3,7 @@ use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},
     authoring::revision::{OpenInstanceCount, OpenInstanceRegistry},
     format::SemanticProjectDigest,
+    transport::Transport,
 };
 use perty_render::owned_patch::jobs::Dial;
 use perty_render::owned_patch::jobs::{arrangement_end, inspect_arrangement};
@@ -335,8 +336,12 @@ fn streaming_arrangement_applies_live_parameters_and_running_replacement_with_la
     Ok(())
 }
 
-#[test]
-fn a_new_tempo_keeps_the_beat_that_is_playing() -> Result<(), Box<dyn std::error::Error>> {
+/// Plays two beats and a bit of the bundled song, which has 120 BPM. Then `change` gives it
+/// the tempo `bpm` there, and the beat goes on.
+fn keeps_the_beat(
+    bpm: u64,
+    change: impl FnOnce(&mut Transport) -> Result<(), Box<dyn std::error::Error>>,
+) -> Result<(), Box<dyn std::error::Error>> {
     use perty_project::automation::SongTick;
     use perty_render::owned_patch::jobs::{ArrangementPlayback, ReplaceAttempt, ReplacementStatus};
     use std::collections::BTreeMap;
@@ -348,41 +353,76 @@ fn a_new_tempo_keeps_the_beat_that_is_playing() -> Result<(), Box<dyn std::error
     else {
         return Err("native project".into());
     };
-    let candidate = document.into_candidate();
+    let mut candidate = document.into_candidate();
     assert_eq!(candidate.transport.default_tempo.as_f64(), 120.0);
-    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(3));
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(2));
     let song = registry.open(candidate.clone(), assets.clone())?.snapshot();
+    change(&mut candidate.transport)?;
+    let changed = registry.open(candidate, assets)?.snapshot();
+
     let quarter = SongTick::TICKS_PER_QUARTER;
-    for bpm in [60.0, 240.0] {
-        let mut live = ArrangementPlayback::prepare(&song, DeviceSampleRate::DVD_QUALITY)?;
-        let mut block = [0.0_f32; 240 * 2];
-        // A block is 5 ms, so 220 of them pass two beats and a bit.
-        let mut before = 0;
-        for _ in 0..220 {
-            before = live.render(&mut block, false)?.position.as_u64();
-        }
-        assert!((2 * quarter..3 * quarter).contains(&before), "{before}");
+    let mut live = ArrangementPlayback::prepare(&song, DeviceSampleRate::DVD_QUALITY)?;
+    let mut block = [0.0_f32; 240 * 2];
+    // A block is 5 ms, so 220 of them pass two beats and a bit.
+    let mut before = 0;
+    for _ in 0..220 {
+        before = live.render(&mut block, false)?.position.as_u64();
+    }
+    assert!((2 * quarter + 1..3 * quarter).contains(&before), "{before}");
 
-        let mut faster = candidate.clone();
-        faster.transport.default_tempo = bpm.try_into()?;
-        let next = registry.open(faster, assets.clone())?.snapshot();
-        let queued = live.replace_running(&next, &BTreeMap::new())?;
-        assert_eq!(queued, ReplaceAttempt::Queued);
-        let progress = live.render(&mut block, false)?;
-        assert_eq!(progress.replacement, Some(ReplacementStatus::Installed));
-        // One block is at most 20 ticks at 240 BPM.
-        let after = progress.position.as_u64();
-        assert!((before..=before + 20).contains(&after), "{before} {after}");
+    let queued = live.replace_running(&changed, &BTreeMap::new())?;
+    assert_eq!(queued, ReplaceAttempt::Queued);
+    let progress = live.render(&mut block, false)?;
+    assert_eq!(progress.replacement, Some(ReplacementStatus::Installed));
+    // One block is at most 20 ticks at 240 BPM.
+    let after = progress.position.as_u64();
+    assert!((before..=before + 20).contains(&after), "{before} {after}");
 
-        for _ in 0..40 {
-            before = live.render(&mut block, false)?.position.as_u64();
-        }
-        // A fifth of a second at the new tempo.
-        let expected = after + (bpm as u64) * quarter / 300;
-        assert!(before.abs_diff(expected) <= 2, "{before} {expected}");
-        live.stop()?;
+    let mut last = after;
+    for _ in 0..40 {
+        last = live.render(&mut block, false)?.position.as_u64();
+    }
+    // A fifth of a second at the new tempo.
+    let expected = after + bpm * quarter / 300;
+    assert!(last.abs_diff(expected) <= 2, "{last} {expected}");
+    live.stop()?;
+    Ok(())
+}
+
+#[test]
+fn a_new_tempo_keeps_the_beat_that_is_playing() -> Result<(), Box<dyn std::error::Error>> {
+    for bpm in [60, 240] {
+        keeps_the_beat(bpm, |transport| {
+            transport.default_tempo = (bpm as f64).try_into()?;
+            Ok(())
+        })?;
     }
     Ok(())
+}
+
+#[test]
+fn a_new_tempo_change_behind_the_playhead_keeps_the_beat() -> Result<(), Box<dyn std::error::Error>>
+{
+    use perty_project::{
+        automation::SongTick,
+        transport::{TempoChange, TempoShape},
+    };
+    keeps_the_beat(240, |transport| {
+        // A ramp from the start, and the tempo after it, which is twice the old one.
+        transport.tempo_changes = vec![
+            TempoChange {
+                at: SongTick::new(0),
+                bpm: 60.0.try_into()?,
+                shape: TempoShape::LinearPeriod,
+            },
+            TempoChange {
+                at: SongTick::new(SongTick::TICKS_PER_QUARTER),
+                bpm: 240.0.try_into()?,
+                shape: TempoShape::Step,
+            },
+        ];
+        Ok(())
+    })
 }
 
 #[test]

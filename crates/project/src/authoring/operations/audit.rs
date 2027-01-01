@@ -187,10 +187,8 @@ fn unchanged_remainder(old: &ProjectCandidate, new: &ProjectCandidate) -> bool {
     remainder.mod_grids.clone_from(&old.mod_grids);
     remainder.metadata.name = old.metadata.name.clone();
     remainder.seed = old.seed;
-    remainder
-        .transport
-        .set_start_tempo(old.transport.start_tempo());
     remainder.transport.default_tempo = old.transport.default_tempo;
+    (remainder.transport.tempo_changes).clone_from(&old.transport.tempo_changes);
     (remainder.transport.sections).clone_from(&old.transport.sections);
     remainder.allocation = old.allocation.clone();
     remainder.sampling = old.sampling.clone();

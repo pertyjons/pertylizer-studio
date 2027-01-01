@@ -261,16 +261,17 @@ impl Bar {
 }
 
 /// Both editors display one-based bars and beats with a zero-based tick offset.
-pub(super) fn interval_label(start: TickSpan, length: TickSpan) -> String {
+pub(super) fn position_label(ticks: u64) -> String {
     let beat = SongTick::TICKS_PER_QUARTER;
-    let position = |ticks: u64| {
-        format!(
-            "{}.{}.{:03}",
-            ticks / BAR.as_u64() + 1,
-            ticks % BAR.as_u64() / beat + 1,
-            ticks % beat
-        )
-    };
+    format!(
+        "{}.{}.{:03}",
+        ticks / BAR.as_u64() + 1,
+        ticks % BAR.as_u64() / beat + 1,
+        ticks % beat
+    )
+}
+
+pub(super) fn interval_label(start: TickSpan, length: TickSpan) -> String {
     let duration = if length.as_u64().is_multiple_of(BAR.as_u64()) {
         let bars = length.as_u64() / BAR.as_u64();
         format!("{bars} bar{}", if bars == 1 { "" } else { "s" })
@@ -279,8 +280,8 @@ pub(super) fn interval_label(start: TickSpan, length: TickSpan) -> String {
     };
     format!(
         "{} → {}  ·  {duration}",
-        position(start.as_u64()),
-        position(start.as_u64().saturating_add(length.as_u64()))
+        position_label(start.as_u64()),
+        position_label(start.as_u64().saturating_add(length.as_u64()))
     )
 }
 

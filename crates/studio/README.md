@@ -335,7 +335,8 @@ bundled arrangements with project seed 73. The original archives stay unchanged.
   Try **11. Chord + Arpeggiator**
   (bar 16). Disconnect Chord from Arpeggiator and compare the result.
 
-Click the tempo in the top toolbar to type another one. Undo restores it. A song that
+Click the tempo in the top toolbar to type another one. It is the tempo that the song starts
+with; Arrangement can [change it later](#change-the-tempo-in-the-song). Undo restores it. A song that
 plays goes on from the same beat, and a pattern loop stops.
 
 Use **Play arrangement** in the top toolbar. Stop and restart to compare
@@ -1241,6 +1242,27 @@ nothing changes in what is heard.
   is open at a time.
 
 Each change is one undo step.
+
+### Change the tempo in the song
+
+The stopwatch in the toolbar of Arrangement, which is behind **…** in a narrow window, shows the
+**Tempo** row above the tracks. It is hidden at first, and open from the start in a song that
+changes tempo. The line has a point for each tempo, with its number.
+
+- Click the row to add a point. It lands on the nearest beat with the tempo that is heard there,
+  so nothing changes yet.
+- Drag a point up or down for its tempo, one BPM for each pixel, or sideways to another beat. It
+  stays between its neighbours. A new point can be dragged in the same go. Escape cancels.
+- Right-click a point to choose how it goes **To the next tempo**: **Step** keeps the tempo until
+  there, and **Ramp** glides to it.
+- Double-click a point, or press Enter or F2, to type its tempo in Inspector. Its place in bars
+  can be typed there too.
+- Delete removes the chosen point. The first one is the tempo in the top toolbar, and stays at the
+  start of the song.
+
+While the song plays, the left end of the row shows the tempo at the playhead. A change is heard
+at once, and the song goes on from the same beat. Each change is one undo step. Delays,
+LFOs, Scripts and Mod Grid modules that count beats follow the tempo.
 
 ### Add an instrument
 

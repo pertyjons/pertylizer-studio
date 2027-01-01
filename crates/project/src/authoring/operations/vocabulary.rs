@@ -132,6 +132,8 @@ pub enum ProjectOperation {
     SetSongName(String),
     /// Set the tempo that the song starts with. Later tempo changes keep theirs.
     SetSongTempo(crate::transport::TempoBpm),
+    /// Set every tempo of the song, in order. The first one must be at the start.
+    SetTempoPoints(Vec<crate::transport::TempoChange>),
     CreateSection(SectionDraft),
     SetSection {
         section: crate::identity::SectionId,
