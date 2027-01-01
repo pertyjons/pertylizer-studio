@@ -287,11 +287,24 @@ and wide control rows horizontally to reach the remaining controls.
 
 ### Start
 
-**Start** links to the editors where a song is made. **Recent projects** at the left lists the
+Studio opens on **Start** with a new project, unless it is given a project or a lab. **Start** links
+to the editors where a song is made. **New project** replaces the open project with one that has a
+playable instrument, its track and an empty pattern. **Open example** opens a copy of a song or
+demonstration that comes with Studio. Neither has a file until it is saved. Both are in the File
+menu too.
+
+When an earlier session ended with work that was not saved, Start offers it above the links, one
+project at a time. **Recover** opens it in place of the open project, as a copy without a file if
+its own file has changed since. **Keep for later** leaves it until the next start, and
+**Discard…** removes it after a question. **File → Recovery** has the same choices and more.
+This works on Linux x86_64.
+
+**Recent projects** at the left lists the
 20 projects opened or saved latest. Click one to read about it in **Details** at the right, and
-choose **Open** there. **Remove from list** leaves the project's file alone. Here and in
-**File → Open**, Studio asks before it discards unsaved changes or Script text that is not
-applied.
+choose **Open** there. **Remove from list** leaves the project's file alone. Before another
+project takes the place of the open one, Studio asks if that would discard unsaved changes or
+Script text that is not applied. A new project or an example without changes is left without a
+question.
 
 **Instruments** below lists the instruments of the open project, with those chosen latest in
 this session first. The order is set each time Start is opened. Clicking an instrument makes it
@@ -1174,6 +1187,13 @@ scrolling. **Follow clips** selects the active clip on the selected track.
 Clicking a clip manually disables automatic selection. Playback navigation
 does not add project history.
 
+### Add an instrument
+
+**Add instrument** in the toolbar of Patch Editor and beside **Add track** in Arrangement
+adds one that plays a saw wave, as in a new project, with a track of its own. It becomes
+the active instrument unless another is pinned, and one undo removes both. Change its name in Inspector and its
+modules in Patch Editor.
+
 ### Remove parts of a project
 
 A list has its bin in the panel's header. It removes the selected row, as one undo step.
@@ -1388,8 +1408,8 @@ cargo run --locked -- --capture preview.png
 ```
 
 Open an existing native archive with `--project FILE.ptz.zip`. The File menu opens
-and saves native archives including edits to the bundled example. On Linux x86_64 the
-File menu also offers surviving autosaves after a restart. Module positions
+and saves native archives. On Linux x86_64 [Start](#start) and the File menu also offer
+surviving autosaves after a restart. Module positions
 are saved with the project and can be undone. Small pointer movements during
 a title click leave the card in place. Pan and zoom remain local to Studio.
 
@@ -1553,8 +1573,8 @@ its parameter names, units and limits.
 
 ## Try it
 
-- Patch Editor opens **Escape from Stockholm → Carpenter Pulse Bass**. The bundled
-  song opens from its checked-in native archive. Both browsers and the canvas
+- Choose **Open example → Escape from Stockholm** on Start. Patch Editor then shows
+  **Carpenter Pulse Bass**. The bundled song opens from its checked-in native archive. Both browsers and the canvas
   use its validated document. Select **Pad → Carpenter Strings** to see nine
   voice modules and three ordered channel inserts.
 - Every card draws all the sockets its type declares, each with its short name:

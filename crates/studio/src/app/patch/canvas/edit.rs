@@ -78,10 +78,7 @@ impl Palette {
 
     /// Saves where the canvas shows an instrument's modules.
     pub(super) fn save_positions(&self, instrument: &str) -> Result<(), Error> {
-        let editor = self
-            .instruments
-            .get(instrument)
-            .ok_or("Instrument closed")?;
+        let editor = self.editor(instrument).ok_or("Instrument closed")?;
         let snapshot = editor.song.borrow().core.snapshot();
         let data = snapshot.document().data();
         let instance = data
@@ -110,8 +107,7 @@ impl Palette {
         };
         self.action_status.set(Message::default())?;
         let editor = self
-            .instruments
-            .get(instrument)
+            .editor(instrument)
             .ok_or("Select an instrument first")?;
         let root = self.root.borrow().clone().ok_or("Studio is closed")?;
         let host = ui
@@ -257,7 +253,7 @@ impl Palette {
         if let (Some(node), Some(point)) = (added, spot) {
             editor.memory.place_at(node, point);
         }
-        self.settle(ui, instrument, editor, &updated, added, &host)
+        self.settle(ui, instrument, &editor, &updated, added, &host)
     }
 
     /// Projects the instrument again after a structural edit committed, and

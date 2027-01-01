@@ -103,8 +103,7 @@ fn instrument(
     id: InstrumentId,
 ) -> Result<Element, Error> {
     let editor = palette
-        .instruments
-        .get(&Instruments::key(id))
+        .editor(&Instruments::key(id))
         .ok_or("Instrument unavailable")?;
     let snapshot = editor.song.borrow().core.snapshot();
     editor.settings.element(ui, snapshot.document().data(), id)
@@ -152,8 +151,7 @@ fn module(
     show_routing: bool,
 ) -> Result<Element, Error> {
     let editor = palette
-        .instruments
-        .get(&Instruments::key(instrument))
+        .editor(&Instruments::key(instrument))
         .ok_or("Instrument unavailable")?;
     let snapshot = editor.song.borrow().core.snapshot();
     let data = snapshot.document().data();

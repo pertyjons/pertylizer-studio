@@ -10,13 +10,13 @@ physical input or save and reopen, which a lab window refuses.
 ## Start
 
 [Start](../../crates/studio/README.md#start) has panels for recent projects, the project's
-instruments and details. No bottom panel is planned, because the global tools are already there. Next:
+instruments and details, and offers new projects, examples and work from an earlier session.
+No bottom panel is planned, because the global tools are already there. Next:
 
-1. Recovery offers and **New project** on the page. Recovery is only in the File menu, and there
-   is no New project.
-2. The bundled examples, and opening on Start when no project is given.
-
-Instruments from other projects need copying between projects first, which does not exist (ADR-0118).
+- Instruments from other projects need copying between projects first, which does not exist
+  (ADR-0118).
+- **Add instrument** always adds the same one. A choice of sounds, or a copy of one in the
+  project, could follow.
 
 ## Tracker
 

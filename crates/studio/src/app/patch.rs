@@ -4,8 +4,8 @@ mod toolbar;
 mod views;
 mod windows;
 use toolbar::patch_toolbar;
-pub(super) use toolbar::remove_instrument;
-use views::InstrumentViews;
+pub(super) use toolbar::{ADD_INSTRUMENT, add_instrument, remove_instrument};
+use views::{InstrumentViews, Slot};
 pub(super) mod canvas;
 use super::{SongOwner, context::Instruments, workspace::Navigation};
 use crate::components::status;
@@ -74,12 +74,14 @@ pub(super) fn build(
         editors,
     } = instruments::mount(
         ui,
-        owner,
+        instruments::Shared {
+            owner,
+            navigation: &navigation,
+            editing: &editing,
+            action_status: &action_status,
+            monitor: &monitor,
+        },
         data,
-        &navigation,
-        &editing,
-        &action_status,
-        &monitor,
     )?;
     let patch_modules = modules_of(&inventory, default.as_deref());
     let instrument_tree = outline::instruments(&nav.icons, &inventory);
@@ -103,6 +105,8 @@ pub(super) fn build(
             .to_owned()
     })?;
     let projection = Rc::new(canvas::Palette {
+        song: owner.clone(),
+        grids: nav.grids.clone(),
         monitor,
         icons: nav.icons.clone(),
         navigation: navigation.clone(),
@@ -116,16 +120,14 @@ pub(super) fn build(
             shown: std::cell::RefCell::new(instrument_tree),
         },
         maps: ui.signal(canvas::map_choices(data)),
-        instruments: editors,
+        instruments: std::cell::RefCell::new(editors),
         root: nav.root.clone(),
         active: active.clone(),
         selection,
         browser: modules,
         panels,
     });
-    let palette = (!projection.instruments.is_empty())
-        .then(|| projection.clone().element(ui))
-        .transpose()?;
+    let palette = projection.clone().element(ui)?;
     let revision = ui.signal(snapshot.revision().ordinal());
     let (inspector, follow) =
         super::inspector::panel(ui, &projection, &context, revision.read_only())?;

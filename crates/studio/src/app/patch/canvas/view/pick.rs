@@ -12,11 +12,7 @@ impl Palette {
                 item.detail.clone().unwrap_or_else(|| item.label.clone()),
             ));
         }
-        let Some(instrument) = self
-            .active
-            .get()?
-            .filter(|key| self.instruments.contains_key(key))
-        else {
+        let Some(instrument) = self.active.get()?.filter(|key| self.editor(key).is_some()) else {
             return Ok(PickChoice::Refused("Select an instrument first".to_owned()));
         };
         let owner = self.clone();

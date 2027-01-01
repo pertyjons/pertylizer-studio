@@ -30,7 +30,12 @@ impl Lab {
     fn open(song: crate::song::Song, tracker: bool) -> Checked<Self> {
         let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
-        let (app, _) = crate::app::mount_automated(&mut ui, song, None, tracker)?;
+        let view = if tracker {
+            crate::app::FirstView::Tracker
+        } else {
+            crate::app::FirstView::Patch
+        };
+        let (app, _) = crate::app::mount_automated(&mut ui, song, None, view)?;
         ui.flush_windows(ui.now())?;
         let folder = tempfile::tempdir()?;
         let images = Images::create_in(folder.path()).map_err(|e| e.to_string())?;

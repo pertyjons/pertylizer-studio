@@ -11,7 +11,11 @@ impl Automation {
         let opener = self.0.session()?.opener.clone();
         let revision = opener.revision();
         let button = Button::new("Open", move |cx| {
-            opener.open(cx, path.clone(), Some(revision))
+            opener.open(
+                cx,
+                crate::app::files::Source::File(path.clone()),
+                Some(revision),
+            )
         });
         let root = ui.mount_tree(button.key("open-in-test"))?;
         ui.flush_windows(ui.now())?;

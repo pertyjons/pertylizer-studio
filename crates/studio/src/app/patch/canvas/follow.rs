@@ -1,5 +1,9 @@
 //! Projects document changes onto the mounted canvas.
 use super::*;
+use crate::app::{
+    context::Instruments,
+    patch::{Slot, instruments},
+};
 use crate::components::status::Message;
 
 impl Palette {
@@ -25,7 +29,7 @@ impl Palette {
         let mut outcome = Ok(());
         for instance in instruments {
             let key = crate::app::context::Instruments::key(instance.id);
-            if let Some(editor) = self.instruments.get(&key) {
+            if let Some(editor) = self.editor(&key) {
                 outcome = outcome.and(editor.settings.follow(instance));
                 items.push(crate::views::outline::BrowserInstrument {
                     key,
@@ -81,7 +85,7 @@ impl Palette {
     }
 
     pub(in crate::app) fn project_history(
-        &self,
+        self: &Rc<Self>,
         ui: &mut Runtime,
         owner: &Rc<RefCell<Song>>,
         old: &ProjectSnapshot,
@@ -89,7 +93,10 @@ impl Palette {
         self.action_status.set(Message::default())?;
         let new = owner.borrow().core.snapshot();
         let root = self.root.borrow().clone().ok_or("Studio is closed")?;
-        for (key, editor) in &self.instruments {
+        // A canvas made now already shows the new project.
+        let editors = self.instruments.borrow().clone();
+        self.adopt(ui, owner, &new, &root)?;
+        for (key, editor) in &editors {
             let instance = |snapshot: &ProjectSnapshot| {
                 let data = snapshot.document().data();
                 let instance = data.instruments.iter().find(|i| i.id == editor.id)?;
@@ -139,13 +146,82 @@ impl Palette {
         Ok(())
     }
 
+    /// Gives a canvas to every instrument that has been added to the project.
+    fn adopt(
+        self: &Rc<Self>,
+        ui: &mut Runtime,
+        owner: &SongOwner,
+        new: &ProjectSnapshot,
+        root: &WidgetId,
+    ) -> Result<(), Error> {
+        let data = new.document().data();
+        let mut added = Vec::new();
+        let mut slots: Vec<_> = (self.instruments.borrow().keys())
+            .map(|key| Slot::element(key, None))
+            .collect();
+        for instance in &data.instruments {
+            if self.editor(&Instruments::key(instance.id)).is_some() {
+                continue;
+            }
+            let shared = instruments::Shared {
+                owner,
+                navigation: &self.navigation,
+                editing: &self.editing,
+                action_status: &self.action_status,
+                monitor: &self.monitor,
+            };
+            let (key, editor, slot) = instruments::one(ui, shared, data, instance)?;
+            self.follow_gestures(&key, &editor);
+            slots.push(slot);
+            added.push((key, Rc::new(editor)));
+        }
+        if added.is_empty() {
+            return Ok(());
+        }
+        let view = (ui.find_descendant(root, "patch-view")?).ok_or("Missing Patch Editor")?;
+        let host = (ui.find_descendant(&view, "canvas")?).ok_or("Missing canvas")?;
+        ui.reconcile_children(&host, slots)?;
+        self.instruments.borrow_mut().extend(added);
+        // The list skipped them while they had no canvas.
+        self.follow(new)?;
+        let active = self.active.get()?;
+        self.roster.tree.selection().set_active(active.clone())?;
+        if self.module()?.is_none() {
+            self.show_instrument(active.as_deref())?;
+        }
+        Ok(())
+    }
+
+    /// Adds an instrument with its track, shows it and returns its name.
+    pub(in crate::app) fn add_instrument(
+        self: &Rc<Self>,
+        ui: &mut Runtime,
+    ) -> Result<String, Error> {
+        let owner = &self.song;
+        let old = owner.borrow().core.snapshot();
+        let present = &old.document().data().instruments;
+        let draft = crate::app::starter::instrument(present)?;
+        let name = draft.name.clone();
+        let edit = ProjectOperation::CreateInstrument(Box::new(draft));
+        self.commit(ui, owner, &old, vec![edit])?;
+        let new = owner.borrow().core.snapshot();
+        let mut instruments = new.document().data().instruments.iter();
+        let added = instruments
+            .find(|entry| present.iter().all(|other| other.id != entry.id))
+            .ok_or("Instrument removed")?;
+        self.choose_instrument(added.id)?;
+        Ok(name)
+    }
+
     /// Removes the instrument on the canvas, unless something still uses it.
     pub(in crate::app) fn remove_instrument(
-        &self,
+        self: &Rc<Self>,
         ui: &mut Runtime,
         instrument: &str,
     ) -> Result<(), Message> {
-        let editor = (self.instruments.get(instrument)).ok_or("Select an instrument first")?;
+        let editor = self
+            .editor(instrument)
+            .ok_or("Select an instrument first")?;
         let owner = &editor.song;
         let old = owner.borrow().core.snapshot();
         let edits = crate::app::removal::instrument(&old, editor.id)?;
@@ -156,12 +232,12 @@ impl Palette {
     }
 
     /// Removes the selected module from the instrument on the canvas.
-    pub(in crate::app) fn remove_module(&self, ui: &mut Runtime) -> Result<(), Message> {
+    pub(in crate::app) fn remove_module(self: &Rc<Self>, ui: &mut Runtime) -> Result<(), Message> {
         let selected = self.module()?;
         let node = selected.and_then(|key| crate::views::graph::selection_node(&key));
         let node = node.ok_or("Select a module first")?;
         let active = self.active.get()?.ok_or("Select an instrument first")?;
-        let editor = (self.instruments.get(&active)).ok_or("Select an instrument first")?;
+        let editor = self.editor(&active).ok_or("Select an instrument first")?;
         let owner = &editor.song;
         let old = owner.borrow().core.snapshot();
         let data = old.document().data();
@@ -194,19 +270,24 @@ impl Palette {
 
     /// Applies an edit and shows it, or takes it back if a view fails.
     fn commit(
-        &self,
+        self: &Rc<Self>,
         ui: &mut Runtime,
         owner: &Rc<RefCell<Song>>,
         old: &ProjectSnapshot,
         edits: Vec<perty_project::authoring::operations::ProjectOperation>,
     ) -> Result<(), Error> {
         owner.borrow_mut().apply_all(AtomicEdit::new(edits))?;
-        let Err(error) = self.project_history(ui, owner, old) else {
+        let show = |ui: &mut Runtime, old: &ProjectSnapshot| {
+            self.project_history(ui, owner, old)?;
+            // The Scope menu of Mod Grid lists the tracks.
+            self.grids.history(ui, old)
+        };
+        let Err(error) = show(ui, old) else {
             return Ok(());
         };
         let new = owner.borrow().core.snapshot();
         let restored = crate::song::restore(&mut owner.borrow_mut(), new.revision());
-        restored.and_then(|()| self.project_history(ui, owner, &new))?;
+        restored.and_then(|()| show(ui, &new))?;
         Err(error)
     }
 

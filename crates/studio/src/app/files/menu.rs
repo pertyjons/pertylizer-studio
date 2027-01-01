@@ -2,7 +2,7 @@
 use super::*;
 
 impl Files {
-    pub(in crate::app) fn menu(&self) -> Vec<MenuItem> {
+    pub(in crate::app) fn menu(&self, opener: &Opener) -> Vec<MenuItem> {
         let items = vec![
             ("open", "Open…", Action::Open),
             ("save", "Save…", Action::Save),
@@ -18,10 +18,17 @@ impl Files {
                 Action::Portable,
             ),
         ];
-        let mut menu: Vec<_> = items
-            .into_iter()
-            .map(|(key, label, action)| self.item(key, label, action))
-            .collect();
+        let examples = MenuItem::submenu("examples", "Open example", examples::menu(opener));
+        let opener = opener.clone();
+        let new = MenuItem::new("new", "New project", move |cx| {
+            opener.open(cx, Source::New, Some(opener.revision()))
+        });
+        let mut menu = vec![new, examples];
+        menu.extend(
+            items
+                .into_iter()
+                .map(|(key, label, action)| self.item(key, label, action)),
+        );
         menu.push(MenuItem::submenu(
             "render-job",
             "WAV export",

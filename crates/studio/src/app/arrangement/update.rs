@@ -54,7 +54,7 @@ impl Timeline {
         if let Some(track) = cx.read(&self.reveal_track.read_only())? {
             let snapshot = self.owner.borrow().core.snapshot();
             if let Some(row) = edit::tracks(&snapshot).position(|t| t.id == track) {
-                self.grid.scroll_row(row)?;
+                self.row.set(Some(row));
                 cx.request_layout();
             }
             cx.notifier().request();
@@ -76,7 +76,7 @@ impl Timeline {
                     .jump((f64::from(start) - f64::from(old.start)) * f64::from(COLUMNS))?;
             }
             if old.offset != offset {
-                self.grid.scroll_row(offset)?;
+                self.row.set(Some(offset));
             }
             if old.start != start || old.offset != offset || old.revision != page.revision {
                 self.input_reset();

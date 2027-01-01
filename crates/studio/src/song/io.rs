@@ -9,6 +9,12 @@ pub(crate) enum SaveOutcome {
 }
 
 impl Song {
+    /// What Studio starts with when no project is given.
+    pub(crate) fn new_project() -> Result<Self, Error> {
+        let project = crate::app::new_project()?;
+        Self::from_document(crate::document::Workspace::new()?.detached(project)?)
+    }
+
     pub fn open() -> Result<Self, Error> {
         Self::from_native(Self::example_archive()?)
     }
@@ -66,7 +72,7 @@ impl Song {
     }
 
     pub fn has_unsaved_changes(&self) -> Result<bool, Error> {
-        Ok(self.core.observed()?.dirty != DirtyState::Clean)
+        self.core.has_unsaved_changes()
     }
 
     pub fn export_portable(

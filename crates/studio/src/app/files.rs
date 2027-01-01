@@ -1,12 +1,14 @@
 //! Native project open and save actions for the Studio document owner.
+pub(super) mod examples;
 mod export;
 mod menu;
+pub(crate) mod new_project;
 mod open;
 pub(super) mod recent;
 pub(super) mod recovery;
 use super::*;
 use crate::song::Song;
-pub(super) use open::Opener;
+pub(super) use open::{Opener, Source, describe};
 use pert_ui::{
     Capacity, DirectoryResponse, FileDialog, FileDialogController, FileDialogMode,
     FileDialogOutcome, FileDialogRequest, Mailbox, MenuItem,
@@ -115,9 +117,9 @@ impl Files {
         content: Element,
         session: Rc<Session>,
         key: String,
-    ) -> Element {
+    ) -> Result<Element, RuntimeError> {
         let dialog =
-            FileDialog::in_window(ui, &self.dialog, session.opener.asking(content)).on_outcome(move |cx, outcome| {
+            FileDialog::in_window(ui, &self.dialog, session.opener.asking(content)?).on_outcome(move |cx, outcome| {
                 // Both endpoints belong to the mounted document.
                 let _services = (&self._listings, &self.mcp_document);
                 let FileDialogOutcome::Accepted(selection) = outcome else {
@@ -195,10 +197,10 @@ impl Files {
                         Err(error) => self.status.error(format!("Save failed: {error}"))?,
                     }
                 } else {
-                    session.opener.open(cx, path, self.replacing.take())?;
+                    session.opener.open(cx, Source::File(path), self.replacing.take())?;
                 }
                 Ok(())
             });
-        Element::new(key, dialog)
+        Ok(Element::new(key, dialog))
     }
 }

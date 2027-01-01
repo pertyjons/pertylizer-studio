@@ -1,7 +1,10 @@
 //! The recent projects, and what can be done with the one picked in the list.
 use super::{Session, details};
 use crate::{
-    app::{files::Opener, files::recent::Project, roll::panels::source::BrowserRow},
+    app::{
+        files::{Opener, Source, recent::Project},
+        roll::panels::source::BrowserRow,
+    },
     components::{panels, toolbar},
 };
 use pert_ui::{Dynamic, ToolWindow, ToolWindowController, prelude::*};
@@ -101,7 +104,7 @@ pub(super) fn describe(opener: &Opener, project: &Project, name: Option<Element>
 fn actions(opener: &Opener, project: &Project) -> Element {
     let (opening, path) = (opener.clone(), project.path.clone());
     let open = Button::new("Open", move |cx| {
-        opening.open(cx, path.clone(), Some(opening.revision()))
+        opening.open(cx, Source::File(path.clone()), Some(opening.revision()))
     });
     let (opener, path) = (opener.clone(), project.path.clone());
     let forget = Button::new("Remove from list", move |_| opener.recent().forget(&path));

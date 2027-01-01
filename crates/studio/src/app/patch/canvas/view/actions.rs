@@ -36,7 +36,7 @@ impl Palette {
             let Some(key) = state.active.get()? else {
                 return Ok(());
             };
-            let Some(editor) = state.instruments.get(&key) else {
+            let Some(editor) = state.editor(&key) else {
                 return Ok(());
             };
             let song = editor.song.borrow();
@@ -112,10 +112,7 @@ impl Palette {
             help,
             selected_module,
             move |_| {
-                let Some(instrument) = state
-                    .active
-                    .get()?
-                    .and_then(|key| state.instruments.get(&key))
+                let Some(instrument) = state.active.get()?.and_then(|key| state.editor(&key))
                 else {
                     return Ok(());
                 };

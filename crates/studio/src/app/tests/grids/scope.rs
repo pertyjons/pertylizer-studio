@@ -35,6 +35,39 @@ impl GridLab {
 }
 
 #[test]
+fn the_scope_menu_lists_tracks_as_they_are_added() -> TestResult {
+    let motion = grid(300, &[], &[constant(1.)], relative("volume"), -1.);
+    let mut source = project(&[motion]).map_err(app_error)?;
+    two_tracks(&mut source, false).map_err(app_error)?;
+    let song = Song::of(serde_json::from_value(source)?).map_err(app_error)?;
+    let mut lab = GridLab::mount(song, Viewport::new(1920., 1080., 1.)?)?;
+    lab.open(Workspace::Modulation)?;
+    for button in ["arrangement-add-instrument", "add-track"] {
+        lab.open(Workspace::Arrangement)?;
+        let button = (lab.ui.find_descendant(&lab.root, button)?).ok_or("button")?;
+        Driver::new(&mut lab.ui).click(&button)?;
+        Driver::new(&mut lab.ui).settle()?;
+        let (name, id) = {
+            let snapshot = lab.owner.borrow().core.snapshot();
+            let track = snapshot.document().data().tracks.last().ok_or("track")?;
+            let perty_project::document::Track::Instrument(track) = track else {
+                return Err("instrument track".into());
+            };
+            (track.metadata.name.clone(), track.id)
+        };
+        lab.open(Workspace::Modulation)?;
+        lab.scope(&name)?;
+        let snapshot = lab.owner.borrow().core.snapshot();
+        let grid = snapshot.document().data().mod_grids[0].data();
+        assert!(grid.assigned_tracks.contains(&id), "{name}");
+        lab.undo(pert_ui::KeyChord::primary('z'))?;
+        // The next track gets another name than this one.
+        lab.undo(pert_ui::KeyChord::primary('z'))?;
+    }
+    Ok(())
+}
+
+#[test]
 fn a_grid_moves_between_the_project_and_its_tracks() -> TestResult {
     let motion = grid(300, &[], &[constant(1.)], relative("volume"), -1.);
     let mut source = project(&[motion]).map_err(app_error)?;

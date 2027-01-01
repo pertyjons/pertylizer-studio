@@ -165,7 +165,7 @@ fn activity_filters_hidden_playback_errors_and_resets() -> TestResult {
     click(&mut ui, "copy-console")?;
     let all = ui.clipboard_text()?;
     assert!(
-        all.contains("[Error] [Audio]") && all.contains("[Warning] [Project]"),
+        all.contains("[Error] [Audio]") && all.contains("[Info] [Project]"),
         "{all}"
     );
     click(&mut ui, "activity-search")?;
