@@ -1511,9 +1511,11 @@ pub struct CompiledPlan {
     /// ascending node identity (`SOUND-INV-033`) — the diagnostics reader of the
     /// declaration's timing fields.
     node_timings: Vec<(crate::ir::NodeId, crate::node::NodeTiming)>,
-    /// Stable authored identity and exact scope to runtime state, of the first voice where
+    /// Each node's runtime state, of the first voice where
     /// there are more.
-    state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
+    state_nodes: Vec<(NodeId, NodeSlot)>,
+    /// The states outside the voices that can be found again in the plan of an edited project.
+    lasting: Vec<(crate::logical::StateIdentity, NodeSlot)>,
     parameter_targets: Vec<ParameterTarget>,
     parameter_addresses: Vec<ParameterAddress>,
     /// `SOUND-INV-022`'s taps, derived from the nodes' declarations; indexed by [`TapSlot`].
@@ -1695,11 +1697,19 @@ impl CompiledPlan {
             .ok()?,
         )?;
         bytes = bytes.checked_add(
-            u64::try_from(self.state_nodes.capacity().checked_mul(size_of::<(
-                NodeId,
-                crate::ir::ExecutionScope,
-                NodeSlot,
-            )>())?)
+            u64::try_from(
+                self.state_nodes
+                    .capacity()
+                    .checked_mul(size_of::<(NodeId, NodeSlot)>())?,
+            )
+            .ok()?,
+        )?;
+        bytes = bytes.checked_add(
+            u64::try_from(
+                self.lasting
+                    .capacity()
+                    .checked_mul(size_of::<(crate::logical::StateIdentity, NodeSlot)>())?,
+            )
             .ok()?,
         )?;
         bytes = bytes.checked_add(
@@ -1896,7 +1906,8 @@ impl CompiledPlan {
         regions: Vec<BufferRegion>,
         prepared_nodes: Vec<PreparedNode>,
         node_timings: Vec<(crate::ir::NodeId, crate::node::NodeTiming)>,
-        state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
+        state_nodes: Vec<(NodeId, NodeSlot)>,
+        lasting: Vec<(crate::logical::StateIdentity, NodeSlot)>,
         parameter_targets: Vec<ParameterTarget>,
         parameter_addresses: Vec<ParameterAddress>,
         taps: Vec<TapTarget>,
@@ -1945,6 +1956,7 @@ impl CompiledPlan {
             prepared_nodes,
             node_timings,
             state_nodes,
+            lasting,
             parameter_targets,
             parameter_addresses,
             taps,
@@ -2177,8 +2189,8 @@ impl CompiledPlan {
         self.id
     }
 
-    pub(crate) fn state_nodes(&self) -> &[(NodeId, crate::ir::ExecutionScope, NodeSlot)] {
-        &self.state_nodes
+    pub(crate) fn lasting(&self) -> &[(crate::logical::StateIdentity, NodeSlot)] {
+        &self.lasting
     }
 
     /// The operations, in execution order.
@@ -2200,7 +2212,7 @@ impl CompiledPlan {
 
     /// The step of a node, in the first voice where it has more than one.
     pub(crate) fn step_of(&self, node: NodeId) -> Option<&NodeStep> {
-        let &(_, _, state) = self.state_nodes.iter().find(|(id, ..)| *id == node)?;
+        let &(_, state) = self.state_nodes.iter().find(|(id, ..)| *id == node)?;
         self.ops.iter().find_map(|op| match op {
             PlanOp::Node(step) if step.node() == state => Some(step),
             _ => None,

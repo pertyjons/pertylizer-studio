@@ -140,8 +140,8 @@ pub enum DerivedNodeRole {
         owner: super::LogicalNodeIdentity,
         row: u16,
     },
-    /// One free-running or synced LFO of a Mod Grid, for each track the grid runs on.
-    ModGridLfo {
+    /// One module of a Mod Grid, for each track the grid runs on.
+    ModGridModule {
         owner: super::LogicalNodeIdentity,
         track: Option<LogicalTrackIdentity>,
     },
@@ -160,7 +160,7 @@ impl DerivedNodeRole {
             | Self::TrackSendInsert { owner, .. }
             | Self::TrackSend { owner, .. } => owner.namespace(),
             Self::ModGridSignal { owner, .. }
-            | Self::ModGridLfo { owner, .. }
+            | Self::ModGridModule { owner, .. }
             | Self::ModulationRow { owner, .. } => owner.namespace(),
             Self::ChannelMix { owner } | Self::ChannelLimiter { owner } => owner.namespace(),
             Self::ReturnInputSum { owner }
@@ -201,7 +201,7 @@ impl DerivedNodeIdentity {
             track: Some(track),
             ..
         }
-        | DerivedNodeRole::ModGridLfo {
+        | DerivedNodeRole::ModGridModule {
             owner,
             track: Some(track),
         } = role

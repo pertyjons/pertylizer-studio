@@ -394,8 +394,8 @@ a format change and needs approval.
   glide, delay) could join `PROGRESSIVE`.
 - **Structural live reload.** The arrangement plays on through every edit: settings
   are exchanged in the running plan, and topology, module, cable and note edits fade in
-  a new plan, which restarts what sounds. Keeping voices and tails over such a plan
-  remains open, and a held key or a loop still stops for one.
+  a new plan. Effects and Mod Grids go on through it, and voices restart. A held key or a
+  loop still stops for one.
 - **Render budgets.** [Settings → Audio](settings-plan.md) controls Linux
   output device, sample rate and period. Exposing Core V2
   admission budgets (such as voice and `max_observation_taps` limits) remains

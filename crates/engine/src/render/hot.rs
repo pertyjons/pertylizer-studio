@@ -2382,23 +2382,25 @@ impl PreparedRenderer {
         }
     }
 
-    /// Global LFOs keep their clock through a replacement. Both renderers then advance
-    /// their own copy. `pairs` was checked against both plans when the replacement was
-    /// prepared.
-    pub(crate) fn inherit_lfos(
+    /// Copies the states that go on through a replacement. Both renderers then advance their
+    /// own, as the old one still renders the fade. `pairs` was checked against both plans when
+    /// the replacement was prepared.
+    pub(crate) fn inherit_states(
         &mut self,
         old: &Self,
         pairs: &[(crate::plan::NodeSlot, crate::plan::NodeSlot)],
     ) {
         for (from, into) in pairs {
-            if let (
-                Some(crate::render::NodeState::Lfo(playing)),
-                Some(crate::render::NodeState::Lfo(fresh)),
-            ) = (
-                old.node_states.get(from.index()),
-                self.node_states.get_mut(into.index()),
-            ) {
-                *fresh = *playing;
+            let (from, into) = (from.index(), into.index());
+            if let (Some(state), Some(history), Some(fresh), Some(line)) = (
+                old.node_states.get(from),
+                old.history.get(from),
+                self.node_states.get_mut(into),
+                self.history.get_mut(into),
+            ) && history.len() == line.len()
+            {
+                *fresh = *state;
+                line.copy_from_slice(history);
             }
         }
     }
