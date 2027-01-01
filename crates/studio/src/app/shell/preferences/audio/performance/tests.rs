@@ -54,10 +54,12 @@ fn setup() -> Result<Fixture, Box<dyn std::error::Error>> {
     )?;
     Driver::new(&mut ui).settle()?;
     prefs.open_window(&mut ui, move || commands.session())?;
-    prefs.navigate(&mut ui, true, None)?;
+    prefs.navigate(&mut ui, true)?;
     Driver::new(&mut ui).settle()?;
     prefs.audio.enabled.set(true)?;
     let page = prefs.window.borrow().as_ref().unwrap().audio.clone();
+    // No test reads the devices of this computer.
+    page.scanned.set(true);
     let root = prefs.settings_root().unwrap();
     Ok((ui, prefs, page, root))
 }
@@ -123,7 +125,7 @@ fn audio_tab_waits_for_output_and_preserves_a_dirty_request()
         period: Period::Frames128,
         ..Output::default()
     })?;
-    prefs.navigate(&mut ui, false, Some("in"))?;
+    prefs.navigate(&mut ui, false)?;
     Driver::new(&mut ui).settle()?;
     assert!(device.is_visible());
     assert!(page.dirty(&prefs)?);
@@ -132,5 +134,71 @@ fn audio_tab_waits_for_output_and_preserves_a_dirty_request()
     assert!(!device.is_visible());
     assert!(!page.dirty(&prefs)?);
     assert!(ui.find_descendant(&root, "in")?.unwrap().is_visible());
+    Ok(())
+}
+
+fn shown(ui: &Runtime, root: &WidgetId, key: &str) -> Result<bool, RuntimeError> {
+    Ok(ui
+        .find_descendant(root, key)?
+        .is_some_and(|id| id.is_visible()))
+}
+
+#[test]
+fn a_list_marks_what_the_device_lacks_and_apply_waits_for_a_change()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (mut ui, prefs, page, root) = setup()?;
+    prefs.audio.choices.set(Some(vec![Output::default()]))?;
+    Driver::new(&mut ui).settle()?;
+    let enabled = |ui: &mut Runtime, key: &str| -> Result<bool, Box<dyn std::error::Error>> {
+        let id = ui.find_descendant(&root, key)?.ok_or("button")?;
+        Ok(!Driver::new(ui).semantics(&id)?.disabled)
+    };
+    assert!(!enabled(&mut ui, "apply-audio")?);
+    assert!(!shown(&ui, &root, "availability")?);
+
+    let rate = ui.find_descendant(&root, "rate")?.ok_or("rate")?;
+    let rate = Driver::new(&mut ui).exposed_part(&rate, "control")?;
+    ui.focus(&rate)?;
+    let mut driver = Driver::new(&mut ui);
+    for key in [
+        KeyCode::Enter,
+        KeyCode::ArrowDown,
+        KeyCode::ArrowDown,
+        KeyCode::Enter,
+    ] {
+        driver.key(key)?;
+        driver.settle()?;
+    }
+    assert_eq!(page.request.get()?.rate, Rate::Hz44100);
+    assert!(enabled(&mut ui, "apply-audio")?);
+    assert!(shown(&ui, &root, "availability")?);
+    let value = Driver::new(&mut ui).semantics(&rate)?.value;
+    assert!(format!("{value:?}").contains("44100 Hz (unavailable)"));
+    Ok(())
+}
+
+#[test]
+fn recovery_shows_only_while_the_settings_need_it() -> Result<(), Box<dyn std::error::Error>> {
+    let (mut ui, prefs, page, root) = setup()?;
+    let keys = ["session", "retry-read", "replace"];
+    for key in keys {
+        assert!(!shown(&ui, &root, key)?, "{key}");
+    }
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("audio.json");
+    std::fs::write(&file, "{}")?;
+    let (storage, warning) = crate::app::playback::settings::Storage::load(Some(file));
+    assert!(warning.is_some());
+    prefs.audio.storage.replace(storage);
+    page.follow(&prefs)?;
+    Driver::new(&mut ui).settle()?;
+    for key in keys {
+        assert!(shown(&ui, &root, key)?, "{key}");
+    }
+    page.invalid.set(false)?;
+    page.unsaved.set(true)?;
+    Driver::new(&mut ui).settle()?;
+    assert!(shown(&ui, &root, "session")?);
+    assert!(!shown(&ui, &root, "replace")?);
     Ok(())
 }

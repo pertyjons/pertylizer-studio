@@ -1,6 +1,7 @@
 //! An editable copy of the active appearance. Only Apply writes to the runtime.
 use super::{fonts::Sample, *};
-use pert_ui::{Choice, ScrollArea, SegmentedControl, Tooltip};
+use crate::components::{panels, toolbar};
+use pert_ui::{Choice, Icon, Justify, Property, PropertyGrid, ScrollArea, SegmentedControl, View};
 
 #[derive(Clone, PartialEq)]
 struct Values {
@@ -41,7 +42,7 @@ impl Preferences {
 }
 
 pub(super) struct Draft {
-    base: RefCell<Values>,
+    base: Signal<Values>,
     zoom: Signal<UiZoom>,
     theme: Signal<ThemeMode>,
     density: Signal<Density>,
@@ -60,7 +61,7 @@ impl Draft {
             density: ui.signal(current.density),
             body: ui.signal(current.body.clone()),
             mono: ui.signal(current.mono.clone()),
-            base: RefCell::new(current),
+            base: ui.signal(current),
             retry: ui.signal(prefs.save_failed.get()),
             conflict: ui.signal(false),
             message: ui.signal(if prefs.save_failed.get() {
@@ -73,7 +74,7 @@ impl Draft {
         }))
     }
     pub(super) fn dirty(&self) -> Result<bool, RuntimeError> {
-        Ok(self.read()? != *self.base.borrow())
+        Ok(self.read()? != self.base.get()?)
     }
     pub(super) fn discard(&self, ui: &Runtime, prefs: &Preferences) -> Result<(), RuntimeError> {
         self.reload(prefs.values(ui)?)?;
@@ -97,7 +98,7 @@ impl Draft {
     }
     fn reload(&self, value: Values) -> Result<(), RuntimeError> {
         self.fill(&value)?;
-        self.base.replace(value);
+        self.base.set(value)?;
         self.conflict.set(false)
     }
     pub(super) fn follow(
@@ -107,9 +108,10 @@ impl Draft {
         outcome: Saved,
     ) -> Result<(), RuntimeError> {
         let current = prefs.values(ui)?;
-        if *self.base.borrow() == current {
+        let base = self.base.get()?;
+        if base == current {
             self.conflict.set(false)?;
-        } else if *self.base.borrow() != self.read()? {
+        } else if base != self.read()? {
             self.conflict.set(true)?;
         } else {
             self.reload(current)?;
@@ -139,7 +141,7 @@ impl Draft {
     }
     fn apply(&self, ui: &Runtime, prefs: &Preferences) -> Result<bool, RuntimeError> {
         let previous = prefs.values(ui)?;
-        if self.conflict.get()? || previous != *self.base.borrow() {
+        if self.conflict.get()? || previous != self.base.get()? {
             self.conflict.set(true)?;
             self.message
                 .set("Appearance changed elsewhere. Reload before applying.".into())?;
@@ -222,37 +224,36 @@ impl Draft {
         let out = self.zoom.clone();
         let plus = self.zoom.clone();
         let zoom = Row::new([
-            Label::new("Interface zoom").key("title"),
-            Button::new("Zoom out", move |_| out.update(|z| *z = z.decreased()))
-                .enabled(self.zoom.map(|v| *v != UiZoom::MIN)?)
-                .key("out"),
+            toolbar::explained(
+                "out",
+                Button::icon(Icon::Remove, "Zoom out", move |_| {
+                    out.update(|z| *z = z.decreased())
+                })
+                .enabled(self.zoom.map(|v| *v != UiZoom::MIN)?),
+                "Zoom out",
+            ),
             Label::new(self.zoom.map(|zoom| format!("{:.0}%", zoom.get() * 100.))?).key("percent"),
-            Button::new("Zoom in", move |_| plus.update(|z| *z = z.increased()))
-                .enabled(self.zoom.map(|v| *v != UiZoom::MAX)?)
-                .key("in"),
+            toolbar::explained(
+                "in",
+                Button::icon(Icon::Add, "Zoom in", move |_| {
+                    plus.update(|z| *z = z.increased())
+                })
+                .enabled(self.zoom.map(|v| *v != UiZoom::MAX)?),
+                "Zoom in",
+            ),
         ])
-        .gap(8)
-        .key("zoom");
-        let body = Column::new([
-            Label::new("Theme").key("theme-title"),
-            Tooltip::new(
-                theme.key("mode").with_label("Theme"),
-                "Choose a light or dark interface",
-            )
-            .key("theme"),
-            Label::new("Control density").key("density-title"),
-            Tooltip::new(
-                spacing.key("spacing").with_label("Control density"),
-                "Set spacing and control sizes",
-            )
-            .key("density"),
-            zoom,
+        .gap(8);
+        let rows = PropertyGrid::new([
+            Property::new("theme-row", "Theme", theme.key("mode")),
+            Property::new("density-row", "Control density", spacing.key("spacing")),
+            Property::new("zoom-row", "Interface zoom", zoom.key("zoom")),
             prefs.selector(ui, FontRole::Body, &self.body)?,
             prefs.selector(ui, FontRole::Monospace, &self.mono)?,
         ])
-        .gap(8)
+        .resizable(false)
+        .persist(false)
         .key("fields");
-        Ok(ScrollArea::new(body).key("appearance-fields"))
+        Ok(ScrollArea::new(panels::inset(rows)).key("appearance-fields"))
     }
 
     pub(super) fn actions(
@@ -279,9 +280,6 @@ impl Draft {
                     if dialog.status().get()? != pert_ui::DialogStatus::Open {
                         return Ok(());
                     }
-                    if !close && draft.retry.get()? && draft.read()? == prefs.values(ui)? {
-                        return prefs.retry_save(ui);
-                    }
                     if !draft.apply(ui, &prefs)? {
                         return Ok(());
                     }
@@ -299,50 +297,71 @@ impl Draft {
         let reload = self.clone();
         let load = prefs.clone();
         let retry = prefs.clone();
-        let actions = Row::new([
+        let reload = Button::new("Reload", move |cx| {
+            let (load, reload) = (load.clone(), reload.clone());
+            cx.defer(move |ui| {
+                reload.reload(load.values(ui)?)?;
+                if reload.retry.get()? {
+                    reload.saved(Saved::Failed)
+                } else {
+                    reload.message.set("Current appearance loaded.".into())
+                }
+            })?;
+            Ok(())
+        });
+        let again = Button::new("Retry save", move |cx| {
+            let retry = retry.clone();
+            cx.defer(move |ui| retry.retry_save(ui))?;
+            Ok(())
+        });
+        let recovery = Row::new([
             Button::new("Restore defaults", move |_| reset.fill(&defaults))
                 .enabled(self.conflict.map(|v| !*v)?)
                 .key("defaults"),
-            Button::new("Reload", move |cx| {
-                let (load, reload) = (load.clone(), reload.clone());
-                cx.defer(move |ui| {
-                    reload.reload(load.values(ui)?)?;
-                    if reload.retry.get()? {
-                        reload.saved(Saved::Failed)
-                    } else {
-                        reload.message.set("Current appearance loaded.".into())
-                    }
-                })?;
-                Ok(())
-            })
-            .enabled(self.conflict.read_only())
-            .key("reload"),
-            Button::new("Retry save", move |cx| {
-                let retry = retry.clone();
-                cx.defer(move |ui| retry.retry_save(ui))?;
-                Ok(())
-            })
-            .enabled(self.retry.read_only())
-            .key("retry"),
+            View::new(reload.key("reload"))
+                .visible_signal(self.conflict.read_only())
+                .key("conflict"),
+            View::new(again.key("retry"))
+                .visible_signal(self.retry.read_only())
+                .key("unsaved"),
         ])
         .gap(6)
         .key("recovery");
-        let enabled = self.conflict.map(|v| !*v)?;
+        let changed = ReadSignal::combine(
+            (
+                &self.zoom,
+                &self.theme,
+                &self.density,
+                &self.body,
+                &self.mono,
+                &self.base,
+                &self.conflict,
+            ),
+            |(zoom, theme, density, body, mono, base, conflict)| {
+                let same = (zoom, theme, density) == (&base.zoom, &base.theme, &base.density)
+                    && (body, mono) == (&base.body, &base.mono);
+                !same && !*conflict
+            },
+        )?;
         let commit = Row::new([
             Button::new("Cancel", prefs.dismiss()).key("cancel"),
             Button::new("Apply", submit(false))
-                .enabled(enabled.clone())
+                .enabled(changed)
                 .key("apply"),
-            Button::new("OK", submit(true)).enabled(enabled).key("ok"),
+            Button::new("OK", submit(true))
+                .enabled(self.conflict.map(|v| !*v)?)
+                .key("ok"),
         ])
         .gap(6)
         .key("commit");
         Ok(Column::new([
-            Label::new(self.message.read_only()).key("notice"),
-            actions,
-            commit,
+            panels::note("notice", &self.message.read_only())?,
+            Row::new([recovery, commit])
+                .justify(Justify::SpaceBetween)
+                .key("buttons"),
         ])
         .gap(6)
+        .align(pert_ui::Align::Stretch)
         .key("footer"))
     }
 }

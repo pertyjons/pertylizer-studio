@@ -24,7 +24,36 @@ pub(crate) fn form(rows: Vec<Element>) -> Element {
         .gap(INSET)
         .align(pert_ui::Align::Stretch)
         .key("rows");
-    pert_ui::Container::new(rows).padding(INSET).key("inset")
+    inset(rows)
+}
+
+/// Keeps the edges and the scrollbar away from what a page holds.
+pub(crate) fn inset(content: Element) -> Element {
+    pert_ui::Container::new(content).padding(INSET).key("inset")
+}
+
+/// A bold title over the rows that belong together.
+pub(crate) fn titled(
+    key: &str,
+    title: &'static str,
+    rows: impl IntoIterator<Item = Element>,
+) -> Element {
+    let title = Label::new(title)
+        .weight(pert_ui::FontWeight::BOLD)
+        .key("heading");
+    Column::new(std::iter::once(title).chain(rows))
+        .gap(INSET)
+        .align(pert_ui::Align::Stretch)
+        .key(key.to_owned())
+}
+
+/// Text to read and copy, which takes no room while it is empty.
+pub(crate) fn note(key: &str, text: &ReadSignal<String>) -> Result<Element, RuntimeError> {
+    let shown = text.map(|text| !text.is_empty())?;
+    let text = pert_ui::SelectableText::new(text.clone()).key(key.to_owned());
+    Ok(pert_ui::View::new(text)
+        .visible_signal(shown)
+        .key(format!("{key}-note")))
 }
 
 /// The width of the lists at the left edge of every editor.

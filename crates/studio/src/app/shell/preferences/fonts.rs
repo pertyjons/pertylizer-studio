@@ -1,7 +1,7 @@
 //! Search installed families lazily and preview without changing runtime defaults.
 use super::{Family, Preferences, Selection};
 use pert_ui::{
-    FontData, FontFamilyId, FontManager, FontRole, PickChoice, PickItem, QuickPick,
+    FontData, FontFamilyId, FontManager, FontRole, PickChoice, PickItem, Property, QuickPick,
     QuickPickController, RichText, TextSpan, prelude::*,
 };
 use std::{collections::BTreeMap, rc::Rc};
@@ -156,7 +156,7 @@ impl Preferences {
         ui: &Runtime,
         role: FontRole,
         draft: &Signal<Sample>,
-    ) -> Result<Element, RuntimeError> {
+    ) -> Result<Property, RuntimeError> {
         let (key, title, example, system) = if role == FontRole::Body {
             (
                 "interface",
@@ -218,13 +218,8 @@ impl Preferences {
         let preview = draft.map(move |sample| {
             RichText::new().span(TextSpan::new(example).font_family(sample.family.clone()))
         })?;
-        Ok(Column::new([
-            Label::new(title).key("label"),
-            picker,
-            Label::new(preview).key("preview"),
-        ])
-        .gap(4)
-        .key(key))
+        let choice = Column::new([picker, Label::new(preview).key("preview")]).gap(4);
+        Ok(Property::new(key, title, choice.key("font")))
     }
 }
 

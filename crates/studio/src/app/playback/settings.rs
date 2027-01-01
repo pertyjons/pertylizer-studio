@@ -71,12 +71,24 @@ impl Period {
         self.value()
             .map_or_else(|| "Auto".into(), |n| format!("{} frames", n.as_u64()))
     }
+    /// The label with how long one buffer lasts. Auto tries 48 kHz first.
+    pub(in crate::app) fn timed(self, rate: Rate) -> String {
+        let Some(frames) = self.value() else {
+            return self.label();
+        };
+        let (hertz, guess) = match rate.value() {
+            Some(rate) => (rate, ""),
+            None => (DeviceSampleRate::DVD_QUALITY, " at 48 kHz"),
+        };
+        let time = 1000. * frames.as_u64() as f64 / f64::from(hertz.as_u32());
+        format!("{} · {time:.1} ms{guess}", self.label())
+    }
 }
 impl Endpoint {
     pub(in crate::app) fn label(self) -> &'static str {
         match self {
             Self::System => "System default",
-            Self::PipeWire => "PipeWire (alsa:pipewire)",
+            Self::PipeWire => "PipeWire",
         }
     }
 }

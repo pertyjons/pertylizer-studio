@@ -124,7 +124,9 @@ impl Drop for Connection {
 pub(in crate::app) struct Midi {
     connection: RefCell<Option<Connection>>,
     held: RefCell<route::Held>,
-    status: Signal<String>,
+    ports: Signal<Vec<Port>>,
+    /// The input that is connected.
+    chosen: Signal<Option<Port>>,
     activity: Signal<String>,
 }
 
@@ -133,7 +135,8 @@ impl Midi {
         Rc::new(Self {
             connection: RefCell::default(),
             held: RefCell::default(),
-            status: ui.signal("MIDI input off".to_owned()),
+            ports: ui.signal(Vec::new()),
+            chosen: ui.signal(None),
             activity: ui.signal(String::new()),
         })
     }
@@ -141,8 +144,8 @@ impl Midi {
     fn disconnect(&self, reason: String) -> Result<(), RuntimeError> {
         self.connection.take();
         self.held.borrow_mut().clear();
-        self.activity.set(String::new())?;
-        self.status.set(reason)
+        self.chosen.set(None)?;
+        self.activity.set(reason)
     }
 
     /// Plays a message through a preview.
@@ -152,7 +155,7 @@ impl Midi {
             Delivery::Report(report) => self.activity.set(report.into()),
             _ if stalled => {
                 session.audition.midi_lost();
-                self.disconnect("MIDI delivery stalled · Reconnect".into())
+                self.disconnect("MIDI delivery stalled · Choose the input again".into())
             }
             Delivery::Control {
                 channel,
@@ -170,7 +173,8 @@ impl Midi {
                     .play(session, edge, pedal, &controls)?;
                 let Some(played) = played else {
                     session.audition.midi_lost();
-                    return self.disconnect("MIDI key capacity exceeded · Reconnect".into());
+                    return self
+                        .disconnect("MIDI key capacity exceeded · Choose the input again".into());
                 };
                 self.activity.set(format!(
                     "Ch {} · {played} · {} ignored · {} invalid",
@@ -191,7 +195,8 @@ impl Midi {
         if let Some(messages) = pending.and_then(|pending| pending.take()) {
             for message in messages {
                 if !self.held.borrow_mut().expression(message) {
-                    return self.disconnect("MIDI controller queue full · Reconnect".into());
+                    return self
+                        .disconnect("MIDI controller queue full · Choose the input again".into());
                 }
             }
             self.activity
@@ -212,11 +217,6 @@ impl Midi {
         session: impl Fn() -> Result<Rc<Session>, RuntimeError> + 'static,
     ) -> Result<(), RuntimeError> {
         let current = session()?;
-        if current.audition.taking() {
-            return self
-                .activity
-                .set("Stop recording before changing MIDI input".into());
-        }
         let reader = match Reader::open(port) {
             Ok(reader) => reader,
             Err(error) => {
@@ -246,7 +246,7 @@ impl Midi {
                     .as_ref()
                     .is_some_and(|c| Arc::ptr_eq(&generation, &c.stop))
             {
-                midi.disconnect(format!("{cause} · Reconnect"))?;
+                midi.disconnect(format!("{cause} · Choose the input again"))?;
             }
             Ok(())
         })?;
@@ -271,15 +271,44 @@ impl Midi {
             _notes: notes,
             _fault: fault,
         };
-        if let Err(error) = self.disconnect(format!("Connected · {}", port.label)) {
+        if let Err(error) = self.disconnect("Connected".into()) {
             drop(activate);
             return Err(error);
         }
         if activate.send(()).is_err() {
-            return self.status.set("MIDI reader could not start".into());
+            return self.activity.set("MIDI reader could not start".into());
         }
         self.connection.replace(Some(connection));
         Ok(())
+    }
+
+    /// Lists the inputs that can be chosen now.
+    fn refresh(&self) -> Result<(), RuntimeError> {
+        match linux::ports() {
+            Ok(list) => self.ports.set(list),
+            Err(error) => self
+                .activity
+                .set(format!("Cannot list MIDI inputs · {error}")),
+        }
+    }
+
+    /// Connects what the user chose. The choice then shows what is connected.
+    fn choose(
+        self: &Rc<Self>,
+        ui: &Runtime,
+        port: Option<&Port>,
+        session: impl Fn() -> Result<Rc<Session>, RuntimeError> + 'static,
+    ) -> Result<(), RuntimeError> {
+        if session()?.audition.taking() {
+            self.activity
+                .set("Stop recording before changing MIDI input".into())?;
+        } else if let Some(port) = port {
+            self.connect(ui, port, session)?;
+        } else {
+            self.disconnect(String::new())?;
+        }
+        let connected = self.connection.borrow().as_ref().map(|c| c.port.clone());
+        self.chosen.set(connected)
     }
 
     pub(in crate::app) fn controls(
@@ -287,85 +316,46 @@ impl Midi {
         ui: &Runtime,
         session: impl Fn() -> Result<Rc<Session>, RuntimeError> + Clone + 'static,
     ) -> Result<Element, RuntimeError> {
-        use pert_ui::{PickChoice, PickItem, QuickPick, QuickPickController};
-        let picker = QuickPickController::new(ui);
-        let open = picker.clone();
-        let choices = Rc::new(RefCell::new(Vec::new()));
-        let ports = choices.clone();
+        use crate::components::panels;
+        use pert_ui::{Choice, Property, PropertyGrid, Select};
+        self.refresh()?;
+        let choices = self.ports.map(|ports| {
+            std::iter::once(Choice::new(None, "None"))
+                .chain(ports.iter().map(|p| Choice::new(Some(p.clone()), &p.label)))
+                .collect::<Vec<_>>()
+        })?;
+        let (owner, current) = (self.clone(), session.clone());
+        let input = Select::bound(ui, self.chosen.clone(), choices).on_change(move |cx, port| {
+            let (owner, port, session) = (owner.clone(), port.clone(), current.clone());
+            cx.defer(move |ui| owner.choose(ui, port.as_ref(), session))?;
+            Ok(())
+        });
         let owner = self.clone();
-        let active = session.clone();
-        let refresh = Button::new("Connect MIDI…", move |_| {
-            if active()?.audition.taking() {
-                return owner
-                    .activity
-                    .set("Stop recording before changing MIDI input".into());
-            }
-            match linux::ports() {
-                Ok(list) if list.is_empty() => owner.activity.set("No MIDI inputs found".into()),
-                Ok(list) => {
-                    let items = list
-                        .iter()
-                        .map(|p| PickItem::new(p.label.clone(), p.label.clone()))
-                        .collect();
-                    ports.replace(list);
-                    open.open(items)
-                }
-                Err(error) => owner
-                    .activity
-                    .set(format!("Cannot list MIDI inputs · {error}")),
-            }
-        })
-        .key("refresh-midi");
+        let refresh = Button::new("Refresh inputs", move |_| owner.refresh());
         let owner = self.clone();
-        let current = session.clone();
-        let pick = QuickPick::new(picker, refresh, move |cx, item| {
-            if let Some(port) = choices
-                .borrow()
-                .iter()
-                .find(|p| p.label == item.key)
-                .cloned()
-            {
-                let owner = owner.clone();
-                let session = current.clone();
-                cx.defer(move |ui| owner.connect(ui, &port, session))?;
-            }
-            Ok(PickChoice::Done)
-        })
-        .name("MIDI input")
-        .key("input");
-        let owner = self.clone();
-        let clear = self.clone();
-        let active = session.clone();
         let reset = Button::new("Reset MIDI", move |cx| {
-            let port = clear
-                .connection
-                .borrow()
-                .as_ref()
-                .map(|connection| connection.port.clone());
-            if let Some(port) = port {
-                let owner = clear.clone();
-                let session = active.clone();
-                cx.defer(move |ui| owner.connect(ui, &port, session))?;
-            }
+            let (owner, session) = (owner.clone(), session.clone());
+            cx.defer(move |ui| {
+                let port = owner.chosen.get()?;
+                owner.choose(ui, port.as_ref(), session)
+            })?;
             Ok(())
         })
-        .key("reset-midi");
-        let off = Button::new("Disconnect", move |_| {
-            if session()?.audition.taking() {
-                return owner
-                    .activity
-                    .set("Stop recording before disconnecting MIDI".into());
-            }
-            owner.disconnect("MIDI input off".into())
-        })
-        .key("disconnect");
-        Ok(Column::new([
-            Row::new([pick, reset, off]).gap(6).key("ports"),
-            Label::new(self.status.read_only()).key("connection"),
-            Label::new(self.activity.read_only()).key("activity"),
-        ])
-        .gap(4)
-        .key("midi"))
+        .enabled(self.chosen.map(Option::is_some)?);
+        Ok(panels::titled(
+            "midi",
+            "MIDI input",
+            [
+                PropertyGrid::new([Property::new("input", "Input", input.key("midi-input"))])
+                    .resizable(false)
+                    .persist(false)
+                    .key("ports"),
+                panels::note("midi-activity", &self.activity.read_only())?,
+                Row::new([refresh.key("refresh-midi"), reset.key("reset-midi")])
+                    .gap(6)
+                    .key("midi-actions"),
+            ],
+        ))
     }
 }
 

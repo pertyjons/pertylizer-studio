@@ -8,12 +8,13 @@ See [NEXT.md](../../plans/studio/NEXT.md) for the keyboard and editing workflows
 
 ## MIDI input
 
-On Linux, open **Settings → Audio → Connect MIDI…**. Opening the picker
-refreshes the ALSA ports. Choose one by address and name. Enable audio
+On Linux, open **Settings → Audio** and choose an input under **MIDI input**.
+The list shows the ALSA ports by address and name. It is read when Settings opens
+and by **Refresh inputs**. The choice applies at once. Enable audio
 and play the keyboard target or the instrument of a running pattern loop.
 The input follows the instrument's channel selection. Check the activity
-line for filtering or disabled output. Use **Disconnect** to release MIDI
-keys. Connections last until disconnect, device loss or exit.
+line for filtering or disabled output. Choose **None** to disconnect and release
+MIDI keys. Connections last until then, device loss or exit.
 Outside Record, sustain holds released keys on their input channel. Reset
 Controllers lifts the pedal. All Notes Off respects sustain. All Sound Off
 releases even sustained keys, with the instrument’s normal release tail.
@@ -591,23 +592,25 @@ interface in or out. The percentage is relative to the system scale.
 **1:1** returns to 100%.
 
 Click **Settings** in the menu bar or press Ctrl+, (Cmd+, on macOS) to open
-one dialog inside Studio. Choose the **Appearance** or **Audio** tab or use
-**Search** to find a control. Studio remembers the last tab for the session.
+one dialog inside Studio. Choose the **Appearance** or **Audio** tab.
+Studio remembers the last tab for the session.
 
 **Appearance** contains zoom, Light and Dark themes, control density and fonts.
 **Apply** keeps the dialog open. **OK** applies
 and closes it. **Cancel** discards unapplied changes. If another change conflicts
-with your draft, **Reload** reads the current appearance. After a failed save,
-**Retry save** writes the applied settings again. Bundled labs and automated
+with your draft, **Reload** appears and reads the current appearance. After a failed
+save, **Retry save** appears and writes the applied settings again. Bundled labs and automated
 windows keep their preferences in memory.
 
 Choose **Audio** to select Linux playback output. Apply or discard edits
-before changing tabs. **Stop playback** stops playback and any active audio
-test. **Panic** also releases Hold.
+before changing tabs. The first line shows the output in use. **Stop playback**
+stops playback and any active audio test. **Panic** also releases Hold.
 **System default** follows ALSA on each open. **PipeWire** requires a unique
-`alsa:pipewire` device. Enable the headphones switch and stop playback before
-checking devices. **Refresh devices** lists advertised combinations. **Test
-sound** plays a quiet half-second tone and leaves the draft unchanged.
+`alsa:pipewire` device. Studio reads what the devices offer when the tab opens, if
+audio output is on and nothing plays. **Refresh devices** reads them again. The lists
+mark values that the device does not offer together with the other choices. **Test
+sound** plays a quiet half-second tone and leaves the draft unchanged. The same button
+stops the test.
 **Apply** runs an independent silent check before saving the request in
 `audio.json` beside `appearance.json`. The next Play uses that choice.
 A fixed period must match the reported size. Use Auto if it differs.
@@ -622,12 +625,14 @@ The percentages compare DSP rendering time with
 the duration of a render block. The test rejects a trial with missing frames,
 a late block, or a 99th percentile above 70%. It suggests the shortest confirmed
 period, preferring 48 kHz at equal frame counts. Actual projects and background
-load can change these results. **Use recommendation** only edits the draft.
+load can change these results. **Use recommendation** appears with a result and only
+edits the draft.
 Review the choice and click **Apply** to validate and save it.
 
-**Use for session** validates without writing. An unreadable or malformed
-audio file blocks device playback until you recover it or choose session
-settings. Retry reading after repair. Replacing readable invalid preferences
+An unreadable or malformed audio file blocks device playback until you recover it or
+choose session settings. **Problem** then appears first on the tab, as it does when a
+save fails. **Use for session** validates without writing. **Retry reading** after
+repair. Replacing readable invalid preferences
 requires confirmation and creates a separate backup. Stop or Panic cancels
 a test. A driver that has not released output can delay quit or project open.
 

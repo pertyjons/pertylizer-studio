@@ -196,6 +196,8 @@ impl Component for Window {
         if let Some(open) = self.preferences.window.borrow().as_ref() {
             open.audio
                 .update(&self.preferences, &(open.session)()?.audition)?;
+            open.audio
+                .scan(&self.preferences, &(open.session)()?.audition, cx)?;
             if let Some(key) = open.audio.take_focus() {
                 let root = open.root.clone();
                 cx.defer(move |ui| {

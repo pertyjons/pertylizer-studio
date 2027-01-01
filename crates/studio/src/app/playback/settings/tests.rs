@@ -92,3 +92,16 @@ fn retry_refreshes_invalid_bytes_and_preserves_a_session_override() -> Test {
     assert_eq!(Storage::load(Some(path)).0.applied, Some(session));
     Ok(())
 }
+
+#[test]
+fn a_buffer_size_tells_how_long_it_lasts() {
+    assert_eq!(
+        Period::Frames256.timed(Rate::Hz44100),
+        "256 frames · 5.8 ms"
+    );
+    assert_eq!(
+        Period::Frames256.timed(Rate::Auto),
+        "256 frames · 5.3 ms at 48 kHz"
+    );
+    assert_eq!(Period::Auto.timed(Rate::Hz48000), "Auto");
+}
