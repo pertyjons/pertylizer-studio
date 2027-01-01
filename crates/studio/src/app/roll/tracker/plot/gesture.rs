@@ -4,7 +4,6 @@ use crate::{app::curves::SLIP, document::Error};
 impl Pull {
     fn update(&mut self, lane: &RowLane, at: Point, fine: bool) -> Result<(), RuntimeError> {
         let grid = self.grid;
-        let dx = at.x() - self.start.x();
         let dy = at.y() - self.start.y();
         // Ignore small slips on the other axis while moving a point.
         let ticks = if dy.abs() < SLIP {
@@ -12,21 +11,27 @@ impl Pull {
         } else {
             grid.tick(at.y()) - grid.tick(self.start.y())
         };
-        let pull = if self.previous_x.is_none() && dx.abs() < SLIP {
-            0.
-        } else if lane.stepped() {
-            grid.level(at.x()) - grid.level(self.start.x()).round()
-        } else {
-            // Shift scales only new travel, even when crossing the press position again.
-            let previous = self.previous_x.replace(at.x()).unwrap_or(self.start.x());
-            let distance = f64::from(at.x()) - f64::from(previous);
-            self.travel += distance * if fine { 0.1 } else { 1. };
-            self.travel as f32 / grid.width
-        };
+        let pull = self.horizontal_pull(at.x(), lane.stepped(), fine);
         self.preview = lane
             .preview(self.handle, ticks, grid.step, pull)
             .map_err(pert_ui::ApplicationError::from)?;
         Ok(())
+    }
+
+    fn horizontal_pull(&mut self, x: f32, stepped: bool, fine: bool) -> f32 {
+        let start = self.start.x();
+        if self.previous_x.is_none() && (x - start).abs() < SLIP {
+            return 0.;
+        }
+        if stepped {
+            return self.grid.level(x) - self.grid.level(start).round();
+        }
+
+        // Shift scales only new travel, even when crossing the press position again.
+        let previous = self.previous_x.replace(x).unwrap_or(start);
+        let distance = f64::from(x) - f64::from(previous);
+        self.travel += distance * if fine { 0.1 } else { 1. };
+        self.travel as f32 / self.grid.width
     }
 }
 
