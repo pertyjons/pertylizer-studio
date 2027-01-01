@@ -1700,8 +1700,9 @@ end. The **Connections** picker lists removable voice cables. Studio edits this 
 
 In a song instrument, use **Add module** to create an Oscillator and a Filter.
 Drag the Oscillator output to the Filter audio input, then drag the Filter
-output to the Amplifier audio input. If the Amplifier input already has a
-cable, remove that cable under **Connections** first. The same menu lists
+output to the Amplifier audio input. An input plays the sum of its cables, and a
+cable may lead back to an earlier module: the cable that closes the circle is
+heard 64 samples later. The **Connections** menu lists
 available routes with the module and port names shown on the patch for keyboard selection. Hover over an input
 during a drag to see whether the cable can be added. Escape cancels.
 
@@ -1721,7 +1722,7 @@ joins.
 
 **Add module** also offers a Script. **Edit source** on a Script card opens the
 **Script** panel on the right. The line under the source reports compilation
-errors as you type.
+errors as you type. The card has a socket for each input and output of the Script.
 
 Type a name or press **Ctrl+Space** for YAMS suggestions. Use **↑** and **↓**
 to select, **Enter** to accept and **Esc** to dismiss. In a `src` declaration,

@@ -1,5 +1,5 @@
 use super::*;
-use perty_project::authoring::operations::HistoryDirection;
+use perty_project::{authoring::operations::HistoryDirection, graph::NodeDefinition};
 
 fn song() -> Result<Song, Error> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -118,12 +118,86 @@ fn incompatible_cables_never_write_a_route_or_mutate_the_graph() -> Result<(), E
 }
 
 #[test]
-fn feedback_does_not_preserve_a_control_mixer() -> Result<(), Error> {
-    let graph = hybrid(&song()?)?;
+fn a_control_mixer_can_hear_itself() -> Result<(), Error> {
+    let mut graph = hybrid(&song()?)?;
     let feedback = cable(&graph, 563, 563, "in3")?;
-    let native = VoiceCables::new(&graph);
-    assert!(native.drives_control(feedback.from.node));
-    assert!(!native.compatible(&feedback.from, &feedback.to));
+    check_cable(&graph, &feedback)?;
+    let first = graph.edges.first().ok_or("cable")?.clone();
+    graph.edges.push(perty_project::graph::GraphEdge {
+        id: 999_999_u64.try_into()?,
+        from: feedback.from,
+        to: feedback.to,
+    });
+    // The mixer still carries control, so the other cables stay possible.
+    graph.edges.retain(|edge| edge.id != first.id);
+    let again = GraphConnection {
+        graph: graph.id,
+        from: first.from,
+        to: first.to,
+    };
+    check_cable(&graph, &again)?;
+    Ok(())
+}
+
+/// A new Script has every socket of its kind, and each of them takes a cable.
+#[test]
+fn the_sockets_of_a_script_take_cables() -> Result<(), Error> {
+    let definition = |domain: &str| -> Result<NodeDefinition, Error> {
+        Ok(serde_json::from_value(serde_json::json!({"script": {
+            "version": 2, "domain": domain, "source": "out = 0", "state": "999990",
+            "parameter_state": {"history": {"next": "0", "entries": []}, "values": []},
+            "bindings": {"rows": []},
+        }}))?)
+    };
+    // 553 is an oscillator, 560 an envelope and 557 a filter.
+    for (domain, accepted, refused) in [
+        (
+            "control",
+            vec![
+                (560, "out", 999, "in1"),
+                (560, "out", 999, "in4"),
+                (999, "out", 557, "cutoff_cv"),
+                (999, "out1", 557, "cutoff_cv"),
+                (999, "out4", 557, "cutoff_cv"),
+                (999, "out2", 999, "in2"),
+            ],
+            vec![(553, "out", 999, "in1"), (999, "out", 557, "in")],
+        ),
+        (
+            "audio_mono",
+            vec![(553, "out", 999, "in"), (999, "out", 557, "in")],
+            vec![(560, "out", 999, "in"), (553, "out", 999, "in_l")],
+        ),
+        (
+            "audio_stereo",
+            vec![
+                (553, "out", 999, "in"),
+                (553, "out", 999, "in_l"),
+                (999, "out", 999, "in_r"),
+                (999, "out_l", 557, "in"),
+            ],
+            // Nothing loses a channel by accident.
+            vec![(999, "out", 557, "in")],
+        ),
+    ] {
+        let mut graph = hybrid(&song()?)?;
+        graph.nodes.push(perty_project::graph::GraphNode {
+            id: 999_u64.try_into()?,
+            definition: definition(domain)?,
+            description: String::new(),
+        });
+        let check = |(from, output, to, input): (u64, &str, u64, &str)| {
+            let mut proposal = cable(&graph, from, to, input)?;
+            proposal.from.port = output.to_owned().try_into()?;
+            Ok::<_, Error>(check_cable(&graph, &proposal))
+        };
+        for cable in accepted {
+            assert_eq!(check(cable)?, Ok(()), "{domain} {cable:?}");
+        }
+        for cable in refused {
+            assert!(check(cable)?.is_err(), "{domain} {cable:?}");
+        }
+    }
     Ok(())
 }
 
@@ -146,8 +220,7 @@ fn reconnect_saved_voice_cables() -> Result<(), Error> {
         if path.extension().and_then(|v| v.to_str()) != Some("zip") {
             continue;
         }
-        let song = Song::open_native(&path)?;
-        let snapshot = song.core.snapshot();
+        let snapshot = Song::open_native(&path)?.core.snapshot();
         for instrument in &snapshot.document().data().instruments {
             let graph = &instrument.patch.graph;
             for edge in &graph.edges {
@@ -158,25 +231,12 @@ fn reconnect_saved_voice_cables() -> Result<(), Error> {
                     from: edge.from.clone(),
                     to: edge.to.clone(),
                 };
-                let result = check_cable(&candidate, &proposal);
-                let script = graph.nodes.iter().any(|node| {
-                    (node.id == edge.from.node || node.id == edge.to.node)
-                        && matches!(
-                            node.definition,
-                            perty_project::graph::NodeDefinition::Script(_)
-                        )
-                });
-                if script {
-                    assert_eq!(song.cable_hint(&proposal), Err(SCRIPT_PORTS_UNVERIFIED));
-                    assert_eq!(result, Err(SCRIPT_PORTS_UNVERIFIED));
-                } else if let Err(reason) = result {
-                    let occupied = candidate.edges.iter().any(|e| e.to == edge.to);
-                    assert!(
-                        occupied && reason.contains("Audio input already connected"),
-                        "{} {proposal:?} {reason}",
-                        instrument.name
-                    );
-                }
+                assert_eq!(
+                    check_cable(&candidate, &proposal),
+                    Ok(()),
+                    "{} {proposal:?}",
+                    instrument.name
+                );
             }
         }
     }
@@ -195,7 +255,7 @@ fn oscillator_dual_inputs_accept_both_domains_in_either_order() -> Result<(), Er
                 song.connect(proposal)?;
             }
             let graph = hybrid(&song)?;
-            assert!(check_cable(&graph, &cable(&graph, 556, 553, port)?).is_err());
+            check_cable(&graph, &cable(&graph, 556, 553, port)?)?;
         }
     }
     Ok(())

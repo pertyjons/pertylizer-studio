@@ -69,23 +69,13 @@ fn connection_preflight_preserves_revision_and_edges_on_failure() -> Result<(), 
     Ok(())
 }
 #[test]
-fn an_existing_return_path_prevents_an_audio_cycle() -> Result<(), Error> {
-    let song = Song::connection_lab()?;
-    let snapshot = song.core.snapshot();
-    let mut graph = snapshot.document().data().instruments[0]
-        .patch
-        .graph
-        .clone();
-    let proposal = song.case.as_ref().ok_or("reference cable")?.cable.clone();
-    // Preserve an imported edge with an unfamiliar port on the return path.
-    // It still participates in reachability when adding a new cable.
-    let edge = graph.edges.first_mut().ok_or("fixture edge")?;
-    edge.from = proposal.to.clone();
-    edge.to = proposal.from.clone();
-    assert_eq!(
-        check_cable(&graph, &proposal),
-        Err("This cable would create a cycle")
-    );
+fn a_cable_back_to_its_own_module_is_drawn_once() -> Result<(), Error> {
+    let mut song = Song::connection_lab()?;
+    let mut back = song.case.as_ref().ok_or("reference cable")?.cable.clone();
+    back.from.node = back.to.node;
+    assert_eq!(song.cable_hint(&back), Ok("Release to connect"));
+    song.connect(back.clone())?;
+    assert_eq!(song.cable_hint(&back), Err("This cable already exists."));
     Ok(())
 }
 #[test]

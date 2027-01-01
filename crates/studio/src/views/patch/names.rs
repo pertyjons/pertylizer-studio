@@ -1,7 +1,7 @@
 //! Display names shared by patch cards, Inspector routing and the cable picker.
 use crate::{document::Error, views::module::ModuleType};
 use perty_project::{
-    authoring::presentation::PortDirection,
+    authoring::presentation::{PortDirection, socket_key},
     graph::{GraphDefinition, GraphEndpoint, GraphNode},
     identity::NodeId,
 };
@@ -63,12 +63,13 @@ impl PatchNames {
     pub fn connection(&self, from: &GraphEndpoint, to: &GraphEndpoint) -> Result<String, Error> {
         let endpoint = |ep: &GraphEndpoint, direction| -> Result<String, Error> {
             let (name, kind) = self.0.get(&ep.node).ok_or("Unknown cable endpoint")?;
+            let key = socket_key(ep.port.as_str());
             Ok(format!(
                 "{name} · {}",
                 kind.ports
                     .iter()
-                    .find(|p| p.key == ep.port.as_str() && p.direction == direction)
-                    .map_or(ep.port.as_str(), |p| p.short_name)
+                    .find(|p| p.key == key && p.direction == direction)
+                    .map_or(key, |p| p.short_name)
             ))
         };
         Ok(format!(
