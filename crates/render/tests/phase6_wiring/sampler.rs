@@ -53,6 +53,15 @@ fn slice1_sampler_loop_crossfade_smooths_seam_and_projects_across_rates() {
         max_step(resampled_audio.stereo())
     );
 
+    // A crossfade of exactly half the loop stays half when the rates differ.
+    for direction in [PlayDirection::Forward, PlayDirection::PingPong] {
+        let half = build_sampler_snapshot(44_100, 256, 128, direction, true);
+        let audio = ArrangementPreview::prepare(&half, DeviceSampleRate::DVD_QUALITY, || false)
+            .unwrap()
+            .unwrap();
+        assert!(max_step(audio.stereo()) < 0.1, "{direction:?}");
+    }
+
     // Oversized crossfade (> half loop) must refuse explicitly without clamping.
     let oversized = build_sampler_snapshot(48_000, 256, 129, PlayDirection::Forward, true);
     let err = ArrangementPreview::prepare(&oversized, DeviceSampleRate::DVD_QUALITY, || false)
@@ -63,13 +72,14 @@ fn slice1_sampler_loop_crossfade_smooths_seam_and_projects_across_rates() {
         "expected loop crossfade refusal, got: {err}"
     );
 
-    // PingPong with nonzero crossfade must refuse explicitly.
-    let pingpong = build_sampler_snapshot(48_000, 256, 32, PlayDirection::PingPong, true);
-    let err = ArrangementPreview::prepare(&pingpong, DeviceSampleRate::DVD_QUALITY, || false)
-        .err()
-        .expect("PingPong with nonzero crossfade must refuse");
-    assert!(
-        err.to_string().contains("loop crossfade"),
-        "expected loop crossfade refusal on PingPong, got: {err}"
-    );
+    // PingPong has no seam: it plays the same with and without a crossfade.
+    let [plain, faded] = [0, 32].map(|crossfade| {
+        let song = build_sampler_snapshot(48_000, 256, crossfade, PlayDirection::PingPong, true);
+        ArrangementPreview::prepare(&song, DeviceSampleRate::DVD_QUALITY, || false)
+            .unwrap()
+            .unwrap()
+    });
+    assert!(faded.stereo().iter().any(|frame| frame[0].abs() > 0.1));
+    assert_eq!(faded.stereo(), plain.stereo());
+    assert!(max_step(faded.stereo()) < 0.1);
 }

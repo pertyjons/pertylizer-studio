@@ -455,6 +455,66 @@ fn reflected_loops_preserve_fractional_overshoot_in_both_directions() {
 }
 
 #[test]
+fn a_playing_loop_changes_between_ping_pong_and_a_faded_forward_loop() {
+    let crop = region(0, 64);
+    let looped = LoopRegion::new(SampleFrame::new(0), SampleFrame::new(64), crop)
+        .and_then(|looped| looped.with_crossfade(SampleFrame::new(16)))
+        .unwrap();
+    let authored = |direction| {
+        direct(
+            vec![sample((0_u8..64).map(f32::from).collect())],
+            SampleMap::new(vec![
+                SampleZone::new(SampleRef::new(0), key(60), crop).looping(looped),
+            ]),
+            Authored {
+                direction,
+                play_mode: SamplerPlayMode::Loop,
+                velocity_sensitivity: NormalizedValue::ZERO,
+                ..PLAIN
+            },
+        )
+    };
+    let (ir, host) = authored(PlayDirection::PingPong);
+    let mut plan = std::sync::Arc::new(admitted(&ir, host));
+    let events = notes(&plan, 60, 1.0, 0, 100_000);
+    let (mut control, mut renderer) =
+        StreamControl::open_shared(std::sync::Arc::clone(&plan), ORIGIN).unwrap();
+    let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();
+    let mut scheduler = CompiledEventScheduler::prepare(&mut control, &stream).unwrap();
+    let mut arbiter = PublicationArbiter::prepare(&profile()).unwrap();
+    for direction in [
+        PlayDirection::PingPong,
+        PlayDirection::Forward,
+        PlayDirection::PingPong,
+    ] {
+        let (ir, host) = authored(direction);
+        let config = RenderConfig::new(host);
+        let mut update = crate::settings::SettingsUpdate::prepare(&plan, &ir, &config).unwrap();
+        renderer.adopt_settings(&mut update).unwrap();
+        plan = std::sync::Arc::clone(update.plan());
+        let mut play = |quanta: u64| {
+            drive(
+                &mut scheduler,
+                &mut renderer,
+                &mut arbiter,
+                (quanta * Q) as usize,
+            )
+        };
+        // What was rendered before the change comes out first.
+        let _ = play(4);
+        let audio = play(8);
+        let step =
+            (audio.windows(2)).fold(0.0_f32, |most, pair| most.max((pair[1] - pair[0]).abs()));
+        let whole = audio.contains(&0.0) && audio.contains(&63.0);
+        if direction == PlayDirection::PingPong {
+            assert!(whole && step == 1.0, "{step}");
+        } else {
+            assert!(!whole && step > 1.0 && step < 5.0, "{step}");
+        }
+    }
+}
+
+#[test]
 fn loop_crop_tail_interpolates_adjacent_tail_frames_not_loop_start() {
     // Regression for A1.1 (ADR-0026 Phase 10B amendment): while reading fractional positions in
     // the initial crop tail `[loop_end, end)` in `SamplerPlayMode::Loop`, linear interpolation must

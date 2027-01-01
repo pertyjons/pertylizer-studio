@@ -186,7 +186,7 @@ impl Editor {
             fade: ui.signal(current.map_or(0, |l| l.crossfade().as_u64()).to_string()),
         };
         let mut rows = vec![
-            hint("fade-hint", "Frames · use 0 fade for ping-pong"),
+            hint("fade-hint", "Frames · ping-pong ignores the fade"),
             Grid::new(
                 [
                     Track::fixed(36.into()),
