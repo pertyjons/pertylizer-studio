@@ -1529,37 +1529,11 @@ impl Default for FmSynthSettings {
     }
 }
 
-/// Per-operator linear ADSR state reusing [`crate::node::kernels::Segment`].
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct FmOperatorEnvState {
-    pub(crate) segment: crate::node::kernels::Segment,
-    pub(crate) level: f32,
-    pub(crate) start: f32,
-    pub(crate) target: f32,
-    pub(crate) step: f32,
-    pub(crate) remaining: crate::quantities::SegmentFrames,
-    pub(crate) total: crate::quantities::SegmentFrames,
-}
-
-impl Default for FmOperatorEnvState {
-    fn default() -> Self {
-        Self {
-            segment: crate::node::kernels::Segment::Idle,
-            level: 0.0,
-            start: 0.0,
-            target: 0.0,
-            step: 0.0,
-            remaining: crate::quantities::SegmentFrames::NONE,
-            total: crate::quantities::SegmentFrames::NONE,
-        }
-    }
-}
-
 /// Per-voice state for [`FmSynthSettings`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FmSynthState {
     pub(crate) phases: [f64; 4],
-    pub(crate) envs: [FmOperatorEnvState; 4],
+    pub(crate) envs: [crate::node::kernels::AdsrState; 4],
     pub(crate) fb0: f32,
     pub(crate) fb1: f32,
     pub(crate) pitch: crate::quantities::Hertz,
@@ -1573,7 +1547,7 @@ impl Default for FmSynthState {
     fn default() -> Self {
         Self {
             phases: [0.0; 4],
-            envs: [FmOperatorEnvState::default(); 4],
+            envs: [crate::node::kernels::AdsrState::IDLE; 4],
             fb0: 0.0,
             fb1: 0.0,
             pitch: crate::quantities::Hertz::A4,

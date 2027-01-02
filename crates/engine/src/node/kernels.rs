@@ -3886,7 +3886,7 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
         *level = 0.0;
         return;
     }
-    let mut run = Run {
+    let mut adsr = AdsrState {
         stage: *segment,
         level: *level,
         start: *start,
@@ -3895,9 +3895,12 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
         remaining: *remaining,
         total: *total,
         curve: *curve,
-        held: *held,
-        velocity: *velocity,
     };
+    let mut held_state = *held;
+    let mut velocity_state = *velocity;
+    let attack_curve = settings.attack_curve.as_f32();
+    let decay_curve = settings.decay_curve.as_f32();
+    let release_curve = settings.release_curve.as_f32();
 
     // The envelope's own port table admits one channel, so a frame is a sample and an
     // offset indexes `out` directly. Deriving the frame from the channel count anyway
@@ -3918,7 +3921,20 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
                 continue;
             };
             match control.control {
-                ENVELOPE_GATE => run.gate(control.value, settings, attack_frames, release_frames),
+                ENVELOPE_GATE => {
+                    let raised = control.value.as_f32() > 0.0;
+                    if raised != held_state {
+                        held_state = raised;
+                        adsr.trigger(
+                            raised,
+                            sustain,
+                            attack_frames,
+                            release_frames,
+                            attack_curve,
+                            release_curve,
+                        );
+                    }
+                }
                 // `SOUND-INV-021`'s velocity destination. A level rather than an edge, so
                 // it is stored and not consumed: it stands until the next note-on writes
                 // it. Written **before** the gate of the note it arrives with, which is
@@ -3931,128 +3947,89 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
                 // takes the documented policy the type owns. See that constructor for why
                 // the two differ.
                 ENVELOPE_VELOCITY => {
-                    run.velocity = Velocity::saturating(control.value.as_f32());
+                    velocity_state = Velocity::saturating(control.value.as_f32());
                 }
                 // ADR-0058: the taken voice's envelope is idle again, at zero, with nothing
                 // held, so the note that follows attacks from silence as a fresh voice does.
                 ControlIndex::RESET => {
-                    run = Run {
-                        stage: Segment::Idle,
-                        level: 0.0,
-                        start: 0.0,
-                        target: 0.0,
-                        step: 0.0,
-                        remaining: SegmentFrames::NONE,
-                        total: SegmentFrames::NONE,
-                        curve: 0.0,
-                        held: false,
-                        velocity: Velocity::FULL,
-                    };
+                    adsr = AdsrState::IDLE;
+                    held_state = false;
+                    velocity_state = Velocity::FULL;
                 }
                 _ => {}
             }
         }
-        run.hand_over(settings, decay_frames);
-        let level = match run.stage {
-            Segment::Idle => 0.0,
-            Segment::Sustain => sustain,
-            Segment::Attack | Segment::Decay | Segment::Release => {
-                // The start of the segment on its first frame and one step short of its
-                // target on its last: the target itself belongs to the segment that
-                // follows, which is what makes a chain of segments continuous and each
-                // of them exactly as long as it was authored. Under ADR-0105, `curve == 0.0`
-                // takes the exact linear fast path `target + remaining * step`.
-                let value = run.boundary_level(sustain);
-                run.remaining = run.remaining.spent();
-                value
-            }
-        };
-        // The **unscaled** level is what the run carries forward: every segment's
+        // The **unscaled** level is what the state carries forward: every segment's
         // arithmetic, and the level a gate edge releases from, are in the authored space.
         // Velocity scales what leaves the node and nothing else, which is V1's law — it
         // multiplies the completed envelope rather than aiming a segment at the velocity.
-        run.level = level;
+        let level = adsr.step_sample(sustain, decay_frames, decay_curve);
         // ADR-0059, V1's own arithmetic: `1 − s × (1 − v)`.
-        *sample = level * (1.0 - sensitivity * (1.0 - run.velocity.as_f32()));
+        *sample = level * (1.0 - sensitivity * (1.0 - velocity_state.as_f32()));
     }
     // Settled before it is stored, so a quantum that ends exactly on a segment boundary
-    // leaves the state on the segment that follows rather than on the exhausted one.
-    run.hand_over(settings, decay_frames);
-    // And the level stored is the one the **next** sample will have, not the last one
-    // written: the counter has already moved past it. A gate edge arriving at a quantum
-    // boundary starts its ramp from this value, and starting from the previous sample
-    // instead would put a step in the signal that nothing in the plan asked for.
-    run.level = run.boundary_level(sustain);
+    // leaves the state on the segment that follows rather than on the exhausted one, and
+    // the stored level is the one the **next** sample will have.
+    adsr.settle(sustain, decay_frames, decay_curve);
 
     (
         *segment, *level, *start, *target, *step, *remaining, *total, *curve, *held, *velocity,
     ) = (
-        run.stage,
-        run.level,
-        run.start,
-        run.target,
-        run.step,
-        run.remaining,
-        run.total,
-        run.curve,
-        run.held,
-        run.velocity,
+        adsr.stage,
+        adsr.level,
+        adsr.start,
+        adsr.target,
+        adsr.step,
+        adsr.remaining,
+        adsr.total,
+        adsr.curve,
+        held_state,
+        velocity_state,
     );
 }
 
-/// An envelope's ramp, while a quantum is being written.
-struct Run {
-    stage: Segment,
-    level: f32,
-    start: f32,
-    target: f32,
-    step: f32,
-    remaining: SegmentFrames,
-    total: SegmentFrames,
-    curve: f32,
-    held: bool,
-    velocity: Velocity,
+/// Shared four-segment ADSR state machine used by `envelope`, `aux_envelope`, and
+/// `fm_synth` operator envelopes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct AdsrState {
+    pub(crate) stage: Segment,
+    pub(crate) level: f32,
+    pub(crate) start: f32,
+    pub(crate) target: f32,
+    pub(crate) step: f32,
+    pub(crate) remaining: SegmentFrames,
+    pub(crate) total: SegmentFrames,
+    pub(crate) curve: f32,
 }
 
-impl Run {
-    /// Curvature parameter for the active segment (ADR-0105).
-    const fn curve_for(stage: Segment, settings: &crate::voice::EnvelopeSettings) -> f32 {
-        match stage {
-            Segment::Attack => settings.attack_curve.as_f32(),
-            Segment::Decay => settings.decay_curve.as_f32(),
-            Segment::Release => settings.release_curve.as_f32(),
-            Segment::Idle | Segment::Sustain => 0.0,
-        }
-    }
+impl AdsrState {
+    pub(crate) const IDLE: Self = Self {
+        stage: Segment::Idle,
+        level: 0.0,
+        start: 0.0,
+        target: 0.0,
+        step: 0.0,
+        remaining: SegmentFrames::NONE,
+        total: SegmentFrames::NONE,
+        curve: 0.0,
+    };
 
-    /// Apply a gate edge at the frame the run has reached.
+    /// Apply a gate edge at the frame the envelope has reached.
     ///
-    /// The **one** authority on what a gate does. It reads `self.level`, which is the
-    /// level the frame about to be written would otherwise have started from, so a note
-    /// let go during its attack releases from where it had actually reached rather than
-    /// from the sustain level it never got to.
-    fn gate(
+    /// Reads `boundary_level(sustain)` so a note released mid-attack ramps from the
+    /// exact level this frame was about to start at rather than repeating the previous
+    /// sample.
+    #[inline]
+    fn trigger(
         &mut self,
-        value: ParameterValue,
-        settings: &crate::voice::EnvelopeSettings,
+        raised: bool,
+        sustain: f32,
         attack: SegmentFrames,
         release: SegmentFrames,
+        attack_curve: f32,
+        release_curve: f32,
     ) {
-        let raised = value.as_f32() > 0.0;
-        if raised == self.held {
-            // Not an edge. A held gate re-asserted is the same note, and restarting its
-            // attack would be a retrigger nobody asked for.
-            return;
-        }
-        self.held = raised;
-        // The level **this** frame starts from, which after frame 0 is one step further
-        // along the ramp than the sample written at the frame before: the counter has
-        // already moved past it. Reading `self.level` directly would compute the new
-        // segment from a level the signal has left, so a note let go mid-attack would
-        // repeat one sample and ramp from the wrong amplitude. At a quantum boundary the
-        // two agree, because the epilogue stores exactly this value — which is why the
-        // committed layout baselines, whose every edge is on a boundary, cannot see it.
-        self.level = self.boundary_level(settings.sustain.as_f32());
+        self.level = self.boundary_level(sustain);
         let (destination, frames) = if raised {
             (1.0, attack)
         } else {
@@ -4067,11 +4044,16 @@ impl Run {
         self.target = destination;
         (self.step, self.remaining) = ramp(self.level, destination, frames);
         self.total = self.remaining;
-        self.curve = Self::curve_for(self.stage, settings);
+        self.curve = match self.stage {
+            Segment::Attack => attack_curve,
+            Segment::Release => release_curve,
+            Segment::Idle | Segment::Decay | Segment::Sustain => 0.0,
+        };
     }
 
     /// The level the next sample of this segment will have, using the curve latched
     /// when the current segment started.
+    #[inline]
     fn boundary_level(&self, sustain: f32) -> f32 {
         match self.stage {
             Segment::Idle => 0.0,
@@ -4093,12 +4075,8 @@ impl Run {
     ///
     /// Two at most — an instant attack into an instant decay — and the bound is what
     /// keeps this a loop the audio thread can afford.
-    fn hand_over(
-        &mut self,
-        settings: &crate::voice::EnvelopeSettings,
-        decay_frames: SegmentFrames,
-    ) {
-        let sustain = settings.sustain.as_f32();
+    #[inline]
+    fn hand_over(&mut self, sustain: f32, decay_frames: SegmentFrames, decay_curve: f32) {
         for _ in 0..2 {
             if !self.remaining.is_finished() {
                 break;
@@ -4111,11 +4089,8 @@ impl Run {
                     self.target = sustain;
                     (self.step, self.remaining) = ramp(1.0, sustain, decay_frames);
                     self.total = self.remaining;
-                    self.curve = settings.decay_curve.as_f32();
+                    self.curve = decay_curve;
                 }
-                // Neither of these sets the level: the segment they hand over to writes
-                // it unconditionally, and assigning it here as well would be two
-                // authorities on one value.
                 Segment::Decay => {
                     self.stage = Segment::Sustain;
                     self.curve = 0.0;
@@ -4127,6 +4102,32 @@ impl Run {
                 Segment::Idle | Segment::Sustain => break,
             }
         }
+    }
+
+    /// Advance one sample and return its unscaled envelope level.
+    ///
+    /// The start of a segment on its first frame and one step short of its target on
+    /// its last: the target belongs to the following segment so chains are continuous
+    /// and each segment is exactly as long as authored.
+    #[inline]
+    fn step_sample(&mut self, sustain: f32, decay_frames: SegmentFrames, decay_curve: f32) -> f32 {
+        self.hand_over(sustain, decay_frames, decay_curve);
+        let value = self.boundary_level(sustain);
+        if matches!(
+            self.stage,
+            Segment::Attack | Segment::Decay | Segment::Release
+        ) {
+            self.remaining = self.remaining.spent();
+        }
+        self.level = value;
+        value
+    }
+
+    /// Settle exhausted segments at a quantum boundary and latch the next-sample level.
+    #[inline]
+    fn settle(&mut self, sustain: f32, decay_frames: SegmentFrames, decay_curve: f32) {
+        self.hand_over(sustain, decay_frames, decay_curve);
+        self.level = self.boundary_level(sustain);
     }
 }
 
@@ -9387,124 +9388,6 @@ pub fn comb_filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
     }
 }
 
-#[inline]
-fn fm_start_segment(
-    env: &mut crate::voice::FmOperatorEnvState,
-    segment: Segment,
-    target: f32,
-    frames: SegmentFrames,
-) {
-    env.segment = segment;
-    env.start = env.level;
-    env.target = target;
-    env.remaining = frames;
-    env.total = frames;
-    #[allow(clippy::cast_precision_loss)]
-    {
-        env.step = if frames.is_finished() {
-            0.0
-        } else {
-            (env.start - target) / frames.get() as f32
-        };
-    }
-    if frames.is_finished() {
-        env.level = target;
-    }
-}
-
-#[inline]
-fn fm_hand_over(
-    env: &mut crate::voice::FmOperatorEnvState,
-    op: &crate::voice::FmOperatorSettings,
-    rate_f64: f64,
-) {
-    if env.segment == Segment::Attack && env.remaining.is_finished() {
-        env.level = 1.0;
-        let decay = frames_of_scaled(op.decay.as_f32(), 1.0, rate_f64);
-        let sustain = op.sustain.as_f32();
-        if decay.is_finished() {
-            env.segment = Segment::Sustain;
-            env.level = sustain;
-        } else {
-            fm_start_segment(env, Segment::Decay, sustain, decay);
-        }
-    }
-    if env.segment == Segment::Decay && env.remaining.is_finished() {
-        env.segment = Segment::Sustain;
-        env.level = op.sustain.as_f32();
-    }
-    if env.segment == Segment::Release && env.remaining.is_finished() {
-        env.segment = Segment::Idle;
-        env.level = 0.0;
-    }
-}
-
-#[inline]
-fn fm_boundary_level(
-    env: &crate::voice::FmOperatorEnvState,
-    op: &crate::voice::FmOperatorSettings,
-) -> f32 {
-    let sustain = op.sustain.as_f32();
-    match env.segment {
-        Segment::Idle => 0.0,
-        Segment::Sustain => sustain,
-        Segment::Attack => crate::voice::envelope::EnvelopeShaping::segment_level(
-            env.start,
-            env.target,
-            env.step,
-            env.remaining,
-            env.total,
-            0.0,
-        )
-        .clamp(0.0, 1.0),
-        Segment::Decay => {
-            #[allow(clippy::cast_precision_loss)]
-            let step = if env.total.is_finished() {
-                0.0
-            } else {
-                (env.start - sustain) / env.total.get() as f32
-            };
-            crate::voice::envelope::EnvelopeShaping::segment_level(
-                env.start,
-                sustain,
-                step,
-                env.remaining,
-                env.total,
-                0.0,
-            )
-            .clamp(0.0, 1.0)
-        }
-        Segment::Release => crate::voice::envelope::EnvelopeShaping::segment_level(
-            env.start,
-            0.0,
-            env.step,
-            env.remaining,
-            env.total,
-            0.0,
-        )
-        .clamp(0.0, 1.0),
-    }
-}
-
-#[inline]
-fn fm_step_env(
-    env: &mut crate::voice::FmOperatorEnvState,
-    op: &crate::voice::FmOperatorSettings,
-    rate_f64: f64,
-) -> f32 {
-    fm_hand_over(env, op, rate_f64);
-    let value = fm_boundary_level(env, op);
-    if matches!(
-        env.segment,
-        Segment::Attack | Segment::Decay | Segment::Release
-    ) {
-        env.remaining = env.remaining.spent();
-    }
-    fm_hand_over(env, op, rate_f64);
-    env.level = fm_boundary_level(env, op);
-    value
-}
-
 /// 4-operator phase-modulation synthesizer with 8 topologies and Op 4 self-feedback.
 #[allow(clippy::too_many_lines)]
 pub fn fm_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
@@ -9526,9 +9409,17 @@ pub fn fm_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
     let inv_tau = 1.0 / std::f64::consts::TAU;
     let carrier_norm = settings.level.as_f32() / f32::from(topo.carrier_count.max(1));
     let mut op_tuning = [1.0_f32; 4];
+    let mut op_attack = [SegmentFrames::NONE; 4];
+    let mut op_decay = [SegmentFrames::NONE; 4];
+    let mut op_release = [SegmentFrames::NONE; 4];
+    let mut op_sustain = [0.0_f32; 4];
     for k in 0..4 {
-        op_tuning[k] =
-            settings.ops[k].ratio.as_f32() * dsp_math::tuning_factor(settings.ops[k].detune) as f32;
+        let op = &settings.ops[k];
+        op_tuning[k] = op.ratio.as_f32() * dsp_math::tuning_factor(op.detune) as f32;
+        op_attack[k] = frames_of_scaled(op.attack.as_f32(), 1.0, rate_f64);
+        op_decay[k] = frames_of_scaled(op.decay.as_f32(), 1.0, rate_f64);
+        op_release[k] = frames_of_scaled(op.release.as_f32(), 1.0, rate_f64);
+        op_sustain[k] = op.sustain.as_f32();
     }
     let mut next = 0;
     for i in 0..io.out.len() {
@@ -9542,32 +9433,19 @@ pub fn fm_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
                 s.velocity = event.value.as_f32().clamp(0.0, 1.0);
             } else if event.control == SAMPLER_TRIGGER {
                 let on = event.value.as_f32() > 0.0;
-                if on && !s.held {
-                    let was_active = s.active;
-                    s.held = true;
-                    s.active = true;
-                    if !was_active {
-                        s.phases = [0.0; 4];
-                        s.fb0 = 0.0;
-                        s.fb1 = 0.0;
-                    }
-                    for k in 0..4 {
-                        let attack =
-                            frames_of_scaled(settings.ops[k].attack.as_f32(), 1.0, rate_f64);
-                        fm_start_segment(&mut s.envs[k], Segment::Attack, 1.0, attack);
-                        fm_hand_over(&mut s.envs[k], &settings.ops[k], rate_f64);
-                    }
-                } else if !on && s.held {
-                    s.held = false;
-                    for k in 0..4 {
-                        let release =
-                            frames_of_scaled(settings.ops[k].release.as_f32(), 1.0, rate_f64);
-                        if release.is_finished() {
-                            s.envs[k].segment = Segment::Idle;
-                            s.envs[k].level = 0.0;
-                        } else {
-                            fm_start_segment(&mut s.envs[k], Segment::Release, 0.0, release);
+                if on != s.held {
+                    if on {
+                        let was_active = s.active;
+                        s.active = true;
+                        if !was_active {
+                            s.phases = [0.0; 4];
+                            s.fb0 = 0.0;
+                            s.fb1 = 0.0;
                         }
+                    }
+                    s.held = on;
+                    for k in 0..4 {
+                        s.envs[k].trigger(on, op_sustain[k], op_attack[k], op_release[k], 0.0, 0.0);
                     }
                 }
             }
@@ -9594,8 +9472,10 @@ pub fn fm_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
         let mut env_levels = [0.0_f32; 4];
         let mut any_running = false;
         for k in 0..4 {
-            env_levels[k] = fm_step_env(&mut s.envs[k], &settings.ops[k], rate_f64);
-            if s.envs[k].segment != Segment::Idle || env_levels[k] > 0.0 {
+            env_levels[k] = s.envs[k]
+                .step_sample(op_sustain[k], op_decay[k], 0.0)
+                .clamp(0.0, 1.0);
+            if s.envs[k].stage != Segment::Idle || env_levels[k] > 0.0 {
                 any_running = true;
             }
         }
@@ -9647,6 +9527,9 @@ pub fn fm_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
             }
         }
         io.out[i] = finite_or_zero(sum * carrier_norm);
+    }
+    for k in 0..4 {
+        s.envs[k].settle(op_sustain[k], op_decay[k], 0.0);
     }
 }
 
