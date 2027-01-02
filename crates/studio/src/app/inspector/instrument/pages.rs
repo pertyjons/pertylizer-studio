@@ -18,7 +18,7 @@ impl Settings {
             page("general", "General", self.general(ui, instance)?),
             page("voice", "Voice", self.voice(ui, instance)?),
             page("play", "Play", self.play(ui, data)?),
-            page("output", "Output", self.output(ui, data, instance)?),
+            page("output", "Output", self.output(ui)?),
         ])
         .selected("general");
         let title = format!("{} · Instrument {}", instance.name, id.as_u64());
@@ -265,13 +265,7 @@ impl Settings {
         ])
     }
 
-    fn output(
-        &self,
-        ui: &impl StateOwner,
-        data: &ProjectCandidate,
-        instance: &InstrumentInstance,
-    ) -> Result<Vec<Element>, Error> {
-        use TapPosition::{PostEffects, PostFader, PreEffects};
+    fn output(&self, ui: &impl StateOwner) -> Result<Vec<Element>, Error> {
         let trim = |row: &str, label: &str, number: &Number<f32>| -> Result<Property, Error> {
             Ok(Property::new(
                 row,
@@ -282,25 +276,7 @@ impl Settings {
                     .key("value"),
             ))
         };
-        let sources = std::iter::once((None, "None".to_owned()))
-            .chain(
-                data.instruments
-                    .iter()
-                    .filter(|other| other.id != instance.id)
-                    .map(|other| {
-                        (
-                            Some(AudioTapOwner::Channel(other.channel.id)),
-                            other.name.clone(),
-                        )
-                    }),
-            )
-            .chain(data.returns.iter().map(|bus| {
-                (
-                    Some(AudioTapOwner::Bus(bus.id)),
-                    format!("Return · {}", bus.metadata.name),
-                )
-            }));
-        let mut rows = vec![
+        let rows = vec![
             self.percent("volume", "Volume", &self.output.volume)?,
             Property::new(
                 "pan",
@@ -325,30 +301,7 @@ impl Settings {
                     (Oversampling::Four, "4×"),
                 ],
             )?,
-            choice(
-                ui,
-                "sidechain",
-                "Sidechain",
-                "Audio that modules can use as a sidechain",
-                &self.output.sidechain,
-                sources,
-            )?,
         ];
-        if instance.performance.sidechain.is_some() {
-            let positions = [
-                (PreEffects, "Before effects"),
-                (PostEffects, "After effects"),
-                (PostFader, "After fader"),
-            ];
-            rows.push(choice(
-                ui,
-                "sidechain-tap",
-                "Sidechain tap",
-                "Where in the source's channel the sidechain is taken",
-                &self.output.tap,
-                positions,
-            )?);
-        }
         Ok(vec![PropertyGrid::new(rows).key("instrument-output")])
     }
 

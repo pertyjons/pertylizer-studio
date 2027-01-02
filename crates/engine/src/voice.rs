@@ -970,7 +970,7 @@ pub(crate) fn prepare_grain_table(
     buffer: &mut [f32],
 ) -> bool {
     let count = grain_table_samples(rate.as_f32());
-    if count < 32 || buffer.len() != count + GRAIN_POOL_SAMPLES {
+    if count < 32 || buffer.len() != count {
         return false;
     }
     let mut random = 12345u32;

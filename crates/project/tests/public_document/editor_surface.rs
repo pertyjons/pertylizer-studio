@@ -19,8 +19,7 @@ fn fixture() -> (ProjectDocument, CanonicalAssets) {
     let amp = candidate
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|node| matches!(node.definition, NodeDefinition::Amplifier(_)))
         .unwrap()
         .definition
@@ -28,8 +27,7 @@ fn fixture() -> (ProjectDocument, CanonicalAssets) {
     let delay = candidate
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|node| matches!(node.definition, NodeDefinition::Delay(_)))
         .unwrap()
         .definition
@@ -42,12 +40,18 @@ fn fixture() -> (ProjectDocument, CanonicalAssets) {
         description: "Voice amp".into(),
         definition: amp,
     });
-    instance.channel.inserts.nodes.push(GraphNode {
-        id: effect,
-        description: "Channel delay".into(),
-        definition: delay,
-    });
-    instance.channel.insert_order.push(effect);
+    instance
+        .channel
+        .inserts
+        .effects
+        .push(perty_project::graph::Effect {
+            node: GraphNode {
+                id: effect,
+                description: "Channel delay".into(),
+                definition: delay,
+            },
+            bypassed: false,
+        });
     candidate
         .editor
         .layouts
@@ -88,7 +92,7 @@ fn mixed_surface_roundtrip_preserves_one_group_and_all_presentation_intent() {
 fn instrument_scope_refuses_foreign_graphs_in_positions_members_and_exposed_ports() {
     let (document, assets) = fixture();
     let foreign = [
-        document.data().master.effects.nodes[0].id,
+        document.data().master.effects.effects[0].node.id,
         document.data().instruments[1].patch.graph.nodes[0].id,
     ];
     for node in foreign {
@@ -202,7 +206,7 @@ fn source_collection_order_does_not_change_instrument_scope_ownership() {
     candidate.instruments.reverse();
     for instance in &mut candidate.instruments {
         instance.patch.graph.nodes.reverse();
-        instance.channel.inserts.nodes.reverse();
+        instance.channel.inserts.effects.reverse();
     }
     candidate.editor.layouts.reverse();
     assert!(candidate.validate(&assets).is_ok());

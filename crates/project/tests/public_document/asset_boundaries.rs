@@ -76,12 +76,11 @@ pub(super) fn fixture() -> (ProjectDocument, CanonicalAssets) {
     let position = data
         .master
         .effects
-        .nodes
+        .effects
         .iter()
-        .position(|node| matches!(node.definition, NodeDefinition::Sampler(_)))
+        .position(|effect| matches!(effect.node.definition, NodeDefinition::Sampler(_)))
         .unwrap();
-    let sampler = data.master.effects.nodes.remove(position);
-    data.master.effect_order.retain(|id| *id != sampler.id);
+    let sampler = data.master.effects.effects.remove(position).node;
     for explicit in [false, true] {
         let node = if explicit {
             GraphNode {
@@ -111,9 +110,9 @@ pub(super) fn fixture() -> (ProjectDocument, CanonicalAssets) {
         };
         let instrument:InstrumentInstance=serde_json::from_value(json!({
             "id":mint::<InstrumentId>(&mut batch),"name":"Same display name","description":"Authored voice configuration","category":"keys","color":null,
-            "performance":{"midi_channel":{"omni":{}},"key_range":{"low":0,"high":127},"transpose":0.0,"max_voices":32,"allocation_mode":"polyphonic","stealing_strategy":"oldest","oversampling":"one","unison_detune":0.0,"unison_spread":0.0,"velocity_amp_sensitivity":1.0,"velocity_filter_sensitivity":0.0,"tuning":selection,"preview_octave":0,"glide_override":null,"sidechain":null},
+            "performance":{"midi_channel":{"omni":{}},"key_range":{"low":0,"high":127},"transpose":0.0,"max_voices":32,"allocation_mode":"polyphonic","stealing_strategy":"oldest","oversampling":"one","unison_detune":0.0,"unison_spread":0.0,"velocity_amp_sensitivity":1.0,"velocity_filter_sensitivity":0.0,"tuning":selection,"preview_octave":0,"glide_override":null},
             "trim":1.0,"patch":{"id":mint::<perty_project::identity::PatchId>(&mut batch),"metadata":{"name":"Sampler patch","version":"1","description":null,"notes":null,"author":null,"color":null,"tags":[]},"graph":graph,"output_trim":1.0},
-            "channel":{"id":mint::<perty_project::identity::ChannelId>(&mut batch),"mix":{"volume":1.0,"pan":0.0,"mute":false},"inserts":{"id":mint::<perty_project::identity::GraphId>(&mut batch),"nodes":[],"edges":[],"output":null},"insert_order":[]}
+            "channel":{"id":mint::<perty_project::identity::ChannelId>(&mut batch),"mix":{"volume":1.0,"pan":0.0,"mute":false},"inserts":{"id":mint::<perty_project::identity::GraphId>(&mut batch),"effects":[]}}
         })).unwrap();
         let layout:GraphLayout=serde_json::from_value(json!({"id":mint::<perty_project::identity::EditorLayoutId>(&mut batch),"scope":{"kind":"graph","graph":instrument.patch.graph.id},"nodes":[{"node":node_id,"position":{"x":17.0,"y":29.0}}],"groups":[],"viewport":null})).unwrap();
         data.editor.layouts.push(layout);

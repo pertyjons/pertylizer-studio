@@ -241,12 +241,18 @@ mod tests {
         assert_eq!(names.len(), 74);
         for definition in definitions {
             let node = mint(&mut batch);
-            candidate.master.effect_order.push(node);
-            candidate.master.effects.nodes.push(GraphNode {
-                id: node,
-                description: "Plain authored configuration".into(),
-                definition,
-            });
+            candidate
+                .master
+                .effects
+                .effects
+                .push(perty_project::graph::Effect {
+                    node: GraphNode {
+                        id: node,
+                        description: "Plain authored configuration".into(),
+                        definition,
+                    },
+                    bypassed: false,
+                });
         }
         let graph: GraphId = mint(&mut batch);
         let node: NodeId = mint(&mut batch);
@@ -275,7 +281,7 @@ mod tests {
     #[test]
     fn captured_authoring_serializes_after_its_asset_bank_is_destroyed() {
         let (document, assets) = fixture();
-        assert_eq!(document.data().master.effects.nodes.len(), 74);
+        assert_eq!(document.data().master.effects.effects.len(), 74);
         let before = serde_json::to_vec(&document).unwrap();
         drop(assets);
         let after = serde_json::to_vec(&document).unwrap();
@@ -305,17 +311,17 @@ mod tests {
             value["note_graphs"][0]["nodes"][0]["config"]["script"]["source"],
             json!(INVALID_SOURCE)
         );
-        let scripts: Vec<_> = value["master"]["effects"]["nodes"]
+        let scripts: Vec<_> = value["master"]["effects"]["effects"]
             .as_array()
             .unwrap()
             .iter()
-            .filter_map(|n| n["definition"].get("script"))
+            .filter_map(|e| e["node"]["definition"].get("script"))
             .collect();
-        let matrix = value["master"]["effects"]["nodes"]
+        let matrix = value["master"]["effects"]["effects"]
             .as_array()
             .unwrap()
             .iter()
-            .find_map(|node| node["definition"].get("mod_matrix"))
+            .find_map(|e| e["node"]["definition"].get("mod_matrix"))
             .unwrap();
         assert_eq!(matrix["slots"][0]["source"], json!({"macro":"velocity"}));
         assert_eq!(scripts.len(), 1);

@@ -8,7 +8,7 @@ use perty_project::{
     },
     document::{ProjectDocument, Track, TrackSendBinding},
     editor::GraphLayout,
-    graph::{GraphEdge, GraphEndpoint, GraphNode, NodeDefinition},
+    graph::{GraphNode, NodeDefinition},
     identity::{BusId, EditorLayoutId, GraphId, PersistentId},
     sampling::UnitValue,
     timeline::Placement,
@@ -52,8 +52,7 @@ pub(super) fn fixture() -> (ProjectDocument, CanonicalAssets) {
     let distortion = data
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|node| matches!(node.definition, NodeDefinition::Distortion(_)))
         .unwrap()
         .definition
@@ -65,24 +64,15 @@ pub(super) fn fixture() -> (ProjectDocument, CanonicalAssets) {
             definition: distortion.clone(),
         })
         .collect();
-    instance.channel.insert_order = nodes.iter().map(|node| node.id).rev().collect();
-    instance.channel.inserts.nodes = nodes;
-    instance.channel.inserts.edges = vec![GraphEdge {
-        id: mint(&mut batch),
-        from: GraphEndpoint {
-            node: instance.channel.inserts.nodes[1].id,
-            port: "out".to_owned().try_into().unwrap(),
-        },
-        to: GraphEndpoint {
-            node: instance.channel.inserts.nodes[0].id,
-            port: "in".to_owned().try_into().unwrap(),
-        },
-    }];
-    instance.channel.inserts.output = Some(GraphEndpoint {
-        node: instance.channel.inserts.nodes[0].id,
-        port: "out".to_owned().try_into().unwrap(),
-    });
-    let layout: GraphLayout = serde_json::from_value(json!({"id":mint::<EditorLayoutId>(&mut batch),"scope":{"kind":"graph","graph":instance.channel.inserts.id},"nodes":instance.channel.inserts.nodes.iter().map(|node|json!({"node":node.id,"position":{"x":11.0,"y":23.0}})).collect::<Vec<_>>(),"groups":[],"viewport":null})).unwrap();
+    instance.channel.inserts.effects = nodes
+        .into_iter()
+        .rev()
+        .map(|node| perty_project::graph::Effect {
+            node,
+            bypassed: false,
+        })
+        .collect();
+    let layout: GraphLayout = serde_json::from_value(json!({"id":mint::<EditorLayoutId>(&mut batch),"scope":{"kind":"graph","graph":instance.channel.inserts.id},"nodes":instance.channel.inserts.nodes().map(|node|json!({"node":node.id,"position":{"x":11.0,"y":23.0}})).collect::<Vec<_>>(),"groups":[],"viewport":null})).unwrap();
     data.editor.layouts.push(layout);
     let source_id = instance.id;
     let channel = instance.channel.id;
@@ -90,7 +80,7 @@ pub(super) fn fixture() -> (ProjectDocument, CanonicalAssets) {
     for _ in 0..2 {
         let id = mint::<BusId>(&mut batch);
         buses.push(id);
-        data.returns.push(serde_json::from_value(json!({"id":id,"metadata":{"name":"Same bus name","description":"Distinct bus identity","color":[1,2,3,255]},"mix":{"volume":1.0,"pan":0.0,"mute":false},"effects":{"id":mint::<GraphId>(&mut batch),"nodes":[],"edges":[],"output":null},"effect_order":[],"sends":[]})).unwrap());
+        data.returns.push(serde_json::from_value(json!({"id":id,"metadata":{"name":"Same bus name","description":"Distinct bus identity","color":[1,2,3,255]},"mix":{"volume":1.0,"pan":0.0,"mute":false},"effects":{"id":mint::<GraphId>(&mut batch),"effects":[]},"sends":[]})).unwrap());
     }
     let Track::Instrument(first) = &data.tracks[0] else {
         panic!("instrument track");

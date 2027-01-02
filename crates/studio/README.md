@@ -238,7 +238,9 @@ An instrument has four tabs.
   to transpose the range. Shift-drag moves both ends even when they overlap.
   Space switches handles and arrow keys move one semitone. Escape cancels a
   drag. The two number fields accept exact MIDI notes.
-- **Output** holds volume, pan, mute, trims, oversampling and sidechain.
+- **Output** holds volume, pan, mute, trims and oversampling. Per-effect
+  bypass and external sidechain detector routing live on each effect in the
+  Mixer's Effects page (including returns and master).
 
 Hover over a dial or numeric field for its exact value. The tooltip updates
 while open. When you drag an ADSR or MSEG handle, the readout stays anchored

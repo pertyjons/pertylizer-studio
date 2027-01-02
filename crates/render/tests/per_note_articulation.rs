@@ -158,12 +158,8 @@ fn build_snapshot(
         }
     }
 
-    candidate.instruments[0].channel.inserts.nodes.clear();
-    candidate.instruments[0].channel.inserts.edges.clear();
-    candidate.instruments[0].channel.insert_order.clear();
-    candidate.master.effects.nodes.clear();
-    candidate.master.effects.edges.clear();
-    candidate.master.effect_order.clear();
+    candidate.instruments[0].channel.inserts.effects.clear();
+    candidate.master.effects.effects.clear();
     candidate.editor.layouts.clear();
     candidate.editor.note_lanes.clear();
 

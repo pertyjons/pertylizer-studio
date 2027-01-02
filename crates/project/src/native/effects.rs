@@ -14,7 +14,7 @@ definition!(CompressorDefinition {
     release: AuthoredMilliseconds,
     makeup: AuthoredDecibels,
     mix: UnitValue,
-    sidechain_enabled: bool,
+    detector_source: crate::document::DetectorSource,
     sidechain_filter: Frequency
 });
 definition!(DelayDefinition {

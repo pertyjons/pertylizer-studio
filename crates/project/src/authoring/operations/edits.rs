@@ -3,10 +3,10 @@ use super::*;
 use crate::{
     automation::{AbsoluteTarget, AutomationPoint, TargetOwner, TrackLaneTarget},
     document::{
-        AllocationMode, AudioTap, ChannelMix, InstrumentCategory, MidiChannelSelection,
-        Oversampling, PatchMetadata, ReturnSend, StealingStrategy,
+        AllocationMode, ChannelMix, InstrumentCategory, MidiChannelSelection, Oversampling,
+        PatchMetadata, ReturnSend, StealingStrategy,
     },
-    graph::{GraphDefinition, GraphEndpoint},
+    graph::{EffectChain, GraphDefinition, GraphEndpoint},
     identity::NodeBindingSlotId,
     parameter_reference::ParameterSelector,
     sampling::{KeyRange, UnitValue},
@@ -26,6 +26,7 @@ mod node_slots;
 pub(super) use node_slots::{all as all_slots, removed as removed_slots};
 mod probes;
 mod routing;
+pub(super) use routing::require_detector_source;
 
 /// Preview proves only endpoint ownership in this captured document revision.
 /// Port descriptors, signal types, cycles and resources remain compile checks.
@@ -108,20 +109,28 @@ pub(super) fn graph(
             touched.insert(EditedEntity::Graph(graph));
         }
         GraphEdit::SetEffectOrder { graph, order } => {
-            let original = base
-                .data()
-                .dsp_graph_captures()
-                .find(|g| g.graph().id == graph)
-                .ok_or(EditError::Missing(EntityIdentity::of(graph)))?;
-            if original.processing_order().is_none() {
-                return Err(EditError::Invalid(
-                    "patch graphs do not have an effect-chain order",
-                ));
-            }
+            let chain = require_effect_chain(base.data(), graph)?;
             for node in &order {
-                require_node(base.data(), graph, *node)?;
+                if chain.node(*node).is_none() {
+                    return Err(EditError::Missing(EntityIdentity::of(*node)));
+                }
             }
             set_order(candidate, graph, order)?;
+            touched.insert(EditedEntity::Graph(graph));
+        }
+        GraphEdit::SetEffectBypass {
+            graph,
+            node,
+            bypassed,
+        } => {
+            let chain = require_effect_chain(base.data(), graph)?;
+            if chain.node(node).is_none() {
+                return Err(EditError::Missing(EntityIdentity::of(node)));
+            }
+            let target = effect_chain_mut(candidate, graph)?
+                .effect_mut(node)
+                .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
+            target.bypassed = bypassed;
             touched.insert(EditedEntity::Graph(graph));
         }
     }
@@ -132,7 +141,7 @@ pub(super) fn validate_connection(
     data: &ProjectCandidate,
     connection: &GraphConnection,
 ) -> Result<(), EditError> {
-    let graph = require_graph(data, connection.graph)?;
+    let graph = require_patch_graph(data, connection.graph)?;
     validate_graph_connection(graph, &connection.from, &connection.to)
 }
 pub(super) fn validate_graph_connection(
@@ -148,33 +157,72 @@ pub(super) fn validate_graph_connection(
     Ok(())
 }
 pub(super) fn graph_ref(data: &ProjectCandidate, graph: GraphId) -> Option<&GraphDefinition> {
-    data.dsp_graph_captures()
-        .find(|g| g.graph().id == graph)
-        .map(|g| g.graph())
+    data.dsp_patch_graphs().find(|g| g.id == graph)
+}
+fn require_patch_graph(
+    data: &ProjectCandidate,
+    graph: GraphId,
+) -> Result<&GraphDefinition, EditError> {
+    if let Some(found) = graph_ref(data, graph) {
+        return Ok(found);
+    }
+    if data.dsp_effect_chains().any(|(c, _)| c.id == graph) {
+        return Err(EditError::Invalid(
+            "effect chains do not have cables or an output",
+        ));
+    }
+    Err(EditError::Missing(EntityIdentity::of(graph)))
 }
 fn require_graph(data: &ProjectCandidate, graph: GraphId) -> Result<&GraphDefinition, EditError> {
-    graph_ref(data, graph).ok_or(EditError::Missing(EntityIdentity::of(graph)))
+    require_patch_graph(data, graph)
+}
+fn require_effect_chain(
+    data: &ProjectCandidate,
+    graph: GraphId,
+) -> Result<&EffectChain, EditError> {
+    if let Some((chain, _)) = data.dsp_effect_chains().find(|(c, _)| c.id == graph) {
+        return Ok(chain);
+    }
+    if data.dsp_patch_graphs().any(|g| g.id == graph) {
+        return Err(EditError::Invalid(
+            "patch graphs do not have an effect chain",
+        ));
+    }
+    Err(EditError::Missing(EntityIdentity::of(graph)))
 }
 fn graph_mut(
     data: &mut ProjectCandidate,
     graph: GraphId,
 ) -> Result<&mut GraphDefinition, EditError> {
-    data.dsp_graphs_mut()
+    if data.dsp_effect_chains().any(|(c, _)| c.id == graph) {
+        return Err(EditError::Invalid(
+            "effect chains do not have cables or an output",
+        ));
+    }
+    data.dsp_patch_graphs_mut()
         .find(|g| g.id == graph)
         .ok_or(EditError::Missing(EntityIdentity::of(graph)))
 }
+pub(super) fn effect_chain_mut(
+    data: &mut ProjectCandidate,
+    graph: GraphId,
+) -> Result<&mut EffectChain, EditError> {
+    data.dsp_effect_chains_mut()
+        .find(|c| c.id == graph)
+        .ok_or(EditError::Missing(EntityIdentity::of(graph)))
+}
 fn require_node(data: &ProjectCandidate, graph: GraphId, node: NodeId) -> Result<(), EditError> {
-    if !require_graph(data, graph)?
-        .nodes
-        .iter()
-        .any(|n| n.id == node)
-    {
+    let container = data
+        .dsp_containers()
+        .find(|c| c.id() == graph)
+        .ok_or(EditError::Missing(EntityIdentity::of(graph)))?;
+    if !container.has_node(node) {
         return Err(EditError::Missing(EntityIdentity::of(node)));
     }
     Ok(())
 }
 fn require_edge(data: &ProjectCandidate, graph: GraphId, edge: EdgeId) -> Result<(), EditError> {
-    if !require_graph(data, graph)?
+    if !require_patch_graph(data, graph)?
         .edges
         .iter()
         .any(|e| e.id == edge)
@@ -188,23 +236,27 @@ pub(super) fn set_order(
     graph: GraphId,
     order: Vec<NodeId>,
 ) -> Result<(), EditError> {
-    for instrument in &mut data.instruments {
-        if instrument.channel.inserts.id == graph {
-            instrument.channel.insert_order = order;
-            return Ok(());
-        }
+    let chain = effect_chain_mut(data, graph)?;
+    let unique: BTreeSet<_> = order.iter().copied().collect();
+    if unique.len() != order.len()
+        || order.len() != chain.effects.len()
+        || !chain.effects.iter().all(|e| unique.contains(&e.node.id))
+    {
+        return Err(EditError::Invalid(
+            "effect order must name every effect in the chain exactly once",
+        ));
     }
-    if data.master.effects.id == graph {
-        data.master.effect_order = order;
-        return Ok(());
+    let mut existing = std::mem::take(&mut chain.effects);
+    let mut reordered = Vec::with_capacity(order.len());
+    for id in order {
+        let index = existing
+            .iter()
+            .position(|e| e.node.id == id)
+            .ok_or(EditError::Missing(EntityIdentity::of(id)))?;
+        reordered.push(existing.remove(index));
     }
-    for bus in &mut data.returns {
-        if bus.effects.id == graph {
-            bus.effect_order = order;
-            return Ok(());
-        }
-    }
-    Err(EditError::Missing(EntityIdentity::of(graph)))
+    chain.effects = reordered;
+    Ok(())
 }
 
 pub(super) fn track(

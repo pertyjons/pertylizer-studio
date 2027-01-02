@@ -272,9 +272,7 @@ fn review_regression_mod_grid_master_law_disabled_sends_midi_channel_and_identit
     inst2.id = batch.allocate().unwrap();
     inst2.channel.id = batch.allocate().unwrap();
     inst2.channel.inserts.id = batch.allocate().unwrap();
-    inst2.channel.inserts.nodes.clear();
-    inst2.channel.inserts.edges.clear();
-    inst2.channel.insert_order.clear();
+    inst2.channel.inserts.effects.clear();
     inst2.patch.id = batch.allocate().unwrap();
     inst2.patch.graph.id = batch.allocate().unwrap();
     let mut node_map = std::collections::BTreeMap::new();

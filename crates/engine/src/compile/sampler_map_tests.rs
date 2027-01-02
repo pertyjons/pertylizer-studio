@@ -113,7 +113,94 @@ fn held_renderer_prepared_bytes(plan: &crate::plan::CompiledPlan) -> PreparedByt
         .iter()
         .map(|map| map.retained_bytes().get())
         .sum::<u64>();
-    PreparedBytes::measured(records + inputs + pcm + maps + plan.path_latencies().prepared_bytes())
+    PreparedBytes::measured(
+        records
+            + inputs
+            + pcm
+            + maps
+            + plan.immutable_table_bytes()
+            + plan.path_latencies().prepared_bytes(),
+    )
+}
+
+#[test]
+fn immutable_derived_tables_deduplicate_across_voices_and_charge_prepared_bytes() {
+    use crate::ir::PlanDeclarations;
+    use crate::quantities::{Gain, Octaves, PitchCents, Seconds, VoiceCount};
+    use crate::voice::{WavetableSelect, WavetableSettings};
+
+    let settings = WavetableSettings {
+        bank: WavetableSelect::Basic,
+        position: crate::quantities::NormalizedValue::ZERO,
+        detune: PitchCents::ZERO,
+        octave: Octaves::ZERO,
+        level: Gain::UNITY,
+        glide_time: Seconds::ZERO,
+    };
+    let build = |voices: u32, copies: usize| {
+        let mut b = GraphIr::builder()
+            .node(
+                NodeId::new(100),
+                IrNodeKind::MonoSum,
+                ExecutionScope::Global,
+            )
+            .node(NodeId::new(101), IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (NodeId::new(100), PortId::FIRST),
+                (NodeId::new(101), PortId::FIRST),
+                SignalDomain::Audio,
+            );
+        for i in 0..copies {
+            let id = NodeId::new(1 + i as u32);
+            b = b
+                .node(
+                    id,
+                    IrNodeKind::Wavetable { settings },
+                    ExecutionScope::Voice,
+                )
+                .connect(
+                    (id, PortId::FIRST),
+                    (NodeId::new(100), PortId::FIRST),
+                    SignalDomain::Audio,
+                );
+        }
+        b.declaring(PlanDeclarations {
+            voices_per_instrument: VoiceCount::measured(voices),
+            ..PlanDeclarations::default()
+        })
+        .build()
+        .unwrap()
+    };
+
+    let ir_one = build(1, 1);
+    let ir_many = build(8, 1);
+    let ir_two = build(8, 2);
+    let expected_table = (crate::voice::wavetable::SAMPLES * size_of::<f32>()) as u64;
+    for ir in [&ir_one, &ir_many, &ir_two] {
+        let outcome = compile(ir, &RenderConfig::new(profile()));
+        let reported = immutable(&outcome);
+        let plan = outcome.plan().expect("plan compiles");
+        let expected_ranges = (plan.prepared_nodes().len() * size_of::<(usize, usize)>()) as u64;
+        assert_eq!(
+            plan.immutable_table_bytes(),
+            expected_table + expected_ranges
+        );
+        assert_eq!(reported, held_renderer_prepared_bytes(plan));
+        // Exact budget fits; one byte under refuses preflight.
+        assert!(
+            compile(ir, &RenderConfig::new(limited(reported)))
+                .into_plan()
+                .is_ok()
+        );
+        assert!(
+            compile(
+                ir,
+                &RenderConfig::new(limited(PreparedBytes::measured(reported.get() - 1))),
+            )
+            .into_plan()
+            .is_err()
+        );
+    }
 }
 pub(super) fn immutable(outcome: &CompileOutcome) -> PreparedBytes {
     let ResourceAmount::Bytes(bytes) = outcome

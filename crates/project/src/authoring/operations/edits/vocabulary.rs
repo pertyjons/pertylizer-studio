@@ -24,6 +24,11 @@ pub enum GraphEdit {
         graph: GraphId,
         order: Vec<NodeId>,
     },
+    SetEffectBypass {
+        graph: GraphId,
+        node: NodeId,
+        bypassed: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -98,10 +103,6 @@ pub enum RoutingEdit {
         instrument: InstrumentId,
         patch: PatchId,
         trim: LinearGain,
-    },
-    SetSidechain {
-        instrument: InstrumentId,
-        tap: Option<AudioTap>,
     },
     SetMasterVolume {
         master: BusId,

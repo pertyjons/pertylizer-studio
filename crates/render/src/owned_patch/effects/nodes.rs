@@ -356,21 +356,27 @@ pub(in super::super) fn kind(
             },
             (!fx.tempo_sync).then_some("sync_division"),
         ),
-        NodeDefinition::Compressor(fx) => (
-            IrNodeKind::Compressor {
-                settings: perty_engine::inserts::CompressorSettings {
-                    threshold: fx.threshold.as_decibels(),
-                    ratio: fx.ratio.as_ratio(),
-                    attack: fx.attack.as_milliseconds(),
-                    release: fx.release.as_milliseconds(),
-                    makeup: fx.makeup.as_decibels(),
-                    mix: fx.mix.as_normalized(),
-                    sidechain_enabled: fx.sidechain_enabled,
-                    sidechain_filter: fx.sidechain_filter.as_hertz(),
+        NodeDefinition::Compressor(fx) => {
+            let external = matches!(
+                fx.detector_source,
+                perty_project::document::DetectorSource::External(_)
+            );
+            (
+                IrNodeKind::Compressor {
+                    settings: perty_engine::inserts::CompressorSettings {
+                        threshold: fx.threshold.as_decibels(),
+                        ratio: fx.ratio.as_ratio(),
+                        attack: fx.attack.as_milliseconds(),
+                        release: fx.release.as_milliseconds(),
+                        makeup: fx.makeup.as_decibels(),
+                        mix: fx.mix.as_normalized(),
+                        sidechain_enabled: external,
+                        sidechain_filter: fx.sidechain_filter.as_hertz(),
+                    },
                 },
-            },
-            (!fx.sidechain_enabled).then_some("sidechain_filter"),
-        ),
+                (!external).then_some("sidechain_filter"),
+            )
+        }
         NodeDefinition::Oscilloscope(_)
         | NodeDefinition::SpectrumAnalyzer(_)
         | NodeDefinition::LevelMeter(_) => (IrNodeKind::StereoMonitor, None),

@@ -1104,6 +1104,7 @@ fn the_kernel_alone_plays_from_the_on_edge() {
         samples: &samples,
         scripts: crate::script::ScriptResources::default(),
         history: &mut [],
+        table: &[],
     };
     sampler(&prepared, &mut state, &mut io);
     // The velocity control is decoded and applied: at sensitivity one the scale is `v`.

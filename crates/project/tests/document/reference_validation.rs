@@ -287,7 +287,7 @@ fn add_relative_targets(
 fn add_instrument_surface(data: &mut ProjectCandidate, batch: &mut AllocationBatch) {
     let instance = &data.instruments[0];
     let a = instance.patch.graph.nodes[0].id;
-    let b = instance.channel.inserts.nodes[0].id;
+    let b = instance.channel.inserts.effects[0].node.id;
     let position = CanvasPosition {
         x: CanvasCoordinate::try_from(1.25).unwrap(),
         y: CanvasCoordinate::try_from(-2.5).unwrap(),
@@ -372,8 +372,6 @@ fn identity_role(path: &str, key: &str) -> Option<bool> {
         "focused_instrument",
         "note",
         "note_order",
-        "effect_order",
-        "insert_order",
         "members",
         "assigned_tracks",
     ]

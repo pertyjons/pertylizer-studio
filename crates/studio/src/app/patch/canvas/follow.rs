@@ -153,8 +153,7 @@ impl Palette {
             let (graphs, moved) = match instance(old) {
                 Some((prior, saved)) => (
                     prior.patch.graph != current.patch.graph
-                        || prior.channel.inserts != current.channel.inserts
-                        || prior.channel.insert_order != current.channel.insert_order,
+                        || prior.channel.inserts != current.channel.inserts,
                     editor.memory.follow(&saved, &positions)?,
                 ),
                 None => (true, false),
@@ -286,17 +285,29 @@ impl Palette {
         let instance = (data.instruments.iter().find(|entry| entry.id == editor.id))
             .ok_or("Instrument removed")?;
         let channel = &instance.channel;
-        let graph = [&instance.patch.graph, &channel.inserts]
-            .into_iter()
-            .find(|graph| graph.nodes.iter().any(|entry| entry.id == node))
-            .ok_or("Module removed")?;
+        let container = if instance.patch.graph.node(node).is_some() {
+            perty_project::document::DspContainer::Patch(&instance.patch.graph)
+        } else if channel.inserts.node(node).is_some() {
+            perty_project::document::DspContainer::Chain(
+                &channel.inserts,
+                perty_project::graph::DspGraphRole::Channel,
+            )
+        } else {
+            return Err("Module removed".into());
+        };
         let shown = (self.editing.get()?)
-            .is_some_and(|shown| graph.module_of_script(shown.node) == Some(node));
+            .is_some_and(|shown| container.module_of_script(shown.node) == Some(node));
         if shown && owner.borrow().script_differs(editor.id, &old)? {
             return Err("Apply or revert the text in the Script editor first".into());
         }
-        let edits =
-            crate::app::removal::module(data, graph, &channel.insert_order, editor.id, node)?;
+        let edits = match container {
+            perty_project::document::DspContainer::Patch(graph) => {
+                crate::app::removal::module(data, graph, editor.id, node)?
+            }
+            perty_project::document::DspContainer::Chain(chain, _) => {
+                crate::app::removal::effect(data, chain.id, editor.id, node)?
+            }
+        };
         self.commit(ui, owner, &old, edits)?;
         if shown {
             self.close_script(&owner.borrow())?;

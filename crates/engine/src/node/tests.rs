@@ -152,11 +152,9 @@ fn only_the_latency_kind_declares_a_latency_and_it_is_its_authored_frames() {
                 | IrNodeKind::Fof { .. }
                 | IrNodeKind::VoiceSynth { .. }
                 | IrNodeKind::VocalTract { .. }
-                | IrNodeKind::Wavetable { .. }
                 | IrNodeKind::GranularOsc { .. }
                 | IrNodeKind::FractalOsc { .. }
                 | IrNodeKind::PitchTracker { .. }
-                | IrNodeKind::PadSynth { .. }
                 | IrNodeKind::Fooglers { .. }
                 | IrNodeKind::AdditiveOsc { .. }
         );

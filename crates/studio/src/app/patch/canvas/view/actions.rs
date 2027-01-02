@@ -133,7 +133,7 @@ impl Palette {
                     .graph
                     .nodes
                     .iter()
-                    .chain(&instance.channel.inserts.nodes)
+                    .chain(instance.channel.inserts.nodes())
                     .filter(|n| crate::views::graph::selection_key(n.id) == key)
                 {
                     for field in crate::views::module::ModuleSpec::read(node)

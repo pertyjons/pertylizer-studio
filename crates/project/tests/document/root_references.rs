@@ -208,11 +208,39 @@ fn every_populated_reference_field_participates_in_complete_root_validation() {
         }),
         points: points(),
     });
-    candidate.instruments[0].performance.sidechain = Some(AudioTap {
-        owner: AudioTapOwner::Channel(candidate.instruments[0].channel.id),
+    let authority = AllocationAuthority::open(candidate.allocation.clone());
+    let mut batch = authority.begin();
+    let channel_id = candidate.instruments[0].channel.id;
+    let return_id = candidate.returns[0].id;
+    let mut channel_comp: perty_project::native::CompressorDefinition =
+        serde_json::from_value(json!({"threshold":-18.0,"ratio":4.0,"attack":5.0,"release":80.0,"makeup":0.0,"mix":1.0,"detector_source":{"external":{"owner":{"channel":channel_id},"position":"post_effects"}},"sidechain_filter":120.0})).unwrap();
+    channel_comp.detector_source = DetectorSource::External(AudioTap {
+        owner: AudioTapOwner::Channel(channel_id),
         position: TapPosition::PostEffects,
     });
-    let return_id = candidate.returns[0].id;
+    let return_comp: perty_project::native::CompressorDefinition =
+        serde_json::from_value(json!({"threshold":-18.0,"ratio":4.0,"attack":5.0,"release":80.0,"makeup":0.0,"mix":1.0,"detector_source":{"external":{"owner":{"bus":return_id},"position":"post_fader"}},"sidechain_filter":120.0})).unwrap();
+    candidate.instruments[0]
+        .channel
+        .inserts
+        .effects
+        .push(Effect {
+            node: GraphNode {
+                id: mint(&mut batch),
+                description: "Channel detector".into(),
+                definition: NodeDefinition::Compressor(channel_comp),
+            },
+            bypassed: false,
+        });
+    candidate.master.effects.effects.push(Effect {
+        node: GraphNode {
+            id: mint(&mut batch),
+            description: "Bus detector".into(),
+            definition: NodeDefinition::Compressor(return_comp),
+        },
+        bypassed: false,
+    });
+    candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
     candidate.returns[0].sends.push(ReturnSend {
         target: return_id,
         level: unit(0.25),
@@ -292,7 +320,6 @@ fn a_part_is_in_use_as_long_as_the_document_needs_it() {
 fn explicit_reference_absence_is_retained_without_inventing_an_owner() {
     let (mut candidate, assets) = fixture();
     candidate.editor.focused_instrument = None;
-    candidate.instruments[0].performance.sidechain = None;
     candidate.instruments[0].performance.glide_override = None;
     candidate.instruments[0].performance.tuning = TuningSelection::ProjectDefault {};
     let Track::Instrument(track) = &mut candidate.tracks[0] else {

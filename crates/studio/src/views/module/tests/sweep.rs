@@ -33,8 +33,7 @@ fn sampler() -> Result<(Owner, GraphNode, Value), Error> {
     let node = data
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|node| matches!(node.definition, NodeDefinition::Sampler(_)))
         .ok_or("Missing sampler")?
         .clone();

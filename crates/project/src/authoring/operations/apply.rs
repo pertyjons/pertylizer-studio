@@ -89,6 +89,7 @@ pub(super) fn apply_operation(
                 .parameter_module_mut(node)
                 .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
             change.apply(target)?;
+            edits::require_detector_source(base.data(), target.detector_source())?;
             touched.insert(EditedEntity::Node(node));
             Ok(None)
         }
@@ -118,11 +119,16 @@ pub(super) fn apply_operation(
         } => {
             let graph = locals::graph(base, factories, graph)?;
             let node = locals::node(base, factories, graph, node)?;
-            let target = candidate
-                .dsp_graphs_mut()
-                .find(|g| g.id == graph)
-                .and_then(|g| g.nodes.iter_mut().find(|n| n.id == node))
-                .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
+            let target = if let Some(patch) =
+                candidate.dsp_patch_graphs_mut().find(|g| g.id == graph)
+            {
+                patch.nodes.iter_mut().find(|n| n.id == node)
+            } else if let Some(chain) = candidate.dsp_effect_chains_mut().find(|c| c.id == graph) {
+                chain.node_mut(node)
+            } else {
+                None
+            }
+            .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
             target.description = description;
             touched.insert(EditedEntity::Node(node));
             Ok(None)

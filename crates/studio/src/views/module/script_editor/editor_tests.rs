@@ -19,8 +19,8 @@ fn applying_unchanged_plain_text_preserves_crlf() -> TestResult {
 fn exercise_editor(original: String, edit: bool) -> TestResult {
     let project = Project::with(original.clone()).map_err(|e| e.to_string())?;
     let snapshot = project.song.core.snapshot();
-    let graph = snapshot.document().data().master.effects.clone();
-    let names = PatchNames::new(&graph.nodes).map_err(|e| e.to_string())?;
+    let chain = snapshot.document().data().master.effects.clone();
+    let names = PatchNames::new(chain.nodes()).map_err(|e| e.to_string())?;
     let node = project.script;
     let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(420., 760., 1.)?)?;
@@ -45,7 +45,9 @@ fn exercise_editor(original: String, edit: bool) -> TestResult {
             }),
             revert: Rc::new(move |_| generation.update(|value| *value += 1)),
         };
-        let (element, draft) = editor(cx, &graph, node, &names, &icons, &outcome, actions).unwrap();
+        let container = DspContainer::Chain(&chain, perty_project::graph::DspGraphRole::Master);
+        let (element, draft) =
+            editor(cx, container, node, &names, &icons, &outcome, actions).unwrap();
         reported.replace(Some(draft.text));
         element
     });
@@ -100,14 +102,14 @@ fn a_reference_can_read_a_constant_that_is_typed() -> TestResult {
     let project = Project::with(source.clone());
     let project = project.map_err(|e| e.to_string())?;
     let snapshot = project.song.core.snapshot();
-    let mut graph = snapshot.document().data().master.effects.clone();
+    let mut chain = snapshot.document().data().master.effects.clone();
     let selector = script::check(perty_script::completion::Dialect::Control, &source)
         .references
         .remove(0);
     let constant =
         |value: f32| ScriptBindingConstant::try_from(value).map(ScriptBindingTarget::Constant);
-    for entry in &mut graph.nodes {
-        if let NodeDefinition::Script(script) = &mut entry.definition {
+    for entry in &mut chain.effects {
+        if let NodeDefinition::Script(script) = &mut entry.node.definition {
             let row = ScriptBinding {
                 selector: selector.clone(),
                 target: constant(0.25)?,
@@ -115,7 +117,7 @@ fn a_reference_can_read_a_constant_that_is_typed() -> TestResult {
             *script = script.with_bindings(ScriptBindingTable::new(vec![row])?);
         }
     }
-    let names = PatchNames::new(&graph.nodes).map_err(|e| e.to_string())?;
+    let names = PatchNames::new(chain.nodes()).map_err(|e| e.to_string())?;
     let node = project.script;
     let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(420., 760., 1.)?)?;
@@ -133,7 +135,8 @@ fn a_reference_can_read_a_constant_that_is_typed() -> TestResult {
             }),
             revert: Rc::new(|_| Ok(())),
         };
-        editor(cx, &graph, node, &names, &icons, &outcome, actions)
+        let container = DspContainer::Chain(&chain, perty_project::graph::DspGraphRole::Master);
+        editor(cx, container, node, &names, &icons, &outcome, actions)
             .unwrap()
             .0
     });

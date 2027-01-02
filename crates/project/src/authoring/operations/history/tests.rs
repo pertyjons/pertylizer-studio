@@ -396,8 +396,7 @@ fn script_name_reservations_survive_undo_absence_and_identical_content_restorati
         .data()
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|node| matches!(node.definition, NodeDefinition::Script(_)))
         .unwrap();
     let id = node.id;
@@ -436,8 +435,7 @@ fn script_name_reservations_survive_undo_absence_and_identical_content_restorati
         .data()
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|node| node.id == id)
         .unwrap()
         .definition
@@ -462,8 +460,7 @@ fn script_name_reservations_survive_undo_absence_and_identical_content_restorati
         .data()
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|node| node.id == id)
         .unwrap();
     let NodeDefinition::Script(target_script) = &target.definition else {
@@ -505,8 +502,7 @@ fn script_name_reservations_survive_undo_absence_and_identical_content_restorati
             .data()
             .master
             .effects
-            .nodes
-            .iter()
+            .nodes()
             .all(|node| node.id != id)
     );
     let _trim = core

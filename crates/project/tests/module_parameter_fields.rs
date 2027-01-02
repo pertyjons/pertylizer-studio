@@ -479,8 +479,8 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         };
         *counts.entry(key).or_insert(0_usize) += 1;
     }
-    assert_eq!(counts["played"], 402);
-    assert_eq!(counts["reference"], 3);
+    assert_eq!(counts["played"], 401);
+    assert_eq!(counts["reference"], 4);
     assert_eq!(counts.get("refused").copied().unwrap_or(0), 0);
     assert_eq!(counts.get("declared_inert").copied().unwrap_or(0), 0);
     assert_eq!(counts["observation"], 10);
@@ -510,10 +510,10 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         PlaybackClass::Played
     );
     assert_eq!(
-        field("compressor", "/sidechain_enabled")
+        field("compressor", "/detector_source")
             .unwrap()
             .playback_class,
-        PlaybackClass::Played
+        PlaybackClass::Reference
     );
     assert_eq!(
         field("compressor", "/sidechain_filter")

@@ -775,7 +775,9 @@ fn a_dial_that_is_let_go_keeps_its_value_until_the_settings_arrive() -> TestResu
         Some(("eq", "EQ")),
     )?)?;
     let before = song.core.snapshot();
-    let node = before.document().data().returns[0].effects.nodes[0].id;
+    let node = before.document().data().returns[0].effects.effects[0]
+        .node
+        .id;
     let dial = |path: &str| LiveParameterTarget::NodeField {
         node,
         path: path.into(),

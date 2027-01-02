@@ -89,6 +89,7 @@ fn run(
         samples: &[],
         scripts: crate::script::ScriptResources::default(),
         history: &mut [],
+        table: &[],
     };
     lfo(&prepared, state, &mut io);
     out
@@ -926,6 +927,7 @@ fn tempo_sync_locks_to_transport_when_playing_and_transitions_smoothly_to_held()
         samples: &[],
         scripts: crate::script::ScriptResources::default(),
         history: &mut [],
+        table: &[],
     };
     lfo(&prepared, &mut state, &mut io);
     assert!(
@@ -952,6 +954,7 @@ fn tempo_sync_locks_to_transport_when_playing_and_transitions_smoothly_to_held()
         samples: &[],
         scripts: crate::script::ScriptResources::default(),
         history: &mut [],
+        table: &[],
     };
     lfo(&prepared, &mut state, &mut transition_io);
     let expected_next = (2.0 * (0.5 + 64.0 * sync_step) - 1.0) as f32;
@@ -978,6 +981,7 @@ fn tempo_sync_locks_to_transport_when_playing_and_transitions_smoothly_to_held()
         samples: &[],
         scripts: crate::script::ScriptResources::default(),
         history: &mut [],
+        table: &[],
     };
     lfo(&prepared, &mut held_state, &mut held_io);
     assert!((held_out[0] - (-1.0)).abs() < 1e-6);

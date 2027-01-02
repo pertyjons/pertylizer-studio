@@ -43,13 +43,6 @@ pub enum DocumentError {
     Automation(#[from] AutomationError),
     #[error("send target {0} must be a return bus, not the master")]
     SendRole(BusId),
-    #[error("ordered insert list does not name each channel graph node exactly once")]
-    InsertOrder,
-    #[error("effect order for graph {graph} omits node {node}")]
-    MissingOrderedEffect {
-        graph: GraphId,
-        node: crate::identity::NodeId,
-    },
     #[error("source {source_entity:?} has more than one send to bus {target}")]
     DuplicateSend {
         source_entity: EntityIdentity,

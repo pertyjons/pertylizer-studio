@@ -886,7 +886,7 @@ fn what_a_module_derives_from_its_settings_is_derived_again() {
 /// What [`crate::node::same_tables`] says without filling a table must be what filling says.
 #[test]
 fn the_tables_are_the_same_where_the_check_says_so() {
-    use crate::node::{initialize_history, kernels::history_frames, same_tables};
+    use crate::node::{prepare_table, same_tables};
     let mut covered = 0;
     for kind in every_kind() {
         let mut other = kind;
@@ -902,28 +902,31 @@ fn the_tables_are_the_same_where_the_check_says_so() {
             IrNodeKind::PadSynth { settings } => {
                 settings.level = NormalizedValue::new(0.1).unwrap();
             }
+            IrNodeKind::Wavetable { settings } => {
+                settings.position = NormalizedValue::new(0.9).unwrap();
+            }
             _ => continue,
         }
         covered += 1;
         let plans = [kind, other].map(|kind| Playing::start(&beside(kind)).plan);
         let tables = plans.each_ref().map(|plan| {
-            use crate::node::kernels::PreparedNode::{Convolver, GranularOsc, PadSynth};
+            use crate::node::kernels::PreparedNode::{Convolver, GranularOsc, PadSynth, Wavetable};
             let mut nodes = plan.prepared_nodes().iter();
             let node = nodes
-                .find(|n| matches!(n, Convolver { .. } | GranularOsc { .. } | PadSynth { .. }))
+                .find(|n| {
+                    matches!(
+                        n,
+                        Convolver { .. } | GranularOsc { .. } | PadSynth { .. } | Wavetable { .. }
+                    )
+                })
                 .unwrap();
-            // One channel or two, as the node has.
-            let mut table = vec![0.0; history_frames(node)];
-            if !initialize_history(node, &mut table) {
-                table = vec![0.0; history_frames(node) * 2];
-                assert!(initialize_history(node, &mut table));
-            }
+            let table = prepare_table(node).expect("valid derived table");
             (*node, table)
         });
         assert!(same_tables(&tables[0].0, &tables[1].0), "{kind:?}");
         assert!(tables[0].1 == tables[1].1, "{kind:?}");
     }
-    assert_eq!(covered, 3);
+    assert_eq!(covered, 4);
 }
 
 /// With nothing that moves the setting, and with a lane that could.

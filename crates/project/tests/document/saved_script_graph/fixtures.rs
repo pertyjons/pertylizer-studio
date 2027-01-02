@@ -32,13 +32,7 @@ pub(super) fn fixture_with<T>(
         channel: ChannelStrip {
             id: mint(&mut batch),
             mix: template.channel.mix.clone(),
-            inserts: GraphDefinition {
-                id: mint(&mut batch),
-                nodes: vec![],
-                edges: vec![],
-                output: None,
-            },
-            insert_order: vec![],
+            inserts: EffectChain::empty(mint(&mut batch)),
         },
     };
     candidate.instruments.push(instrument);

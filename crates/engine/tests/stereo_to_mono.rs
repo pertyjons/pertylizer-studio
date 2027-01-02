@@ -33,6 +33,7 @@ fn kernel(source: &[f32], out: &mut [f32]) -> allocation_counter::AllocationInfo
         controls: &[],
         slots: &[],
         history: &mut [],
+        table: &[],
         samples: &[],
         scripts: perty_engine::script::ScriptResources::default(),
     };
@@ -77,6 +78,7 @@ fn voice_output_prefers_mono_sides_and_duplicates_a_single_side() {
             controls: &[],
             slots: &[],
             history: &mut [],
+            table: &[],
             samples: &[],
             scripts: Default::default(),
         };
@@ -167,6 +169,7 @@ fn unpatched_input_writes_defined_silence() {
         controls: &[],
         slots: &[],
         history: &mut [],
+        table: &[],
         samples: &[],
         scripts: perty_engine::script::ScriptResources::default(),
     };

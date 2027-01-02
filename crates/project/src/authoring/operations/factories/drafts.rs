@@ -54,7 +54,7 @@ macro_rules! native_factories {
         }
         impl NativeNodeFactory {
             pub(in super::super) fn create(self, base: &ProjectDocument, batch: &mut AllocationBatch, created: &mut Vec<EntityIdentity>, samples:&samples::SampleState) -> Result<NodeDefinition,EditError> {
-                Ok(match self {
+                let definition = match self {
                     $(Self::$variant(config) => NodeDefinition::$variant(config),)*
                     Self::Mseg(config)=>NodeDefinition::Mseg(*config),
                     Self::ModMatrix=>NodeDefinition::ModMatrix(Box::default()),
@@ -69,7 +69,9 @@ macro_rules! native_factories {
                         created.push(EntityIdentity::of(state));
                         NodeDefinition::Script(definition)
                     }
-                })
+                };
+                super::super::edits::require_detector_source(base.data(), definition.detector_source())?;
+                Ok(definition)
             }
         }
     };
@@ -144,8 +146,7 @@ pub struct PatchDraft {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChannelDraft {
     pub mix: ChannelMix,
-    pub graph: GraphDraft,
-    pub order: Vec<FactoryNodePosition>,
+    pub effects: Vec<NodeDraft>,
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct BoundTrackDraft {

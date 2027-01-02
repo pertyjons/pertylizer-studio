@@ -921,6 +921,7 @@ fn sid_glide_matches_snap_on_non_positive_pitch() {
                 samples: &[],
                 scripts: crate::script::ScriptResources::default(),
                 history: &mut [],
+                table: &[],
             };
             crate::node::kernels::sid_oscillator(prepared, state, &mut io);
             out
@@ -979,6 +980,7 @@ fn control_reset_clears_glide_so_next_note_snaps() {
             samples: &[],
             scripts: crate::script::ScriptResources::default(),
             history: &mut [],
+            table: &[],
         };
         crate::node::kernels::oscillator(&prepared, state, &mut io);
         out

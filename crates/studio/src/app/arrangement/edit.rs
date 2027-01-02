@@ -228,12 +228,7 @@ fn sine_voice(template: &perty_project::document::InstrumentInstance) -> Result<
         },
         channel: ChannelDraft {
             mix: template.channel.mix.clone(),
-            graph: GraphDraft {
-                nodes: Vec::new(),
-                connections: Vec::new(),
-                output: None,
-            },
-            order: Vec::new(),
+            effects: Vec::new(),
         },
         track: None,
     })))

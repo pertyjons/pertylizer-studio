@@ -32,6 +32,9 @@ impl Recipe {
         let lower = |route| lower_graph_ir(snapshot, route, host, limits);
         let ir = match self {
             Self::Project { requests, extras } => {
+                if effects::all_detector_sources(snapshot) != extras.detectors {
+                    return Err(SettingsFault::Refused(SettingsRefusal::Structure));
+                }
                 project_graph::prepare(snapshot, requests, host, limits, extras)?.ir
             }
             Self::Placed(instrument) => {
@@ -110,6 +113,7 @@ pub fn only_settings_differ(before: &ProjectSnapshot, after: &ProjectSnapshot) -
     };
     if before.revision().instance() != after.revision().instance()
         || assets(before) != assets(after)
+        || effects::all_detector_sources(before) != effects::all_detector_sources(after)
     {
         return false;
     }

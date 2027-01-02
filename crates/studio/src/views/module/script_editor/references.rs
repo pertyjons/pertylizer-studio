@@ -21,13 +21,12 @@ pub(super) struct Offer {
 /// The name match the editor proposes for a reference, only when the menus
 /// offer the same output or readable physical parameter.
 pub(super) fn offered(
-    graph: &GraphDefinition,
+    nodes: &[GraphNode],
     selector: &ScriptModuleSelector,
     offers: &[Offer],
 ) -> Option<ScriptBindingTarget> {
     let instance = usize::try_from(selector.instance().as_u32()).ok()?;
-    let node = graph
-        .nodes
+    let node = nodes
         .iter()
         .filter(|n| script::module_name(&n.definition) == Some(selector.module().as_str()))
         .nth(instance.checked_sub(1)?)?;
@@ -41,14 +40,17 @@ pub(super) fn offered(
 /// The outputs that a Script of the domain `reader` can read, and the settings with readable
 /// physical base values, grouped by module.
 pub(super) fn offers(
-    graph: &GraphDefinition,
+    container: DspContainer<'_>,
     script: NodeId,
     reader: ScriptDomain,
     names: &PatchNames,
 ) -> Result<Vec<Offer>, Error> {
-    let mixers = perty_project::voice_signals::control_mixers(graph);
+    let mixers = container
+        .as_graph()
+        .map(perty_project::voice_signals::control_mixers)
+        .unwrap_or_default();
     let mut offers = Vec::new();
-    for node in graph.nodes.iter().filter(|n| n.id != script) {
+    for node in container.nodes().filter(|n| n.id != script) {
         let group = names.module(node.id)?;
         let kind = super::super::ModuleType::of(&node.definition)?;
         for port in kind.outputs() {

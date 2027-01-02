@@ -43,9 +43,7 @@ pub(crate) fn fixture() -> (ProjectCandidate, perty_project::assets::CanonicalAs
     let (mut data, mut assets) = sample_map_fixture::fixture();
     let authority = AllocationAuthority::open(data.allocation.clone());
     let mut batch = authority.begin();
-    let sampler = data.master.effects.nodes.remove(0);
-    data.master.effects.output = None;
-    data.master.effect_order.clear();
+    let sampler = data.master.effects.effects.remove(0).node;
     let envelope=GraphNode{id:mint(&mut batch),description:"Same displayed name".into(),definition:serde_json::from_value(json!({"envelope":{"attack":0.0,"decay":0.0,"sustain":1.0,"release":0.0,"time_scale":1.0,"attack_curve":0.0,"decay_curve":0.0,"release_curve":0.0,"velocity_sensitivity":0.0}})).unwrap()};
     let amp = GraphNode {
         id: mint(&mut batch),
@@ -74,9 +72,9 @@ pub(crate) fn fixture() -> (ProjectCandidate, perty_project::assets::CanonicalAs
     };
     let instance:InstrumentInstance=serde_json::from_value(json!({
         "id":mint::<InstrumentId>(&mut batch),"name":"Same displayed name","description":"Actually rendered owned patch","category":"keys","color":null,
-        "performance":{"midi_channel":{"omni":{}},"key_range":{"low":0,"high":127},"transpose":0.0,"max_voices":2,"allocation_mode":"polyphonic","stealing_strategy":"none","oversampling":"one","unison_detune":0.0,"unison_spread":0.0,"velocity_amp_sensitivity":1.0,"velocity_filter_sensitivity":0.0,"tuning":{"kind":"project_default"},"preview_octave":0,"glide_override":null,"sidechain":null},
+        "performance":{"midi_channel":{"omni":{}},"key_range":{"low":0,"high":127},"transpose":0.0,"max_voices":2,"allocation_mode":"polyphonic","stealing_strategy":"none","oversampling":"one","unison_detune":0.0,"unison_spread":0.0,"velocity_amp_sensitivity":1.0,"velocity_filter_sensitivity":0.0,"tuning":{"kind":"project_default"},"preview_octave":0,"glide_override":null},
         "trim":1.0,"patch":{"id":mint::<PatchId>(&mut batch),"metadata":{"name":"Owned sampler","version":"1","description":null,"notes":null,"author":null,"color":null,"tags":[]},"graph":graph,"output_trim":1.0},
-        "channel":{"id":mint::<ChannelId>(&mut batch),"mix":{"volume":1.0,"pan":0.0,"mute":false},"inserts":{"id":mint::<GraphId>(&mut batch),"nodes":[],"edges":[],"output":null},"insert_order":[]}
+        "channel":{"id":mint::<ChannelId>(&mut batch),"mix":{"volume":1.0,"pan":0.0,"mute":false},"inserts":{"id":mint::<GraphId>(&mut batch),"effects":[]}}
     })).unwrap();
     for layout in &mut data.editor.layouts {
         if layout.scope.graph() == Some(data.master.effects.id) {
@@ -1282,33 +1280,45 @@ fn instrument_filter_velocity_matches_an_explicit_cutoff_at_the_same_note_veloci
 
 #[test]
 fn pre_effects_sidechain_controls_the_detector_and_its_own_output_is_left_out() {
-    use perty_project::document::{AudioTap, AudioTapOwner, TapPosition};
+    use perty_project::document::{AudioTap, AudioTapOwner, DetectorSource, TapPosition};
     let snapshot = effect_storage_fixture();
     let mut data = snapshot.document().candidate();
-    let mut comp = data.master.effects.nodes.pop().unwrap();
-    data.master.effect_order.clear();
-    let NodeDefinition::Compressor(settings) = &mut comp.definition else {
-        unreachable!()
-    };
-    settings.sidechain_enabled = true;
+    let comp = data.master.effects.effects.pop().unwrap();
     let channel = &mut data.instruments[0].channel;
     let channel_id = channel.id;
-    channel.insert_order.push(comp.id);
-    channel.inserts.nodes.push(comp);
+    channel.inserts.effects.push(comp);
     let build = |data| capture(data, snapshot.assets().clone());
     let reference = render(&compile(&build(data.clone())), 2048);
-    data.instruments[0].performance.sidechain = Some(AudioTap {
-        owner: AudioTapOwner::Channel(channel_id),
-        position: TapPosition::PreEffects,
-    });
+    let set_detector = |data: &mut ProjectCandidate, source: DetectorSource| {
+        let NodeDefinition::Compressor(settings) = &mut data.instruments[0]
+            .channel
+            .inserts
+            .effects
+            .last_mut()
+            .unwrap()
+            .node
+            .definition
+        else {
+            unreachable!()
+        };
+        settings.detector_source = source;
+    };
+    set_detector(
+        &mut data,
+        DetectorSource::External(AudioTap {
+            owner: AudioTapOwner::Channel(channel_id),
+            position: TapPosition::PreEffects,
+        }),
+    );
     let tapped = render(&compile(&build(data.clone())), 2048);
     assert_ne!(tapped, reference);
-    data.instruments[0]
-        .performance
-        .sidechain
-        .as_mut()
-        .unwrap()
-        .position = TapPosition::PostFader;
+    set_detector(
+        &mut data,
+        DetectorSource::External(AudioTap {
+            owner: AudioTapOwner::Channel(channel_id),
+            position: TapPosition::PostFader,
+        }),
+    );
     let program = compile(&build(data));
     assert_left_out(program.dispositions(), "it listens to its own output");
 }
@@ -1324,12 +1334,22 @@ pub(crate) fn effect_storage_fixture() -> ProjectSnapshot {
         {"id": delay, "description": "", "definition": {"delay": {"mode": "Mono", "time_left": 0.013, "time_right": 0.017, "feedback": 0.4, "mix": 0.55, "high_cut": 14060.0, "tempo_sync": false, "sync_division": 2.0}}}
     ])).unwrap();
     let master_nodes: Vec<GraphNode> = serde_json::from_value(json!([
-        {"id": comp, "description": "", "definition": {"compressor": {"threshold": -23.0, "ratio": 5.0, "attack": 0.5, "release": 70.0, "makeup": 3.0, "mix": 0.7, "sidechain_enabled": false, "sidechain_filter": 180.0}}}
+        {"id": comp, "description": "", "definition": {"compressor": {"threshold": -23.0, "ratio": 5.0, "attack": 0.5, "release": 70.0, "makeup": 3.0, "mix": 0.7, "detector_source": "internal", "sidechain_filter": 180.0}}}
     ])).unwrap();
-    data.instruments[0].channel.inserts.nodes = channel_nodes;
-    data.instruments[0].channel.insert_order = vec![dist, delay];
-    data.master.effects.nodes = master_nodes;
-    data.master.effect_order = vec![comp];
+    data.instruments[0].channel.inserts.effects = channel_nodes
+        .into_iter()
+        .map(|node| perty_project::graph::Effect {
+            node,
+            bypassed: false,
+        })
+        .collect();
+    data.master.effects.effects = master_nodes
+        .into_iter()
+        .map(|node| perty_project::graph::Effect {
+            node,
+            bypassed: false,
+        })
+        .collect();
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
     capture(data, assets)
 }

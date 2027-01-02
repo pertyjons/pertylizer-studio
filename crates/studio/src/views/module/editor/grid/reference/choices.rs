@@ -7,8 +7,8 @@ use crate::{
 use perty_project::{
     authoring::revision::ProjectSnapshot,
     automation::{AbsoluteTarget, TargetOwner},
-    document::{AudioTap, AudioTapOwner, TapPosition, Track},
-    graph::GraphNode,
+    document::{AudioTap, AudioTapOwner, DetectorSource, TapPosition, Track},
+    graph::{EffectChain, GraphNode},
     identity::NodeId,
     mod_grid::{ModGridAudioTap, ModGridDefinition, ModGridTarget},
     timeline::{MixParameter, RelativeTarget},
@@ -167,14 +167,6 @@ impl Targets<'_> {
     }
 }
 
-/// Effects in the order that they process sound.
-fn ordered<'a>(nodes: &'a [GraphNode], order: &[NodeId]) -> Vec<&'a GraphNode> {
-    order
-        .iter()
-        .filter_map(|id| nodes.iter().find(|node| node.id == *id))
-        .collect()
-}
-
 /// Everything the grid of a target module can be pointed at.
 pub(crate) fn targets(
     snapshot: &ProjectSnapshot,
@@ -194,8 +186,8 @@ pub(crate) fn targets(
         relative("mute", "Mute", mix(MixParameter::Mute))?,
         relative("pitch", "Pitch", RelativeTarget::ThisTrackPitch)?,
     ];
-    let effects = |owner: TargetOwner, nodes, order: &[NodeId]| -> Result<_, Error> {
-        let nodes = ordered(nodes, order);
+    let effects = |owner: TargetOwner, chain: &EffectChain| -> Result<_, Error> {
+        let nodes: Vec<_> = chain.nodes().collect();
         let mut rows = all.mix(&owner)?;
         rows.extend(all.modules(
             nodes.iter().copied(),
@@ -209,11 +201,7 @@ pub(crate) fn targets(
         Group::named(
             "master",
             "Master",
-            effects(
-                TargetOwner::Bus(master.id),
-                &master.effects.nodes,
-                &master.effect_order,
-            )?,
+            effects(TargetOwner::Bus(master.id), &master.effects)?,
         ),
     ];
     let mut tracks = Vec::new();
@@ -228,7 +216,7 @@ pub(crate) fn targets(
     let mut instruments = Vec::new();
     for instrument in &data.instruments {
         let (graph, channel) = (&instrument.patch.graph, &instrument.channel);
-        let inserts = ordered(&channel.inserts.nodes, &channel.insert_order);
+        let inserts: Vec<_> = channel.inserts.nodes().collect();
         let names = PatchNames::for_patch(graph, inserts.iter().copied())?;
         let mut rows = all.mix(&TargetOwner::Channel(channel.id))?;
         for (key, label, owner) in [
@@ -253,7 +241,7 @@ pub(crate) fn targets(
     let mut returns = Vec::new();
     for bus in &data.returns {
         let owner = TargetOwner::Bus(bus.id);
-        let rows = effects(owner, &bus.effects.nodes, &bus.effect_order)?;
+        let rows = effects(owner, &bus.effects)?;
         returns.push(Group::object(
             bus.id.as_u64(),
             "Return",
@@ -265,22 +253,24 @@ pub(crate) fn targets(
     Ok(rows)
 }
 
+const TAP_POSITIONS: [(&str, &str, TapPosition); 3] = [
+    ("pre-effects", "Before effects", TapPosition::PreEffects),
+    ("post-effects", "After effects", TapPosition::PostEffects),
+    ("post-fader", "After fader", TapPosition::PostFader),
+];
+
 /// Every point that an audio tap can listen at.
 pub(crate) fn taps(snapshot: &ProjectSnapshot) -> Result<Vec<Row>, Error> {
     let data = snapshot.document().data();
     let reach = mod_grid_reach(snapshot)?;
     let positions = |tap: &dyn Fn(TapPosition) -> ModGridAudioTap| -> Result<Vec<Row>, Error> {
-        [
-            ("pre-effects", "Before effects", TapPosition::PreEffects),
-            ("post-effects", "After effects", TapPosition::PostEffects),
-            ("post-fader", "After fader", TapPosition::PostFader),
-        ]
-        .into_iter()
-        .map(|(key, label, position)| {
-            let tap = tap(position);
-            Choice::row(key, label, &tap, reach.tap(&tap))
-        })
-        .collect()
+        TAP_POSITIONS
+            .into_iter()
+            .map(|(key, label, position)| {
+                let tap = tap(position);
+                Choice::row(key, label, &tap, reach.tap(&tap))
+            })
+            .collect()
     };
     let point =
         |owner| positions(&move |position| ModGridAudioTap::Point(AudioTap { owner, position }));
@@ -326,4 +316,60 @@ pub(crate) fn taps(snapshot: &ProjectSnapshot) -> Result<Vec<Row>, Error> {
         Group::kind("instruments", "Instruments", instruments),
         Group::kind("returns", "Returns", returns),
     ])
+}
+
+/// Every signal an effect's sidechain detector can listen to.
+pub(crate) fn detectors(snapshot: &ProjectSnapshot, node: NodeId) -> Result<Vec<Row>, Error> {
+    let data = snapshot.document().data();
+    let own = data
+        .instruments
+        .iter()
+        .find(|inst| inst.channel.inserts.node(node).is_some())
+        .map(|inst| AudioTapOwner::Channel(inst.channel.id))
+        .or_else(|| {
+            data.returns
+                .iter()
+                .find(|bus| bus.effects.node(node).is_some())
+                .map(|bus| AudioTapOwner::Bus(bus.id))
+        });
+    let positions = |owner: AudioTapOwner| -> Result<Vec<Row>, Error> {
+        let is_own = own == Some(owner);
+        TAP_POSITIONS
+            .into_iter()
+            .filter(|(_, _, pos)| !is_own || *pos == TapPosition::PreEffects)
+            .map(|(key, label, position)| {
+                let source = DetectorSource::External(AudioTap { owner, position });
+                Choice::row(key, label, &source, None)
+            })
+            .collect()
+    };
+    let mut instruments = Vec::new();
+    for instrument in &data.instruments {
+        let rows = positions(AudioTapOwner::Channel(instrument.channel.id))?;
+        let id = instrument.id.as_u64();
+        instruments.push(Group::object(id, "Instrument", &instrument.name, rows));
+    }
+    let mut returns = Vec::new();
+    for bus in &data.returns {
+        let rows = positions(AudioTapOwner::Bus(bus.id))?;
+        returns.push(Group::object(
+            bus.id.as_u64(),
+            "Return",
+            &bus.metadata.name,
+            rows,
+        ));
+    }
+    let mut rows = vec![Choice::row(
+        "internal",
+        "Internal",
+        &DetectorSource::Internal,
+        None,
+    )?];
+    if !instruments.is_empty() {
+        rows.push(Group::kind("instruments", "Instruments", instruments));
+    }
+    if !returns.is_empty() {
+        rows.push(Group::kind("returns", "Returns", returns));
+    }
+    Ok(rows)
 }

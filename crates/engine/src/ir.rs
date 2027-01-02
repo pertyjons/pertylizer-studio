@@ -2399,6 +2399,34 @@ impl GraphIr {
         self.resources.sample_bytes.get()
     }
 
+    /// Exact deduplicated byte size of derived immutable tables (wavetable banks,
+    /// granular source tables, PADsynth tables, convolver IR spectra) and their
+    /// per-prepared-record range index at `base_rate`.
+    pub fn immutable_table_bytes(&self, base_rate: SampleRate, inserted: u64) -> u64 {
+        let mut seen = Vec::new();
+        let mut samples = 0_u64;
+        for node in &self.nodes {
+            let rate = self
+                .scope_rate(node.scope())
+                .effective(base_rate)
+                .unwrap_or(base_rate);
+            if let Some((key, len)) = crate::tables::key_of_kind(node.kind(), rate)
+                && !seen.contains(&key)
+            {
+                seen.push(key);
+                samples = samples.saturating_add(len as u64);
+            }
+        }
+        let sample_bytes = samples.saturating_mul(size_of::<f32>() as u64);
+        let range_bytes = if seen.is_empty() {
+            0
+        } else {
+            u64::from(self.state_records(inserted).get())
+                .saturating_mul(size_of::<(usize, usize)>() as u64)
+        };
+        sample_bytes.saturating_add(range_bytes)
+    }
+
     /// Additional logical map/zone storage beyond the existing sample-address attribution.
     pub(crate) fn sampler_map_bytes(&self) -> PreparedBytes {
         let mut bytes = 0_u64;

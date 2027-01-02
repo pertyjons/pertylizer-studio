@@ -45,6 +45,26 @@ pub(super) fn collect_node_edits(
     }
 }
 
+/// Same as [`collect_node_edits`] for ordered effect chains; bypass toggles stay unequal so
+/// live classification falls back to a plan swap.
+pub(super) fn collect_effect_edits(
+    edits: &mut Vec<Edit>,
+    after: &ProjectSnapshot,
+    old_effects: &mut [perty_project::graph::Effect],
+    new_effects: &[perty_project::graph::Effect],
+) {
+    for (old, new) in old_effects.iter_mut().zip(new_effects) {
+        if !old.bypassed
+            && !new.bypassed
+            && old.node.id == new.node.id
+            && let (NodeDefinition::Script(l), NodeDefinition::Script(r)) =
+                (&mut old.node.definition, &new.node.definition)
+        {
+            script(edits, after, old.node.id, l, r);
+        }
+    }
+}
+
 /// Takes over every changed Script value or none of them.
 fn script(
     edits: &mut Vec<Edit>,

@@ -413,9 +413,9 @@
         "sidechain": {
           "role": "value",
           "targets": [
-            "/sidechain_enabled"
+            "/detector_source"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Effect-local detector source (internal or external channel/return tap)."
         },
         "threshold": {
           "role": "value",

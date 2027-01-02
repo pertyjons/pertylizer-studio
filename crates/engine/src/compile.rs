@@ -352,6 +352,8 @@ fn finish(
     paths: crate::latency::PathLatencies,
 ) -> Result<CompiledPlan, CompileError> {
     let mut plan = lowered.into_plan(profile, ir.declarations(), paths);
+    let tables = crate::tables::prepare_tables(plan.prepared_nodes())?;
+    plan.install_tables(tables.data, tables.ranges);
     let mut scripts = Vec::with_capacity(ir.scripts().len());
     for program in ir.scripts() {
         scripts.push(program.prepare(ir, &plan)?);
@@ -584,9 +586,14 @@ fn build_rows(
     // the record width unless the tables outweigh every node's records, in which case no
     // single authored object is responsible and the plan is — which is what `IrObject::Plan`
     // means in this report.
-    let prepared_bytes =
-        PreparedBytes::measured(node_prepared_bytes.get().saturating_add(tuning_bytes));
-    let prepared_contributor = if tuning_bytes > node_prepared_bytes.get() {
+    let extra_immutable_bytes = tuning_bytes
+        .saturating_add(ir.immutable_table_bytes(capabilities.sample_rate(), inserted_records));
+    let prepared_bytes = PreparedBytes::measured(
+        node_prepared_bytes
+            .get()
+            .saturating_add(extra_immutable_bytes),
+    );
+    let prepared_contributor = if extra_immutable_bytes > node_prepared_bytes.get() {
         IrObject::Plan
     } else {
         node_contributor

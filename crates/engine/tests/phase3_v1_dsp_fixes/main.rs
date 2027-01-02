@@ -16,7 +16,7 @@ use perty_engine::ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, Sign
 use perty_engine::node::kernels::{
     self, ControlIndex, InputBuffer, MAX_INPUTS, NodeIo, NodeState, PreparedNode, TimedControl,
 };
-use perty_engine::node::{initialize_history, timing_of};
+use perty_engine::node::{prepare_table, timing_of};
 use perty_engine::output::OutputLimiting;
 use perty_engine::profile::HostProfile;
 use perty_engine::quantities::{
@@ -186,9 +186,19 @@ fn prepare_node(
     } else {
         1
     };
-    let mut history = vec![0.0_f32; frames * mul];
-    assert!(initialize_history(&prepared, &mut history));
+    let history = vec![0.0_f32; frames * mul];
     (prepared, state, history)
+}
+
+fn prepare_node_with_table(
+    kind: IrNodeKind,
+    rate: SampleRate,
+    scope: ExecutionScope,
+    layout: ChannelLayout,
+) -> (PreparedNode, NodeState, Box<[f32]>, Vec<f32>) {
+    let (prepared, state, history) = prepare_node(kind, rate, scope, layout);
+    let table = prepare_table(&prepared).expect("prepared derived table");
+    (prepared, state, table, history)
 }
 
 fn prepare_voice_control_node(
@@ -266,8 +276,7 @@ fn prepare_voice_control_node(
         })
         .expect("prepared control node");
     let state = NodeState::initial(&prepared);
-    let mut history = vec![0.0_f32; kernels::history_frames(&prepared)];
-    assert!(initialize_history(&prepared, &mut history));
+    let history = vec![0.0_f32; kernels::history_frames(&prepared)];
     (prepared, state, history)
 }
 

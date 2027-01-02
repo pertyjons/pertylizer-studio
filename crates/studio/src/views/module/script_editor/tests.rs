@@ -1,5 +1,5 @@
 use super::*;
-use perty_project::{scripts::ScriptDomain, values::ParameterKey};
+use perty_project::{graph::GraphDefinition, scripts::ScriptDomain, values::ParameterKey};
 use perty_script::completion::Dialect;
 
 /// A reference to an LFO's output or rate is proposed; one to its
@@ -17,20 +17,25 @@ fn only_bindable_targets_are_proposed() -> Result<(), Error> {
     let graph: GraphDefinition = serde_json::from_value(graph.clone())?;
     let names = PatchNames::new(&graph.nodes)?;
     let script: NodeId = serde_json::from_value(serde_json::json!("99"))?;
-    let offers = offers(&graph, script, ScriptDomain::Control, &names)?;
+    let offers = offers(
+        DspContainer::Patch(&graph),
+        script,
+        ScriptDomain::Control,
+        &names,
+    )?;
     let proposed = |member: &str| -> Result<bool, Error> {
         let selector = ScriptModuleSelector::new(
             ParameterKey::try_from("lfo".to_owned())?,
             perty_project::script_bindings::ScriptModuleInstance::new(1),
             ParameterKey::try_from(member.to_owned())?,
         )?;
-        Ok(offered(&graph, &selector, &offers).is_some())
+        Ok(offered(&graph.nodes, &selector, &offers).is_some())
     };
     assert!(proposed("out")?);
     assert!(proposed("rate")?);
     assert!(!proposed("waveform")?);
     assert!(!proposed("retrigger")?);
-    let addresses = completion::addresses(&graph, &offers)?;
+    let addresses = completion::addresses(DspContainer::Patch(&graph), &offers)?;
     use perty_script::completion::{Cursor, Dialect, complete};
     let source = "src v = lfo-1.";
     let members = complete(
@@ -99,8 +104,13 @@ fn filter_proposal_reads_physical_hertz_in_an_active_script() -> Result<(), Erro
         .pop()
         .ok_or("selector")?;
     let names = PatchNames::new(&graph.nodes)?;
-    let choices = offers(graph, id, ScriptDomain::Control, &names)?;
-    let proposed = offered(graph, &selector, &choices).ok_or("proposal")?;
+    let choices = offers(
+        DspContainer::Patch(graph),
+        id,
+        ScriptDomain::Control,
+        &names,
+    )?;
+    let proposed = offered(&graph.nodes, &selector, &choices).ok_or("proposal")?;
     let mut render = |binding: ScriptBindingTarget| -> Result<Vec<u32>, Error> {
         let snapshot = song.core.snapshot();
         let graph = &snapshot.document().data().instruments[0].patch.graph;
@@ -109,7 +119,7 @@ fn filter_proposal_reads_physical_hertz_in_an_active_script() -> Result<(), Erro
             return Err("script type".into());
         };
         for edit in script::operations(
-            graph,
+            DspContainer::Patch(graph),
             id,
             def,
             source,
@@ -162,7 +172,7 @@ fn parameter_menu_excludes_pitch_aliases_and_unreadable_dials() -> Result<(), Er
     let snapshot = song.core.snapshot();
     let graph = &snapshot.document().data().instruments[0].patch.graph;
     let choices = offers(
-        graph,
+        DspContainer::Patch(graph),
         NodeId::try_from(99)?,
         ScriptDomain::Control,
         &PatchNames::new(&graph.nodes)?,
@@ -225,7 +235,12 @@ fn a_script_is_offered_what_its_kind_can_read() -> Result<(), Error> {
     let graph: GraphDefinition = serde_json::from_value(graph.clone())?;
     let names = PatchNames::new(&graph.nodes)?;
     let offered_to = |id: u64, reader| -> Result<Vec<String>, Error> {
-        let offers = offers(&graph, NodeId::try_from(id)?, reader, &names)?;
+        let offers = offers(
+            DspContainer::Patch(&graph),
+            NodeId::try_from(id)?,
+            reader,
+            &names,
+        )?;
         Ok((offers.iter())
             .map(|offer| format!("{} › {}", offer.group, offer.leaf))
             .collect())
@@ -237,10 +252,15 @@ fn a_script_is_offered_what_its_kind_can_read() -> Result<(), Error> {
     assert!(has(&audio, "Script 1 › Out 3"));
     assert!(has(&audio, "Script 3 › Out left") && has(&audio, "Script 3 › Out right"));
     assert!(has(&control, "Script 2 › deep"), "{control:?}");
-    let offers = offers(&graph, NodeId::try_from(70)?, ScriptDomain::Control, &names)?;
+    let offers = offers(
+        DspContainer::Patch(&graph),
+        NodeId::try_from(70)?,
+        ScriptDomain::Control,
+        &names,
+    )?;
     let selector = script::check(Dialect::Control, "src d = scr-2.deep\nout = d");
     let selector = selector.references.first().ok_or("reference")?;
-    let found = offered(&graph, selector, &offers).ok_or("proposal")?;
+    let found = offered(&graph.nodes, selector, &offers).ok_or("proposal")?;
     assert_eq!(describe(&found, &offers, &names), "Script 2 › deep");
     Ok(())
 }

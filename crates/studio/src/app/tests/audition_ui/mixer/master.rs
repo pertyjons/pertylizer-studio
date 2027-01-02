@@ -23,7 +23,14 @@ fn select(lab: &mut Lab) -> TestResult {
 }
 
 fn effects(lab: &Lab) -> Vec<perty_project::identity::NodeId> {
-    lab.snapshot().document().data().master.effect_order.clone()
+    lab.snapshot()
+        .document()
+        .data()
+        .master
+        .effects
+        .nodes()
+        .map(|node| node.id)
+        .collect()
 }
 
 #[test]

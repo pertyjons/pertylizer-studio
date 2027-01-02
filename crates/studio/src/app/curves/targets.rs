@@ -463,10 +463,7 @@ fn instrument_sections(
 
 /// The insert effects in the order that they play, which also numbers their names.
 pub(super) fn inserts(instrument: &InstrumentInstance) -> Vec<&GraphNode> {
-    let channel = &instrument.channel;
-    (channel.insert_order.iter())
-        .filter_map(|id| channel.inserts.nodes.iter().find(|node| node.id == *id))
-        .collect()
+    instrument.channel.inserts.nodes().collect()
 }
 
 /// The modules and effects of an instrument that have something to change.

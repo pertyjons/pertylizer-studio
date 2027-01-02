@@ -68,7 +68,7 @@ pub(crate) fn prepare(
     let mut payload_bytes = 0u64;
     for (ordinal, binding) in input.iter().enumerate() {
         let binding = binding?;
-        let part = lower_graph_ir(snapshot, &binding, host, limits)
+        let part = lower_project_part(snapshot, &binding, host, limits)
             .map_err(|fault| fault.in_part(Part::Instrument(binding.instance.id)))?;
         let instrument =
             LogicalInstrumentIdentity::new(namespace(snapshot), binding.instance.id.as_u64())?;
@@ -364,8 +364,7 @@ pub(crate) fn prepare(
         let sum_node = *return_sums
             .get(&bus.id)
             .ok_or_else(|| unsupported(bus.id, "missing return bus sum"))?;
-        let chain =
-            effects::PreparedChain::prepare(&bus.effects, &bus.effect_order, bus_scope, ns)?;
+        let chain = effects::PreparedChain::prepare(&bus.effects, bus_scope, ns)?;
         let (next_builder, previous) = chain.emit(builder, sum_node, &mut next, &mut authored)?;
         builder = next_builder;
         for item in chain.dispositions() {
@@ -466,10 +465,10 @@ pub(crate) fn prepare(
                 )?;
                 builder = next_builder;
                 tap
-            } else if let Some(last) = instance.channel.insert_order.last() {
+            } else if let Some(last) = instance.channel.inserts.last_active_id() {
                 *authored
-                    .get(last)
-                    .ok_or_else(|| unsupported(*last, "send pre-fader channel insert"))?
+                    .get(&last)
+                    .ok_or_else(|| unsupported(last, "send pre-fader channel insert"))?
             } else {
                 let owner = LogicalInstrumentIdentity::new(ns, instance.id.as_u64())?;
                 let identity = DerivedNodeIdentity::new(DerivedNodeRole::InstanceTrim { owner })?;
@@ -522,31 +521,38 @@ pub(crate) fn prepare(
             }
         }
     }
+    let wiring = effects::DetectorWiring {
+        snapshot,
+        authored: &authored,
+        derived: &derived,
+        unheard: &extras.unheard,
+    };
     for binding in input.iter() {
         let instance = binding?.instance;
-        if extras.unheard.contains(&instance.id) {
-            continue;
-        }
-        if instance.performance.sidechain.as_ref().is_some_and(|tap| {
-            tap.owner != perty_project::document::AudioTapOwner::Channel(instance.channel.id)
-        }) {
-            builder = effects::connect_detectors(
-                builder,
-                snapshot,
-                instance,
-                &authored,
-                &derived,
-                effects::Detectors::Instrument,
-                &mut dispositions,
-            )?;
-        }
-        builder = effects::connect_detectors(
+        builder = effects::connect_instrument_detectors(
             builder,
-            snapshot,
+            wiring,
             instance,
-            &authored,
-            &derived,
+            effects::Detectors::Instrument,
+            effects::DetectorScope::ExternalOnly,
+            &mut dispositions,
+        )?;
+        builder = effects::connect_instrument_detectors(
+            builder,
+            wiring,
+            instance,
             effects::Detectors::Sends,
+            effects::DetectorScope::All,
+            &mut dispositions,
+        )?;
+    }
+    for bus in &data.returns {
+        builder = effects::connect_chain_detectors(
+            builder,
+            wiring,
+            &bus.effects,
+            effects::DetectorListener::Return(bus.id),
+            &bus.metadata.name,
             &mut dispositions,
         )?;
     }
@@ -591,6 +597,20 @@ pub(crate) fn prepare(
     if derived.insert(sum_identity, sum_node).is_some() {
         return Err(Fault::ProjectGraph("duplicate project master sum"));
     }
+    let master_wiring = effects::DetectorWiring {
+        snapshot,
+        authored: &authored,
+        derived: &derived,
+        unheard: &extras.unheard,
+    };
+    builder = effects::connect_chain_detectors(
+        builder,
+        master_wiring,
+        &data.master.effects,
+        effects::DetectorListener::Master(data.master.id),
+        "Master",
+        &mut dispositions,
+    )?;
     builder = mod_grids::emit(
         builder,
         &mut next,
@@ -666,7 +686,6 @@ fn empty_master(
     let owner = LogicalBusIdentity::new(namespace(snapshot), data.master.id.as_u64())?;
     let chain = effects::PreparedChain::prepare(
         &data.master.effects,
-        &data.master.effect_order,
         ExecutionScope::Global,
         namespace(snapshot),
     )?;

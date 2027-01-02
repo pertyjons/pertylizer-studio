@@ -223,7 +223,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "compressor",
-            json!({"threshold":-18.5,"ratio":64.0,"attack":0.0,"release":12.5,"makeup":-3.25,"mix":0.75,"sidechain_enabled":true,"sidechain_filter":173.5}),
+            json!({"threshold":-18.5,"ratio":64.0,"attack":0.0,"release":12.5,"makeup":-3.25,"mix":0.75,"detector_source":"internal","sidechain_filter":173.5}),
         ),
         (
             "delay",

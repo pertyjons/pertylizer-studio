@@ -764,6 +764,7 @@ fn compiled_multimode_filter_routes_mod_matrix_independently_and_handles_voice_k
             samples: &[],
             scripts: crate::script::ScriptResources::default(),
             history: &mut [],
+            table: &[],
         },
     );
     assert!(out_a.iter().any(|&v| v.abs() > 0.1));
@@ -795,6 +796,7 @@ fn compiled_multimode_filter_routes_mod_matrix_independently_and_handles_voice_k
             samples: &[],
             scripts: crate::script::ScriptResources::default(),
             history: &mut [],
+            table: &[],
         },
     );
     assert!(

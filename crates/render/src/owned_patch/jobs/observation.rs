@@ -19,7 +19,7 @@ use perty_project::{
         parameter_fields::grid::GridSource, presentation::node_title, revision::ProjectSnapshot,
     },
     document::{InstrumentInstance, Track},
-    graph::{GraphDefinition, NodeDefinition},
+    graph::NodeDefinition,
     identity::{BusId, ChannelId, InstrumentId, NodeId, ProjectNamespace, TrackId},
     native::{
         LevelMeterDefinition, OscilloscopeDefinition, SignalMonitorDefinition,
@@ -186,8 +186,8 @@ impl ObservationMap {
             if single_instrument.is_some_and(|only| inst.id != only) {
                 continue;
             }
-            map.collect_graph_observers(&inst.patch.graph, plan, authored);
-            map.collect_graph_observers(&inst.channel.inserts, plan, authored);
+            map.collect_node_observers(&inst.patch.graph.nodes, plan, authored);
+            map.collect_node_observers(inst.channel.inserts.active_nodes(), plan, authored);
             map.collect_voice_output(inst, ns, plan, authored, derived);
             map.titles.insert(
                 ObservationTarget::InstrumentChannel {
@@ -238,7 +238,7 @@ impl ObservationMap {
                 ObservationTarget::ReturnBus { bus: bus.id },
                 bus.metadata.name.clone(),
             );
-            map.collect_graph_observers(&bus.effects, plan, authored);
+            map.collect_node_observers(bus.effects.active_nodes(), plan, authored);
             if let Ok(bus_owner) = LogicalBusIdentity::new(ns, bus.id.as_u64())
                 && let Ok(identity) =
                     DerivedNodeIdentity::new(DerivedNodeRole::ReturnMix { owner: bus_owner })
@@ -255,7 +255,7 @@ impl ObservationMap {
         }
 
         // 3. Master bus monitor tap and master effect observers.
-        map.collect_graph_observers(&data.master.effects, plan, authored);
+        map.collect_node_observers(data.master.effects.active_nodes(), plan, authored);
         if let Ok(master_owner) = LogicalBusIdentity::new(ns, data.master.id.as_u64())
             && let Ok(identity) = DerivedNodeIdentity::new(DerivedNodeRole::MasterMonitor {
                 owner: master_owner,
@@ -326,14 +326,14 @@ impl ObservationMap {
         }
     }
 
-    fn collect_graph_observers(
+    fn collect_node_observers<'a>(
         &mut self,
-        graph: &GraphDefinition,
+        nodes: impl IntoIterator<Item = &'a perty_project::graph::GraphNode>,
         plan: &CompiledPlan,
         authored: &BTreeMap<NodeId, CoreNode>,
     ) {
         let voice_instances = usize::try_from(plan.voice_instances().get()).unwrap_or(0);
-        for node in &graph.nodes {
+        for node in nodes {
             let Some(&core_node) = authored.get(&node.id) else {
                 continue;
             };

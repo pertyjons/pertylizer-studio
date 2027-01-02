@@ -5,7 +5,7 @@ use crate::{
         ChannelMix, ChannelStrip, InstrumentCategory, InstrumentInstance, PatchDefinition,
         PatchMetadata, PerformanceSettings,
     },
-    graph::{GraphDefinition, GraphEdge, GraphEndpoint, GraphNode},
+    graph::{Effect, EffectChain, GraphDefinition, GraphEdge, GraphEndpoint, GraphNode},
     notes::{ClipTick, Note, NoteExpression, NoteGlide, NoteVelocity, Ornament},
     patterns::{ClipLength, Pattern},
     script_bindings::ScriptBindingTable,
@@ -31,13 +31,7 @@ impl InstrumentOutput {
             patch: instrument.patch.graph.id,
             channel: instrument.channel.inserts.id,
             patch_nodes: instrument.patch.graph.nodes.iter().map(|n| n.id).collect(),
-            channel_nodes: instrument
-                .channel
-                .inserts
-                .nodes
-                .iter()
-                .map(|n| n.id)
-                .collect(),
+            channel_nodes: instrument.channel.inserts.nodes().map(|n| n.id).collect(),
         }
     }
 }
@@ -254,39 +248,28 @@ pub(super) fn instrument(
             .require(tuning)
             .map_err(|_| EditError::Missing(EntityIdentity::of(tuning)))?;
     }
-    if let Some(tap) = draft.performance.sidechain {
-        let identity = match tap.owner {
-            crate::document::AudioTapOwner::Channel(id) => EntityIdentity::of(id),
-            crate::document::AudioTapOwner::Bus(id) => EntityIdentity::of(id),
-        };
-        if !base
-            .identity_table()
-            .map_err(|_| EditError::Invalid("invalid captured base"))?
-            .identities()
-            .any(|id| id == identity)
-        {
-            return Err(EditError::Missing(identity));
-        }
-    }
     let id = batch.allocate()?;
     let patch_id = batch.allocate()?;
     let channel_id = batch.allocate()?;
     let graph = create_graph(base, batch, draft.patch.graph, effects)?;
-    let inserts = create_graph(base, batch, draft.channel.graph, effects)?;
-    let order = draft
+    let inserts_id = batch.allocate()?;
+    effects.created.push(EntityIdentity::of(inserts_id));
+    effects.touched.insert(EditedEntity::Graph(inserts_id));
+    let channel_effects = draft
         .channel
-        .order
+        .effects
         .into_iter()
-        .map(|p| {
-            inserts
-                .nodes
-                .get(p.get())
-                .map(|n| n.id)
-                .ok_or(EditError::Invalid(
-                    "effect order references an unavailable local node",
-                ))
+        .map(|node| {
+            create_node(base, batch, node, effects).map(|node| Effect {
+                node,
+                bypassed: false,
+            })
         })
         .collect::<Result<Vec<_>, _>>()?;
+    let inserts = EffectChain {
+        id: inserts_id,
+        effects: channel_effects,
+    };
     candidate.instruments.push(InstrumentInstance {
         id,
         name: draft.name,
@@ -305,7 +288,6 @@ pub(super) fn instrument(
             id: channel_id,
             mix: draft.channel.mix,
             inserts,
-            insert_order: order,
         },
     });
     effects.created.extend([
@@ -350,25 +332,15 @@ pub(super) fn add_node(
 ) -> Result<NodeId, EditError> {
     let node = create_node(base, batch, draft, effects)?;
     let id = node.id;
-    candidate
-        .dsp_graphs_mut()
-        .find(|g| g.id == graph)
-        .ok_or(EditError::Missing(EntityIdentity::of(graph)))?
-        .nodes
-        .push(node);
-    // Adding a node to an ordered effect graph explicitly appends it to order.
-    if candidate.master.effects.id == graph {
-        candidate.master.effect_order.push(id);
-    }
-    for bus in &mut candidate.returns {
-        if bus.effects.id == graph {
-            bus.effect_order.push(id);
-        }
-    }
-    for instrument in &mut candidate.instruments {
-        if instrument.channel.inserts.id == graph {
-            instrument.channel.insert_order.push(id);
-        }
+    if let Some(patch) = candidate.dsp_patch_graphs_mut().find(|g| g.id == graph) {
+        patch.nodes.push(node);
+    } else if let Some(chain) = candidate.dsp_effect_chains_mut().find(|c| c.id == graph) {
+        chain.effects.push(Effect {
+            node,
+            bypassed: false,
+        });
+    } else {
+        return Err(EditError::Missing(EntityIdentity::of(graph)));
     }
     effects.touched.insert(EditedEntity::Graph(graph));
     Ok(id)
@@ -393,20 +365,22 @@ pub(super) fn create_return(
     effects
         .touched
         .extend([EditedEntity::Bus(id), EditedEntity::Graph(graph)]);
-    let nodes = drafts
+    let chain_effects = drafts
         .into_iter()
-        .map(|node| create_node(base, batch, node, effects))
+        .map(|node| {
+            create_node(base, batch, node, effects).map(|node| Effect {
+                node,
+                bypassed: false,
+            })
+        })
         .collect::<Result<Vec<_>, _>>()?;
     candidate.returns.push(crate::document::ReturnBus {
         id,
         metadata,
         mix,
-        effect_order: nodes.iter().map(|node| node.id).collect(),
-        effects: GraphDefinition {
+        effects: EffectChain {
             id: graph,
-            nodes,
-            edges: Vec::new(),
-            output: None,
+            effects: chain_effects,
         },
         sends: Vec::new(),
     });

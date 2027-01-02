@@ -207,19 +207,22 @@ between rates.
   they line up (`Compensate`), or reports the difference (`Decline`). The reported latency is `Q`
   plus the longest path. An offline render removes `Q` only. Parameter events are not moved for
   latency.
-- **SOUND-INV-036 — Sidechains and circles.** The detector of a compressor reads its cable in the
-  same quantum, and the main input when nothing is connected. When the cables in a voice form a
-  circle, one of them gives what its source gave in the quantum before. Cables are taken in the
-  order of their IDs, and the one that closes the circle is late, so a new cable never moves an
-  older one. What a script reads by name is never late. A late cable turns values that are not
-  finite into zero, holds the rest within ±1,000,000, and gives a voice that is taken over silence,
-  not the note before. Circles between buses and sends are refused. When a project is lowered,
-  parts that cannot play are left out and named, and the rest plays.
+- **SOUND-INV-036 — Sidechains and circles.** In a voice graph, the detector of a compressor reads
+  its cable in the same quantum, and the main input when nothing is connected. In an effect chain
+  (channel, return or master), each detector-capable effect carries its own `DetectorSource`
+  (`Internal`, or an external channel or return tap — never the master bus or the chain's own
+  post-effect output). When the cables in a voice form a circle, one of them gives what its source
+  gave in the quantum before. Cables are taken in the order of their IDs, and the one that closes
+  the circle is late, so a new cable never moves an older one. What a script reads by name is never
+  late. A late cable turns values that are not finite into zero, holds the rest within ±1,000,000,
+  and gives a voice that is taken over silence, not the note before. Circles between buses and
+  sends are refused. When a project is lowered, parts that cannot play (including external detector
+  cycles and self-output taps) are left out and named, and the rest plays.
 - **SOUND-INV-037 — Terminals and meters.** `VoiceAmplifier` has level, pan and a control input.
   `VoiceOutput` ends a voice with gain, pan, mute, limiter and optional dither. With the
   limiter off, the voice is still clamped at full scale. An instrument plays all its Stereo
-  Outputs, and their sum is the voice. After the voice
-  sum come the inserts, the strip and the master: its inserts and its volume. Each strip and the
+  Outputs, and their sum is the voice. After the voice sum come the active (non-bypassed) inserts
+  in chain order, the strip and the master: its active inserts and its volume. Each strip and the
   master carry a meter tap after their processing.
 - **SOUND-INV-038 — Mono fold.** `StereoToMono` gives one side, or half the sum of left and right,
   computed in `f64`, without a clamp.

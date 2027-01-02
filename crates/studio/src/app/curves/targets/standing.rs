@@ -72,14 +72,7 @@ pub(in crate::app::curves) fn reached(
 }
 
 pub(super) fn node(data: &ProjectCandidate, id: NodeId) -> Option<&GraphNode> {
-    let instruments = data
-        .instruments
-        .iter()
-        .flat_map(|entry| (entry.patch.graph.nodes.iter()).chain(&entry.channel.inserts.nodes));
-    let effects = (data.returns.iter())
-        .flat_map(|bus| &bus.effects.nodes)
-        .chain(&data.master.effects.nodes);
-    instruments.chain(effects).find(|node| node.id == id)
+    data.dsp_nodes().find(|node| node.id == id)
 }
 
 /// Whether a module has the parameter and can change it during playback. A module that

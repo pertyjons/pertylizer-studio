@@ -425,17 +425,16 @@ pub(super) fn prepare(
     output: CoreNode,
     profile: HostProfile,
 ) -> Result<AdmittedGraph, Fault> {
-    let capture = document.dsp_graph_capture(graph_id).ok_or(Fault::Graph {
+    let container = document.dsp_container(graph_id).ok_or(Fault::Graph {
         graph: graph_id,
         reason: "requested graph is not captured",
     })?;
-    if capture.processing_order().is_some() {
+    let DspContainer::Patch(graph) = container else {
         return Err(Fault::Ordered {
             graph: graph_id,
-            role: capture.role(),
+            role: container.role(),
         });
-    }
-    let graph = capture.graph();
+    };
     let table = address_table(graph, rows, output)?;
     if let Some(edge) = graph.edges.first() {
         return Err(Fault::Cable {

@@ -162,7 +162,7 @@ pub(super) fn compiler_bindings<'a>(
         return Ok(CompilerBindings::Project);
     }
     let binding = bind_instance(snapshot, id)?;
-    Ok(if effects::listens_outside(binding.instance) {
+    Ok(if effects::listens_outside(snapshot, binding.instance) {
         CompilerBindings::Project
     } else {
         CompilerBindings::Single(binding)

@@ -130,8 +130,7 @@ fn assert_no_audio_objects(document: &ProjectDocument) {
     let data = document.data();
     assert!(data.instruments.is_empty());
     assert!(data.returns.is_empty());
-    assert!(data.master.effects.nodes.is_empty());
-    assert!(data.master.effect_order.is_empty());
+    assert!(data.master.effects.effects.is_empty());
     assert!(data.patterns.is_empty());
     assert!(data.note_graphs.is_empty());
     let control = track(document);

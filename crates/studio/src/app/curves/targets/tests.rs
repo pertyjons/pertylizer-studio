@@ -163,8 +163,13 @@ fn a_parameter_that_is_not_offered_does_not_play() -> Checked {
             let instrument = (data.instruments.iter())
                 .find(|entry| Some(entry.id) == track.instrument)
                 .ok_or("instrument")?;
-            let inserts = &instrument.channel.inserts.nodes;
-            for node in instrument.patch.graph.nodes.iter().chain(inserts) {
+            for node in instrument
+                .patch
+                .graph
+                .nodes
+                .iter()
+                .chain(instrument.channel.inserts.nodes())
+            {
                 if refusal_of_module(&offered, node.id) {
                     continue;
                 }

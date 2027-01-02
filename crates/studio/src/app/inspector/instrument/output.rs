@@ -8,8 +8,6 @@ pub(super) struct Output {
     pub(super) trim: Number<f32>,
     pub(super) patch_trim: Number<f32>,
     pub(super) oversampling: Setting<Oversampling>,
-    pub(super) sidechain: Setting<Option<AudioTapOwner>>,
-    pub(super) tap: Setting<TapPosition>,
 }
 
 impl Output {
@@ -96,43 +94,11 @@ impl Output {
                 |i| i.performance.oversampling,
                 |_, i, v| Ok(set(i, P::Oversampling(v))),
             ),
-            sidechain: Setting::new(
-                ui,
-                e,
-                i,
-                |i| i.performance.sidechain.map(|tap| tap.owner),
-                |_, i, owner| {
-                    let position = i
-                        .performance
-                        .sidechain
-                        .map_or(TapPosition::PostFader, |tap| tap.position);
-                    Ok(Op::Routing(RoutingEdit::SetSidechain {
-                        instrument: i.id,
-                        tap: owner.map(|owner| AudioTap { owner, position }),
-                    }))
-                },
-            ),
-            tap: Setting::new(
-                ui,
-                e,
-                i,
-                |i| {
-                    let tap = i.performance.sidechain;
-                    tap.map_or(TapPosition::PostFader, |tap| tap.position)
-                },
-                |_, i, position| {
-                    let tap = i.performance.sidechain.ok_or("Choose a sidechain source")?;
-                    Ok(Op::Routing(RoutingEdit::SetSidechain {
-                        instrument: i.id,
-                        tap: Some(AudioTap { position, ..tap }),
-                    }))
-                },
-            ),
         })
     }
 
     /// The controls in the order they follow the project.
-    pub(super) fn controls(&self) -> [&dyn Follow; 8] {
+    pub(super) fn controls(&self) -> [&dyn Follow; 6] {
         [
             &self.volume,
             &self.pan,
@@ -140,8 +106,6 @@ impl Output {
             &self.trim,
             &self.patch_trim,
             &self.oversampling,
-            &self.sidechain,
-            &self.tap,
         ]
     }
 }

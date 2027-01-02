@@ -26,8 +26,9 @@ use perty_project::{
     test_fixtures::sample_map_fixture,
 };
 pub(crate) fn node(snapshot: &ProjectSnapshot) -> &SamplerDefinition {
-    let NodeDefinition::Sampler(node) =
-        &snapshot.document().data().master.effects.nodes[0].definition
+    let NodeDefinition::Sampler(node) = &snapshot.document().data().master.effects.effects[0]
+        .node
+        .definition
     else {
         panic!("sampler fixture")
     };

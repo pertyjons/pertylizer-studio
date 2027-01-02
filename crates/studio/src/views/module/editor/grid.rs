@@ -17,6 +17,7 @@ pub(in crate::views::module) enum Widget {
     Name,
     Target,
     Tap,
+    Detector,
 }
 impl Widget {
     fn key(self) -> &'static str {
@@ -30,6 +31,7 @@ impl Widget {
             Self::Name => "name",
             Self::Target => "target",
             Self::Tap => "source",
+            Self::Detector => "detector_source",
         }
     }
 
@@ -37,6 +39,7 @@ impl Widget {
         match kind {
             Exact::Reference if key == Self::Target.key() => Some(Self::Target),
             Exact::Reference if key == Self::Tap.key() => Some(Self::Tap),
+            Exact::Reference if key == Self::Detector.key() => Some(Self::Detector),
             Exact::Name => Some(Self::Name),
             Exact::Source => Some(Self::Source),
             Exact::Steps => Some(Self::Steps),
@@ -73,6 +76,7 @@ pub(in crate::views::module) fn registered(
                 Name => |k| k == Name.key(),
                 Target => |k| k == Target.key(),
                 Tap => |k| k == Tap.key(),
+                Detector => |k| k == Detector.key(),
             },
         })
         .collect()
@@ -171,7 +175,9 @@ fn structured(
     let draft = Draft::new(&target, token);
 
     match widget {
-        Widget::Scale | Widget::Target | Widget::Tap => Err("Unexpected structured field".into()),
+        Widget::Scale | Widget::Target | Widget::Tap | Widget::Detector => {
+            Err("Unexpected structured field".into())
+        }
         Widget::Source => {
             script::editor(ui, value.as_str().ok_or("Expected note script")?, &target)
         }

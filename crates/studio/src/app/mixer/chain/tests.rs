@@ -4,9 +4,7 @@ use perty_core::units::{DeviceSampleRate, Gain, Semitones};
 use perty_project::authoring::operations::EditorEdit;
 use perty_project::{
     authoring::{
-        operations::{
-            AtomicEdit, ClipSource, HistoryDirection, PlaceClip, RoutingEdit, TrackTarget,
-        },
+        operations::{AtomicEdit, ClipSource, HistoryDirection, PlaceClip, TrackTarget},
         parameter_fields::FieldChange,
     },
     automation::SongTick,
@@ -67,10 +65,14 @@ fn edit<E: std::fmt::Display>(
 
 fn kinds(song: &Song, chain: ChainId) -> Result<Vec<(NodeId, String)>, Error> {
     let s = song.core.snapshot();
-    (chain.read(&s)?.nodes()?.into_iter())
-        .map(|node| {
-            let module = perty_project::authoring::presentation::module_type(&node.definition)?;
-            Ok((node.id, module.ok_or("type")?.variant.to_owned()))
+    chain
+        .read(&s)?
+        .effects()
+        .iter()
+        .map(|effect| {
+            let module =
+                perty_project::authoring::presentation::module_type(&effect.node.definition)?;
+            Ok((effect.node.id, module.ok_or("type")?.variant.to_owned()))
         })
         .collect()
 }
@@ -234,6 +236,7 @@ fn every_effect_plays_on_a_channel() -> Result<(), Error> {
 
 #[test]
 fn a_sidechain_after_the_effects_does_not_hold_them() -> Result<(), Error> {
+    use perty_project::document::DetectorSource;
     let (mut song, chain) = song(Some(("reverb", "Reverb")))?;
     let ChainId::Return(bus) = chain else {
         return Err("return".into());
@@ -242,13 +245,25 @@ fn a_sidechain_after_the_effects_does_not_hold_them() -> Result<(), Error> {
     edit(&mut song, ChainId::Channel(instrument), |c| {
         c.add("compressor")
     })?;
-    song.apply(Op::Routing(RoutingEdit::SetSidechain {
-        instrument,
-        tap: Some(AudioTap {
-            owner: AudioTapOwner::Bus(bus),
-            position: TapPosition::PostEffects,
-        }),
-    }))?;
+    let comp = song.core.snapshot().document().data().instruments[0]
+        .channel
+        .inserts
+        .effects
+        .last()
+        .ok_or("comp")?
+        .node
+        .id;
+    let source = DetectorSource::External(AudioTap {
+        owner: AudioTapOwner::Bus(bus),
+        position: TapPosition::PostEffects,
+    });
+    let revision = song.core.snapshot().revision().expected();
+    song.write_field_json(
+        revision,
+        comp,
+        "/detector_source",
+        &serde_json::to_string(&source)?,
+    )?;
     let reverb = kinds(&song, chain)?[0].0;
     edit(&mut song, chain, |c| c.remove(reverb))?;
     assert!(kinds(&song, chain)?.is_empty());
@@ -324,7 +339,7 @@ fn an_automated_effect_stays_and_says_why() -> Result<(), Error> {
 fn a_script_among_the_effects_does_not_play() -> Result<(), Error> {
     let (mut song, chain) = song(None)?;
     let s = song.core.snapshot();
-    let graph = chain.read(&s)?.graph.id;
+    let graph = chain.read(&s)?.chain.id;
     let script = Op::AddNode {
         graph: GraphTarget::Existing(graph),
         draft: NodeDraft {
@@ -336,5 +351,47 @@ fn a_script_among_the_effects_does_not_play() -> Result<(), Error> {
     if song.apply(script).is_ok() {
         assert!(PreparedArrangementProgram::compile(&song.core.snapshot(), RATE).is_err());
     }
+    Ok(())
+}
+
+#[test]
+fn bypassing_an_effect_is_undoable_and_renders_dry() -> Result<(), Error> {
+    let (mut song, chain) = song(Some(("distortion", "Distortion")))?;
+    let dist = kinds(&song, chain)?[0].0;
+    let wet = render(&song)?;
+    edit(&mut song, chain, |c| c.toggle_bypass(dist))?;
+    assert!(chain.read(&song.core.snapshot())?.effects()[0].bypassed);
+    let bypassed = render(&song)?;
+    assert_ne!(wet, bypassed);
+    step(&mut song, HistoryDirection::Undo)?;
+    assert!(!chain.read(&song.core.snapshot())?.effects()[0].bypassed);
+    assert_eq!(render(&song)?, wet);
+    Ok(())
+}
+
+#[test]
+fn detector_choices_offer_internal_instruments_and_returns_but_not_master_or_own_output()
+-> Result<(), Error> {
+    use crate::views::module::grid_choices::Row;
+    let (song, chain) = song(Some(("compressor", "Compressor")))?;
+    let comp = kinds(&song, chain)?[0].0;
+    let rows = crate::views::module::grid_choices::detectors(&song.core.snapshot(), comp)?;
+    fn row_key(row: &crate::views::module::grid_choices::Row) -> &str {
+        match row {
+            crate::views::module::grid_choices::Row::Choice(choice) => choice.key.as_str(),
+            crate::views::module::grid_choices::Row::Group(group) => group.key.as_str(),
+        }
+    }
+    let top_keys: Vec<_> = rows.iter().map(row_key).collect();
+    assert_eq!(top_keys, ["internal", "instruments", "returns"]);
+    // Own return bus only offers pre-effects (never post-effects or post-fader).
+    let Row::Group(returns_group) = &rows[2] else {
+        return Err("expected returns group".into());
+    };
+    let Row::Group(own_bus) = &returns_group.rows[0] else {
+        return Err("expected own return bus group".into());
+    };
+    let own_positions: Vec<_> = own_bus.rows.iter().map(row_key).collect();
+    assert_eq!(own_positions, ["pre-effects"]);
     Ok(())
 }

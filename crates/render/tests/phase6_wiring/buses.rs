@@ -99,13 +99,7 @@ fn slice2_return_buses_sends_and_return_sidechains() {
             pan: Pan::try_from(0.0_f32).unwrap(),
             mute: false,
         },
-        effects: GraphDefinition {
-            id: second_graph_id,
-            nodes: vec![],
-            edges: vec![],
-            output: None,
-        },
-        effect_order: vec![],
+        effects: perty_project::graph::EffectChain::empty(second_graph_id),
         sends: vec![],
     });
     // Mute first bus direct output to Master, send it to second bus instead!
@@ -166,10 +160,9 @@ fn slice2_return_buses_sends_and_return_sidechains() {
     }
     inst1.channel.id = batch.allocate().unwrap();
     inst1.channel.inserts.id = batch.allocate().unwrap();
-    inst1.channel.inserts.nodes.clear();
-    inst1.channel.inserts.edges.clear();
-    inst1.channel.insert_order.clear();
+    inst1.channel.inserts.effects.clear();
     let comp_id = batch.allocate().unwrap();
+    let return_bus_id = sc_cand.returns[0].id;
     let comp_def = CompressorDefinition {
         threshold: AuthoredDecibels::try_from(Decibels::new(-40.0).unwrap()).unwrap(),
         ratio: CompressionRatio::try_from(Ratio::new(10.0).unwrap()).unwrap(),
@@ -177,20 +170,24 @@ fn slice2_return_buses_sends_and_return_sidechains() {
         release: AuthoredMilliseconds::try_from(Milliseconds::new(50.0).unwrap()).unwrap(),
         makeup: AuthoredDecibels::try_from(Decibels::new(0.0).unwrap()).unwrap(),
         mix: UnitValue::try_from(1.0).unwrap(),
-        sidechain_enabled: true,
+        detector_source: perty_project::document::DetectorSource::External(AudioTap {
+            owner: AudioTapOwner::Bus(return_bus_id),
+            position: TapPosition::PostFader,
+        }),
         sidechain_filter: Frequency::try_from(Hertz::new(20.0).unwrap()).unwrap(),
     };
-    inst1.channel.inserts.nodes.push(GraphNode {
-        id: comp_id,
-        description: "Return sidechain comp".into(),
-        definition: NodeDefinition::Compressor(comp_def),
-    });
-    inst1.channel.insert_order.push(comp_id);
-    let return_bus_id = sc_cand.returns[0].id;
-    inst1.performance.sidechain = Some(AudioTap {
-        owner: AudioTapOwner::Bus(return_bus_id),
-        position: TapPosition::PostFader,
-    });
+    inst1
+        .channel
+        .inserts
+        .effects
+        .push(perty_project::graph::Effect {
+            node: GraphNode {
+                id: comp_id,
+                description: "Return sidechain comp".into(),
+                definition: NodeDefinition::Compressor(comp_def),
+            },
+            bypassed: false,
+        });
     // Add a track and placement for instrument 1.
     let track1_id = batch.allocate().unwrap();
     let mut track1 = match sc_cand.tracks[0].clone() {
@@ -238,24 +235,23 @@ fn slice2_return_buses_sends_and_return_sidechains() {
 
     // Self-cycle: instrument 0 sends to Return A AND sidechains from Return A -> must refuse!
     let mut self_cycle = sc_cand.clone();
-    self_cycle.instruments[1].performance.sidechain = None;
-    let comp0_id = self_cycle.instruments[1].channel.insert_order[0];
-    let comp0 = self_cycle.instruments[1]
+    let mut comp0 = self_cycle.instruments[1]
         .channel
         .inserts
-        .nodes
+        .effects
         .pop()
         .unwrap();
-    self_cycle.instruments[1].channel.insert_order.clear();
-    self_cycle.instruments[0].channel.inserts.nodes.push(comp0);
+    if let NodeDefinition::Compressor(settings) = &mut comp0.node.definition {
+        settings.detector_source = perty_project::document::DetectorSource::External(AudioTap {
+            owner: AudioTapOwner::Bus(return_bus_id),
+            position: TapPosition::PreEffects,
+        });
+    }
     self_cycle.instruments[0]
         .channel
-        .insert_order
-        .push(comp0_id);
-    self_cycle.instruments[0].performance.sidechain = Some(AudioTap {
-        owner: AudioTapOwner::Bus(return_bus_id),
-        position: TapPosition::PreEffects,
-    });
+        .inserts
+        .effects
+        .push(comp0);
     let self_cycle_snap = registry
         .open(self_cycle, sc_assets.clone())
         .unwrap()
@@ -265,10 +261,16 @@ fn slice2_return_buses_sends_and_return_sidechains() {
     // An instrument cannot listen to the master, which it is a part of.
     let mut master_sc = sc_cand.clone();
     let master_id = master_sc.master.id;
-    master_sc.instruments[1].performance.sidechain = Some(AudioTap {
-        owner: AudioTapOwner::Bus(master_id),
-        position: TapPosition::PostFader,
-    });
+    if let NodeDefinition::Compressor(settings) =
+        &mut master_sc.instruments[1].channel.inserts.effects[0]
+            .node
+            .definition
+    {
+        settings.detector_source = perty_project::document::DetectorSource::External(AudioTap {
+            owner: AudioTapOwner::Bus(master_id),
+            position: TapPosition::PostFader,
+        });
+    }
     let master_sc_snap = registry
         .open(master_sc, sc_assets.clone())
         .unwrap()
@@ -290,4 +292,261 @@ fn slice2_return_buses_sends_and_return_sidechains() {
     track.instrument = None;
     let unbound = registry.open(unbound, sc_assets).unwrap().snapshot();
     plays_without(&unbound, "unbound instrument");
+}
+
+#[test]
+fn effect_bypass_renders_bit_identical_to_removal_and_return_master_detectors_work() {
+    use perty_project::identity::{BusId, GraphId, NodeId};
+    use perty_render::owned_patch::jobs::arrangement_playback::ArrangementPlayback;
+    let source =
+        include_bytes!("../../../../fixtures/native-projects/sends-returns-master.ptz.zip");
+    let DecodedArchive::Native {
+        document, assets, ..
+    } = archive::decode(&mut Cursor::new(source), ArchiveLimits::DEFAULT).unwrap()
+    else {
+        panic!("expected native project")
+    };
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(16));
+
+    // 1. Structural bypass of a heavy distortion on a channel matches removing it bit-for-bit.
+    let mut dry_cand = document.clone().into_candidate();
+    dry_cand.instruments[0].channel.inserts.effects.clear();
+    dry_cand.master.effects.effects.clear();
+    dry_cand.editor.layouts.clear();
+    let dry_snap = registry
+        .open(dry_cand.clone(), assets.clone())
+        .unwrap()
+        .snapshot();
+    let dry_audio = ArrangementPreview::prepare(&dry_snap, DeviceSampleRate::DVD_QUALITY, || false)
+        .unwrap()
+        .unwrap();
+
+    let mut with_dist = dry_cand.clone();
+    let authority = AllocationAuthority::open(with_dist.allocation.clone());
+    let mut batch = authority.begin();
+    let dist_id: NodeId = batch.allocate().unwrap();
+    let dist_def: perty_project::native::DistortionDefinition = serde_json::from_value(
+        serde_json::json!({"mode":"HardClip","drive":0.95,"tone":0.5,"mix":1.0,"bit_depth":8.0}),
+    )
+    .unwrap();
+    with_dist.instruments[0]
+        .channel
+        .inserts
+        .effects
+        .push(perty_project::graph::Effect {
+            node: GraphNode {
+                id: dist_id,
+                description: "Heavy dist".into(),
+                definition: NodeDefinition::Distortion(dist_def),
+            },
+            bypassed: false,
+        });
+    with_dist.allocation = batch.candidate_snapshot(&authority).unwrap();
+    let wet_snap = registry
+        .open(with_dist.clone(), assets.clone())
+        .unwrap()
+        .snapshot();
+    let wet_audio = ArrangementPreview::prepare(&wet_snap, DeviceSampleRate::DVD_QUALITY, || false)
+        .unwrap()
+        .unwrap();
+    assert_ne!(wet_audio.stereo(), dry_audio.stereo());
+
+    let mut bypassed_cand = with_dist;
+    bypassed_cand.instruments[0].channel.inserts.effects[0].bypassed = true;
+    let bypassed_snap = registry
+        .open(bypassed_cand, assets.clone())
+        .unwrap()
+        .snapshot();
+    let bypassed_audio =
+        ArrangementPreview::prepare(&bypassed_snap, DeviceSampleRate::DVD_QUALITY, || false)
+            .unwrap()
+            .unwrap();
+    assert_eq!(
+        bypassed_audio.stereo(),
+        dry_audio.stereo(),
+        "bypassed effect must produce bit-identical audio to omission"
+    );
+
+    // 2. Generalized effect-local DetectorSource on a Return bus (listening to channel) and on Master (listening to return).
+    let mut det_cand = document.clone().into_candidate();
+    det_cand.editor.layouts.clear();
+    let authority = AllocationAuthority::open(det_cand.allocation.clone());
+    let mut batch = authority.begin();
+    let ret_comp_id: NodeId = batch.allocate().unwrap();
+    let master_comp_id: NodeId = batch.allocate().unwrap();
+    let channel_id = det_cand.instruments[0].channel.id;
+    let return_id = det_cand.returns[0].id;
+    let make_comp =
+        |detector_source: perty_project::document::DetectorSource| CompressorDefinition {
+            threshold: AuthoredDecibels::try_from(Decibels::new(-38.0).unwrap()).unwrap(),
+            ratio: CompressionRatio::try_from(Ratio::new(10.0).unwrap()).unwrap(),
+            attack: AuthoredMilliseconds::try_from(Milliseconds::new(0.5).unwrap()).unwrap(),
+            release: AuthoredMilliseconds::try_from(Milliseconds::new(50.0).unwrap()).unwrap(),
+            makeup: AuthoredDecibels::try_from(Decibels::new(0.0).unwrap()).unwrap(),
+            mix: UnitValue::try_from(1.0).unwrap(),
+            detector_source,
+            sidechain_filter: Frequency::try_from(Hertz::new(20.0).unwrap()).unwrap(),
+        };
+    det_cand.returns[0]
+        .effects
+        .effects
+        .push(perty_project::graph::Effect {
+            node: GraphNode {
+                id: ret_comp_id,
+                description: "Return comp".into(),
+                definition: NodeDefinition::Compressor(make_comp(
+                    perty_project::document::DetectorSource::External(AudioTap {
+                        owner: AudioTapOwner::Channel(channel_id),
+                        position: TapPosition::PreEffects,
+                    }),
+                )),
+            },
+            bypassed: false,
+        });
+    det_cand
+        .master
+        .effects
+        .effects
+        .push(perty_project::graph::Effect {
+            node: GraphNode {
+                id: master_comp_id,
+                description: "Master comp".into(),
+                definition: NodeDefinition::Compressor(make_comp(
+                    perty_project::document::DetectorSource::External(AudioTap {
+                        owner: AudioTapOwner::Bus(return_id),
+                        position: TapPosition::PostFader,
+                    }),
+                )),
+            },
+            bypassed: false,
+        });
+    det_cand.allocation = batch.candidate_snapshot(&authority).unwrap();
+    let det_snap = registry
+        .open(det_cand.clone(), assets.clone())
+        .unwrap()
+        .snapshot();
+    let det_playback =
+        ArrangementPlayback::prepare(&det_snap, DeviceSampleRate::DVD_QUALITY).unwrap();
+    assert!(
+        det_playback.parameter_warnings().is_empty(),
+        "valid return/master sidechains must not emit false left-out warnings: {:?}",
+        det_playback.parameter_warnings()
+    );
+    let det_audio = ArrangementPreview::prepare(&det_snap, DeviceSampleRate::DVD_QUALITY, || false)
+        .unwrap()
+        .unwrap();
+    assert!(rms(det_audio.stereo()) > 1e-4);
+
+    // Master compressor listening to an instrument channel at all three tap positions in a
+    // project graph compiles cleanly with zero warnings (C1/H1 regression).
+    for position in [
+        TapPosition::PreEffects,
+        TapPosition::PostEffects,
+        TapPosition::PostFader,
+    ] {
+        let mut mc_cand = det_cand.clone();
+        if let NodeDefinition::Compressor(settings) = &mut mc_cand
+            .master
+            .effects
+            .effects
+            .last_mut()
+            .unwrap()
+            .node
+            .definition
+        {
+            settings.detector_source =
+                perty_project::document::DetectorSource::External(AudioTap {
+                    owner: AudioTapOwner::Channel(channel_id),
+                    position,
+                });
+        }
+        let mc_snap = registry.open(mc_cand, assets.clone()).unwrap().snapshot();
+        let mc_playback =
+            ArrangementPlayback::prepare(&mc_snap, DeviceSampleRate::DVD_QUALITY).unwrap();
+        assert!(
+            mc_playback.parameter_warnings().is_empty(),
+            "master <- channel ({position:?}) must compile without warnings: {:?}",
+            mc_playback.parameter_warnings()
+        );
+        // Changing detector_source must never qualify as a settings-only exchange (H1/H2).
+        assert!(
+            !perty_render::owned_patch::jobs::settings::only_settings_differ(&det_snap, &mc_snap),
+            "changing detector_source must force full recompile"
+        );
+    }
+
+    // Master compressor listening to Master itself must be left out (never a circle).
+    let mut master_self = det_cand.clone();
+    let master_id = master_self.master.id;
+    if let NodeDefinition::Compressor(settings) = &mut master_self
+        .master
+        .effects
+        .effects
+        .last_mut()
+        .unwrap()
+        .node
+        .definition
+    {
+        settings.detector_source = perty_project::document::DetectorSource::External(AudioTap {
+            owner: AudioTapOwner::Bus(master_id),
+            position: TapPosition::PreEffects,
+        });
+    }
+    let master_self_snap = registry
+        .open(master_self, assets.clone())
+        .unwrap()
+        .snapshot();
+    plays_without(&master_self_snap, "master sidechain");
+
+    // Return-to-return sidechain cycle (Return A listens to Return B, Return B listens to Return A)
+    // leaves out an external detector link without refusing the whole arrangement.
+    let mut ret_cycle = dry_cand;
+    let authority = AllocationAuthority::open(ret_cycle.allocation.clone());
+    let mut batch = authority.begin();
+    let bus_b: BusId = batch.allocate().unwrap();
+    let graph_b: GraphId = batch.allocate().unwrap();
+    let comp_a_id: NodeId = batch.allocate().unwrap();
+    let comp_b_id: NodeId = batch.allocate().unwrap();
+    let bus_a = ret_cycle.returns[0].id;
+    ret_cycle.returns.push(ReturnBus {
+        id: bus_b,
+        metadata: ret_cycle.returns[0].metadata.clone(),
+        mix: ret_cycle.returns[0].mix.clone(),
+        effects: perty_project::graph::EffectChain {
+            id: graph_b,
+            effects: vec![perty_project::graph::Effect {
+                node: GraphNode {
+                    id: comp_b_id,
+                    description: "Return B comp".into(),
+                    definition: NodeDefinition::Compressor(make_comp(
+                        perty_project::document::DetectorSource::External(AudioTap {
+                            owner: AudioTapOwner::Bus(bus_a),
+                            position: TapPosition::PostEffects,
+                        }),
+                    )),
+                },
+                bypassed: false,
+            }],
+        },
+        sends: vec![],
+    });
+    ret_cycle.returns[0]
+        .effects
+        .effects
+        .push(perty_project::graph::Effect {
+            node: GraphNode {
+                id: comp_a_id,
+                description: "Return A comp".into(),
+                definition: NodeDefinition::Compressor(make_comp(
+                    perty_project::document::DetectorSource::External(AudioTap {
+                        owner: AudioTapOwner::Bus(bus_b),
+                        position: TapPosition::PostEffects,
+                    }),
+                )),
+            },
+            bypassed: false,
+        });
+    ret_cycle.allocation = batch.candidate_snapshot(&authority).unwrap();
+    let ret_cycle_snap = registry.open(ret_cycle, assets).unwrap().snapshot();
+    plays_without(&ret_cycle_snap, "it listens to something that listens to");
 }

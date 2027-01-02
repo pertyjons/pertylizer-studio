@@ -110,8 +110,7 @@ fn mapped_import_and_created_by_sampler_binding_publish_once_and_preserve_every_
     let node = candidate
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|n| matches!(n.definition, NodeDefinition::Sampler(_)))
         .unwrap();
     let id = node.id;
@@ -149,8 +148,7 @@ fn mapped_import_and_created_by_sampler_binding_publish_once_and_preserve_every_
         .data()
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|n| n.id == id)
         .unwrap();
     let NodeDefinition::Sampler(mut expected) = old else {
@@ -180,8 +178,7 @@ fn bare_import_cannot_satisfy_created_map_dependency_and_rolls_back_assets_and_a
     let node = candidate
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|n| matches!(n.definition, NodeDefinition::Sampler(_)))
         .unwrap()
         .id;
@@ -334,8 +331,7 @@ fn sample_and_map_deletion_refuse_live_references_and_explicit_cleanup_is_atomic
     let node = candidate
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|n| matches!(n.definition, NodeDefinition::Sampler(_)))
         .unwrap()
         .id;
@@ -511,8 +507,7 @@ fn map_dependencies_reject_guessed_ids_and_forward_references_without_publishing
     let node = candidate
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|n| matches!(n.definition, NodeDefinition::Sampler(_)))
         .unwrap()
         .id;
@@ -569,8 +564,7 @@ fn sampler_factory_consumes_explicit_created_map_and_retains_every_voice_paramet
     let mut voice = candidate
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find_map(|n| {
             if let NodeDefinition::Sampler(s) = &n.definition {
                 Some(s.clone())
@@ -648,8 +642,7 @@ fn sampler_factory_consumes_explicit_created_map_and_retains_every_voice_paramet
         .data()
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|n| n.description == "New sampler")
         .unwrap();
     let NodeDefinition::Sampler(actual) = &sampler.definition else {

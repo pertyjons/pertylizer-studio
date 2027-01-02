@@ -36,14 +36,15 @@ fn omitted_collapsed_and_effect_metadata_is_reported() {
                             r#"{"distortion":{"mode":"SoftClip","drive":0.9,"tone":0.6,"mix":1.0,"bit_depth":16.0}}"#,
                         ).unwrap(),
                     };
-                    let (graph, order) = if master {
-                        (&mut data.master.effects, &mut data.master.effect_order)
+                    let chain = if master {
+                        &mut data.master.effects
                     } else {
-                        let channel = &mut data.instruments[0].channel;
-                        (&mut channel.inserts, &mut channel.insert_order)
+                        &mut data.instruments[0].channel.inserts
                     };
-                    graph.nodes.push(node);
-                    order.push(id);
+                    chain.effects.push(perty_project::graph::Effect {
+                        node,
+                        bypassed: false,
+                    });
                 }
                 let mut inert = data.instruments[0].patch.graph.nodes[1].clone();
                 inert.id = batch.allocate().unwrap();

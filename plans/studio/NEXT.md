@@ -263,10 +263,10 @@ file reopening, reordered meter identities and raw PCM comparisons.
 See the [walkthrough](mixer-2.md#verification-record) for window checks.
 
 Since 2026-12-28 the inspector edits the effects of a return, a track's
-instrument and the master, and a strip lists the Mod Grids that target it. Run the
-test filters `mixer::chain`, `audition_ui::mixer` and `grids::picker`. Still open are
-a bypass switch, which needs a format change, an external sidechain on returns and
-the master, chain presets, and live preview of a send level.
+instrument and the master, and a strip lists the Mod Grids that target it.
+Stage 1 of `plans/module-lift.md` added per-effect bypass and effect-local
+external sidechain detectors across channels, returns and the master. Still
+open are chain presets and live preview of a send level.
 
 ## UI foundation
 

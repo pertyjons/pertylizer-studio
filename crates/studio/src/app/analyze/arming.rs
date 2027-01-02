@@ -56,37 +56,50 @@ impl Arming {
         use perty_project::graph::NodeDefinition;
         let old = before.document().data();
         let new = after.document().data();
-        let same = old.mod_grids == new.mod_grids
-            && old.tracks == new.tracks
-            && old.returns == new.returns
-            && old
-                .instruments
-                .iter()
-                .map(|i| (i.id, i.channel.id, &i.performance))
-                .eq(new
+        let same_node = |x: &perty_project::graph::GraphNode,
+                         y: &perty_project::graph::GraphNode| {
+            x.id == y.id
+                && std::mem::discriminant(&x.definition) == std::mem::discriminant(&y.definition)
+                && x.definition.detector_source() == y.definition.detector_source()
+                && (!matches!(
+                    x.definition,
+                    NodeDefinition::ModMatrix(_) | NodeDefinition::Script(_)
+                ) || x.definition == y.definition)
+        };
+        let same =
+            old.mod_grids == new.mod_grids
+                && old.tracks == new.tracks
+                && old.returns == new.returns
+                && old
                     .instruments
                     .iter()
-                    .map(|i| (i.id, i.channel.id, &i.performance)))
-            && old.dsp_graph_captures().count() == new.dsp_graph_captures().count()
-            && old
-                .dsp_graph_captures()
-                .zip(new.dsp_graph_captures())
-                .all(|(a, b)| {
-                    a.graph().id == b.graph().id
-                        && a.graph().edges == b.graph().edges
-                        && a.graph().output == b.graph().output
-                        && a.processing_order() == b.processing_order()
-                        && a.graph().nodes.len() == b.graph().nodes.len()
-                        && a.graph().nodes.iter().zip(&b.graph().nodes).all(|(x, y)| {
-                            x.id == y.id
-                                && std::mem::discriminant(&x.definition)
-                                    == std::mem::discriminant(&y.definition)
-                                && (!matches!(
-                                    x.definition,
-                                    NodeDefinition::ModMatrix(_) | NodeDefinition::Script(_)
-                                ) || x.definition == y.definition)
-                        })
-                });
+                    .map(|i| (i.id, i.channel.id, &i.performance))
+                    .eq(new
+                        .instruments
+                        .iter()
+                        .map(|i| (i.id, i.channel.id, &i.performance)))
+                && old.dsp_patch_graphs().count() == new.dsp_patch_graphs().count()
+                && old
+                    .dsp_patch_graphs()
+                    .zip(new.dsp_patch_graphs())
+                    .all(|(a, b)| {
+                        a.id == b.id
+                            && a.edges == b.edges
+                            && a.output == b.output
+                            && a.nodes.len() == b.nodes.len()
+                            && a.nodes.iter().zip(&b.nodes).all(|(x, y)| same_node(x, y))
+                    })
+                && old.dsp_effect_chains().count() == new.dsp_effect_chains().count()
+                && old.dsp_effect_chains().zip(new.dsp_effect_chains()).all(
+                    |((a, ra), (b, rb))| {
+                        a.id == b.id
+                            && ra == rb
+                            && a.effects.len() == b.effects.len()
+                            && a.effects.iter().zip(&b.effects).all(|(x, y)| {
+                                x.bypassed == y.bypassed && same_node(&x.node, &y.node)
+                            })
+                    },
+                );
         if !same {
             self.clear_if_current(&target, Choice::Rewired(target.clone()));
         }

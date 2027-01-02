@@ -831,6 +831,6 @@ pub(crate) fn track(
     state.gate = confidence > settings.sensitivity.as_f32();
 }
 mod pad;
-pub(crate) use pad::{PAD_HISTORY, PAD_SIZE, pad_base_bin, prepare_pad};
+pub(crate) use pad::{PAD_SIZE, pad_base_bin, prepare_pad};
 #[cfg(test)]
 mod tests;

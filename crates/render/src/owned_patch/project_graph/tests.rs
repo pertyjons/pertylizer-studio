@@ -203,9 +203,8 @@ fn second_instrument(data: &mut ProjectCandidate) {
     copy.channel.id = batch.allocate().unwrap();
     copy.channel.inserts.id = batch.allocate().unwrap();
     remint_graph(&mut copy.patch.graph, &mut batch);
-    let inserts = remint_graph(&mut copy.channel.inserts, &mut batch);
-    for node in &mut copy.channel.insert_order {
-        *node = inserts.iter().find(|(old, _)| *old == *node).unwrap().1;
+    for effect in &mut copy.channel.inserts.effects {
+        effect.node.id = batch.allocate().unwrap();
     }
     let tuning = batch.allocate().unwrap();
     let mut definition = serde_json::to_value(&data.tunings[0]).unwrap();
@@ -245,6 +244,7 @@ fn extras(watched: bool) -> Extras {
     Extras {
         watched,
         unheard: BTreeSet::new(),
+        detectors: Vec::new(),
     }
 }
 
@@ -376,26 +376,30 @@ fn whole_project_raw_ir_keeps_both_instruments_and_one_master_after_the_sum() {
 #[test]
 fn muted_source_changes_a_second_channels_detector_between_pre_and_post_fader() {
     use crate::tests::owned_patch_cases::{effect_storage_fixture, render};
-    use perty_project::document::{AudioTap, AudioTapOwner, TapPosition};
+    use perty_project::document::{AudioTap, AudioTapOwner, DetectorSource, TapPosition};
 
     let fixture = effect_storage_fixture();
     let mut data = fixture.document().candidate();
     second_instrument(&mut data);
-    let mut compressor = data.master.effects.nodes.pop().unwrap();
-    data.master.effect_order.clear();
-    let NodeDefinition::Compressor(settings) = &mut compressor.definition else {
-        unreachable!()
-    };
-    settings.sidechain_enabled = true;
+    let compressor = data.master.effects.effects.pop().unwrap();
     data.instruments[0].channel.mix.mute = true;
     let source = AudioTapOwner::Channel(data.instruments[0].channel.id);
-    let detector = compressor.id;
-    data.instruments[1].channel.insert_order.push(detector);
-    data.instruments[1].channel.inserts.nodes.push(compressor);
+    data.instruments[1].channel.inserts.effects.push(compressor);
 
     let render_tap = |position| {
         let mut data = data.clone();
-        data.instruments[1].performance.sidechain = Some(AudioTap {
+        let NodeDefinition::Compressor(settings) = &mut data.instruments[1]
+            .channel
+            .inserts
+            .effects
+            .last_mut()
+            .unwrap()
+            .node
+            .definition
+        else {
+            unreachable!()
+        };
+        settings.detector_source = DetectorSource::External(AudioTap {
             owner: source,
             position,
         });

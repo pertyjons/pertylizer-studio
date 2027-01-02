@@ -34,6 +34,7 @@ fn a3_10_compressor_has_zero_gain_reduction_on_quiet_audio_after_startup_and_res
             inputs,
             channels: ChannelLayout::Stereo,
             history: &mut history,
+            table: &[],
             timeline: QuantumTimeline::linear(None),
             controls: &[],
             slots: &[],
@@ -63,6 +64,7 @@ fn a3_10_compressor_has_zero_gain_reduction_on_quiet_audio_after_startup_and_res
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut history,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -88,6 +90,7 @@ fn a3_10_compressor_has_zero_gain_reduction_on_quiet_audio_after_startup_and_res
             inputs,
             channels: ChannelLayout::Stereo,
             history: &mut history,
+            table: &[],
             timeline: QuantumTimeline::linear(None),
             controls: &reset,
             slots: &[],
@@ -160,6 +163,7 @@ fn compressor_follows_its_gain_law_with_both_detectors() {
                     inputs,
                     channels: ChannelLayout::Stereo,
                     history: &mut history,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
                     slots: &[],
@@ -247,6 +251,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_gfx,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -280,6 +285,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_gfx,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: if idx == 0 { &reset } else { &[] },
                 slots: &[],
@@ -328,6 +334,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_gs,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -397,6 +404,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_gf,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -452,6 +460,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_gm,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -513,6 +522,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_gf2,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -570,6 +580,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_g1,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -639,6 +650,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_bbd,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -666,6 +678,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_bbd,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: if q == 0 { &reset } else { &[] },
                 slots: &[],
@@ -710,6 +723,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                 channels: ChannelLayout::Mono,
                 history: &mut h_log,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -756,6 +770,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_mod,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
                     slots: &[],
@@ -805,6 +820,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_fp,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
                     slots: &[],
@@ -854,6 +870,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                 channels: ChannelLayout::Mono,
                 history: &mut h_ss,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -907,6 +924,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                     channels: ChannelLayout::Mono,
                     history: &mut h_oob,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &trig_oob } else { &[] },
                     slots: &[],
@@ -941,7 +959,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
             level: gain(1.0),
             glide_time: sec(0.0),
         };
-        let (p_gr, mut s_gr, mut h_gr) = prepare_node(
+        let (p_gr, mut s_gr, t_gr, mut h_gr) = prepare_node_with_table(
             IrNodeKind::GranularOsc {
                 settings: g_settings,
             },
@@ -976,6 +994,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_gr,
+                    table: &t_gr,
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &trig_gr } else { &[] },
                     slots: &[],
@@ -1003,7 +1022,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
             source: GrainSource::Sine,
             ..g_settings
         };
-        let (p_nyq, mut s_nyq, mut h_nyq) = prepare_node(
+        let (p_nyq, mut s_nyq, t_nyq, mut h_nyq) = prepare_node_with_table(
             IrNodeKind::GranularOsc { settings: g_nyq },
             rate,
             ExecutionScope::Voice,
@@ -1036,6 +1055,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_nyq,
+                    table: &t_nyq,
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &trig_nyq } else { &[] },
                     slots: &[],
@@ -1056,7 +1076,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
             source: GrainSource::Noise,
             ..g_settings
         };
-        let (p_gn, mut s_gn, mut h_gn) = prepare_node(
+        let (p_gn, mut s_gn, t_gn, mut h_gn) = prepare_node_with_table(
             IrNodeKind::GranularOsc { settings: g_noise },
             rate,
             ExecutionScope::Voice,
@@ -1076,6 +1096,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_gn,
+                    table: &t_gn,
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &trig_nyq } else { &[] },
                     slots: &[],
@@ -1151,6 +1172,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                 channels: ChannelLayout::Mono,
                 history: &mut h_sid,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: if b == 0 { &sid_trig } else { &[] },
                 slots: &[],
@@ -1207,6 +1229,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_fl,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -1257,6 +1280,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_ws,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -1305,6 +1329,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
             inputs,
             channels: ChannelLayout::Stereo,
             history: &mut h_fb,
+            table: &[],
             timeline: QuantumTimeline::linear(None),
             controls: &[],
             slots: &[],
@@ -1347,6 +1372,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_big,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -1372,7 +1398,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         dynamic: norm(1.0),
     };
     let run_right_only = |amp: f32| -> f64 {
-        let (p, mut st, mut h) = prepare_node(
+        let (p, mut st, t, mut h) = prepare_node_with_table(
             IrNodeKind::Convolver { settings: conv },
             rate,
             ExecutionScope::Global,
@@ -1396,6 +1422,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     inputs,
                     channels: ChannelLayout::Stereo,
                     history: &mut h,
+                    table: &t,
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
                     slots: &[],
@@ -1430,7 +1457,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         brightness: norm(0.0001),
         dynamic: norm(0.0),
     };
-    let (p_cd, mut s_cd, mut h_cd) = prepare_node(
+    let (p_cd, mut s_cd, t_cd, mut h_cd) = prepare_node_with_table(
         IrNodeKind::Convolver {
             settings: conv_dark,
         },
@@ -1452,6 +1479,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_cd,
+                table: &t_cd,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],

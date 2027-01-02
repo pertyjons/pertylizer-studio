@@ -21,14 +21,13 @@ fn routed() -> Result<Song, Error> {
     let mut project = serde_json::to_value(lab.document().data())?;
     let mut bus = project["master"]["effects"].clone();
     bus["id"] = json!("58");
-    bus["nodes"] = json!([]);
+    bus["effects"] = json!([]);
     let track = project["tracks"][0]["instrument"].clone();
     project["returns"] = json!([{
         "id": RETURN.to_string(),
         "metadata": track["metadata"],
         "mix": track["mix"],
         "effects": bus,
-        "effect_order": [],
         "sends": [],
     }]);
     project["tracks"][0]["instrument"]["sends"] = json!([{
@@ -257,7 +256,7 @@ fn script_values(
 ) -> Result<Vec<Op>, Error> {
     let snapshot = project.song.core.snapshot();
     let effects = &snapshot.document().data().master.effects;
-    let node = effects.nodes.iter().find(|node| node.id == project.script);
+    let node = effects.node(project.script);
     let Some(NodeDefinition::Script(script)) = node.map(|node| &node.definition) else {
         return Err("script".into());
     };

@@ -42,7 +42,14 @@ KINDS = {
     "wavetable_oscillator": ["Wavetable"],
 }
 # How many entries the engine keeps of each list. A row of a Mod Matrix is a node of its own.
-LISTS = {"input_levels": 8, "segments": 16, "frequency_steps": 16, "waveform_steps": 16}
+LISTS = {
+    "bands": 6,
+    "frequency_steps": 16,
+    "input_levels": 8,
+    "ops": 4,
+    "segments": 16,
+    "waveform_steps": 16,
+}
 
 
 STAGE_VARIANTS = {
@@ -155,6 +162,9 @@ def generate_driven(rows):
                 raise ValueError(f"{key}: moved_range outside the native range")
             settings.extend(f"        {{}} {name} ({place}): {quantity(row)}, {low} to {high};"
                             for name, place in places(row))
+        # ControlIndex::driven(u8) maps 0..=125 to 128..=253; 254 is fade-out and 255 is reset.
+        if len(settings) > 126:
+            raise ValueError(f"{variant}: {len(settings)} driven controls exceed ControlIndex::driven limit of 126")
         settings = [line.format(index) for index, line in enumerate(settings)]
         for played in kinds:
             table.extend([f"    {played} {{", *settings, "    }"])

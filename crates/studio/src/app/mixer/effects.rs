@@ -38,7 +38,7 @@ struct State {
     picker: QuickPickController,
     selected: Cell<Selected>,
     /// The effects that the mounted content was built for.
-    shown: RefCell<Option<Vec<(NodeId, String)>>>,
+    shown: RefCell<Option<Vec<(NodeId, String, bool)>>>,
     /// Content that waits for the page to take it.
     ready: RefCell<Option<Element>>,
     built: Signal<u64>,
@@ -157,23 +157,30 @@ impl State {
     fn content(self: &Rc<Self>, ui: &mut Runtime) -> Result<Element, Error> {
         let snapshot = self.views.snapshot();
         let chain = self.chain.read(&snapshot)?;
-        let nodes = chain.nodes()?;
+        let effects = chain.effects();
         let selected = self.selected.get().and_then(|(id, place)| {
-            (nodes.iter().position(|node| node.id == id))
-                .or_else(|| nodes.len().checked_sub(1).map(|last| place.min(last)))
+            (effects.iter().position(|effect| effect.node.id == id))
+                .or_else(|| effects.len().checked_sub(1).map(|last| place.min(last)))
         });
-        let selected = selected.or((!nodes.is_empty()).then_some(0));
+        let selected = selected.or((!effects.is_empty()).then_some(0));
         self.selected
-            .set(selected.and_then(|at| nodes.get(at).map(|node| (node.id, at))));
+            .set(selected.and_then(|at| effects.get(at).map(|effect| (effect.node.id, at))));
 
         let mut rows = vec![self.add_button()];
-        for (at, node) in nodes.iter().enumerate() {
-            rows.push(self.row(node, at, nodes.len(), selected == Some(at))?);
+        for (at, effect) in effects.iter().enumerate() {
+            rows.push(self.row(
+                &effect.node,
+                effect.bypassed,
+                at,
+                effects.len(),
+                selected == Some(at),
+            )?);
         }
-        if nodes.is_empty() {
+        if effects.is_empty() {
             rows.push(Label::new("No effects. The sound passes unchanged.").key("no-effects"));
         }
-        if let Some(node) = selected.and_then(|at| nodes.get(at)) {
+        if let Some(effect) = selected.and_then(|at| effects.get(at)) {
+            let node = &effect.node;
             let mut live = Live::default();
             let panel = controls(ui, self.views.owner(), node, &mut live)?;
             let hint = Label::new(hint(node)?)
@@ -221,7 +228,9 @@ impl State {
                         .and_then(|chain| roster(&chain))
                         .map_err(app_error)?;
                     let place = added.len().saturating_sub(1);
-                    state.selected.set(added.last().map(|(id, _)| (*id, place)));
+                    state
+                        .selected
+                        .set(added.last().map(|(id, _, _)| (*id, place)));
                 }
                 Ok(())
             })?;
@@ -235,6 +244,7 @@ impl State {
     fn row(
         self: &Rc<Self>,
         node: &GraphNode,
+        bypassed: bool,
         at: usize,
         count: usize,
         selected: bool,
@@ -246,7 +256,7 @@ impl State {
             transfer: None,
             name: name.to_owned(),
             help: format!("Show the controls of {name}"),
-            usage: None,
+            usage: bypassed.then(|| "Bypassed".to_owned()),
             selected,
         }
         .build(format!("effect-{}", id.as_u64()), move || {
@@ -255,6 +265,19 @@ impl State {
             state.asked.set(true);
             state.built.set(state.built.get()?.wrapping_add(1))
         });
+        let bypass_state = self.clone();
+        let bypass_help = if bypassed {
+            format!("Enable {name}")
+        } else {
+            format!("Bypass {name}")
+        };
+        let bypass = pert_ui::InlineToggle::controlled(bypassed, bypass_help, move |cx, _| {
+            let state = bypass_state.clone();
+            cx.defer(move |ui| state.edit(ui, |chain| chain.toggle_bypass(id)).map(|_| ()))?;
+            Ok(())
+        })
+        .glyph("B")
+        .key("bypass");
         let edit = |key: &str,
                     icon: Icon,
                     help: String,
@@ -272,6 +295,7 @@ impl State {
                 .leading_icon(self.icons.module(variant))
                 .key("icon"),
             select.with_grow(1),
+            bypass,
             edit(
                 "up",
                 Icon::ChevronUp,
@@ -317,9 +341,10 @@ impl State {
     }
 }
 
-fn roster(chain: &Chain<'_>) -> Result<Vec<(NodeId, String)>, Error> {
-    (chain.nodes()?.into_iter())
-        .map(|node| {
+fn roster(chain: &Chain<'_>) -> Result<Vec<(NodeId, String, bool)>, Error> {
+    (chain.effects().iter())
+        .map(|effect| {
+            let node = &effect.node;
             let kind = match &node.definition {
                 // The source and the reserved names decide which parameters there are.
                 NodeDefinition::Script(script) => {
@@ -327,7 +352,7 @@ fn roster(chain: &Chain<'_>) -> Result<Vec<(NodeId, String)>, Error> {
                 }
                 _ => effect_name(node)?.0.to_owned(),
             };
-            Ok((node.id, kind))
+            Ok((node.id, kind, effect.bypassed))
         })
         .collect()
 }

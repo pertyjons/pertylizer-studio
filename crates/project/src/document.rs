@@ -109,16 +109,21 @@ impl ProjectDocument {
         &self.0
     }
 
-    /// Borrow a captured DSP graph by its owned identity across patch, channel,
-    /// master and return locations. No execution scope or owner processing is inferred.
+    /// Borrow a captured DSP patch graph by its owned identity.
     pub fn dsp_graph(&self, id: GraphId) -> Option<&GraphDefinition> {
-        self.dsp_graph_capture(id).map(DspGraphCapture::graph)
+        self.0.dsp_patch_graphs().find(|graph| graph.id == id)
     }
-    /// Borrow the graph and its authored role/order from the same central census.
-    pub fn dsp_graph_capture(&self, id: GraphId) -> Option<DspGraphCapture<'_>> {
+    /// Borrow an ordered effect chain by its owned identity across channel, master and return buses.
+    pub fn effect_chain(&self, id: GraphId) -> Option<&crate::graph::EffectChain> {
         self.0
-            .dsp_graph_captures()
-            .find(|capture| capture.graph.id == id)
+            .dsp_effect_chains()
+            .find_map(|(chain, _)| (chain.id == id).then_some(chain))
+    }
+    /// Borrow a patch graph or effect chain together with its authored role.
+    pub fn dsp_container(&self, id: GraphId) -> Option<DspContainer<'_>> {
+        self.0
+            .dsp_containers()
+            .find(|container| container.id() == id)
     }
     pub fn candidate(&self) -> ProjectCandidate {
         self.0.clone()
@@ -144,7 +149,7 @@ impl ProjectCandidate {
 
     pub fn canonicalize(&mut self) {
         self.tunings.sort_by_key(TuningDefinition::id);
-        for graph in self.dsp_graphs_mut() {
+        for graph in self.dsp_patch_graphs_mut() {
             graph.canonicalize();
         }
         self.note_graphs.sort_by_key(|graph| graph.id);
@@ -186,8 +191,11 @@ impl ProjectCandidate {
                 }
             }
         }
-        for graph in self.dsp_graphs() {
+        for graph in self.dsp_patch_graphs() {
             graph.validate_script_bindings()?;
+        }
+        for (chain, _) in self.dsp_effect_chains() {
+            chain.validate_script_bindings()?;
         }
         let returns: BTreeSet<_> = self.returns.iter().map(|bus| bus.id).collect();
         for track in &self.tracks {
@@ -219,12 +227,6 @@ impl ProjectCandidate {
         for lane in &self.automation {
             validate_points(&lane.points)?;
         }
-        for instrument in &self.instruments {
-            validate_order(
-                &instrument.channel.inserts,
-                &instrument.channel.insert_order,
-            )?;
-        }
         for bus in &self.returns {
             let mut targets = BTreeSet::new();
             for send in &bus.sends {
@@ -238,10 +240,6 @@ impl ProjectCandidate {
                     return Err(DocumentError::SendRole(send.target));
                 }
             }
-        }
-        validate_order(&self.master.effects, &self.master.effect_order)?;
-        for bus in &self.returns {
-            validate_order(&bus.effects, &bus.effect_order)?;
         }
         for graph in &self.note_graphs {
             graph.validate_structure()?;

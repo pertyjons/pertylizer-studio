@@ -65,43 +65,37 @@ Remove compatibility debt before adding new module schemas:
   - Harmonize authored, editor and modulation domains (e.g., remove tenths-of-Q and µs compressor
     display quirks; unify single bounded domains in the CSV).
 
-## Stage 1 — Shared Infrastructure
+## Stage 1 — Shared Infrastructure *(done)*
 
 1. **`EffectChain` with `bypass`:**
-   Replace `inserts: GraphDefinition` + `insert_order` on instrument channels, return buses and
+   Replaced `inserts: GraphDefinition` + `insert_order` on instrument channels, return buses and
    master with one explicit ordered chain type:
    ```rust
    EffectChain { id: GraphId, effects: Vec<Effect> }
    Effect { node: GraphNode, bypassed: bool }
    ```
-   This removes `insert_order`, unused `edges`/`output` on insert graphs, and `validate_order`, and
-   gives `bypass` one owner across all effects.
-   - *Open decision (1):* Start with structural bypass (omits bypassed node from plan with 64-frame
-     crossfade) vs live latency-matched dry-path bypass (preserves timing for `limiter`, `convolver`
-     and spectral effects without rebuilding the plan).
+   Removed `insert_order`/`effect_order`, unused `edges`/`output` on effect chains, and
+   `validate_order`, added `GraphEdit::SetEffectBypass` and Mixer bypass controls.
+   - *Decision (1):* Structural bypass (`PreparedChain::prepare` omits bypassed effects with the
+     running plan's 64-frame crossfade on toggle), giving zero CPU/memory/latency/detector overhead
+     when bypassed.
 2. **Effect-local generalized sidechain (`DetectorSource`):**
-   Remove `InstrumentPerformance.sidechain` and `compressor.sidechain_enabled`. Give every
-   detector-capable effect (`compressor`, `noise_gate`, `vocoder`) its own:
-   ```rust
-   enum DetectorSource {
-       Internal,
-       External(AudioTap),
-   }
-   ```
-   Support sidechain listeners on instrument channels, return buses, and (optionally) master as a
-   *listener* (never as a *source*, which would form a circle). Extend `listens_outside`,
-   `detector_edge_count`, `Detectors::Sends` and cycle checks across return-to-return taps.
+   Removed `InstrumentPerformance.sidechain`, `RoutingEdit::SetSidechain` and
+   `compressor.sidechain_enabled`. Added `DetectorSource { Internal, External(AudioTap) }` on
+   detector-capable effects (`compressor`, later `noise_gate` and `vocoder`), supporting listeners
+   on instrument channels, return buses and master (never master as a source or own post-effect
+   output), with per-effect cycle breaking across channels and returns and a hierarchical Studio
+   detector picker.
 3. **Shared immutable prepared assets and derived tables:**
-   - Keep `SamplingData::asset_references()` as the single owner of archive asset closure.
-   - Add `SampleId` references from non-sampler nodes in `NodeDefinition::walk` and guard sample
-     deletion against dangling references.
-   - Move derived immutable tables (wavetable banks, granular source tables, PADsynth tables,
-     convolver IR spectra) out of per-voice mutable `io.history` into shared immutable plan storage
-     (`prepared_immutable_bytes`), deduplicated by source content and preparation settings. Verify
-     `same_tables` compares asset identity on plan replacement.
+   - Kept `SamplingData::asset_references()` as the single owner of archive asset closure.
+   - Wired `NodeDefinition::sample_references()` into `NodeDefinition::walk` to guard sample
+     deletion against non-sampler sample references.
+   - Moved derived immutable tables (`Wavetable`, `GranularOsc`, `PadSynth`, `Convolver`) out of
+     per-voice mutable `io.history` into deduplicated `CompiledPlan.immutable_tables` charged to
+     `prepared_immutable_bytes`, preserving `SettingsRefusal::History` via `same_tables`.
 4. **Fixed-array parameter infrastructure:**
-   Extend `LISTS` in `scripts/generate_v2_parameter_domains.py` and `driven.rs` `Quantity` impls
-   for fixed-slot arrays (`bands/*/`, `ops/*/`), staying within `ControlIndex::driven(u8)`.
+   Extended `LISTS` in `scripts/generate_v2_parameter_domains.py` with `bands: 6` and `ops: 4` and
+   added an explicit `<= 255` guard for `ControlIndex::driven(u8)`.
 
 ## Stage 2 — Upgrade Existing Modules In Place
 

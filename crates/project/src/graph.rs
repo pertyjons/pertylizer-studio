@@ -10,8 +10,8 @@ use perty_core::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    document::{DocumentError, DocumentWalk},
-    identity::{EdgeId, GraphId, NodeId, PersistentId, SampleMapId},
+    document::{DetectorSource, DocumentError, DocumentWalk},
+    identity::{EdgeId, GraphId, NodeId, PersistentId, SampleId, SampleMapId},
     identity_table::{EntityIdentity, EntityOwner},
     sampling::UnitValue,
     schema::required_option,
@@ -188,6 +188,132 @@ pub struct GraphEdge {
     pub to: GraphEndpoint,
 }
 
+/// One effect inside an ordered channel, return or master [`EffectChain`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Effect {
+    pub node: GraphNode,
+    pub bypassed: bool,
+}
+
+/// Ordered effect chain owned by a channel strip, return bus or master bus.
+/// Processing order is the `effects` sequence itself; unlike patch graphs,
+/// chains carry no cables or explicit output endpoint.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EffectChain {
+    pub id: GraphId,
+    pub effects: Vec<Effect>,
+}
+
+impl EffectChain {
+    #[must_use]
+    pub const fn empty(id: GraphId) -> Self {
+        Self {
+            id,
+            effects: Vec::new(),
+        }
+    }
+    #[must_use]
+    pub fn node(&self, id: NodeId) -> Option<&GraphNode> {
+        self.effects
+            .iter()
+            .find(|effect| effect.node.id == id)
+            .map(|effect| &effect.node)
+    }
+    pub(crate) fn node_mut(&mut self, id: NodeId) -> Option<&mut GraphNode> {
+        self.effects
+            .iter_mut()
+            .find(|effect| effect.node.id == id)
+            .map(|effect| &mut effect.node)
+    }
+    #[must_use]
+    pub fn effect(&self, id: NodeId) -> Option<&Effect> {
+        self.effects.iter().find(|effect| effect.node.id == id)
+    }
+    pub(crate) fn effect_mut(&mut self, id: NodeId) -> Option<&mut Effect> {
+        self.effects.iter_mut().find(|effect| effect.node.id == id)
+    }
+    pub fn nodes(&self) -> impl Iterator<Item = &GraphNode> {
+        self.effects.iter().map(|effect| &effect.node)
+    }
+    pub(crate) fn nodes_mut(&mut self) -> impl Iterator<Item = &mut GraphNode> {
+        self.effects.iter_mut().map(|effect| &mut effect.node)
+    }
+    pub fn active_nodes(&self) -> impl Iterator<Item = &GraphNode> {
+        self.effects
+            .iter()
+            .filter(|effect| !effect.bypassed)
+            .map(|effect| &effect.node)
+    }
+    pub fn active_ids(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.active_nodes().map(|node| node.id)
+    }
+    #[must_use]
+    pub fn last_active_id(&self) -> Option<NodeId> {
+        self.effects
+            .iter()
+            .rev()
+            .find(|effect| !effect.bypassed)
+            .map(|effect| effect.node.id)
+    }
+    #[must_use]
+    pub fn script(&self, id: NodeId) -> Option<&crate::scripts::ScriptDefinition> {
+        self.effects
+            .iter()
+            .find_map(|effect| effect.node.script(id))
+    }
+    #[must_use]
+    pub fn module_of_script(&self, id: NodeId) -> Option<NodeId> {
+        self.effects
+            .iter()
+            .find(|effect| effect.node.script(id).is_some())
+            .map(|effect| effect.node.id)
+    }
+    pub(crate) fn script_mut(
+        &mut self,
+        id: NodeId,
+    ) -> Option<(NodeId, &mut crate::scripts::ScriptDefinition)> {
+        self.effects.iter_mut().find_map(|effect| {
+            let node = &mut effect.node;
+            let script = match &mut node.definition {
+                NodeDefinition::Script(script) if node.id == id => script,
+                NodeDefinition::ModMatrix(matrix) => matrix.script_mut(id)?,
+                _ => return None,
+            };
+            Some((node.id, script))
+        })
+    }
+    pub(crate) fn validate_script_bindings(&self) -> Result<(), DocumentError> {
+        let nodes: Vec<_> = self
+            .effects
+            .iter()
+            .map(|effect| (effect.node.id, &effect.node.definition))
+            .collect();
+        for effect in &self.effects {
+            effect
+                .node
+                .definition
+                .for_each_script(effect.node.id, &mut |owner, script| {
+                    script
+                        .bindings()
+                        .validate_in_nodes(&nodes)
+                        .map_err(|cause| DocumentError::ScriptBinding { owner, cause })
+                })?;
+        }
+        Ok(())
+    }
+    pub(crate) fn walk<O: PersistentId>(&self, owner: O, walk: &mut DocumentWalk) {
+        walk.owned(self.id, owner);
+        for effect in &self.effects {
+            walk.within(effect.node.id, |walk| {
+                effect.node.definition.walk(effect.node.id, self.id, walk);
+            });
+            walk.register_dsp_node(effect.node.id);
+        }
+    }
+}
+
 /// Node/edge pools are unordered. Explicit endpoint references and channel chain
 /// order carry intent; reordering declarations never changes identity.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -283,6 +409,22 @@ impl GraphDefinition {
 }
 
 impl NodeDefinition {
+    /// External detector source carried by detector-capable effects, if any.
+    #[must_use]
+    pub const fn detector_source(&self) -> Option<DetectorSource> {
+        match self {
+            Self::Compressor(compressor) => Some(compressor.detector_source),
+            _ => None,
+        }
+    }
+
+    /// Direct `SampleId` references held by non-sampler nodes (e.g. asset-backed
+    /// oscillators and convolvers). Checked during document walk so deleting a
+    /// referenced sample is refused cleanly.
+    pub fn sample_references(&self) -> impl Iterator<Item = SampleId> {
+        std::iter::empty()
+    }
+
     pub(crate) fn walk_in_mod_grid(&self, node: NodeId, graph: GraphId, walk: &mut DocumentWalk) {
         if let Self::ModMatrix(matrix) = self {
             walk.owned(node, graph);
@@ -295,6 +437,19 @@ impl NodeDefinition {
 
     pub(crate) fn walk(&self, node: NodeId, graph: GraphId, walk: &mut DocumentWalk) {
         walk.owned(node, graph);
+        for sample in self.sample_references() {
+            walk.reference(sample, "node.sample");
+        }
+        if let Some(DetectorSource::External(tap)) = self.detector_source() {
+            match tap.owner {
+                crate::document::AudioTapOwner::Channel(id) => {
+                    walk.reference(id, "detector_source.channel");
+                }
+                crate::document::AudioTapOwner::Bus(id) => {
+                    walk.reference(id, "detector_source.bus");
+                }
+            }
+        }
         match self {
             NodeDefinition::Oscillator(_)
             | NodeDefinition::Amplifier(_)

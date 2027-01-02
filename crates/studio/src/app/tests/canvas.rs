@@ -499,10 +499,12 @@ fn add_analysis_modules(owner: &SongOwner) -> TestResult {
         None,
     )?;
     Driver::new(&mut ui).settle()?;
-    let mut order = owner.borrow().core.snapshot().document().data().instruments[0]
+    let mut order: Vec<_> = owner.borrow().core.snapshot().document().data().instruments[0]
         .channel
-        .insert_order
-        .clone();
+        .inserts
+        .nodes()
+        .map(|node| node.id)
+        .collect();
     for query in [
         "Oscilloscope",
         "Signal monitor",
@@ -525,8 +527,7 @@ fn add_analysis_modules(owner: &SongOwner) -> TestResult {
         if query != "Signal monitor" {
             let node = channel
                 .inserts
-                .nodes
-                .iter()
+                .nodes()
                 .find(|node| !order.contains(&node.id))
                 .ok_or("new insert")?;
             let module = perty_project::authoring::presentation::module_type(&node.definition)?
@@ -566,8 +567,14 @@ fn add_analysis_modules(owner: &SongOwner) -> TestResult {
                 "{query} missing {key}"
             );
         }
-        assert_eq!(channel.insert_order, order);
-        assert!(channel.inserts.edges.is_empty());
+        assert_eq!(
+            channel
+                .inserts
+                .nodes()
+                .map(|node| node.id)
+                .collect::<Vec<_>>(),
+            order
+        );
     }
     let last = format!("node-{}", order.last().ok_or("meter")?.as_u64());
     for (chord, expected, visible) in [
@@ -588,7 +595,10 @@ fn add_analysis_modules(owner: &SongOwner) -> TestResult {
         assert_eq!(
             owner.borrow().core.snapshot().document().data().instruments[0]
                 .channel
-                .insert_order,
+                .inserts
+                .nodes()
+                .map(|node| node.id)
+                .collect::<Vec<_>>(),
             expected
         );
     }

@@ -3,7 +3,7 @@ use crate::{
     authoring::{AllocationAuthority, AllocationBatch},
     document::{MasterBus, ProjectCandidate, ProjectMetadata},
     editor::{EditorMetadata, EditorRowCount, EditorRowGrid, EditorTicksPerRow},
-    graph::GraphDefinition,
+    graph::EffectChain,
     identity::{AllocationError, AllocationState, ProjectNamespace},
     sampling::{SamplingData, SamplingError},
     transport::{Meter, TempoBpm, Transport, TransportError},
@@ -81,13 +81,7 @@ pub fn prepare_fresh_project_root(
     let master = MasterBus {
         id: allocation.allocate()?,
         volume: LinearGain::try_from(master_gain)?,
-        effects: GraphDefinition {
-            id: allocation.allocate()?,
-            nodes: Vec::new(),
-            edges: Vec::new(),
-            output: None,
-        },
-        effect_order: Vec::new(),
+        effects: EffectChain::empty(allocation.allocate()?),
     };
     let candidate = ProjectCandidate {
         allocation: allocation.candidate_snapshot(&authority)?,

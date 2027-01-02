@@ -246,14 +246,18 @@ pub fn convolver(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
         {
             let end = event.frame() * 2;
             if let Some(span) = io.out.get_mut(start..end) {
-                crate::convolution::process(*settings, *rate, *layout, memory, io.history, span);
+                crate::convolution::process(
+                    *settings, *rate, *layout, memory, io.table, io.history, span,
+                );
                 *memory = Default::default();
                 start = end;
             }
         }
     }
     if let Some(span) = io.out.get_mut(start..) {
-        crate::convolution::process(*settings, *rate, *layout, memory, io.history, span);
+        crate::convolution::process(
+            *settings, *rate, *layout, memory, io.table, io.history, span,
+        );
     }
 }
 /// Stereo PhaseVocoder processing.
@@ -2439,10 +2443,7 @@ pub fn history_frames(prepared: &PreparedNode) -> usize {
         {
             crate::voice::math_oscillator::DELAY_SIZE
         }
-        PreparedNode::Wavetable { .. } => crate::voice::wavetable::SAMPLES,
-        PreparedNode::GranularOsc { rate, .. } => {
-            crate::voice::grain_table_samples(rate.as_f32()) + crate::voice::GRAIN_POOL_SAMPLES
-        }
+        PreparedNode::GranularOsc { .. } => crate::voice::GRAIN_POOL_SAMPLES,
         PreparedNode::VocalTract { .. } => crate::voice::tract::HISTORY,
         PreparedNode::SpatialPanner { .. } => crate::voice::spatial::HISTORY,
         PreparedNode::Fof { settings, .. } => {
@@ -2453,7 +2454,6 @@ pub fn history_frames(prepared: &PreparedNode) -> usize {
         }
         PreparedNode::FractalOsc { .. } => 128,
         PreparedNode::PitchTracker { .. } => crate::spectral::TRACKER_HISTORY,
-        PreparedNode::PadSynth { .. } => crate::spectral::PAD_HISTORY,
         PreparedNode::AdditiveOsc { .. } => 64,
         PreparedNode::Limiter { line, .. } => limiter_history_frames(*line),
         PreparedNode::ModalResonator { line, .. }
@@ -2854,6 +2854,8 @@ pub struct NodeIo<'a> {
     /// and handed back to the same step every quantum. Empty for every kind that declares
     /// none, which is every kind but the delay today.
     pub history: &'a mut [f32],
+    /// Read-only derived table shared across voices and identical nodes on [`crate::plan::CompiledPlan`].
+    pub table: &'a [f32],
     /// The plan's prepared samples, indexed by a prepared record's [`crate::plan::SampleSlot`]
     /// (ADR-0026). Read through one index; the frames sit behind an `Arc` the plan holds.
     pub samples: &'a [PreparedSample],
@@ -3030,6 +3032,7 @@ pub fn bind<'a>(
         controls,
         slots,
         history: resources.history,
+        table: resources.table,
         samples: resources.samples,
         scripts: resources.scripts,
     })
@@ -7485,6 +7488,8 @@ pub struct NodeResources<'a> {
     pub scripts: crate::script::ScriptResources<'a>,
     /// The step's slice of the renderer's history slab, empty for a kind that keeps none.
     pub history: &'a mut [f32],
+    /// Read-only derived table from the plan's shared immutable pool, empty for kinds that keep none.
+    pub table: &'a [f32],
 }
 
 /// Silence detector floor (`20 * log10(1e-6) = -120 dBFS`) for compressor envelope init/reset.
@@ -8669,7 +8674,7 @@ pub fn pad_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
     else {
         return;
     };
-    let Some(table) = io.history.get(..crate::spectral::PAD_SIZE) else {
+    let Some(table) = io.table.get(..crate::spectral::PAD_SIZE) else {
         io.out.fill(0.0);
         return;
     };
@@ -9598,12 +9603,13 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
         return;
     };
     let len = crate::voice::grain_table_samples(rate.as_f32());
-    if len < 32 || io.history.len() != len + crate::voice::GRAIN_POOL_SAMPLES {
+    if len < 32 || io.table.len() != len || io.history.len() != crate::voice::GRAIN_POOL_SAMPLES {
         io.out.fill(0.0);
         return;
     }
-    let (table, slots) = io.history.split_at_mut(len);
-    let grains = slots
+    let table = io.table;
+    let grains = io
+        .history
         .as_chunks_mut::<{ crate::voice::GRAIN_RECORD_SAMPLES }>()
         .0;
     let size = (settings.grain_size.as_f32() * 0.001 * rate.as_f32()) as usize;
@@ -10274,7 +10280,7 @@ pub fn wavetable(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
             0.0
         } else {
             settings.level.as_f32()
-                * crate::voice::wavetable::read(io.history, memory.phase.as_f32(), position)
+                * crate::voice::wavetable::read(io.table, memory.phase.as_f32(), position)
         };
         let dt = (frequency / rate.as_f32()).clamp(0.0, 0.499);
         if dt < 1e-5 || memory.phase_sub != 0.0 {

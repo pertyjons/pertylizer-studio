@@ -53,7 +53,7 @@ pub(in crate::views::module) fn row(
     expanded: bool,
 ) -> Element {
     let widget = Widget::exact(domain, target.path.trim_start_matches('/'));
-    if let Some(widget @ (Widget::Target | Widget::Tap)) = widget {
+    if let Some(widget @ (Widget::Target | Widget::Tap | Widget::Detector)) = widget {
         return reference::element(widget, token, target)
             .unwrap_or_else(|e| Label::new(e.to_string()).key("error"));
     }

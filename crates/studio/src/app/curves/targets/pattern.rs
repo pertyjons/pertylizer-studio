@@ -322,8 +322,14 @@ fn known(
     bound.into_iter().find_map(read).or_else(|| {
         let mut all = clips(data, id)
             .filter_map(|clip| instrument(data, clip.track))
-            .flat_map(|entry| [&entry.patch.graph, &entry.channel.inserts])
-            .flat_map(|graph| &graph.nodes)
+            .flat_map(|entry| {
+                entry
+                    .patch
+                    .graph
+                    .nodes
+                    .iter()
+                    .chain(entry.channel.inserts.nodes())
+            })
             .filter_map(read);
         let first = all.next()?;
         all.all(|other| (other.name(), other.shape) == (first.name(), first.shape))

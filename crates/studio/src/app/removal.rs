@@ -17,7 +17,9 @@ use perty_project::{
     document::{ProjectCandidate, Track, Use},
     editor::EditorLayoutScope,
     graph::GraphDefinition,
-    identity::{InstrumentId, NodeId, PatternId, PersistentId, SampleId, SampleMapId, TrackId},
+    identity::{
+        GraphId, InstrumentId, NodeId, PatternId, PersistentId, SampleId, SampleMapId, TrackId,
+    },
     identity_table::EntityIdentity,
     mod_grid::ModGridScope,
     note_grid::NoteGridOutput,
@@ -123,31 +125,16 @@ pub(super) fn instrument(snapshot: &ProjectSnapshot, id: InstrumentId) -> Result
     Ok(ops)
 }
 
-/// Removes a module with its cables and saved position. What names it from outside its
-/// graph keeps it. `order` lists the effects of a chain. `owner` is the instrument or bus.
+/// Removes a module of a patch graph with its cables and saved position. What names it
+/// from outside its graph keeps it. `owner` is the instrument.
 pub(super) fn module(
     data: &ProjectCandidate,
     graph: &GraphDefinition,
-    order: &[NodeId],
     owner: impl PersistentId,
     node: NodeId,
 ) -> Result<Vec<Op>, Message> {
     module_unused(data, owner, node)?;
-    let mut ops: Vec<_> = (data.editor.layouts.iter())
-        .filter(|layout| {
-            layout.nodes.iter().any(|placed| placed.node == node)
-                || layout.groups.iter().any(|group| {
-                    group.members.contains(&node)
-                        || (group.inputs.iter().chain(&group.outputs)).any(|port| port.node == node)
-                })
-        })
-        .map(|layout| {
-            Op::Editor(EditorEdit::RemoveNodeReferences {
-                layout: layout.id,
-                node,
-            })
-        })
-        .collect();
+    let mut ops = layout_removals(data, node);
     let id = graph.id;
     let cables = graph.edges.iter();
     ops.extend(
@@ -166,15 +153,40 @@ pub(super) fn module(
             output: None,
         }));
     }
-    if order.contains(&node) {
-        let kept = order.iter().copied().filter(|id| *id != node);
-        ops.push(Op::Graph(GraphEdit::SetEffectOrder {
-            graph: id,
-            order: kept.collect(),
-        }));
-    }
     ops.push(Op::Delete(DeleteEntity::Node { graph: id, node }));
     Ok(ops)
+}
+
+/// Removes an effect from an ordered chain with its saved position. What names it from
+/// outside the chain keeps it. `owner` is the instrument or bus.
+pub(super) fn effect(
+    data: &ProjectCandidate,
+    chain: GraphId,
+    owner: impl PersistentId,
+    node: NodeId,
+) -> Result<Vec<Op>, Message> {
+    module_unused(data, owner, node)?;
+    let mut ops = layout_removals(data, node);
+    ops.push(Op::Delete(DeleteEntity::Node { graph: chain, node }));
+    Ok(ops)
+}
+
+fn layout_removals(data: &ProjectCandidate, node: NodeId) -> Vec<Op> {
+    (data.editor.layouts.iter())
+        .filter(|layout| {
+            layout.nodes.iter().any(|placed| placed.node == node)
+                || layout.groups.iter().any(|group| {
+                    group.members.contains(&node)
+                        || (group.inputs.iter().chain(&group.outputs)).any(|port| port.node == node)
+                })
+        })
+        .map(|layout| {
+            Op::Editor(EditorEdit::RemoveNodeReferences {
+                layout: layout.id,
+                node,
+            })
+        })
+        .collect()
 }
 
 /// Refuses while anything but a cable of its own graph uses the module.
@@ -364,8 +376,14 @@ fn place(data: &ProjectCandidate, id: EntityIdentity) -> (String, Option<Place>)
             "automation of the whole song (Arrangement → Automation → Master & returns)".to_owned();
         (EntityIdentity::of(entry.id), name, None)
     });
+    let master = std::iter::once((
+        EntityIdentity::of(data.master.id),
+        "Master".to_owned(),
+        None,
+    ));
     (tracks.chain(clips).chain(instruments))
         .chain(returns)
+        .chain(master)
         .chain(grids)
         .chain(maps)
         .chain(lanes)

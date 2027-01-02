@@ -20,11 +20,15 @@ fn placement(
 ) -> Result<Vec<ProjectOperation>, Error> {
     let saved = crate::views::patch::saved_positions(data, instance);
     let mut edits = memory.position_edits(&saved, |node, position| {
-        let graph = [&instance.patch.graph, &instance.channel.inserts]
-            .into_iter()
-            .find(|graph| graph.nodes.iter().any(|n| n.id == node))?;
+        let graph_id = if instance.patch.graph.node(node).is_some() {
+            instance.patch.graph.id
+        } else if instance.channel.inserts.node(node).is_some() {
+            instance.channel.inserts.id
+        } else {
+            return None;
+        };
         Some(ProjectOperation::Editor(EditorEdit::SetNodePosition {
-            graph: GraphTarget::Existing(graph.id),
+            graph: GraphTarget::Existing(graph_id),
             node: NodeTarget::Existing(node),
             position,
         }))
@@ -53,13 +57,13 @@ impl Palette {
             .graph
             .edges
             .iter()
-            .chain(&instance.channel.inserts.edges)
             .map(|edge| (edge.from.node, edge.to.node));
         let inserts = instance
             .channel
-            .insert_order
+            .inserts
+            .effects
             .windows(2)
-            .map(|pair| (pair[0], pair[1]));
+            .map(|pair| (pair[0].node.id, pair[1].node.id));
         let positions = editor.memory.arranged(edges.chain(inserts))?;
         // Commit the entire proposal before moving any live card.
         let proposed = editor.memory.fork();
@@ -133,7 +137,7 @@ impl Palette {
             let source = voice
                 .nodes
                 .iter()
-                .chain(&instance.channel.inserts.nodes)
+                .chain(instance.channel.inserts.nodes())
                 .find(|n| n.id == root)
                 .ok_or("Module removed")?;
             let reset = crate::views::module::ModuleSpec::read(source)?
@@ -240,12 +244,12 @@ impl Palette {
                     .graph
                     .nodes
                     .iter()
-                    .chain(&updated_instance.channel.inserts.nodes)
+                    .chain(updated_instance.channel.inserts.nodes())
                     .find(|n| {
                         !voice
                             .nodes
                             .iter()
-                            .chain(&instance.channel.inserts.nodes)
+                            .chain(instance.channel.inserts.nodes())
                             .any(|old| old.id == n.id)
                     })
             })

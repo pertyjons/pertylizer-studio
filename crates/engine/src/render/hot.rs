@@ -2035,6 +2035,7 @@ impl PreparedRenderer {
                                 .get(self.input_offset..self.input_offset + QUANTUM_FRAMES as usize)
                                 .unwrap_or(&[]),
                             history: history.as_mut(),
+                            table: self.plan.immutable_table(step.prepared()),
                             samples: self.plan.prepared_samples(),
                             sampler_maps: self.plan.sampler_map_resources(),
                             scripts: crate::script::ScriptResources {

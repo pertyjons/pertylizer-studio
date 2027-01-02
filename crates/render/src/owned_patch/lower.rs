@@ -271,18 +271,46 @@ pub(super) struct GraphIrProduct {
     pub(super) dispositions: Vec<Disposition>,
 }
 
-/// Lowers one instrument, without the Mod Matrix rows that cannot be played.
+/// Lowers one standalone instrument (audition or single-instrument arrangement), without
+/// Mod Matrix rows that cannot be played.
 pub(super) fn lower_graph_ir<'a>(
     snapshot: &ProjectSnapshot,
     route: impl Into<GraphRoute<'a>>,
     host: HostProfile,
     limits: &NativeLimits,
 ) -> Result<GraphIrProduct> {
+    lower_instrument(snapshot, route.into(), host, limits, true)
+}
+
+/// Lowers one instrument as a part of a whole-project graph, deferring master detector
+/// wiring and diagnostics to the project assembly pass.
+pub(super) fn lower_project_part<'a>(
+    snapshot: &ProjectSnapshot,
+    route: impl Into<GraphRoute<'a>>,
+    host: HostProfile,
+    limits: &NativeLimits,
+) -> Result<GraphIrProduct> {
+    lower_instrument(snapshot, route.into(), host, limits, false)
+}
+
+fn lower_instrument(
+    snapshot: &ProjectSnapshot,
+    route: GraphRoute<'_>,
+    host: HostProfile,
+    limits: &NativeLimits,
+    wire_master_detectors: bool,
+) -> Result<GraphIrProduct> {
     check_pcm_profile(host, limits)?;
-    let route = route.into();
     let mut broken = modulation::BrokenRows::default();
     loop {
-        match lower_rows(snapshot, route, host, limits, &mut broken) {
+        match lower_rows(
+            snapshot,
+            route,
+            host,
+            limits,
+            wire_master_detectors,
+            &mut broken,
+        ) {
             Err(fault) => broken.take(&route.instance().patch.graph, fault)?,
             lowered => return lowered,
         }
@@ -294,6 +322,7 @@ fn lower_rows(
     route: GraphRoute<'_>,
     host: HostProfile,
     limits: &NativeLimits,
+    wire_master_detectors: bool,
     broken: &mut modulation::BrokenRows,
 ) -> Result<GraphIrProduct> {
     let data = snapshot.document().data();
@@ -304,13 +333,11 @@ fn lower_rows(
     let extra_edges = effects::source_budget(snapshot, instance, limits)?;
     let channel_effects = effects::PreparedChain::prepare(
         &instance.channel.inserts,
-        &instance.channel.insert_order,
         ExecutionScope::Channel(ChannelTag::new(0)),
         namespace(snapshot),
     )?;
     let master_effects = effects::PreparedChain::prepare(
         &data.master.effects,
-        &data.master.effect_order,
         ExecutionScope::Global,
         namespace(snapshot),
     )?;
@@ -977,16 +1004,26 @@ fn lower_rows(
         previous = id;
         previous_port = PortId::FIRST;
     }
-    if instance.performance.sidechain.as_ref().is_some_and(|tap| {
-        tap.owner == perty_project::document::AudioTapOwner::Channel(instance.channel.id)
-    }) {
-        builder = effects::connect_detectors(
+    let empty_unheard = BTreeSet::new();
+    let wiring = effects::DetectorWiring {
+        snapshot,
+        authored: &authored,
+        derived: &derived,
+        unheard: &empty_unheard,
+    };
+    builder = effects::connect_instrument_detectors(
+        builder,
+        wiring,
+        instance,
+        effects::Detectors::Instrument,
+        effects::DetectorScope::OwnOnly,
+        &mut dispositions,
+    )?;
+    if wire_master_detectors {
+        builder = effects::connect_standalone_master_detectors(
             builder,
-            snapshot,
-            instance,
-            &authored,
-            &derived,
-            effects::Detectors::Instrument,
+            wiring,
+            instance.channel.id,
             &mut dispositions,
         )?;
     }

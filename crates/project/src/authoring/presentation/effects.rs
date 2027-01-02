@@ -197,7 +197,7 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
             "mix" "Mix" / "Mix" "Balance between the input and the result.";
         }
         Advanced "Sidechain" {
-            "sidechain_enabled" "Sidechain" / "Sidechain" "React to the sidechain input.";
+            "detector_source" "Detector source" / "Detector" "Audio signal that drives the compressor detector.";
             "sidechain_filter" "Sidechain filter" / "Filter" "Frequency below which the sidechain is ignored.";
         }
     }

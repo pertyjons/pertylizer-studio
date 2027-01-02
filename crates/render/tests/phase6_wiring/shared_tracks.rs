@@ -30,22 +30,29 @@ fn render(second_alone: bool, edit: Edit<'_>) -> Vec<[f32; 2]> {
     second.id = batch.allocate().unwrap();
     let mut tracks = [first, second];
     let instrument = &mut project.instruments[0];
-    instrument.channel.inserts.nodes.push(GraphNode {
-        id: batch.allocate().unwrap(),
-        description: String::new(),
-        definition: NodeDefinition::Compressor(CompressorDefinition {
-            threshold: AuthoredDecibels::try_from(Decibels::new(-40.0).unwrap()).unwrap(),
-            ratio: CompressionRatio::try_from(Ratio::new(10.0).unwrap()).unwrap(),
-            attack: AuthoredMilliseconds::try_from(Milliseconds::new(0.5).unwrap()).unwrap(),
-            release: AuthoredMilliseconds::try_from(Milliseconds::new(50.0).unwrap()).unwrap(),
-            makeup: AuthoredDecibels::try_from(Decibels::new(0.0).unwrap()).unwrap(),
-            mix: UnitValue::try_from(1.0).unwrap(),
-            sidechain_enabled: false,
-            sidechain_filter: Frequency::try_from(Hertz::new(20.0).unwrap()).unwrap(),
-        }),
-    });
-    let insert = instrument.channel.inserts.nodes.last().unwrap().id;
-    instrument.channel.insert_order.push(insert);
+    instrument
+        .channel
+        .inserts
+        .effects
+        .push(perty_project::graph::Effect {
+            node: GraphNode {
+                id: batch.allocate().unwrap(),
+                description: String::new(),
+                definition: NodeDefinition::Compressor(CompressorDefinition {
+                    threshold: AuthoredDecibels::try_from(Decibels::new(-40.0).unwrap()).unwrap(),
+                    ratio: CompressionRatio::try_from(Ratio::new(10.0).unwrap()).unwrap(),
+                    attack: AuthoredMilliseconds::try_from(Milliseconds::new(0.5).unwrap())
+                        .unwrap(),
+                    release: AuthoredMilliseconds::try_from(Milliseconds::new(50.0).unwrap())
+                        .unwrap(),
+                    makeup: AuthoredDecibels::try_from(Decibels::new(0.0).unwrap()).unwrap(),
+                    mix: UnitValue::try_from(1.0).unwrap(),
+                    detector_source: perty_project::document::DetectorSource::Internal,
+                    sidechain_filter: Frequency::try_from(Hertz::new(20.0).unwrap()).unwrap(),
+                }),
+            },
+            bypassed: false,
+        });
     edit(&mut tracks, instrument);
     for lane in tracks.iter_mut().flat_map(|track| &mut track.automation) {
         lane.id = batch.allocate().unwrap();

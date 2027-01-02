@@ -829,6 +829,11 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // `as_index`, all `const fn` field reads on `Copy` newtypes in `sample.rs`; and the
         // outside-zone counter, a saturating add on the renderer's own report as the
         // orphan counters above are.
+        // CompiledPlan::immutable_table borrows a bounds-checked slice from the plan's
+        // deduplicated immutable derived-table pool; no allocation, lock or traversal.
+        "immutable_table",
+        // BarBeats::phase computes `(beats / self.0).rem_euclid(1.0)` on Copy f64.
+        "phase",
         "prepared_samples",
         "start",
         "crossfade",

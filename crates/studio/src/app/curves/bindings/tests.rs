@@ -296,10 +296,13 @@ fn a_clip_is_offered_effects_by_the_names_of_the_chain() -> Checked {
         lab.song.apply(Op::AddNode { graph, draft })?;
     }
     let data = lab.data();
-    let order = &instrument(&data, lab.tracks[0])
+    let order: Vec<_> = instrument(&data, lab.tracks[0])
         .ok_or("saw")?
         .channel
-        .insert_order;
+        .inserts
+        .nodes()
+        .map(|node| node.id)
+        .collect();
     let turned: Vec<_> = order.iter().rev().copied().collect();
     lab.song.apply(Op::Graph(
         perty_project::authoring::operations::GraphEdit::SetEffectOrder {

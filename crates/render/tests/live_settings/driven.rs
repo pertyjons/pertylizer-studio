@@ -35,14 +35,16 @@ pub(crate) fn song() -> Result<Value, Failure> {
         "vowel": 0.2, "cutoff": 1000.0, "resonance": 0.3, "mix": 0.4,
     }});
     route(nodes, "20", "cutoff", 0.0);
-    song["instruments"][0]["channel"]["inserts"]["nodes"] = json!([{
-        "id": "39", "description": "", "definition": {"eq": {
-            "low_frequency": 100.0, "low_gain": 0.0,
-            "mid_frequency": 440.0, "mid_gain": 6.0, "mid_q": 2.0,
-            "high_frequency": 6000.0, "high_gain": 0.0, "mix": 1.0,
-        }},
+    song["instruments"][0]["channel"]["inserts"]["effects"] = json!([{
+        "node": {
+            "id": "39", "description": "", "definition": {"eq": {
+                "low_frequency": 100.0, "low_gain": 0.0,
+                "mid_frequency": 440.0, "mid_gain": 6.0, "mid_q": 2.0,
+                "high_frequency": 6000.0, "high_gain": 0.0, "mix": 1.0,
+            }},
+        },
+        "bypassed": false,
     }]);
-    song["instruments"][0]["channel"]["insert_order"] = json!(["39"]);
     song["editor"]["note_lanes"] = json!([]);
     Ok(song)
 }

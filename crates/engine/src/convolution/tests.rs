@@ -15,8 +15,9 @@ fn partitioned_stereo_impulses_follow_direct_ir_samples_and_linked_stereo_rms() 
                 dynamic: NormalizedValue::new(dynamic).unwrap(),
             };
             let layout = Layout::new(settings, rate);
+            let mut ir = vec![0.0; layout.bank_samples()];
             let mut history = vec![0.0; 2 * layout.frames()];
-            assert!(initialize(settings, rate, layout, &mut history));
+            assert!(initialize(settings, rate, layout, &mut ir));
             let mut state = State::default();
             let mut audio = vec![0.0; 2 * (HALF * 6)];
             audio[0] = 1.0;
@@ -24,7 +25,7 @@ fn partitioned_stereo_impulses_follow_direct_ir_samples_and_linked_stereo_rms() 
             assert_eq!(
                 allocation_counter::measure(|| {
                     for chunk in audio.chunks_mut(128) {
-                        process(settings, rate, layout, &mut state, &mut history, chunk);
+                        process(settings, rate, layout, &mut state, &ir, &mut history, chunk);
                     }
                 })
                 .count_total,
@@ -81,26 +82,44 @@ fn reset_after_ring_wrap_matches_a_fresh_stream_with_pre_delay_and_filtering() {
     };
     let rate = SampleRate::DVD_QUALITY;
     let layout = Layout::new(settings, rate);
+    let mut ir = vec![0.0; layout.bank_samples()];
     let mut history = vec![0.0; 2 * layout.frames()];
-    assert!(initialize(settings, rate, layout, &mut history));
+    assert!(initialize(settings, rate, layout, &mut ir));
     let mut fresh = history.clone();
     let mut state = State::default();
     let mut block = [0.8; 128];
     for _ in 0..100 {
         block.fill(0.8);
-        process(settings, rate, layout, &mut state, &mut history, &mut block);
+        process(
+            settings,
+            rate,
+            layout,
+            &mut state,
+            &ir,
+            &mut history,
+            &mut block,
+        );
     }
     state = State::default();
     let mut new_state = State::default();
     for i in 0..120 {
         block.fill(if i % 7 == 0 { 0.7 } else { -0.15 });
         let mut expected = block;
-        process(settings, rate, layout, &mut state, &mut history, &mut block);
+        process(
+            settings,
+            rate,
+            layout,
+            &mut state,
+            &ir,
+            &mut history,
+            &mut block,
+        );
         process(
             settings,
             rate,
             layout,
             &mut new_state,
+            &ir,
             &mut fresh,
             &mut expected,
         );
@@ -121,8 +140,9 @@ fn hall_dynamic_quantum_timing() {
     };
     let rate = SampleRate::DVD_QUALITY;
     let layout = Layout::new(settings, rate);
+    let mut ir = vec![0.0; layout.bank_samples()];
     let mut history = vec![0.0; 2 * layout.frames()];
-    assert!(initialize(settings, rate, layout, &mut history));
+    assert!(initialize(settings, rate, layout, &mut ir));
     let mut state = State::default();
     let mut durations = Vec::with_capacity(4096);
     let mut frame = [0.0; 128];
@@ -134,6 +154,7 @@ fn hall_dynamic_quantum_timing() {
             rate,
             layout,
             &mut state,
+            &ir,
             &mut history,
             std::hint::black_box(&mut frame),
         );

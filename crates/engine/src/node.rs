@@ -4679,10 +4679,7 @@ static MODULATION_AMOUNT: NodeDeclaration = NodeDeclaration {
     state_bytes: 0,
 };
 fn timing_wavetable(_: IrNodeKind, _: SampleRate) -> NodeTiming {
-    NodeTiming {
-        history: FrameCount::new(crate::voice::wavetable::SAMPLES as u64),
-        ..NodeTiming::UNDECLARED
-    }
+    NodeTiming::UNDECLARED
 }
 fn prepare_wavetable(
     node: NodeId,
@@ -4917,10 +4914,7 @@ static LA_SYNTH: NodeDeclaration = NodeDeclaration {
     state_bytes: size_of::<crate::voice::LaSynthState>() as u64,
 };
 fn timing_padsynth(_: IrNodeKind, _: SampleRate) -> NodeTiming {
-    NodeTiming {
-        history: FrameCount::new(crate::spectral::PAD_HISTORY as u64),
-        ..NodeTiming::UNDECLARED
-    }
+    NodeTiming::UNDECLARED
 }
 fn prepare_padsynth(
     node: NodeId,
@@ -5276,12 +5270,9 @@ static TURING_MACHINE: NodeDeclaration = NodeDeclaration {
     prepared_bytes: size_of::<(crate::voice::TuringMachineSettings, SampleRate)>() as u64,
     state_bytes: size_of::<crate::voice::TuringMachineState>() as u64,
 };
-fn timing_granularosc(_: IrNodeKind, rate: SampleRate) -> NodeTiming {
+fn timing_granularosc(_: IrNodeKind, _: SampleRate) -> NodeTiming {
     NodeTiming {
-        history: FrameCount::new(
-            (crate::voice::grain_table_samples(rate.as_f32()) + crate::voice::GRAIN_POOL_SAMPLES)
-                as u64,
-        ),
+        history: FrameCount::new(crate::voice::GRAIN_POOL_SAMPLES as u64),
         ..NodeTiming::UNDECLARED
     }
 }
@@ -7145,54 +7136,19 @@ fn prepare_voiceoutput(
     )
 }
 
-/// Build cold-start tables in the prepared history buffer.
-pub fn initialize_history(prepared: &kernels::PreparedNode, buffer: &mut [f32]) -> bool {
-    match prepared {
-        kernels::PreparedNode::Convolver {
-            settings,
-            rate,
-            layout,
-        } => crate::convolution::initialize(*settings, *rate, *layout, buffer),
-        kernels::PreparedNode::Wavetable { settings, .. } => {
-            crate::voice::wavetable::prepare(settings.bank, buffer)
-        }
-        kernels::PreparedNode::GranularOsc { settings, rate, .. } => {
-            crate::voice::prepare_grain_table(*settings, *rate, buffer)
-        }
-        kernels::PreparedNode::PadSynth { settings, rate, .. } => {
-            crate::spectral::prepare_pad(*settings, *rate, buffer)
-        }
-        _ => true,
-    }
+/// Build the cold-start immutable derived table for `prepared`, if its kind uses one.
+#[must_use]
+pub fn prepare_table(prepared: &kernels::PreparedNode) -> Option<Box<[f32]>> {
+    let Some((_, len)) = crate::tables::key_of_prepared(prepared) else {
+        return Some(Box::default());
+    };
+    let mut table = vec![0.0_f32; len].into_boxed_slice();
+    crate::tables::fill(prepared, &mut table).then_some(table)
 }
 
-/// Whether [`initialize_history`] fills the same tables for both. It costs far less than
-/// filling them, and names each input that the four table kinds above read.
+/// Whether `old` and `new` produce the same derived immutable table.
 pub(crate) fn same_tables(old: &kernels::PreparedNode, new: &kernels::PreparedNode) -> bool {
-    use kernels::PreparedNode::{Convolver, GranularOsc, PadSynth, Wavetable};
-    match (old, new) {
-        (
-            Convolver {
-                settings: a,
-                layout: old,
-                ..
-            },
-            Convolver {
-                settings: b,
-                layout: new,
-                ..
-            },
-        ) => a.ir_type == b.ir_type && old == new,
-        (Wavetable { settings: a, .. }, Wavetable { settings: b, .. }) => a.bank == b.bank,
-        (GranularOsc { settings: a, .. }, GranularOsc { settings: b, .. }) => a.source == b.source,
-        (PadSynth { settings: a, .. }, PadSynth { settings: b, .. }) => {
-            crate::voice::PadSynthSettings {
-                level: b.level,
-                ..*a
-            } == *b
-        }
-        _ => true,
-    }
+    crate::tables::same_tables(old, new)
 }
 
 pub mod driven;

@@ -162,22 +162,18 @@ fn module(
         .ok_or("Instrument removed")?;
     let voice = &instance.patch.graph;
     let inserts = &instance.channel.inserts;
-    let (graph, node) = [voice, inserts]
-        .into_iter()
-        .find_map(|graph| {
-            graph
-                .nodes
-                .iter()
-                .find(|node| node.id == id)
-                .map(|node| (graph, node))
+    let (graph_id, edges, node) = voice
+        .nodes
+        .iter()
+        .find(|node| node.id == id)
+        .map(|node| (voice.id, voice.edges.as_slice(), node))
+        .or_else(|| {
+            inserts
+                .node(id)
+                .map(|node| (inserts.id, [].as_slice(), node))
         })
         .ok_or("Module removed. Choose Follow selection in the inspector menu.")?;
-    let ordered = instance
-        .channel
-        .insert_order
-        .iter()
-        .filter_map(|key| inserts.nodes.iter().find(|n| n.id == *key));
-    let names = PatchNames::for_patch(voice, ordered)?;
+    let names = PatchNames::for_patch(voice, inserts.nodes())?;
     let mut spec = crate::views::module::ModuleSpec::read(node)?;
     spec.kind = names.kind(id).ok_or("Missing module type")?.clone();
     let outline = editor.modules.borrow();
@@ -186,8 +182,7 @@ fn module(
     let can_navigate = palette
         .active
         .map(move |key| key.as_ref() == Some(&instrument_key))?;
-    for edge in graph
-        .edges
+    for edge in edges
         .iter()
         .filter(|e| e.from.node == id || e.to.node == id)
     {
@@ -199,7 +194,7 @@ fn module(
         let nav = palette.navigation.clone();
         let edge_id = edge.id;
         let fixture = editor.song.borrow().case.as_ref().is_some_and(|case| {
-            case.cable.graph == graph.id && case.cable.from == edge.from && case.cable.to == edge.to
+            case.cable.graph == graph_id && case.cable.from == edge.from && case.cable.to == edge.to
         });
         let status = if fixture {
             "Reference fixture rendered this route. Current patch execution is unverified."
@@ -230,14 +225,13 @@ fn module(
             instrument.as_u64().to_string(),
         ),
         property("patch", "Patch ID", instance.patch.id.as_u64().to_string()),
-        property("graph", "Graph ID", graph.id.as_u64().to_string()),
+        property("graph", "Graph ID", graph_id.as_u64().to_string()),
         property("node", "Node ID", id.as_u64().to_string()),
     ];
-    if let Some(position) = instance
-        .channel
-        .insert_order
+    if let Some(position) = inserts
+        .effects
         .iter()
-        .position(|node| *node == id)
+        .position(|effect| effect.node.id == id)
     {
         identity.push(property(
             "order",
@@ -262,7 +256,7 @@ fn module(
             ui,
             palette,
             &editor.song,
-            graph.id,
+            graph_id,
             id,
             &node.description,
         )])

@@ -18,7 +18,8 @@ use pert_ui::{
     Label, ReadSignal, RuntimeError, TextStyle, Tooltip, prelude::*,
 };
 use perty_project::{
-    graph::{GraphDefinition, NodeDefinition},
+    document::DspContainer,
+    graph::{GraphNode, NodeDefinition},
     identity::NodeId,
     script_bindings::{
         ScriptBindingConstant, ScriptBindingTarget, ScriptModuleSelector, ScriptParameterAddress,
@@ -50,20 +51,20 @@ pub(crate) struct Draft {
     pub bindings: ReadSignal<Bindings>,
 }
 
-/// The editor for one Script of a graph, and what it holds. `outcome` says how the last
-/// Apply went.
+/// The editor for one Script of a patch graph or effect chain, and what it holds. `outcome`
+/// says how the last Apply went.
 pub(crate) fn editor(
     cx: &DescribeContext<'_>,
-    graph: &GraphDefinition,
+    container: DspContainer<'_>,
     node: NodeId,
     names: &PatchNames,
     icons: &Rc<crate::icons::Icons>,
     outcome: &ReadSignal<String>,
     actions: Actions,
 ) -> Result<(Element, Draft), Error> {
-    let definition = graph.script(node).ok_or("The Script was removed")?;
-    let dialect = script::dialect(graph, node, definition.domain());
-    let offers = Rc::new(offers(graph, node, definition.domain(), names)?);
+    let definition = container.script(node).ok_or("The Script was removed")?;
+    let dialect = script::dialect(container, node, definition.domain());
+    let offers = Rc::new(offers(container, node, definition.domain(), names)?);
     let completion::Source {
         heading,
         field,
@@ -72,7 +73,7 @@ pub(crate) fn editor(
         cx,
         definition,
         dialect,
-        graph,
+        container,
         &offers,
         names.module(node)?,
         icons,
@@ -89,7 +90,7 @@ pub(crate) fn editor(
     let status = state.map(|(status, _)| status.clone())?;
     let rows = state.map(|(_, rows)| rows.clone())?;
     let names = Rc::new(names.clone());
-    let graph = Rc::new(graph.clone());
+    let nodes: Rc<[GraphNode]> = container.nodes().cloned().collect();
     let table = {
         let (bindings, offers, names) = (bindings.clone(), offers.clone(), names.clone());
         Dynamic::new(rows, move |cx, rows| {
@@ -97,7 +98,7 @@ pub(crate) fn editor(
                 .iter()
                 .enumerate()
                 .map(|(index, reference)| {
-                    let proposal = offered(&graph, &reference.selector, &offers);
+                    let proposal = offered(&nodes, &reference.selector, &offers);
                     row(cx, reference, proposal, &bindings, &offers, &names)
                         .map(|row| pert_ui::Container::new(row).key(format!("reference-{index}")))
                 })

@@ -64,36 +64,50 @@ fn observer_nodes_compile_passively_and_stream_live_telemetry_across_plan_replac
     candidate.instruments[0]
         .channel
         .inserts
-        .nodes
-        .push(GraphNode {
-            id: scope_id,
-            description: "channel scope".to_owned(),
-            definition: NodeDefinition::Oscilloscope(OscilloscopeDefinition {
-                time_scale: sec(0.015),
-                gain: gain(1.0),
-                trigger_level: unit(0.5),
-                initially_frozen: false,
-            }),
+        .effects
+        .push(perty_project::graph::Effect {
+            node: GraphNode {
+                id: scope_id,
+                description: "channel scope".to_owned(),
+                definition: NodeDefinition::Oscilloscope(OscilloscopeDefinition {
+                    time_scale: sec(0.015),
+                    gain: gain(1.0),
+                    trigger_level: unit(0.5),
+                    initially_frozen: false,
+                }),
+            },
+            bypassed: false,
         });
-    candidate.instruments[0].channel.insert_order.push(scope_id);
 
-    candidate.master.effects.nodes.push(GraphNode {
-        id: spec_id,
-        description: "master spectrum".to_owned(),
-        definition: NodeDefinition::SpectrumAnalyzer(SpectrumAnalyzerDefinition {
-            gain: gain(1.0),
-        }),
-    });
-    candidate.master.effect_order.push(spec_id);
+    candidate
+        .master
+        .effects
+        .effects
+        .push(perty_project::graph::Effect {
+            node: GraphNode {
+                id: spec_id,
+                description: "master spectrum".to_owned(),
+                definition: NodeDefinition::SpectrumAnalyzer(SpectrumAnalyzerDefinition {
+                    gain: gain(1.0),
+                }),
+            },
+            bypassed: false,
+        });
 
-    candidate.master.effects.nodes.push(GraphNode {
-        id: meter_id,
-        description: "master meter".to_owned(),
-        definition: NodeDefinition::LevelMeter(LevelMeterDefinition {
-            peak_hold: sec(1.5),
-        }),
-    });
-    candidate.master.effect_order.push(meter_id);
+    candidate
+        .master
+        .effects
+        .effects
+        .push(perty_project::graph::Effect {
+            node: GraphNode {
+                id: meter_id,
+                description: "master meter".to_owned(),
+                definition: NodeDefinition::LevelMeter(LevelMeterDefinition {
+                    peak_hold: sec(1.5),
+                }),
+            },
+            bypassed: false,
+        });
 
     let track_id = candidate.tracks[0].id();
     let master_id = candidate.master.id;
@@ -177,8 +191,11 @@ fn observer_nodes_compile_passively_and_stream_live_telemetry_across_plan_replac
     // Verify seamless telemetry handoff across a running structural edit!
     // Remove `spec_id` from master effects so `h_master` survives while `_h_spec` ends.
     let mut edited = candidate;
-    edited.master.effect_order.retain(|id| *id != spec_id);
-    edited.master.effects.nodes.retain(|n| n.id != spec_id);
+    edited
+        .master
+        .effects
+        .effects
+        .retain(|e| e.node.id != spec_id);
     let edited_snapshot = snapshot_from_candidate(edited, assets);
     let compiled = PreparedArrangementProgram::compile(&edited_snapshot, rate).unwrap();
     assert!(

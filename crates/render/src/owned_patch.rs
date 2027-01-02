@@ -22,7 +22,7 @@ use limits::check_pcm_profile;
 pub use limits::{NativeLimits, SourcePassCount};
 #[cfg(test)]
 use lower::simple_kind;
-use lower::{GraphProduct, lower_graph, lower_graph_ir};
+use lower::{GraphProduct, lower_graph, lower_graph_ir, lower_project_part};
 use perty_engine::{
     articulation::NoteLane,
     compile::{RenderConfig, compile as compile_core},

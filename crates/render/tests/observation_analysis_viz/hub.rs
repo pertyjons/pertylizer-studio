@@ -27,7 +27,6 @@ fn live_observation_hub_meters_mixer_buses_deduplicates_aliases_survives_plan_sw
     use perty_project::document::{
         InstrumentTrack, ReturnBus, Track, TrackMetadata, TrackPerformanceMix, TrackSendBinding,
     };
-    use perty_project::graph::GraphDefinition;
     use perty_project::identity::{BusId, GraphId, TrackId};
     use perty_project::values::{Pan, ProjectColor};
 
@@ -58,13 +57,7 @@ fn live_observation_hub_meters_mixer_buses_deduplicates_aliases_survives_plan_sw
             pan: Pan::CENTER,
             mute: false,
         },
-        effects: GraphDefinition {
-            id: return_graph_id,
-            nodes: Vec::new(),
-            edges: Vec::new(),
-            output: None,
-        },
-        effect_order: Vec::new(),
+        effects: perty_project::graph::EffectChain::empty(return_graph_id),
         sends: Vec::new(),
     });
     let send_binding = TrackSendBinding {

@@ -87,8 +87,12 @@ type Entries = (
 );
 
 pub(in crate::app) fn entries(instrument: &InstrumentInstance) -> Entries {
-    let nodes = [&instrument.patch.graph, &instrument.channel.inserts];
-    let lists = (nodes.into_iter().flat_map(|graph| &graph.nodes))
+    let lists = instrument
+        .patch
+        .graph
+        .nodes
+        .iter()
+        .chain(instrument.channel.inserts.nodes())
         .filter_map(|node| {
             let entries = match &node.definition {
                 NodeDefinition::ModMatrix(matrix) => (matrix.slots().iter())

@@ -117,7 +117,7 @@ fn missing_wrong_kind_and_wrong_owner_references_refuse_without_changing_old_sna
             data.master.id.as_u64(),
         ),
         (
-            "/instruments/0/performance/sidechain/owner/bus",
+            "/tracks/0/instrument/sends/0/target",
             data.instruments[0].channel.id.as_u64(),
         ),
         (
@@ -164,7 +164,7 @@ fn missing_wrong_kind_and_wrong_owner_references_refuse_without_changing_old_sna
         "/editor/layouts/0/groups/0/outputs/0/node",
     ] {
         let mut invalid = original.clone();
-        *invalid.pointer_mut(path).unwrap() = json!(data.master.effects.nodes[0].id);
+        *invalid.pointer_mut(path).unwrap() = json!(data.master.effects.effects[0].node.id);
         let invalid: ProjectCandidate = serde_json::from_value(invalid).unwrap();
         assert!(
             matches!(
@@ -243,8 +243,13 @@ fn snapshot_normalizes_unordered_graph_pools_and_preserves_authored_orders() {
     });
     let extra = amplifier(&mut batch);
     let channel = &mut candidate.instruments[0].channel;
-    channel.insert_order.insert(0, extra.id);
-    channel.inserts.nodes.push(extra);
+    channel.inserts.effects.insert(
+        0,
+        Effect {
+            node: extra,
+            bypassed: false,
+        },
+    );
     candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
     let expected = candidate.clone().validate(&assets).unwrap();
     let mut reordered = candidate;
@@ -267,20 +272,24 @@ fn snapshot_normalizes_unordered_graph_pools_and_preserves_authored_orders() {
     assert_eq!(tracks.data().tracks[0].id(), expected.data().tracks[1].id());
     assert_eq!(tracks.data().editor, expected.data().editor);
     let mut chain = expected.candidate();
-    chain.instruments[0].channel.insert_order.reverse();
+    chain.instruments[0].channel.inserts.effects.reverse();
     let chain = chain.validate(&assets).unwrap();
     assert_ne!(
         serde_json::to_string(&chain).unwrap(),
         serde_json::to_string(&expected).unwrap()
     );
     assert_eq!(
-        chain.data().instruments[0].channel.inserts.nodes,
-        expected.data().instruments[0].channel.inserts.nodes
+        chain.data().instruments[0].channel.inserts.effects[0]
+            .node
+            .id,
+        expected.data().instruments[0].channel.inserts.effects[1]
+            .node
+            .id
     );
 }
 
 #[test]
-fn root_asset_closure_failure_and_chain_order_errors_preserve_existing_document() {
+fn root_asset_closure_failure_and_send_role_errors_preserve_existing_document() {
     let (candidate, assets) = fixture();
     let document = candidate.validate(&assets).unwrap();
     let before = serde_json::to_string(&document).unwrap();
@@ -289,42 +298,13 @@ fn root_asset_closure_failure_and_chain_order_errors_preserve_existing_document(
         Err(DocumentError::Sampling(_))
     ));
     let mut invalid = document.candidate();
-    let expected_graph = invalid.instruments[0].channel.inserts.id;
-    let expected_node = invalid.instruments[0]
-        .channel
-        .inserts
-        .nodes
-        .iter()
-        .map(|entry| entry.id)
-        .min()
-        .unwrap();
-    invalid.instruments[0].channel.insert_order.clear();
+    let duplicate = invalid.master.effects.effects[0].clone();
+    invalid.master.effects.effects.push(duplicate);
     assert!(matches!(
         invalid.validate(&assets),
-        Err(DocumentError::MissingOrderedEffect {graph,node}) if graph == expected_graph && node == expected_node
-    ));
-    let mut invalid = document.candidate();
-    invalid
-        .master
-        .effect_order
-        .push(invalid.master.effect_order[0]);
-    assert!(matches!(
-        invalid.validate(&assets),
-        Err(DocumentError::InsertOrder)
-    ));
-    let mut invalid = document.candidate();
-    let expected_graph = invalid.returns[0].effects.id;
-    let expected_node = invalid.returns[0]
-        .effects
-        .nodes
-        .iter()
-        .map(|entry| entry.id)
-        .min()
-        .unwrap();
-    invalid.returns[0].effect_order.clear();
-    assert!(matches!(
-        invalid.validate(&assets),
-        Err(DocumentError::MissingOrderedEffect {graph,node}) if graph == expected_graph && node == expected_node
+        Err(DocumentError::Identity(
+            IdentityTableError::Duplicate { .. }
+        ))
     ));
     let mut invalid = document.candidate();
     let Track::Instrument(track) = &mut invalid.tracks[0] else {

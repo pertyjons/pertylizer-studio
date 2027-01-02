@@ -57,6 +57,17 @@ pub(super) fn graph(batch: &mut AllocationBatch) -> GraphDefinition {
         output,
     }
 }
+pub(super) fn chain(batch: &mut AllocationBatch) -> EffectChain {
+    let id = mint(batch);
+    let node = amplifier(batch);
+    EffectChain {
+        id,
+        effects: vec![Effect {
+            node,
+            bypassed: false,
+        }],
+    }
+}
 pub(super) fn points() -> Vec<AutomationPoint> {
     vec![
         AutomationPoint {
@@ -151,8 +162,7 @@ pub(super) fn fixture_with_allocation(
     .unwrap();
     let sampling = SamplingData::new(vec![sample], vec![map]).unwrap();
     let return_id = mint(&mut batch);
-    let return_graph = graph(&mut batch);
-    let return_order = return_graph.nodes.iter().map(|node| node.id).collect();
+    let return_effects = chain(&mut batch);
     let returns = vec![ReturnBus {
         id: return_id,
         metadata: metadata(),
@@ -161,17 +171,13 @@ pub(super) fn fixture_with_allocation(
             pan: Pan::CENTER,
             mute: false,
         },
-        effects: return_graph,
-        effect_order: return_order,
+        effects: return_effects,
         sends: vec![],
     }];
-    let master_graph = graph(&mut batch);
-    let master_order = master_graph.nodes.iter().map(|node| node.id).collect();
     let master = MasterBus {
         id: mint(&mut batch),
         volume: gain(0.85),
-        effects: master_graph,
-        effect_order: master_order,
+        effects: chain(&mut batch),
     };
     let instrument_id = mint(&mut batch);
     let patch_id = mint(&mut batch);
@@ -235,8 +241,7 @@ pub(super) fn fixture_with_allocation(
             port: port("out"),
         }),
     };
-    let channel_graph = graph(&mut batch);
-    let insert_order = channel_graph.nodes.iter().map(|node| node.id).collect();
+    let channel_effects = chain(&mut batch);
     let channel_id = mint(&mut batch);
     let instrument = InstrumentInstance {
         id: instrument_id,
@@ -259,10 +264,6 @@ pub(super) fn fixture_with_allocation(
             tuning: TuningSelection::Definition { tuning: tuning_id },
             preview_octave: PreviewOctave::new(-2),
             glide_override: Some(GlideTime::try_from(Seconds::new(0.15).unwrap()).unwrap()),
-            sidechain: Some(AudioTap {
-                owner: AudioTapOwner::Bus(return_id),
-                position: TapPosition::PostFader,
-            }),
         },
         trim: gain(0.8),
         patch: PatchDefinition {
@@ -291,8 +292,7 @@ pub(super) fn fixture_with_allocation(
                 pan: Pan::try_from(0.2).unwrap(),
                 mute: false,
             },
-            inserts: channel_graph,
-            insert_order,
+            inserts: channel_effects,
         },
     };
     let first_track = InstrumentTrack {

@@ -1,5 +1,5 @@
 use super::*;
-use crate::document::{AudioTapOwner, InstrumentInstance, ReturnBus};
+use crate::document::{InstrumentInstance, ReturnBus};
 
 pub(super) fn track(
     candidate: &mut ProjectCandidate,
@@ -80,19 +80,6 @@ pub(super) fn apply(
             instrument_mut(candidate, instrument)?.patch.output_trim = trim;
             touched.insert(EditedEntity::Patch(patch));
         }
-        RoutingEdit::SetSidechain { instrument, tap } => {
-            require_instrument(base.data(), instrument)?;
-            if let Some(tap) = tap {
-                match tap.owner {
-                    AudioTapOwner::Channel(id) => {
-                        require_target(base.data(), &TargetOwner::Channel(id))?
-                    }
-                    AudioTapOwner::Bus(id) => require_target(base.data(), &TargetOwner::Bus(id))?,
-                }
-            }
-            instrument_mut(candidate, instrument)?.performance.sidechain = tap;
-            touched.insert(EditedEntity::Instrument(instrument));
-        }
         RoutingEdit::SetMasterVolume { master, volume } => {
             if base.data().master.id != master || candidate.master.id != master {
                 return Err(EditError::Missing(EntityIdentity::of(master)));
@@ -153,6 +140,19 @@ pub(super) fn require_return(data: &ProjectCandidate, bus: BusId) -> Result<(), 
         return Err(EditError::Missing(EntityIdentity::of(bus)));
     }
     Ok(())
+}
+pub(in super::super) fn require_detector_source(
+    data: &ProjectCandidate,
+    source: Option<crate::document::DetectorSource>,
+) -> Result<(), EditError> {
+    let Some(crate::document::DetectorSource::External(tap)) = source else {
+        return Ok(());
+    };
+    let target = match tap.owner {
+        crate::document::AudioTapOwner::Channel(id) => TargetOwner::Channel(id),
+        crate::document::AudioTapOwner::Bus(id) => TargetOwner::Bus(id),
+    };
+    require_target(data, &target)
 }
 pub(super) fn require_target(
     data: &ProjectCandidate,

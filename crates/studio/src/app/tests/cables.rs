@@ -76,7 +76,7 @@ fn stockholm_new_oscillator_and_filter_reach_the_existing_amplifier() -> TestRes
         Some("Connected")
     );
     choose(&mut ui, "connections", "Disconnect → Amplifier 1 · In")?;
-    let base_count = bass.patch.graph.edges.len() + bass.channel.inserts.edges.len();
+    let base_count = bass.patch.graph.edges.len();
     let count = |ui: &Runtime| -> Result<usize, Box<dyn std::error::Error>> {
         let slot = ui
             .find_descendant(&root, &format!("slot-instrument-{}", bass.id.as_u64()))?
@@ -115,7 +115,7 @@ fn stockholm_new_oscillator_and_filter_reach_the_existing_amplifier() -> TestRes
             .unwrap_or_default()
             .contains("already exists")
     );
-    assert!(ui.inspect().components.iter().any(|c|matches!(c.details.properties.get("cable_count"),Some(pert_ui::InspectValue::Text(n)) if n == &(bass.patch.graph.edges.len()+bass.channel.inserts.edges.len()+2).to_string())));
+    assert!(ui.inspect().components.iter().any(|c|matches!(c.details.properties.get("cable_count"),Some(pert_ui::InspectValue::Text(n)) if n == &(bass.patch.graph.edges.len()+2).to_string())));
     Ok(())
 }
 

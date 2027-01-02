@@ -105,6 +105,7 @@ fn run(
                 sampler_maps: SamplerMapResources::new(fixture.owner, &fixture.maps),
                 scripts: Default::default(),
                 history: &mut [],
+                table: &[],
             },
         );
     });

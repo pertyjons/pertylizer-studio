@@ -86,8 +86,8 @@ pub(super) fn editor(
             let graph = locals::graph(base, registry, graph)?;
             let node = locals::node(base, registry, graph, node)?;
             if !candidate
-                .dsp_graph_captures()
-                .any(|g| g.graph().id == graph && g.graph().nodes.iter().any(|n| n.id == node))
+                .dsp_containers()
+                .any(|c| c.id() == graph && c.has_node(node))
             {
                 return Err(EditError::Missing(EntityIdentity::of(node)));
             }

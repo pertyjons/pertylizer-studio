@@ -8,7 +8,7 @@ use pert_ui::{
 };
 use perty_project::{
     authoring::revision::ProjectSnapshot,
-    document::Track,
+    document::{DetectorSource, Track},
     mod_grid::{ModGridAudioTap, ModGridDefinition, ModGridTarget},
 };
 use perty_render::owned_patch::{MixChannel, mod_grid_channels};
@@ -63,10 +63,10 @@ fn picker(
             Some("points at something that Studio does not list".to_owned()),
         ),
     };
-    let help = if widget == Widget::Tap {
-        format!("Where the module listens: {caption}")
-    } else {
-        format!("What the module changes: {caption}")
+    let help = match widget {
+        Widget::Tap => format!("Where the module listens: {caption}"),
+        Widget::Detector => format!("Sidechain detector source: {caption}"),
+        _ => format!("What the module changes: {caption}"),
     };
     let open = ui.signal(false);
     let (state, base, at) = (open.clone(), token.to_owned(), target.clone());
@@ -286,19 +286,20 @@ fn plays(rows: &[Entry]) -> bool {
 
 /// The token as `choices` writes it, whatever order the document's keys have.
 fn canonical(widget: Widget, token: &str) -> Result<String, Error> {
-    Ok(if widget == Widget::Tap {
-        serde_json::to_string(&serde_json::from_str::<ModGridAudioTap>(token)?)?
-    } else {
-        serde_json::to_string(&serde_json::from_str::<ModGridTarget>(token)?)?
+    Ok(match widget {
+        Widget::Tap => serde_json::to_string(&serde_json::from_str::<ModGridAudioTap>(token)?)?,
+        Widget::Detector => serde_json::to_string(&serde_json::from_str::<DetectorSource>(token)?)?,
+        _ => serde_json::to_string(&serde_json::from_str::<ModGridTarget>(token)?)?,
     })
 }
 
 fn entries(widget: Widget, target: &Target) -> Result<Vec<Entry>, Error> {
     let snapshot = target.owner.borrow().core.snapshot();
-    if widget == Widget::Tap {
-        return choices::taps(&snapshot);
+    match widget {
+        Widget::Tap => choices::taps(&snapshot),
+        Widget::Detector => choices::detectors(&snapshot, target.node),
+        _ => choices::targets(&snapshot, grid(&snapshot, target)?),
     }
-    choices::targets(&snapshot, grid(&snapshot, target)?)
 }
 
 /// The grid that holds the module.

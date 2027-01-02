@@ -15,10 +15,10 @@ pub(super) fn routed() -> RoutingFixture {
             "id":instrument,"name":format!("Instrument {index}"),"description":"Canonical routing witness","category":"keys","color":null,
             "performance":{"midi_channel":{"omni":{}},"key_range":{"low":0,"high":127},"transpose":0.0,"max_voices":2,
                 "allocation_mode":"polyphonic","stealing_strategy":"none","oversampling":"one","unison_detune":0.0,"unison_spread":0.0,
-                "velocity_amp_sensitivity":1.0,"velocity_filter_sensitivity":0.0,"tuning":{"kind":"project_default"},"preview_octave":0,"glide_override":null,"sidechain":null},
+                "velocity_amp_sensitivity":1.0,"velocity_filter_sensitivity":0.0,"tuning":{"kind":"project_default"},"preview_octave":0,"glide_override":null},
             "trim":1.0,"patch":{"id":patch,"metadata":{"name":"Owned","version":"1","description":null,"notes":null,"author":null,"color":null,"tags":[]},
                 "graph":{"id":patch_graph,"nodes":[],"edges":[],"output":null},"output_trim":1.0},
-            "channel":{"id":channel,"mix":{"volume":1.0,"pan":0.0,"mute":false},"inserts":{"id":channel_graph,"nodes":[],"edges":[],"output":null},"insert_order":[]}
+            "channel":{"id":channel,"mix":{"volume":1.0,"pan":0.0,"mute":false},"inserts":{"id":channel_graph,"effects":[]}}
         })).unwrap());
     }
     for _ in 0..2 {
@@ -32,13 +32,7 @@ pub(super) fn routed() -> RoutingFixture {
                 pan: Pan::CENTER,
                 mute: false,
             },
-            effects: perty_project::graph::GraphDefinition {
-                id: graph,
-                nodes: vec![],
-                edges: vec![],
-                output: None,
-            },
-            effect_order: vec![],
+            effects: perty_project::graph::EffectChain::empty(graph),
             sends: vec![],
         });
     }
@@ -65,7 +59,7 @@ pub(super) fn routed() -> RoutingFixture {
     }
 }
 #[test]
-fn track_channel_instance_patch_sidechain_and_return_routing_commit_one_revision() {
+fn track_channel_instance_patch_and_return_routing_commit_one_revision() {
     let mut f = routed();
     let before = f.core.snapshot();
     let track = before.document().data().tracks[0].id();
@@ -73,10 +67,6 @@ fn track_channel_instance_patch_sidechain_and_return_routing_commit_one_revision
         volume: UnitValue::try_from(0.625).unwrap(),
         pan: Pan::try_from(-0.5).unwrap(),
         mute: true,
-    };
-    let tap = perty_project::document::AudioTap {
-        owner: perty_project::document::AudioTapOwner::Bus(before.document().data().master.id),
-        position: perty_project::document::TapPosition::PreEffects,
     };
     let send = perty_project::document::TrackSendBinding {
         target: f.bus,
@@ -121,10 +111,6 @@ fn track_channel_instance_patch_sidechain_and_return_routing_commit_one_revision
                     patch: f.patch,
                     trim: LinearGain::try_from(Gain::new(0.75).unwrap()).unwrap(),
                 }),
-                ProjectOperation::Routing(RoutingEdit::SetSidechain {
-                    instrument: f.instrument,
-                    tap: Some(tap),
-                }),
                 ProjectOperation::Routing(RoutingEdit::SetReturnMix {
                     bus: f.bus,
                     mix: return_mix.clone(),
@@ -157,7 +143,6 @@ fn track_channel_instance_patch_sidechain_and_return_routing_commit_one_revision
         data.instruments[0].patch.output_trim.as_gain(),
         Gain::new(0.75).unwrap()
     );
-    assert_eq!(data.instruments[0].performance.sidechain, Some(tap));
     assert_eq!(data.returns[0].mix, return_mix);
     assert_eq!(data.returns[0].sends, vec![return_send]);
     assert_eq!(
@@ -277,28 +262,34 @@ fn an_unchanged_instance_edit_does_not_claim_its_changed_child_channel() {
 }
 #[test]
 fn invalid_effect_order_and_guessed_new_edge_targets_publish_nothing() {
-    let (mut core, graph, first, second) = pair();
-    let before = core.snapshot();
+    let (mut patch_core, patch_graph, p_first, p_second) = patch_pair();
+    let before = patch_core.snapshot();
     let prospective =
         EdgeId::try_from(before.document().data().allocation.high_water().as_u64() + 1).unwrap();
-    let refused = core
+    let refused = patch_core
         .execute(
             before.revision().expected(),
             AtomicEdit::new(vec![
-                ProjectOperation::Graph(GraphEdit::Connect(connection(graph, first, second))),
+                ProjectOperation::Graph(GraphEdit::Connect(connection(
+                    patch_graph,
+                    p_first,
+                    p_second,
+                ))),
                 ProjectOperation::Graph(GraphEdit::Disconnect {
-                    graph,
+                    graph: patch_graph,
                     edge: prospective,
                 }),
             ]),
         )
         .unwrap();
-    assert_unchanged(&core, &before, &refused);
+    assert_unchanged(&patch_core, &before, &refused);
     assert_eq!(
         refused.diagnostics()[0].code,
         DiagnosticCode::ReferenceMissing
     );
-    assert!(core.history().is_empty());
+    assert!(patch_core.history().is_empty());
+    let (mut core, graph, first, _) = pair();
+    let before = core.snapshot();
     let refused = core
         .execute(
             before.revision().expected(),
@@ -315,7 +306,7 @@ fn invalid_effect_order_and_guessed_new_edge_targets_publish_nothing() {
     );
     assert_eq!(
         refused.diagnostics()[0].message,
-        format!("effect order for graph {graph} omits node {second}")
+        "effect order must name every effect in the chain exactly once"
     );
 }
 
@@ -411,9 +402,8 @@ fn a_return_is_created_with_effects_renamed_and_deleted_only_without_senders() {
     let snapshot = core.snapshot();
     let bus = &snapshot.document().data().returns[0];
     assert_eq!((&bus.mix, bus.sends.len()), (&mix, 0));
-    let order: Vec<_> = bus.effects.nodes.iter().map(|node| node.id).collect();
-    assert_eq!(bus.effect_order, order);
-    assert_eq!(bus.effects.nodes[1].description, "second");
+    assert_eq!(bus.effects.effects.len(), 2);
+    assert_eq!(bus.effects.effects[1].node.description, "second");
 
     let mut renamed = metadata();
     renamed.name = "Room".into();

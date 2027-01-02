@@ -14,11 +14,18 @@ pub(in super::super) fn script_source(
     reserve_names: Vec<ParameterKey>,
     touched: &mut BTreeSet<EditedEntity>,
 ) -> Result<(), EditError> {
-    let (module, definition) = candidate
-        .dsp_graphs_mut()
-        .find(|g| g.id == graph)
-        .and_then(|g| g.script_mut(node))
-        .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
+    let (module, definition) =
+        if let Some(patch) = candidate.dsp_patch_graphs_mut().find(|g| g.id == graph) {
+            patch
+                .script_mut(node)
+                .ok_or(EditError::Missing(EntityIdentity::of(node)))?
+        } else if let Some(chain) = candidate.dsp_effect_chains_mut().find(|c| c.id == graph) {
+            chain
+                .script_mut(node)
+                .ok_or(EditError::Missing(EntityIdentity::of(node)))?
+        } else {
+            return Err(EditError::Missing(EntityIdentity::of(node)));
+        };
     *definition = definition.stage_source(source, reserve_names)?;
     touched.insert(EditedEntity::Node(module));
     Ok(())
@@ -33,14 +40,20 @@ pub(in super::super) fn script_bindings(
     bindings: crate::script_bindings::ScriptBindingTable,
     touched: &mut BTreeSet<EditedEntity>,
 ) -> Result<(), EditError> {
-    let target_graph = candidate
-        .dsp_graphs_mut()
-        .find(|g| g.id == graph)
-        .ok_or(EditError::Missing(EntityIdentity::of(graph)))?;
-    validate_script_binding_targets_in_graph(target_graph, &bindings)?;
-    let (module, definition) = target_graph
-        .script_mut(node)
-        .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
+    let (module, definition) =
+        if let Some(target_graph) = candidate.dsp_patch_graphs_mut().find(|g| g.id == graph) {
+            validate_script_binding_targets(&|id| target_graph.node(id), &bindings)?;
+            target_graph
+                .script_mut(node)
+                .ok_or(EditError::Missing(EntityIdentity::of(node)))?
+        } else if let Some(chain) = candidate.dsp_effect_chains_mut().find(|c| c.id == graph) {
+            validate_script_binding_targets(&|id| chain.node(id), &bindings)?;
+            chain
+                .script_mut(node)
+                .ok_or(EditError::Missing(EntityIdentity::of(node)))?
+        } else {
+            return Err(EditError::Missing(EntityIdentity::of(graph)));
+        };
     *definition = definition.with_bindings(bindings);
     touched.insert(EditedEntity::Node(module));
     Ok(())
@@ -78,11 +91,14 @@ pub(in super::super) fn row(
     script: Option<ControlScriptNode>,
     touched: &mut BTreeSet<EditedEntity>,
 ) -> Result<(), EditError> {
-    let target = candidate
-        .dsp_graphs_mut()
-        .find(|g| g.id == graph)
-        .and_then(|g| g.nodes.iter_mut().find(|n| n.id == node))
-        .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
+    let target = if let Some(patch) = candidate.dsp_patch_graphs_mut().find(|g| g.id == graph) {
+        patch.nodes.iter_mut().find(|n| n.id == node)
+    } else if let Some(chain) = candidate.dsp_effect_chains_mut().find(|c| c.id == graph) {
+        chain.node_mut(node)
+    } else {
+        None
+    }
+    .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
     let NodeDefinition::ModMatrix(matrix) = &mut target.definition else {
         return Err(EditError::ParameterKind);
     };
@@ -108,8 +124,8 @@ pub(in super::super) fn row(
     Ok(())
 }
 
-fn validate_script_binding_targets_in_graph(
-    graph: &GraphDefinition,
+fn validate_script_binding_targets<'a>(
+    lookup: &impl Fn(NodeId) -> Option<&'a GraphNode>,
     bindings: &crate::script_bindings::ScriptBindingTable,
 ) -> Result<(), EditError> {
     use crate::authoring::parameter_fields::settings;
@@ -119,9 +135,8 @@ fn validate_script_binding_targets_in_graph(
         match &row.target {
             ScriptBindingTarget::Constant(_) => {}
             ScriptBindingTarget::Signal { node, port } => {
-                let target_node = graph
-                    .node(*node)
-                    .ok_or(EditError::Missing(EntityIdentity::of(*node)))?;
+                let target_node =
+                    lookup(*node).ok_or(EditError::Missing(EntityIdentity::of(*node)))?;
                 if !is_valid_script_output_port(&target_node.definition, port.as_str(), false) {
                     return Err(EditError::Invalid(
                         "script binding target port does not exist as an output on target node",
@@ -129,9 +144,8 @@ fn validate_script_binding_targets_in_graph(
                 }
             }
             ScriptBindingTarget::AudioSignal { node, port, .. } => {
-                let target_node = graph
-                    .node(*node)
-                    .ok_or(EditError::Missing(EntityIdentity::of(*node)))?;
+                let target_node =
+                    lookup(*node).ok_or(EditError::Missing(EntityIdentity::of(*node)))?;
                 if !is_valid_script_output_port(&target_node.definition, port.as_str(), true) {
                     return Err(EditError::Invalid(
                         "script binding audio target port does not exist as an audio output on target node",
@@ -140,12 +154,11 @@ fn validate_script_binding_targets_in_graph(
             }
             ScriptBindingTarget::Parameter { address, .. } => match address {
                 ScriptParameterAddress::Script { .. } => {
-                    // Validated against root and hosted Script nodes by `ScriptBindingTable::validate_in_graph`.
+                    // Validated against root and hosted Script nodes by `ScriptBindingTable::validate_in_nodes`.
                 }
                 ScriptParameterAddress::Native { node, parameter } => {
-                    let target_node = graph
-                        .node(*node)
-                        .ok_or(EditError::Missing(EntityIdentity::of(*node)))?;
+                    let target_node =
+                        lookup(*node).ok_or(EditError::Missing(EntityIdentity::of(*node)))?;
                     if matches!(target_node.definition, NodeDefinition::Script(_)) {
                         return Err(EditError::ParameterKind);
                     }

@@ -16,7 +16,7 @@ fn snapshot(
     offset: UnitValue,
 ) -> ProjectSnapshot {
     let (mut data, assets) = sample_map_fixture::fixture();
-    let NodeDefinition::Sampler(node) = &mut data.master.effects.nodes[0].definition else {
+    let NodeDefinition::Sampler(node) = &mut data.master.effects.effects[0].node.definition else {
         panic!("sampler fixture");
     };
     node.direction = direction;

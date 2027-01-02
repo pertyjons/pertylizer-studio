@@ -34,9 +34,7 @@ use perty_project::{
         AllocationMode, AudioTap, AudioTapOwner, AutomationTrack, MidiChannelSelection, ReturnBus,
         ReturnSend, StealingStrategy, TapPosition, Track, TrackMetadata, TrackPerformanceMix,
     },
-    graph::{
-        GraphDefinition, GraphEdge, GraphEndpoint, GraphNode, NodeDefinition, SamplerDefinition,
-    },
+    graph::{GraphEdge, GraphEndpoint, GraphNode, NodeDefinition, SamplerDefinition},
     mod_grid::{
         ModGridAudioTap, ModGridCandidate, ModGridConfig, ModGridDefinition, ModGridEdge,
         ModGridNode, ModGridScope, ModGridTarget, ModTransportSource, TargetRelativeDepth,
@@ -209,12 +207,8 @@ fn build_sampler_snapshot(
         port: port("out"),
     });
     patch.graph.nodes.sort_by_key(|n| n.id);
-    candidate.instruments[0].channel.inserts.nodes.clear();
-    candidate.instruments[0].channel.inserts.edges.clear();
-    candidate.instruments[0].channel.insert_order.clear();
-    candidate.master.effects.nodes.clear();
-    candidate.master.effects.edges.clear();
-    candidate.master.effect_order.clear();
+    candidate.instruments[0].channel.inserts.effects.clear();
+    candidate.master.effects.effects.clear();
     candidate.editor.layouts.clear();
     candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
 

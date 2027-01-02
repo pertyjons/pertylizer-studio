@@ -51,10 +51,10 @@ impl Layout {
             delay: (0.2 * sr).ceil() as usize,
         }
     }
-    fn bank_samples(self) -> usize {
+    pub(crate) fn bank_samples(self) -> usize {
         self.partitions * PLANE_PAIR * self.variants
     }
-    fn stream_samples(self) -> usize {
+    pub(crate) fn stream_samples(self) -> usize {
         self.partitions * PLANE_PAIR
             + self.variants * PLANE_PAIR
             + self.delay
@@ -65,7 +65,7 @@ impl Layout {
             + 2 * FFT
     }
     pub(crate) fn frames(self) -> usize {
-        self.bank_samples() / 2 + self.stream_samples()
+        self.stream_samples()
     }
     fn view(self, history: &mut [f32]) -> Option<Channel<'_>> {
         if history.len() != self.stream_samples() {
@@ -103,22 +103,19 @@ pub(crate) struct Channel<'a> {
     re: &'a mut [f32],
     im: &'a mut [f32],
 }
-/// Cold preparation only. The mutable FFT scratch already belongs to the
-/// renderer's prepared buffer. The callback never regenerates these spectra.
+/// Cold preparation only. Builds the immutable partitioned IR spectra into `ir`
+/// using temporary FFT scratch. The audio callback never regenerates these spectra.
 pub(crate) fn initialize(
     settings: ConvolverSettings,
     rate: SampleRate,
     layout: Layout,
-    history: &mut [f32],
+    ir: &mut [f32],
 ) -> bool {
-    if history.len() != 2 * layout.frames() {
+    if ir.len() != layout.bank_samples() {
         return false;
     }
-    let (ir, streams) = history.split_at_mut(layout.bank_samples());
-    let (left, _) = streams.split_at_mut(layout.stream_samples());
-    let Some(ch) = layout.view(left) else {
-        return false;
-    };
+    let mut re_buf = [0.0_f32; FFT];
+    let mut im_buf = [0.0_f32; FFT];
     let (_, decay, character) = character(settings.ir_type);
     for (variant, bank) in ir
         .chunks_exact_mut(layout.partitions * PLANE_PAIR)
@@ -126,8 +123,8 @@ pub(crate) fn initialize(
     {
         let mut random = NoiseState::DEFAULT;
         for (partition, spectrum) in bank.as_chunks_mut::<PLANE_PAIR>().0.iter_mut().enumerate() {
-            ch.re.fill(0.0);
-            ch.im.fill(0.0);
+            re_buf.fill(0.0);
+            im_buf.fill(0.0);
             for j in 0..HALF {
                 let index = partition * HALF + j;
                 if index >= layout.ir_samples {
@@ -145,7 +142,7 @@ pub(crate) fn initialize(
                     1.0
                 };
                 let value = random.next_bipolar() * (-decay * time).exp() * early;
-                ch.re[j] = match variant {
+                re_buf[j] = match variant {
                     1 => value * (0.7 * (-2.0 * index as f32 / rate.as_f32()).exp()),
                     2 => {
                         let loud = value * 1.3;
@@ -154,12 +151,12 @@ pub(crate) fn initialize(
                     _ => value,
                 };
             }
-            if !crate::spectral::transform(SIZE, Direction::Forward, ch.re, ch.im) {
+            if !crate::spectral::transform(SIZE, Direction::Forward, &mut re_buf, &mut im_buf) {
                 return false;
             }
             let (re, im) = spectrum.split_at_mut(BINS);
-            re.copy_from_slice(&ch.re[..BINS]);
-            im.copy_from_slice(&ch.im[..BINS]);
+            re.copy_from_slice(&re_buf[..BINS]);
+            im.copy_from_slice(&im_buf[..BINS]);
         }
     }
     true
@@ -245,14 +242,14 @@ pub(crate) fn process(
     rate: SampleRate,
     layout: Layout,
     state: &mut State,
+    ir: &[f32],
     history: &mut [f32],
     audio: &mut [f32],
 ) {
-    if history.len() != layout.frames() * 2 {
+    if ir.len() != layout.bank_samples() || history.len() != layout.frames() * 2 {
         return;
     }
-    let (ir, streams) = history.split_at_mut(layout.bank_samples());
-    let (left, right) = streams.split_at_mut(layout.stream_samples());
+    let (left, right) = history.split_at_mut(layout.stream_samples());
     let (Some(l), Some(r)) = (layout.view(left), layout.view(right)) else {
         return;
     };

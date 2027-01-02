@@ -89,7 +89,7 @@ pub(super) fn binding_fixture() -> BindingFixture {
     candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
     let graph = candidate.instruments[0].patch.graph.id;
     let native = candidate.instruments[0].patch.graph.nodes[0].id;
-    let foreign = candidate.master.effects.nodes[0].id;
+    let foreign = candidate.master.effects.effects[0].node.id;
     let note_node = candidate.note_graphs[0].nodes[0].id;
     let note_script = candidate.note_graphs[0]
         .nodes
@@ -264,8 +264,14 @@ fn dynamic_child_target_scope_follows_its_real_parents_graph() {
         .position(|node| matches!(node.definition, NodeDefinition::ModMatrix(_)))
         .unwrap();
     let parent = patch.nodes.remove(index);
-    candidate.master.effect_order.push(parent.id);
-    candidate.master.effects.nodes.push(parent);
+    candidate
+        .master
+        .effects
+        .effects
+        .push(perty_project::graph::Effect {
+            node: parent,
+            bypassed: false,
+        });
     let moved = candidate.validate(&f.assets).unwrap();
     assert!(bindings.validate_targets(&moved, f.graph).is_err());
     bindings.validate_targets(&moved, foreign_graph).unwrap();
