@@ -181,6 +181,17 @@ impl Status {
         self.at(self.level, message)
     }
 
+    /// Keep a single footer line while giving each diagnostic its own history entry.
+    pub(crate) fn set_messages(&self, messages: &[String]) -> Result<(), RuntimeError> {
+        let shown = Message::at(self.level, messages.join(" · "));
+        if self.line.value.set_changed(shown)?
+            && let Some(console) = &self.line.console
+        {
+            console.record_messages(self.line.source, self.level, messages);
+        }
+        Ok(())
+    }
+
     #[must_use]
     pub(crate) fn with_level(mut self, level: Level) -> Self {
         self.level = level;

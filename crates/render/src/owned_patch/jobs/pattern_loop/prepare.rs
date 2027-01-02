@@ -46,14 +46,14 @@ impl PatternLoopPlayback {
         };
 
         let mut params = LiveParameterTable::for_audition(snapshot, instance, &graph, host);
-        let mut param_warning = crate::owned_patch::missing(&graph.dispositions);
+        let mut param_warnings = crate::owned_patch::fault::playback_warnings(&graph.dispositions);
         let automation = preview::Preview::prepare(
             snapshot,
             pattern,
             instance,
             &graph,
             clock.tempo(),
-            &mut param_warning,
+            &mut param_warnings,
         )
         .map_err(preparation)?;
         let observation = ObservationMap::for_audition(snapshot, instance, &graph);
@@ -78,7 +78,7 @@ impl PatternLoopPlayback {
             host,
             limits,
         );
-        params.prepare_stream_controls(&mut stream, HOST_BYTES, &mut param_warning);
+        params.prepare_stream_controls(&mut stream, HOST_BYTES, &mut param_warnings);
 
         let quota_cap =
             usize::try_from(LIVE_EVENT_QUOTA.get()).map_err(|_| JobError::Limit("event quota"))?;
@@ -101,7 +101,7 @@ impl PatternLoopPlayback {
             tuning,
             voices,
             params,
-            param_warning,
+            param_warnings,
             automation,
             version: None,
             active_recording: None,

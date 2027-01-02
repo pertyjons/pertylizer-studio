@@ -16,8 +16,8 @@ impl PatternLoopPlayback {
         self.params.targets()
     }
 
-    pub fn parameter_warning(&self) -> Option<&str> {
-        self.param_warning.as_deref()
+    pub fn parameter_warnings(&self) -> &[String] {
+        &self.param_warnings
     }
 
     pub fn set_parameter(

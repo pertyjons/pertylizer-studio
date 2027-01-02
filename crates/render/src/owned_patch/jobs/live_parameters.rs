@@ -135,16 +135,13 @@ impl LiveParameterTable {
         &mut self,
         stream: &mut LiveInputStream,
         budget: PreparedBytes,
-        warning: &mut Option<String>,
+        warning: &mut Vec<String>,
     ) {
         if !self.is_empty()
             && let Err(error) = stream.prepare_parameters(self.slots(), budget)
         {
             self.clear();
-            crate::owned_patch::fault::append_warning(
-                warning,
-                format!("Live controls unavailable: {error}"),
-            );
+            warning.push(format!("Live controls unavailable: {error}"));
         }
     }
 

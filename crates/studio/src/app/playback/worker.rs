@@ -325,7 +325,7 @@ fn render(
         Event::Prepared(
             rate,
             plan.live_targets().cloned().collect(),
-            plan.live_warning().map(str::to_owned),
+            plan.live_warnings().to_vec(),
         )
     };
     let mut clock = observe(&mut plan, fresh);

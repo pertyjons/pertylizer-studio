@@ -505,10 +505,10 @@ fn a_pattern_lane_changes_a_module() -> TestResult {
             )?;
         let mut audio = vec![0.; 48000];
         assert!(player.render(&mut audio)?.event_diagnostics.is_empty());
-        Ok((audio, player.parameter_warning().map(str::to_owned)))
+        Ok((audio, player.parameter_warnings().to_vec()))
     };
     let (dry, warning) = preview(&lab)?;
-    assert_eq!(warning, None);
+    assert!(warning.is_empty());
     let plain = arranged_audio(&lab).map_err(app_error)?;
     let pattern = |lab: &Lab| lab.snapshot().document().data().patterns[0].clone();
     let before = pattern(&lab);
@@ -539,7 +539,7 @@ fn a_pattern_lane_changes_a_module() -> TestResult {
     );
     assert_eq!(after.notes, before.notes);
     let (filtered, warning) = preview(&lab)?;
-    assert_eq!(warning, None);
+    assert!(warning.is_empty());
     assert!(filtered != dry, "the loop must play the filter lane");
     assert_ne!(arranged_audio(&lab).map_err(app_error)?, plain);
 
@@ -567,7 +567,7 @@ fn a_pattern_lane_changes_a_module() -> TestResult {
     choose(&mut lab, SONG, &slot, "Unbound")?;
     assert_eq!(bound(&lab), None);
     let (unbound, warning) = preview(&lab)?;
-    assert!(warning.is_some_and(|s| s.contains("Loop skips lane")));
+    assert!(warning.iter().any(|s| s.contains("Loop skips lane")));
     assert!(unbound == dry, "an unbound filter lane should be skipped");
     let line = status_of(&mut lab, SONG, "placement-status")?;
     assert!(line.contains("has no module for Filter 1"), "{line}");

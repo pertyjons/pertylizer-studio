@@ -143,7 +143,7 @@ pub struct PatternLoopPlayback {
     tuning: perty_engine::tuning::PreparedTuning,
     voices: VoiceCount,
     params: LiveParameterTable,
-    param_warning: Option<String>,
+    param_warnings: Vec<String>,
     automation: preview::Preview,
     version: Option<UpdateVersion>,
     active_recording: Option<ActiveLoopRecorder>,

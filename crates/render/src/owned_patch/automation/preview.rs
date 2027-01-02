@@ -203,7 +203,7 @@ impl Preview {
         instance: &InstrumentInstance,
         graph: &GraphProduct<T>,
         tempo: &TempoMap,
-        warning: &mut Option<String>,
+        warning: &mut Vec<String>,
     ) -> Result<Self> {
         let targets = Targets {
             snapshot,
@@ -219,10 +219,7 @@ impl Preview {
             let outputs = match resolve(&targets, id, instance, &lane.target) {
                 Ok(outputs) => outputs,
                 Err(error) => {
-                    fault::append_warning(
-                        warning,
-                        format!("Loop skips lane {}: {error}.", lane.id.as_u64()),
-                    );
+                    warning.push(format!("Loop skips lane {}: {error}.", lane.id.as_u64()));
                     continue;
                 }
             };

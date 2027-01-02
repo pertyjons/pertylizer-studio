@@ -1,7 +1,7 @@
 //! Bounded console history and optional activity filters.
 use super::*;
 use pert_ui::{Choice, Grid, Select, Track, View};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub(crate) enum Level {
@@ -22,6 +22,7 @@ impl Level {
 
 #[derive(Clone, PartialEq)]
 pub(crate) struct Entry {
+    timestamp: String,
     pub(crate) elapsed: Duration,
     pub(crate) source: Source,
     pub(crate) level: Level,
@@ -44,7 +45,7 @@ impl History {
         let mut lines = MAX_LINES;
         let mut keep = 0;
         for item in &mut self.0 {
-            let prefix = item.source.label().len() + 3;
+            let prefix = prefix_len(&item.timestamp, item.source);
             if bytes <= prefix || lines == 0 {
                 break;
             }
@@ -86,6 +87,8 @@ impl History {
                 output.text.push('\n');
             }
             output.starts.push((output.text.len(), entry.level));
+            output.text.push_str(&entry.timestamp);
+            output.text.push(' ');
             if detailed {
                 let time = entry.elapsed.as_secs();
                 output.text.push_str(&format!(
@@ -112,38 +115,79 @@ impl Console {
     }
 
     pub(crate) fn record(&self, source: Source, level: Level, message: &str) {
-        if message.is_empty() {
+        self.record_messages(source, level, &[message]);
+    }
+
+    pub(super) fn record_messages(
+        &self,
+        source: Source,
+        level: Level,
+        messages: &[impl AsRef<str>],
+    ) {
+        if messages.iter().all(|message| message.as_ref().is_empty()) {
             return;
         }
-        let limit = MAX_MESSAGE_BYTES - source.label().len() - 3;
-        let mut text = String::new();
-        for ch in message.chars() {
-            if text.len() + ch.len_utf8() > limit {
-                text.truncate(text.floor_char_boundary(limit - '…'.len_utf8()));
-                text.push('…');
-                break;
-            }
-            text.push(if ch.is_control() && ch != '\n' {
-                ' '
-            } else {
-                ch
-            });
-        }
         let elapsed = self.started.elapsed();
+        let timestamp = utc_time(SystemTime::now());
+        let limit = MAX_MESSAGE_BYTES - prefix_len(&timestamp, source);
         if let Err(error) = self.history.update(|history| {
-            history.push(Entry {
-                elapsed,
-                source,
-                level,
-                message: text,
-            });
+            for message in messages
+                .iter()
+                .map(AsRef::as_ref)
+                .filter(|text| !text.is_empty())
+            {
+                history.push(Entry {
+                    timestamp: timestamp.clone(),
+                    elapsed,
+                    source,
+                    level,
+                    message: bounded_text(message, limit),
+                });
+            }
         }) {
-            eprintln!(
-                "Studio console failed to record [{}] {message}: {error}",
-                source.label()
-            );
+            for message in messages {
+                eprintln!(
+                    "Studio console failed to record [{}] {}: {error}",
+                    source.label(),
+                    message.as_ref()
+                );
+            }
         }
     }
+}
+
+fn utc_time(now: SystemTime) -> String {
+    let Ok(since_epoch) = now.duration_since(UNIX_EPOCH) else {
+        return "--:--:-- UTC".into();
+    };
+    let seconds = since_epoch.as_secs();
+    format!(
+        "{:02}:{:02}:{:02} UTC",
+        seconds / 3600 % 24,
+        seconds / 60 % 60,
+        seconds % 60
+    )
+}
+
+fn prefix_len(timestamp: &str, source: Source) -> usize {
+    timestamp.len() + source.label().len() + " [] ".len()
+}
+
+fn bounded_text(message: &str, limit: usize) -> String {
+    let mut text = String::new();
+    for ch in message.chars() {
+        if text.len() + ch.len_utf8() > limit {
+            text.truncate(text.floor_char_boundary(limit - '…'.len_utf8()));
+            text.push('…');
+            break;
+        }
+        text.push(if ch.is_control() && ch != '\n' {
+            ' '
+        } else {
+            ch
+        });
+    }
+    text
 }
 
 pub(super) struct Activity {

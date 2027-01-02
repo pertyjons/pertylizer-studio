@@ -48,7 +48,7 @@ pub(super) struct State {
     /// The project behind the running plan, once an edit has replaced the first one.
     pub(super) plan: Cell<Option<RevisionOrdinal>>,
     /// What the running plan itself warns about.
-    pub(super) plan_warning: RefCell<String>,
+    pub(super) plan_warning: RefCell<Vec<String>>,
     /// Set while the newest edit cannot play and `warning` says why.
     pub(super) refused: Cell<Option<RevisionOrdinal>>,
     pub(super) drafts: RefCell<BTreeMap<LiveParameterTarget, Draft>>,
@@ -65,13 +65,13 @@ pub(super) struct State {
 
 impl State {
     pub(super) fn show_rejections(&self) -> Result<(), RuntimeError> {
-        self.rejection.set(
-            self.rejected
+        self.rejection.set_messages(
+            &self
+                .rejected
                 .borrow()
                 .iter()
                 .map(|(target, (_, reason))| live_edit::format_rejection(target, reason))
-                .collect::<Vec<_>>()
-                .join(" · "),
+                .collect::<Vec<_>>(),
         )
     }
 

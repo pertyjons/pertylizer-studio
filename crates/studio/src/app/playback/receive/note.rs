@@ -37,12 +37,12 @@ impl State {
                     .pending(revision)
                     .map_err(pert_ui::ApplicationError::new)?
                 {
-                    if let Some(message) = warning {
-                        self.warning.set(message)?;
+                    if !warning.is_empty() {
+                        self.warning.set_messages(&warning)?;
                     }
                     return Ok(());
                 }
-                self.warning.set(warning.unwrap_or_default())?;
+                self.warning.set_messages(&warning)?;
                 let newest = self.snapshot.borrow().clone();
                 if newest.revision() == revision {
                     self.running_snapshot.replace(Some(newest));
@@ -60,12 +60,12 @@ impl State {
                     .pending(revision)
                     .map_err(pert_ui::ApplicationError::new)?
                 {
-                    if let Some(news) = news {
-                        self.warning.set(news)?;
+                    if !news.is_empty() {
+                        self.warning.set_messages(&news)?;
                     }
                     return Ok(());
                 }
-                self.warning.set(reason)?;
+                self.warning.set_messages(&reason)?;
                 return self.live.set(format!(
                     "Loop · {note} · playing on as before the last change"
                 ));
@@ -106,7 +106,7 @@ impl State {
             Event::KeyRefused(reason) => return self.warning.set(reason),
             Event::Prepared(rate, targets, warning) => {
                 self.apply_prepared_targets(press, rate, targets)?;
-                return self.warning.set(warning.unwrap_or_default());
+                return self.warning.set_messages(&warning);
             }
             Event::Rendering(voices, rate) if !press.released() => {
                 let route = rate.map_or_else(

@@ -224,7 +224,8 @@ fn without_memory_for_live_controls_the_notes_still_play() {
     let mut plan = prepare(LiveControls::On).unwrap();
     assert_eq!(plan.live_targets().count(), 0);
     assert!(
-        plan.live_warning()
+        plan.live_warnings()
+            .last()
             .unwrap()
             .starts_with("Live controls unavailable:")
     );

@@ -147,35 +147,23 @@ pub(super) enum Event {
     Heard(sequence::Heard),
     Recording(capture::Live),
     Underrun(UnderrunReport),
-    ArrangementPrepared(
-        DeviceSampleRate,
-        BTreeSet<LiveParameterTarget>,
-        Option<String>,
-    ),
-    ArrangementUpdated(
-        ProjectSnapshot,
-        BTreeSet<LiveParameterTarget>,
-        Option<String>,
-    ),
+    ArrangementPrepared(DeviceSampleRate, BTreeSet<LiveParameterTarget>, Vec<String>),
+    ArrangementUpdated(ProjectSnapshot, BTreeSet<LiveParameterTarget>, Vec<String>),
     ArrangementLiveRejected(ProjectRevision),
     /// The plan of this revision cannot play.
     ArrangementWarning(ProjectRevision, String),
     /// Why a key of a chord is silent while the others play.
     KeyRefused(String),
-    Bar(ProjectRevision, Option<String>),
+    Bar(ProjectRevision, Vec<String>),
     /// The loop cannot play this revision and goes on with an earlier one, for this reason.
     /// What there is to tell, and the part of it that holds for a newer revision too.
-    BarRefused(ProjectRevision, String, Option<String>),
+    BarRefused(ProjectRevision, Vec<String>, Vec<String>),
     Applied,
     /// A held key plays on with the settings of this project.
     SettingsTaken(ProjectSnapshot),
     /// A held key sounds as before the last change, for this reason.
     SettingsRefused(String),
-    Prepared(
-        DeviceSampleRate,
-        BTreeSet<LiveParameterTarget>,
-        Option<String>,
-    ),
+    Prepared(DeviceSampleRate, BTreeSet<LiveParameterTarget>, Vec<String>),
     Rendering(VoiceCount, Option<DeviceSampleRate>),
     Silent,
     Finished,

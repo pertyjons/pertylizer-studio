@@ -219,24 +219,17 @@ pub(super) fn note(dispositions: &mut Vec<Disposition>, item: Disposition) {
     }
 }
 
-/// Keep earlier diagnostics when several stages contribute to one report.
-pub(super) fn append_warning(report: &mut Option<String>, warning: String) {
-    if let Some(text) = report {
-        if !text.is_empty() {
-            text.push_str(" · ");
+pub(super) fn playback_warnings(dispositions: &[Disposition]) -> Vec<String> {
+    let mut warnings = Vec::new();
+    for item in dispositions {
+        if let Disposition::LeftOut(text) = item {
+            warnings.push(format!("Plays without {text}"));
         }
-        text.push_str(&warning);
-    } else {
-        *report = Some(warning);
     }
+    warnings
 }
 
 pub(super) fn missing(dispositions: &[Disposition]) -> Option<String> {
-    let mut report = None;
-    for item in dispositions {
-        if let Disposition::LeftOut(text) = item {
-            append_warning(&mut report, format!("Plays without {text}"));
-        }
-    }
-    report
+    let warnings = playback_warnings(dispositions);
+    (!warnings.is_empty()).then(|| warnings.join(" · "))
 }

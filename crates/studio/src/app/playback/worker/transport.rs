@@ -98,7 +98,7 @@ pub(super) fn play(
                     event: Event::ArrangementPrepared(
                         rate,
                         playback.live_targets().cloned().collect(),
-                        playback.parameter_warning().map(str::to_owned),
+                        playback.parameter_warnings().to_vec(),
                     ),
                 },
             )

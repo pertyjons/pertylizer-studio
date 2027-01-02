@@ -48,7 +48,9 @@ fn filters_keep_multiline_messages_together_and_ignore_case() -> Result<(), Runt
         history
             .output(false, None, None, "")
             .text
-            .starts_with("[Project] Third")
+            .lines()
+            .next()
+            .is_some_and(|line| line.ends_with(" UTC [Project] Third Ångström"))
     );
     Ok(())
 }
@@ -95,8 +97,11 @@ fn markers_follow_entry_starts_after_multiline_text_and_filtering() -> Result<()
         compact.starts,
         [
             (0, Level::Warning),
-            (compact.text.find("[Project]").unwrap(), Level::Info),
-            (compact.text.rfind("[Audio]").unwrap(), Level::Error),
+            (
+                compact.text.find("Second line\n").unwrap() + "Second line\n".len(),
+                Level::Info
+            ),
+            (compact.text.rfind('\n').unwrap() + 1, Level::Error),
         ]
     );
     let errors = history.output(true, None, Some(Level::Error), "");
@@ -127,5 +132,36 @@ fn editor_history_keeps_every_level_when_the_line_changes_before_paint() -> Resu
         assert_eq!(log.starts, [(0, level)]);
         assert!(log.text.ends_with(expected));
     }
+    Ok(())
+}
+
+#[test]
+fn playback_warnings_keep_their_own_limits_and_search_results() -> Result<(), RuntimeError> {
+    let ui = crate::test_runtime();
+    let console = Console::new(&ui);
+    let status = console
+        .status(&ui, Source::Audio)
+        .with_level(Level::Warning);
+    let warnings = [
+        "a".repeat(3000),
+        "b".repeat(2000),
+        "Loop · missing lane".into(),
+    ];
+    status.set_messages(&warnings)?;
+    status.set_messages(&warnings)?;
+    assert_eq!(status.get()?, warnings.join(" · "));
+    status.set_messages(&[])?;
+    let entries = console.entries()?;
+    assert_eq!(entries.len(), 3);
+    for (entry, expected) in entries.iter().zip(warnings.iter().rev()) {
+        assert_eq!(&entry.message, expected);
+        assert_eq!(entry.level, Level::Warning);
+        assert_eq!(entry.elapsed, entries[0].elapsed);
+    }
+    let history = console.history.get()?;
+    let result = history.output(true, Some(Source::Audio), Some(Level::Warning), "lane");
+    assert_eq!(result.starts, [(0, Level::Warning)]);
+    assert!(result.text.ends_with("[Audio] Loop · missing lane"));
+    assert!(result.text.contains(" UTC +"));
     Ok(())
 }

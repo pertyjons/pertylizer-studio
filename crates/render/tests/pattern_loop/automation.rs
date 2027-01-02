@@ -47,7 +47,7 @@ fn start(target: RelativeTarget, values: &[(u64, f32)]) -> (ApplicationCore, Pat
         DeviceSampleRate::new(48000).unwrap(),
     )
     .unwrap();
-    assert_eq!(player.parameter_warning(), None);
+    assert!(player.parameter_warnings().is_empty());
     (service, player)
 }
 #[test]

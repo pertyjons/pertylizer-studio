@@ -50,7 +50,7 @@ fn a_prepared_arrangement_shows_its_rate_and_warning() -> TestResult {
     let state = rig.state();
     let targets = BTreeSet::from([cutoff()?]);
     let rate = DeviceSampleRate::CD_QUALITY;
-    let event = Event::ArrangementPrepared(rate, targets.clone(), Some("Too loud".into()));
+    let event = Event::ArrangementPrepared(rate, targets.clone(), vec!["Too loud".into()]);
     rig.send(event)?;
     assert_eq!(
         state.status.get()?,
@@ -59,7 +59,7 @@ fn a_prepared_arrangement_shows_its_rate_and_warning() -> TestResult {
     assert_eq!(state.warning.get()?, "Too loud");
     assert_eq!(state.rate.get(), rate);
     assert_eq!(*state.available.borrow(), Some(targets));
-    rig.send(Event::ArrangementPrepared(rate, BTreeSet::new(), None))?;
+    rig.send(Event::ArrangementPrepared(rate, BTreeSet::new(), vec![]))?;
     assert_eq!(state.warning.get()?, "");
     Ok(())
 }
@@ -84,7 +84,7 @@ fn an_installed_update_rebases_previews_and_rejections() -> TestResult {
     state.pending_committed.borrow_mut().push_back(entry);
     state.waiting.set(Some((commit.id, Phase::Committed)));
     let targets = BTreeSet::from([cutoff()?, kept.clone(), missing.clone()]);
-    let event = Event::ArrangementUpdated(installed.clone(), targets.clone(), Some("Loud".into()));
+    let event = Event::ArrangementUpdated(installed.clone(), targets.clone(), vec!["Loud".into()]);
     rig.send(event)?;
     let drafts: Vec<_> = state
         .drafts
@@ -115,7 +115,7 @@ fn an_installed_update_rebases_previews_and_rejections() -> TestResult {
     // A preview that waits for its confirmation keeps on waiting.
     let preview = (rig.publish(Phase::Preview, 700.)?.id, Phase::Preview);
     state.waiting.set(Some(preview));
-    rig.send(Event::ArrangementUpdated(installed, targets, None))?;
+    rig.send(Event::ArrangementUpdated(installed, targets, vec![]))?;
     assert_eq!(state.waiting.get(), Some(preview));
     assert_eq!(state.warning.get()?, "");
     Ok(())
@@ -139,7 +139,7 @@ fn an_installed_update_is_current_only_when_it_sounds_like_the_project() -> Test
         if !message {
             updates(&rig)?.push(latest.clone())?;
         }
-        let event = Event::ArrangementUpdated(installed.clone(), BTreeSet::new(), None);
+        let event = Event::ArrangementUpdated(installed.clone(), BTreeSet::new(), vec![]);
         rig.send(event)?;
         let ordinal = synced.revision().ordinal().as_u64();
         assert_eq!(state.arrangement_synced_ordinal.get(), ordinal);
@@ -250,7 +250,7 @@ fn warnings_keep_playing_and_ends_stop() -> TestResult {
         rig.send(Event::Silent)?;
         rig.send(Event::TailLimit)?;
         rig.send(Event::Released(true))?;
-        rig.send(Event::Bar(snapshot.revision(), Some("Bar".into())))?;
+        rig.send(Event::Bar(snapshot.revision(), vec!["Bar".into()]))?;
         assert!(!rig.ended()?);
         assert_eq!(
             rig.state().warning.get()?,
@@ -361,7 +361,7 @@ fn a_new_plan_retires_channels_but_not_an_unseen_master_peak() -> TestResult {
         rig.send(Event::ArrangementUpdated(
             snapshot.clone(),
             BTreeSet::new(),
-            None,
+            vec![],
         ))
     };
     rig.send(Event::Meters(generation, window(0.7)?))?;
@@ -435,7 +435,7 @@ fn a_late_receipt_does_not_hide_a_plan_that_is_still_compiling() -> TestResult {
         rig.send(Event::ArrangementUpdated(
             structural.clone(),
             BTreeSet::new(),
-            None,
+            vec![],
         ))?;
         assert!(state.live.get()?.starts_with("Arrangement · revision"));
         assert!(!state.updating.get());
@@ -468,7 +468,7 @@ fn a_refused_edit_settles_only_itself() -> TestResult {
         rig.send(Event::ArrangementUpdated(
             snapshot.clone(),
             BTreeSet::new(),
-            warning.map(str::to_owned),
+            warning.into_iter().map(str::to_owned).collect(),
         ))
     };
     let shown = || -> Result<_, Error> {
@@ -577,12 +577,12 @@ fn an_undo_on_its_way_keeps_the_project_unsynced() -> TestResult {
         rig.send(Event::ArrangementUpdated(
             installed.clone(),
             BTreeSet::new(),
-            None,
+            vec![],
         ))?;
         assert_ne!(state.arrangement_synced_ordinal.get(), newest);
         assert_eq!(state.live.get()?, "Updating arrangement");
     }
-    rig.send(Event::ArrangementUpdated(undone, BTreeSet::new(), None))?;
+    rig.send(Event::ArrangementUpdated(undone, BTreeSet::new(), vec![]))?;
     assert_eq!(state.arrangement_synced_ordinal.get(), newest);
     assert!(state.live.get()?.starts_with("Arrangement · revision"));
     Ok(())
@@ -603,7 +603,7 @@ fn a_plan_installed_twice_waits_for_nothing() -> TestResult {
             rig.send(Event::ArrangementUpdated(
                 planned.clone(),
                 BTreeSet::new(),
-                None,
+                vec![],
             ))
         };
         *state.snapshot.borrow_mut() = planned.clone();
@@ -657,7 +657,7 @@ fn the_running_plan_outranks_older_gestures_and_rejections() -> TestResult {
         rig.send(Event::ArrangementUpdated(
             planned.clone(),
             BTreeSet::new(),
-            None,
+            vec![],
         ))?;
         let shown = state.live.get()?;
         assert!(shown.starts_with("Arrangement · revision"));
@@ -671,7 +671,7 @@ fn the_running_plan_outranks_older_gestures_and_rejections() -> TestResult {
         rig.send(Event::ArrangementUpdated(
             planned.clone(),
             BTreeSet::new(),
-            None,
+            vec![],
         ))?;
         rig.send(Event::Applied)?;
         assert!(state.live.get()?.contains("cutoff 900"));
@@ -689,7 +689,7 @@ fn the_running_plan_outranks_older_gestures_and_rejections() -> TestResult {
             rig.send(Event::ArrangementUpdated(
                 planned.clone(),
                 BTreeSet::new(),
-                None,
+                vec![],
             ))?;
             assert!(state.live.get()?.contains(message));
         }
@@ -702,7 +702,7 @@ fn the_running_plan_outranks_older_gestures_and_rejections() -> TestResult {
         rig.send(Event::ArrangementUpdated(
             planned.clone(),
             BTreeSet::new(),
-            None,
+            vec![],
         ))?;
         assert_eq!(state.live.get()?, shown);
         state.live.set(shown.clone())?;

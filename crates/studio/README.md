@@ -741,6 +741,7 @@ messages appear newest first, even if the console was hidden. An editor records
 each message with its own severity before a later message replaces it on screen.
 Hints and empty lines stay out of the log. The session
 keeps up to 100 lines or 8 KiB across projects.
+Playback warnings appear separately in Console and together in the status bar.
 Individual entries are shortened at 4 KiB. Repeated background warnings are
 shown once until they change or clear.
 
@@ -754,9 +755,9 @@ empties the history and resumes updates.
 
 Console marks each message with an information icon, warning icon or
 error icon. The marker stays beside the first line when text wraps and is
-excluded from copied text. Click the magnifying glass to show timestamps,
-severity labels and filters.
-Time is measured from the start of the session. Press Play with an empty
+excluded from copied text. Each entry starts with the UTC time of day.
+Click the magnifying glass to also show elapsed time since the session started,
+severity labels and filters. Press Play with an empty
 arrangement, then choose **Audio** and **Error** to see why playback could
 not start.
 

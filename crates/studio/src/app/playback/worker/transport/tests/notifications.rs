@@ -54,7 +54,7 @@ fn waiting_reports_keep_their_priority_and_survive_a_full_mailbox()
     waiting.set_updated(Event::ArrangementUpdated(
         snapshot.clone(),
         Default::default(),
-        None,
+        vec![],
     ));
     assert!(waiting.rejected.is_none() && waiting.warning.is_none());
     waiting.set_underrun(UnderrunReport {
@@ -112,7 +112,7 @@ fn an_installed_plan_keeps_the_warning_about_a_later_edit() -> Result<(), Box<dy
         waiting.set_updated(Event::ArrangementUpdated(
             installed.clone(),
             Default::default(),
-            None,
+            vec![],
         ));
         assert_eq!(waiting.warning.is_some(), kept);
         assert!(waiting.has_outcome());
