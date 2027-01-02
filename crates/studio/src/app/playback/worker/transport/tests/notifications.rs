@@ -26,6 +26,7 @@ fn waiting_reports_keep_their_priority_and_survive_a_full_mailbox()
         source: Source::Arrangement {
             repeat: AtomicBool::new(false),
             seek: Mutex::new(None),
+            region: Default::default(),
             updates: Arc::new(ArrangementUpdates::new(snapshot.revision())),
         },
         revision: snapshot.revision(),

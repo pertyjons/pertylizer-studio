@@ -2,6 +2,11 @@ use super::*;
 use pert_ui::KeyChord;
 
 fn lower(lab: &mut Lab, layout: &str, offset: f32) -> TestResult {
+    // The lower end of the edge can lie below the window.
+    let panels = lab.ui.find_descendant(&lab.root, layout)?.ok_or("panels")?;
+    let bottom = lab.ui.find_descendant(&panels, "stripe-bottom")?;
+    lab.ui.reveal(&bottom.ok_or("bottom")?)?;
+    Driver::new(&mut lab.ui).settle()?;
     let edge = panel_bounds(lab, layout, "stripe-right")?;
     let mut driver = Driver::new(&mut lab.ui);
     driver.click_at(Point::new(

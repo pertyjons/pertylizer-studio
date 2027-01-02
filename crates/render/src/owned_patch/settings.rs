@@ -72,6 +72,7 @@ pub fn take_settings(old: &mut ProjectCandidate, new: &ProjectCandidate) {
     old.allocation.clone_from(&new.allocation);
     old.editor.clone_from(&new.editor);
     old.metadata.clone_from(&new.metadata);
+    old.transport.loop_region = new.transport.loop_region;
     (old.transport.sections).clone_from(&new.transport.sections);
     old.master.clone_from(&new.master);
     old.returns.clone_from(&new.returns);

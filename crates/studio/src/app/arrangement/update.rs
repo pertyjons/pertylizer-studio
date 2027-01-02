@@ -29,6 +29,7 @@ impl Timeline {
             && !self.grid.panning()
             && self.drag.is_none()
             && self.part_drag.is_none()
+            && self.loop_drag.is_none()
             && !self.meter.dragging()
             && !self.tempo.dragging()
             && self.drop_preview == drop::Preview::Idle
@@ -111,6 +112,7 @@ impl Timeline {
         self.rows.clear();
         let data = snapshot.document().data();
         self.parts.clone_from(&data.transport.sections);
+        self.around = data.transport.loop_region;
         self.tempo.points = data.transport.tempo_points();
         self.meter.points = data.transport.meter_points();
         self.bars = data.transport.bars();
@@ -123,7 +125,8 @@ impl Timeline {
         let sections = self.parts.iter().map(Section::end);
         let tempos = self.tempo.points.iter().map(|point| point.at);
         let meters = self.meter.points.iter().map(|point| point.at);
-        for end in sections.chain(tempos).chain(meters) {
+        let around = self.around.iter().map(|around| around.end);
+        for end in sections.chain(tempos).chain(meters).chain(around) {
             match u32::try_from(end.as_u64().div_ceil(BAR.as_u64())) {
                 Ok(last) => self.columns = self.columns.max(last.saturating_add(12)),
                 Err(_) => self.out_of_range = true,

@@ -1200,17 +1200,17 @@ Undo any trial drops before following the steps below.
 5. Start at low volume with **Audio** enabled on Linux. Click **▶ Play
    arrangement** in the top toolbar. Watch the line cross the timeline
    and the bar and beat advance. Turn on **Loop song** to repeat the whole
-   arrangement. Turn it off to finish the current pass or press **Stop**.
+   arrangement. Turn it off to finish the current pass or press **Stop**. To repeat a few bars,
+   see [Loop a part of the song](#loop-a-part-of-the-song).
 6. Compare with **File → Export arrangement as WAV (48 kHz)…**.
 
-Play streams the arrangement from bar 1 through the end of the last
+Play streams the arrangement from bar 1, or from a loop that is on, through the end of the last
 placement. Try [live Mixer edits](#mix-and-export) during playback.
 Settings change without a break in notes and tails.
 Studio compiles structural changes in the background and can keep playing
 the last valid arrangement if an update fails. With Audio off, the playhead
-runs at a simulated 48 kHz. Playback supports the same songs as export. Loop
-song is local to this session, and a loop region saved in the project is
-ignored. Stop the pattern loop or
+runs at a simulated 48 kHz. Playback supports the same songs as export. **Loop
+song** is local to this session. Stop the pattern loop or
 release a held key first. Switching Audio, pressing Panic or opening another
 document stops playback. Removing the last pattern from the arrangement also
 stops playback.
@@ -1247,6 +1247,26 @@ scrolling. **Follow clips** selects the active clip on the selected track.
 Clicking a clip manually disables automatic selection. Playback navigation
 does not add project history.
 
+### Loop a part of the song
+
+The **Loop** strip under the bar numbers chooses bars to play over and over.
+
+- Drag over one or more bars in the strip to loop them. A new loop takes the place of the old one.
+- Drag the loop to move it, or one of its edges to change its length. Escape cancels the drag.
+- Click the loop to turn it off or on. It is gray when it is off. Right-click it for the same choice
+  and for **Remove loop**.
+- Right-click a section and choose **Loop section** to loop it.
+
+Play starts at the beginning of the loop. A change is heard at once: what plays after the end of
+the loop goes to its beginning, and what plays before it goes on into it. Seek to a place after
+the loop to hear the rest of the song. When the loop is turned off, the song plays on from where
+it is.
+
+A loop can lie after the last clip, and is silent there. One of a few milliseconds is not used.
+While a loop is on, it goes before **Loop song**. Export plays the whole song.
+
+The loop is saved in the project, and each change is one undo step.
+
 ### Name parts of the song
 
 The **Sections** strip between the bar numbers and the tracks names parts of the song, such
@@ -1260,7 +1280,7 @@ nothing changes in what is heard.
   Without a name it shows its type. Another type brings its own color, unless you chose one.
 - Double-click a section, or press Enter, to scroll to its start. A playing arrangement goes on
   from there.
-- Right-click it for **Go to**, **Rename…**, **Type** and **Remove section**. F2 also goes to the
+- Right-click it for **Go to**, **Rename…**, **Type**, **Loop section** and **Remove section**. F2 also goes to the
   name, and Delete removes the chosen section.
 - **Sections** at the lower left edge lists them all, with color, first bar and length. Click one to
   choose it and scroll there; what plays goes on, and **Follow** is turned off. The button in the

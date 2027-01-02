@@ -72,6 +72,7 @@ fn live_underruns_surface_during_arrangement_playback_and_reset_on_retrigger()
         source: Source::Arrangement {
             repeat: AtomicBool::new(false),
             seek: Default::default(),
+            region: Default::default(),
             updates: Arc::new(ArrangementUpdates::new(snapshot.revision())),
         },
         revision: snapshot.revision(),
@@ -149,6 +150,7 @@ fn live_underruns_surface_during_arrangement_playback_and_reset_on_retrigger()
         source: Source::Arrangement {
             repeat: AtomicBool::new(false),
             seek: Default::default(),
+            region: Default::default(),
             updates: Arc::new(ArrangementUpdates::new(snapshot.revision())),
         },
         revision: snapshot.revision(),

@@ -25,7 +25,9 @@ use notifications::PendingNotifications;
 use pert_ui::{SendError, UiSender};
 use perty_core::units::DeviceSampleRate;
 use perty_engine::{host::live::UpdateVersion, time::FrameCount};
-use perty_project::{authoring::revision::ProjectSnapshot, automation::SongTick};
+use perty_project::{
+    authoring::revision::ProjectSnapshot, automation::SongTick, transport::TransportLoop,
+};
 use perty_render::owned_patch::jobs::JobError;
 use perty_render::owned_patch::jobs::{
     ArrangementPlayback, LiveParameterTarget, ParameterValue, PreparedArrangementProgram,
@@ -57,6 +59,7 @@ pub(super) fn play(
     let Source::Arrangement {
         repeat,
         seek,
+        region,
         updates,
     } = &press.source
     else {
@@ -66,7 +69,8 @@ pub(super) fn play(
     if stopped() {
         return Ok(());
     }
-    let mut playback = ArrangementPlayback::prepare(snapshot, rate)?;
+    let around = *region.lock().map_err(|_| JobError::Poisoned)?;
+    let mut playback = ArrangementPlayback::prepare_looped(snapshot, rate, around)?;
     let observation = analysis.transport(&mut playback, rate, "Arrangement");
     playback.enable_meters()?;
     let observing = observation.is_some();
@@ -115,6 +119,8 @@ pub(super) fn play(
             ui,
             repeat,
             seek,
+            region,
+            around,
             updates,
             ready: &ready,
             playing: &playing,

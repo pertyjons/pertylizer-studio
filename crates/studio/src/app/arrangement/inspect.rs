@@ -22,6 +22,7 @@ impl Timeline {
             ("visible_bars", Value::Number(to - from)),
             ("bar_width", Value::from(right - left)),
             ("first_bar_x", Value::from(g.x(first))),
+            ("loop", self.inspect_loop(g)),
             ("sections", self.inspect_sections(g)),
             ("meter", self.inspect_meter(g)),
             ("tempo", self.inspect_tempo(g)),

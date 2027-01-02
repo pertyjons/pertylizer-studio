@@ -12,7 +12,7 @@ use perty_project::{
 };
 use std::rc::Rc;
 
-pub(super) use gesture::Drag;
+pub(super) use gesture::{Drag, Span, bar_at, reshaped};
 
 /// Inspector takes a number, and the timeline draws every bar up to it.
 pub(in crate::app) const SONG_BARS: u32 = 4096;
@@ -22,8 +22,9 @@ const NAME_FIELD: &str = "music-section-name";
 
 const NEEDS: &str = "Sections need a track";
 
-/// The height of the strip.
+/// The height of the strip, which begins at [`START`].
 pub(super) const STRIP: f32 = 22.;
+const START: f32 = crate::components::interval::HEADER + looping::STRIP;
 
 const KINDS: [(SectionKind, &str, [u8; 4]); 9] = [
     (SectionKind::Intro, "Intro", [84, 160, 196, 255]),
@@ -199,6 +200,17 @@ impl Sections {
         Ok(())
     }
 
+    /// Goes around in the chosen section.
+    fn looped(&self) -> Result<(), RuntimeError> {
+        if let Some(id) = self.chosen()? {
+            self.marks.apply(|snapshot| {
+                let section = find(snapshot, id)?;
+                Ok(looping::around(section.start, section.end()))
+            })?;
+        }
+        Ok(())
+    }
+
     /// Opens Inspector at the name of the chosen section.
     pub fn rename(&self, cx: &EventContext) -> Result<(), RuntimeError> {
         let Some(id) = self.chosen()? else {
@@ -231,6 +243,7 @@ impl Sections {
             MenuItem::new("go-to-section", "Go to", of(Self::go_to)),
             MenuItem::new("rename-section", "Rename…", move |cx| named.rename(cx)),
             MenuItem::submenu("section-type", "Type", types.collect()),
+            MenuItem::new("loop-section", "Loop section", of(Self::looped)),
             MenuItem::separator(),
             MenuItem::new("remove-section", "Remove section", of(Self::remove)),
         ]

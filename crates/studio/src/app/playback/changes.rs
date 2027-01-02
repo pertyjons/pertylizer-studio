@@ -1,5 +1,6 @@
 //! Applies document changes to running playback.
 use super::*;
+use std::sync::PoisonError;
 
 impl Controller {
     pub(in crate::app) fn changed(&self, snapshot: &ProjectSnapshot) -> Result<(), RuntimeError> {
@@ -18,6 +19,11 @@ impl Controller {
         };
         if matches!(press.source, Source::Capture(_)) {
             return Ok(());
+        }
+        if let Source::Arrangement { region, .. } = &press.source {
+            // The worker follows this at once, also when nothing else has changed.
+            let next = snapshot.document().data().transport.loop_region;
+            *region.lock().unwrap_or_else(PoisonError::into_inner) = next;
         }
         // Moving a module or renaming an instrument leaves the sound playing.
         if sounds_the_same(&before, snapshot) {
@@ -174,7 +180,8 @@ fn follow(
     ))
 }
 
-/// Whether two revisions differ only in names, notes, colors, sections and editor layout.
+/// Whether two revisions differ only in names, notes, colors, sections, the loop and editor
+/// layout.
 /// Comparing the rest whole also covers project fields added later.
 pub(super) fn sounds_the_same(before: &ProjectSnapshot, after: &ProjectSnapshot) -> bool {
     let assets = |snapshot: &ProjectSnapshot| -> Vec<_> {
@@ -194,6 +201,7 @@ pub(super) fn sounds_the_same(before: &ProjectSnapshot, after: &ProjectSnapshot)
     prior.allocation.clone_from(&data.allocation);
     prior.editor.clone_from(&data.editor);
     prior.metadata.clone_from(&data.metadata);
+    prior.transport.loop_region = data.transport.loop_region;
     (prior.transport.sections).clone_from(&data.transport.sections);
     for (old, new) in prior.instruments.iter_mut().zip(&data.instruments) {
         old.name.clone_from(&new.name);

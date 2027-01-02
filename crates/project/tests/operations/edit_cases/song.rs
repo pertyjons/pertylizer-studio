@@ -171,6 +171,40 @@ fn meter_changes_are_set_together_with_undo() {
 }
 
 #[test]
+fn a_loop_is_set_changed_and_removed_with_undo() {
+    use perty_project::transport::TransportLoop;
+    let (mut candidate, assets, _, _) = fixture();
+    candidate.transport.loop_region = None;
+    let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
+        .open(candidate, assets)
+        .unwrap();
+    let mut core = ApplicationCore::new(owner, limits()).unwrap();
+    let region = |start, end, enabled| {
+        Some(TransportLoop {
+            start: SongTick::new(start),
+            end: SongTick::new(end),
+            enabled,
+        })
+    };
+    for next in [region(0, 3840, true), region(960, 1920, false), None] {
+        let before = core.snapshot();
+        let edit = AtomicEdit::single(ProjectOperation::SetLoop(next));
+        let result = core.execute(before.revision().expected(), edit.clone());
+        assert_eq!(result.unwrap().affected(), &[AffectedReference::Song]);
+        let after = core.snapshot();
+        assert_eq!(after.document().data().transport.loop_region, next);
+        let equal = core.execute(after.revision().expected(), edit).unwrap();
+        assert_unchanged(&core, &after, &equal);
+        assert_compound_history_round_trip(&mut core, &before, &after);
+    }
+    let current = core.snapshot();
+    let edit = AtomicEdit::single(ProjectOperation::SetLoop(region(960, 960, true)));
+    let result = core.execute(current.revision().expected(), edit).unwrap();
+    assert_unchanged(&core, &current, &result);
+    assert!(!result.diagnostics().is_empty());
+}
+
+#[test]
 fn a_section_is_made_changed_and_removed_with_undo() {
     use perty_project::{
         authoring::operations::SectionDraft,

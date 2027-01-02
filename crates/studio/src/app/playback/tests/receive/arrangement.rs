@@ -5,6 +5,7 @@ fn source(snapshot: &ProjectSnapshot) -> Source {
     Source::Arrangement {
         repeat: AtomicBool::new(false),
         seek: Default::default(),
+        region: Default::default(),
         updates: Arc::new(ArrangementUpdates::new(snapshot.revision())),
     }
 }

@@ -2,6 +2,7 @@
 //! seamless Q-frame crossfade replacement on structural edits.
 mod meters;
 pub use meters::{MeterInterval, MeterReading, MixerLevels, StereoPeak};
+mod looping;
 mod parameters;
 mod position;
 mod program;
@@ -44,7 +45,9 @@ use perty_engine::{
     tempo::{MusicalTick, TempoMap},
     time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime},
 };
-use perty_project::{authoring::revision::ProjectSnapshot, automation::SongTick};
+use perty_project::{
+    authoring::revision::ProjectSnapshot, automation::SongTick, transport::TransportLoop,
+};
 use std::collections::BTreeMap;
 
 const PARAM_BUDGET: PreparedBytes = PreparedBytes::measured(4 << 20);
@@ -89,6 +92,7 @@ pub struct ArrangementPlayback {
     clock: TempoMap,
     end_tick: SongTick,
     end_frame: FrameCount,
+    around: looping::Around,
     rate: DeviceSampleRate,
     host: HostProfile,
     transfers: SessionTransferLimits,
@@ -122,12 +126,15 @@ pub struct ArrangementPlayback {
 impl ArrangementPlayback {
     /// Compile and arm a live streaming arrangement starting at bar 1 (`SongTick::new(0)`).
     pub fn prepare(snapshot: &ProjectSnapshot, rate: DeviceSampleRate) -> Result<Self, JobError> {
-        let compiled = PreparedArrangementProgram::compile(snapshot, rate)?;
-        Self::prepare_compiled(compiled)
+        Self::prepare_looped(snapshot, rate, None)
     }
 
-    /// Arm a live streaming arrangement from an off-thread [`PreparedArrangementProgram`].
-    pub fn prepare_compiled(compiled: Box<PreparedArrangementProgram>) -> Result<Self, JobError> {
+    /// As [`Self::prepare`], but starts in `region` and goes around there, if it is on.
+    pub fn prepare_looped(
+        snapshot: &ProjectSnapshot,
+        rate: DeviceSampleRate,
+        region: Option<TransportLoop>,
+    ) -> Result<Self, JobError> {
         let PreparedArrangementProgram {
             settings,
             stream,
@@ -139,7 +146,9 @@ impl ArrangementPlayback {
             missing: mut param_warnings,
             host,
             rate,
-        } = *compiled;
+        } = *PreparedArrangementProgram::compile(snapshot, rate)?;
+        let around = looping::Around::new(region, &clock);
+        let start = around.start();
         let transfers = session_transfers()?;
         let (mut control, mut audio) = SessionControl::prepare_exact(
             std::sync::Arc::clone(&settings.plan),
@@ -157,7 +166,7 @@ impl ArrangementPlayback {
         }
 
         let play = control
-            .prepare_play(SampleTime::ZERO)
+            .prepare_play_at(SampleTime::ZERO, PlanPosition::new(start))
             .map_err(preparation)?;
         audio
             .enqueue(play)
@@ -170,6 +179,7 @@ impl ArrangementPlayback {
             clock,
             end_tick,
             end_frame,
+            around,
             rate,
             host,
             transfers,
@@ -184,7 +194,7 @@ impl ArrangementPlayback {
             pending_replacement: None,
             audio_frames_pulled: 0,
             active_origin_output: u64::from(QUANTUM_FRAMES),
-            active_start_frame: 0,
+            active_start_frame: start,
             requested_seek: None,
             pending_jump: None,
             finished: false,
