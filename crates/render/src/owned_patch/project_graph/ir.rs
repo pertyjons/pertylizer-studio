@@ -625,7 +625,9 @@ pub(crate) fn prepare(
         &authored,
         &mut derived,
         (&mut modulations, &mut dispositions),
-        extras.watched,
+        mod_grids::Plan::Song {
+            watched: extras.watched,
+        },
     )?;
     builder = automation::declare(builder, snapshot, &authored, &derived)?;
     let producers = vec![NoteProducerDeclaration {
@@ -706,11 +708,7 @@ fn empty_master(
         let (role, kind) = match stage {
             PerformanceStage::MasterFader => (
                 DerivedNodeRole::MasterFader { owner },
-                if mod_grids::targets_master_volume_runtime(snapshot) {
-                    IrNodeKind::MasterGain { level: gain }
-                } else {
-                    IrNodeKind::Trim { level: gain }
-                },
+                mod_grids::master_fader(snapshot, gain),
             ),
             PerformanceStage::MasterLimiter => (
                 DerivedNodeRole::MasterLimiter { owner },

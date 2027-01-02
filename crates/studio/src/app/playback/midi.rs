@@ -10,7 +10,7 @@ pub(super) use monitor::Destination;
 use pedal::{Hold, Holds, Mode};
 use perty_core::midi::MidiChannel;
 use perty_project::{document::MidiChannelSelection, notes::NoteVelocity};
-use perty_render::owned_patch::jobs::{CaptureSourceEvent, MidiExpression};
+use perty_render::owned_patch::jobs::{CaptureSourceEvent, Controllers, MidiExpression};
 use std::{
     sync::{Mutex, MutexGuard, PoisonError, Weak},
     time::{Duration, Instant},

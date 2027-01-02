@@ -754,7 +754,7 @@ fn lower_rows(
         scripts::is_prepass_signal_node(graph, node)
             || (script_prepass_safe.iter()).any(|&(id, safe)| id == node && safe)
     };
-    let identities;
+    let mut identities;
     (builder, identities) = modulation::emit(builder, &routes, players, &shared, order, prepass)?;
     let outputs = outputs(graph)?;
     let mut voice_outputs = outputs.iter().filter_map(|(node, _)| graph.node(*node));
@@ -803,7 +803,11 @@ fn lower_rows(
         instance.channel.id.as_u64(),
     ))?;
     let master_owner = checked(LogicalBusIdentity::new(ns, data.master.id.as_u64()))?;
-    for stage in route.stages(policy) {
+    let alone = match route {
+        GraphRoute::Arrangement(_) => None,
+        GraphRoute::Audition(_) => Some(mod_grids::Alone::new(data, instance)),
+    };
+    for stage in performance_stages(policy) {
         if let (PerformanceStage::TrackMix, GraphRoute::Arrangement(binding)) = (stage, route)
             && binding.shares_instrument()
         {
@@ -870,15 +874,30 @@ fn lower_rows(
                 },
                 ExecutionScope::Voice,
             ),
-            PerformanceStage::TrackMix => {
-                let GraphRoute::Arrangement(binding) = route else {
-                    return Err(unsupported(instance.id, "audition track mix"));
-                };
-                let track = (binding.tracks().next())
-                    .ok_or_else(|| unsupported(instance.id, "source track"))?;
-                let (identity, kind) = track_mix(ns, track)?;
-                (identity.role(), kind, ExecutionScope::Voice)
-            }
+            PerformanceStage::TrackMix => match route {
+                GraphRoute::Arrangement(binding) => {
+                    let track = (binding.tracks().next())
+                        .ok_or_else(|| unsupported(instance.id, "source track"))?;
+                    let (identity, kind) = track_mix(ns, track)?;
+                    (identity.role(), kind, ExecutionScope::Voice)
+                }
+                // Only what moves the mix is heard, and not where the track has it.
+                GraphRoute::Audition(_) => {
+                    let Some(track) = alone.as_ref().and_then(|alone| alone.track) else {
+                        continue;
+                    };
+                    let owner = checked(LogicalTrackIdentity::new(ns, track.as_u64()))?;
+                    (
+                        DerivedNodeRole::TrackPerformanceMix { owner },
+                        IrNodeKind::Balance {
+                            level: Amplitude::UNITY,
+                            pan: BipolarValue::CENTER,
+                            muted: false,
+                        },
+                        ExecutionScope::Voice,
+                    )
+                }
+            },
             PerformanceStage::InstanceTrim => (
                 DerivedNodeRole::InstanceTrim {
                     owner: instance_owner,
@@ -910,13 +929,7 @@ fn lower_rows(
                 DerivedNodeRole::MasterFader {
                     owner: master_owner,
                 },
-                if matches!(route, GraphRoute::Arrangement(_))
-                    && mod_grids::targets_master_volume_runtime(snapshot)
-                {
-                    IrNodeKind::MasterGain { level: master_gain }
-                } else {
-                    IrNodeKind::Trim { level: master_gain }
-                },
+                mod_grids::master_fader(snapshot, master_gain),
                 ExecutionScope::Global,
             ),
             PerformanceStage::MasterLimiter => (
@@ -949,6 +962,13 @@ fn lower_rows(
                 channel_effects.emit(builder, previous, &mut next, &mut authored)?;
         }
         if matches!(role, DerivedNodeRole::MasterFader { .. }) {
+            if alone.is_some() {
+                // One instrument needs no sum. An audio tap before the effects listens here.
+                let role = DerivedNodeRole::MasterInputSum {
+                    owner: master_owner,
+                };
+                derived.insert(checked(DerivedNodeIdentity::new(role))?, previous);
+            }
             (builder, previous) =
                 master_effects.emit(builder, previous, &mut next, &mut authored)?;
         }
@@ -978,10 +998,19 @@ fn lower_rows(
             &mut dispositions,
         )?;
     }
-    // Keys and loops play no lanes.
-    if matches!(route, GraphRoute::Arrangement(_)) {
-        builder = automation::declare(builder, snapshot, &authored, &derived)?;
-    }
+    // Keys and loops play no lanes, and a song with Mod Grids is compiled whole.
+    builder = match &alone {
+        None => automation::declare(builder, snapshot, &authored, &derived)?,
+        Some(alone) => mod_grids::emit(
+            builder,
+            &mut next,
+            snapshot,
+            &authored,
+            &mut derived,
+            (&mut identities, &mut dispositions),
+            mod_grids::Plan::Alone(alone),
+        )?,
+    };
     let voices = route.voices();
     let mut declarations = match route {
         GraphRoute::Arrangement(_) => declarations(voices, stealing_policy(instance)?),

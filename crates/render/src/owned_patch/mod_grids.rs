@@ -1,4 +1,5 @@
 //! Lower general project Mod Grids (Global and Track scope) into the unified project IR.
+mod alone;
 mod modules;
 mod reach;
 mod refusal;
@@ -6,6 +7,7 @@ mod signals;
 mod size;
 mod targets;
 use super::*;
+pub(super) use alone::Alone;
 use modules::{lower_module_kind, module_inlet, module_outlet, module_outlets};
 use perty_engine::{
     controller::ControllerKind,
@@ -36,10 +38,10 @@ use targets::{
     ResolvedTargetList, node_mod_spec, resolve_audio_tap, resolve_mod_target, unknown_parameter,
 };
 
-/// Whether a Mod Grid changes the master volume, which then needs a stage that adds it.
-pub(super) fn targets_master_volume_runtime(snapshot: &ProjectSnapshot) -> bool {
+/// The stage for the master volume. One that a Mod Grid changes has to add to it.
+pub(super) fn master_fader(snapshot: &ProjectSnapshot, level: Amplitude) -> IrNodeKind {
     let data = snapshot.document().data();
-    data.mod_grids.iter().any(|grid| {
+    let moved = data.mod_grids.iter().any(|grid| {
         grid.data().nodes.iter().any(|node| {
             matches!(
                 &node.config,
@@ -52,7 +54,12 @@ pub(super) fn targets_master_volume_runtime(snapshot: &ProjectSnapshot) -> bool 
                 } if *bus == data.master.id && key.as_str() == "volume"
             )
         })
-    })
+    });
+    if moved {
+        IrNodeKind::MasterGain { level }
+    } else {
+        IrNodeKind::Trim { level }
+    }
 }
 
 /// A grid module in the graph being built.
@@ -206,6 +213,14 @@ fn module(
     }))
 }
 
+/// The plan that the grids are made for.
+pub(super) enum Plan<'a> {
+    /// The song, where the outputs of the grids can be watched.
+    Song { watched: bool },
+    /// One instrument, for a key or a loop.
+    Alone(&'a Alone<'a>),
+}
+
 pub(super) fn emit(
     mut builder: perty_engine::ir::GraphIrBuilder,
     next: &mut u32,
@@ -213,7 +228,7 @@ pub(super) fn emit(
     authored: &BTreeMap<NodeId, CoreNode>,
     derived: &mut BTreeMap<DerivedNodeIdentity, CoreNode>,
     (modulations, dispositions): (&mut Vec<NativeModulationIdentity>, &mut Vec<Disposition>),
-    watched: bool,
+    plan: Plan<'_>,
 ) -> Result<perty_engine::ir::GraphIrBuilder> {
     let data = snapshot.document().data();
     let mut local_nodes: Vec<LocalNode> = Vec::new();
@@ -227,10 +242,15 @@ pub(super) fn emit(
     for grid in &data.mod_grids {
         let candidate = grid.data();
         for (assigned_track, first) in signals::runs(grid) {
-            let observed = watched && first;
+            let observed = first && matches!(plan, Plan::Song { watched: true });
+            let kept = match plan {
+                Plan::Song { .. } => None,
+                Plan::Alone(alone) => Some(alone.heard(candidate, assigned_track)),
+            };
+            let plays = |id| kept.as_ref().is_none_or(|kept| kept.contains(&id));
             local_nodes.clear();
             delayed.clear();
-            for node in &candidate.nodes {
+            for node in candidate.nodes.iter().filter(|node| plays(node.id)) {
                 let (kind, tap_source) = match module(snapshot, node, authored, derived) {
                     Ok(Some(module)) => module,
                     Ok(None) => continue,
@@ -299,7 +319,7 @@ pub(super) fn emit(
             }
 
             let mut cables = Vec::new();
-            for edge in &candidate.edges {
+            for edge in (candidate.edges.iter()).filter(|edge| plays(edge.to.node)) {
                 let src = endpoint(candidate, edge.from.node)?;
                 let dst = endpoint(candidate, edge.to.node)?;
                 let Some(source) = local_nodes.iter().find(|node| node.id == src.id) else {

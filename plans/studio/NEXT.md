@@ -133,10 +133,12 @@ The same day **Add module** got the Envelope Follower. Until then no grid could 
 the renderer refused every cable to its input, also from an **Audio Tap**. It now hears
 the audio behind the tap.
 
-No further building step is planned here. Open questions:
+Since 2027-01-02 held keys and pattern loops play what the grids do to the instrument and the
+master ([tests](../../crates/render/tests/grids_alone.rs)). Still try it by hand with a MIDI
+knob. Possible follow-ups:
 
-- Pattern loops and playing a single instrument are refused while a project has a
-  Mod Grid, except for a lone macro on the master volume.
+- **Sources** in Analyze lists no grid signals for a key or a loop.
+- A key held on the screen does not hear the knobs of a MIDI keyboard.
 
 ## Layout backlog
 

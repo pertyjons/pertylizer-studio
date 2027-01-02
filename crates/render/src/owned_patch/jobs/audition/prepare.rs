@@ -160,6 +160,7 @@ impl Audition {
             held: false,
             channel: MidiChannel::CH1,
             velocity: MidiVelocityByte::MAX,
+            controllers: Controllers::default(),
             chord: Vec::new(),
             waiting: VecDeque::new(),
             extras: Vec::new(),
