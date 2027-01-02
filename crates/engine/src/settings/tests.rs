@@ -550,7 +550,7 @@ fn a_place_starts_from_the_setting_itself() {
         held.change(&moving(sine(), kind, &all));
         assert_eq!(free.render(40), held.render(40), "{kind:?}");
     }
-    assert_eq!(covered, 78);
+    assert_eq!(covered, 80);
 }
 
 /// The kind with the choices that let every setting of it be heard.
@@ -722,7 +722,7 @@ fn a_slot_reaches_both_ends_of_every_setting() {
             covered += 1;
         }
     }
-    assert_eq!(covered, 463);
+    assert_eq!(covered, 501);
 }
 
 /// A frequency can go above what a low sample rate holds.
@@ -848,7 +848,7 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(covered, 463);
+    assert_eq!(covered, 501);
 }
 
 #[test]
@@ -989,7 +989,7 @@ fn a_held_dial_sounds_as_if_its_value_were_the_setting_and_lets_go() {
             }
         }
     }
-    assert_eq!(covered, 463);
+    assert_eq!(covered, 501);
 
     let (before, after) = (chain(sine(), eq(440.0)), chain(sine(), eq(3000.0)));
     let mut held = Playing::start(&before);

@@ -202,10 +202,7 @@ impl State {
             }
             items.push(panel);
             items.push(hint.key("live-hint"));
-            let body = Column::new(items)
-                .gap(8)
-                .align(Align::Stretch)
-                .key("body");
+            let body = Column::new(items).gap(8).align(Align::Stretch).key("body");
             // New bindings need new controls, so each build gets its own key.
             let key = format!("controls-{}", self.built.get()?);
             let retained = Retained::new(body, live).key(key);

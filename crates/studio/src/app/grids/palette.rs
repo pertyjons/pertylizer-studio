@@ -78,7 +78,9 @@ impl Editors {
                 let snapshot = self.owner.borrow().core.snapshot();
                 let master = snapshot.document().data().master.id;
                 let presets = presentation::mod_grid::creation_presets(master)?;
-                for config in presets {
+                let next_ordinal = snapshot.document().data().allocation.high_water().as_u64() + 1;
+                for mut config in presets {
+                    crate::app::patch::canvas::creation::seed_mod_config(&mut config, next_ordinal);
                     let info = presentation::mod_grid::module(&config).ok_or("Missing preset")?;
                     let title = match &config {
                         Mod::Module { definition, .. } => match **definition {
@@ -93,12 +95,8 @@ impl Editors {
                             NodeDefinition::EnvelopeFollower(_) => {
                                 "Envelope follower · Needs an Audio Tap"
                             }
-                            NodeDefinition::BeatDetector(_) => {
-                                "Beat detector · Needs an Audio Tap"
-                            }
-                            NodeDefinition::PitchTracker(_) => {
-                                "Pitch tracker · Needs an Audio Tap"
-                            }
+                            NodeDefinition::BeatDetector(_) => "Beat detector · Needs an Audio Tap",
+                            NodeDefinition::PitchTracker(_) => "Pitch tracker · Needs an Audio Tap",
                             NodeDefinition::Script(_) => "Control Script",
                             // Everyone calls it by its short name.
                             NodeDefinition::Lfo(_) => "LFO",

@@ -1260,6 +1260,9 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // Pure `const fn` static FM routing lookup in `perty-core`
         // (`#![forbid(unsafe_code)]`, no allocation, locks, panics, or I/O).
         "perty_core::oscillator::FmAlgorithm::topology",
+        // Pure scalar `f64` -> `usize` IR frame cap in `perty-core` (admission-time sizing
+        // helper in `convolution.rs`; no allocation, locks, panics, or I/O).
+        "perty_core::sampler::convolver_max_ir_frames",
     ];
 
     let mut unresolved: Vec<String> = Vec::new();

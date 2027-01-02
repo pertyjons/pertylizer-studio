@@ -97,16 +97,24 @@ fn butterworth_cuts_have_expected_cutoff_and_slopes() {
         q: FRAC_1_SQRT_2,
     };
     assert!((band_response_db(lc12, 1000.0, 48_000.0) - (-3.0103)).abs() < 0.05);
-    let slope_12 = band_response_db(lc12, 125.0, 48_000.0) - band_response_db(lc12, 250.0, 48_000.0);
-    assert!((slope_12 - (-12.0)).abs() < 0.3, "12 dB/oct slope was {slope_12}");
+    let slope_12 =
+        band_response_db(lc12, 125.0, 48_000.0) - band_response_db(lc12, 250.0, 48_000.0);
+    assert!(
+        (slope_12 - (-12.0)).abs() < 0.3,
+        "12 dB/oct slope was {slope_12}"
+    );
 
     let lc24 = EqBandSpec {
         shape: EqShape::LowCut24,
         ..lc12
     };
     assert!((band_response_db(lc24, 1000.0, 48_000.0) - (-3.0103)).abs() < 0.05);
-    let slope_24 = band_response_db(lc24, 125.0, 48_000.0) - band_response_db(lc24, 250.0, 48_000.0);
-    assert!((slope_24 - (-24.0)).abs() < 0.5, "24 dB/oct slope was {slope_24}");
+    let slope_24 =
+        band_response_db(lc24, 125.0, 48_000.0) - band_response_db(lc24, 250.0, 48_000.0);
+    assert!(
+        (slope_24 - (-24.0)).abs() < 0.5,
+        "24 dB/oct slope was {slope_24}"
+    );
 
     let hc24 = EqBandSpec {
         enabled: true,

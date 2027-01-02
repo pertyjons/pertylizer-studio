@@ -1,13 +1,11 @@
 //! Stereo overlap-save convolution. Each channel reserves its spectra and delay
-//! history at admission. Impulse responses are generated before rendering.
+//! history at admission. Impulse responses are either generated or loaded from
+//! project WAV samples into shared immutable plan tables before rendering.
 use crate::dsp::NoiseState;
 use crate::inserts::{ConvolverSettings, ConvolverSource, FftSizeOption, ImpulseResponse};
 use crate::quantities::{ChannelLayout, SampleRate};
 use crate::sample::PreparedSample;
 use crate::spectral::Direction;
-
-/// Maximum admitted duration for sample-backed convolution impulse responses (seconds).
-pub(crate) const MAX_SAMPLE_IR_SECONDS: f32 = 4.0;
 
 const HALF: usize = 512;
 /// Algorithmic block latency of overlap-save convolution (`HALF - 1 = 511` frames).
@@ -37,11 +35,12 @@ fn character(ir: ImpulseResponse) -> (f32, f32, f32) {
 }
 impl Layout {
     pub(crate) fn max_sample_ir_frames(rate: SampleRate) -> usize {
-        let sr = rate
-            .as_f32()
-            .max(1.0)
-            .min(SampleRate::MAX_SUPPORTED.as_f32());
-        (MAX_SAMPLE_IR_SECONDS * sr).round() as usize
+        let sr = f64::from(
+            rate.as_f32()
+                .max(1.0)
+                .min(SampleRate::MAX_SUPPORTED.as_f32()),
+        );
+        perty_core::sampler::convolver_max_ir_frames(sr)
     }
 
     pub(crate) fn new(settings: ConvolverSettings, rate: SampleRate) -> Self {
@@ -260,7 +259,7 @@ fn initialize_sample(
     // Unit-energy (L2-norm) normalization using the louder channel so a Dirac delta passes at
     // unity gain (0 dB) and asymmetric/hard-panned stereo IRs never get boosted above 0 dB.
     let fade_len = if layout.ir_samples < available {
-        64.min(layout.ir_samples)
+        64.min(layout.ir_samples.saturating_sub(1))
     } else {
         0
     };

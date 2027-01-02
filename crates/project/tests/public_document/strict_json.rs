@@ -106,7 +106,7 @@ fn all_native_kinds_hidden_scripts_and_named_authoring_reload_through_public_jso
         let value = serde_json::to_value(&node.definition).unwrap();
         kinds.insert(value.as_object().unwrap().keys().next().unwrap().clone());
     }
-    assert_eq!(kinds.len(), 80);
+    assert_eq!(kinds.len(), 82);
     let text = serde_json::to_string(&document).unwrap();
     let restored = ProjectDocument::decode_json(&text, &assets, limits()).unwrap();
     assert_eq!(restored, document);

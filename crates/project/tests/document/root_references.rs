@@ -661,6 +661,93 @@ fn asset_backed_nodes_protect_referenced_samples_and_validate_regions() {
         Err(DocumentError::Sampling(SamplingError::RegionOutsideSource))
     ));
 
+    // Duration limits on Convolver (> 4 s) and Granular (> 120 s) are refused cleanly.
+    let rate_1khz = SourceSampleRate::try_from(DeviceSampleRate::new(1_000).unwrap()).unwrap();
+    let mut long_ir = document.candidate();
+    let mut long_assets = assets.clone();
+    let five_sec_frames = 5_000_u64;
+    let long_pcm = long_assets
+        .insert(
+            CanonicalAsset::from_pcm(
+                PcmShape::new(
+                    rate_1khz,
+                    SourceChannelCount::try_from(1).unwrap(),
+                    SourceFrameCount::try_from(five_sec_frames).unwrap(),
+                ),
+                &vec![0.0; five_sec_frames as usize],
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    let long_sample_id = long_ir.sampling.samples()[0].id();
+    let long_sample = SampleAsset::new(
+        long_sample_id,
+        "Five second IR".into(),
+        String::new(),
+        long_pcm,
+        SampleDefaults::new(None, None, None).unwrap(),
+        SampleSource::new(SampleOrigin::Recorded {}, None),
+    );
+    long_ir.sampling =
+        SamplingData::new(vec![long_sample], long_ir.sampling.maps().to_vec()).unwrap();
+    assert!(matches!(
+        long_ir.validate(&long_assets),
+        Err(DocumentError::SampleLengthLimit {
+            kind: "convolver impulse response",
+            ..
+        })
+    ));
+
+    let mut long_granular = document.candidate();
+    // Point convolver back at a Generated IR so only GranularOsc uses the 61-second sample.
+    if let NodeDefinition::Convolver(conv) = &mut long_granular
+        .master
+        .effects
+        .effects
+        .last_mut()
+        .unwrap()
+        .node
+        .definition
+    {
+        conv.source =
+            perty_project::native::IrSource::Generated(perty_core::effects::ImpulseResponse::Room);
+    }
+    let mut long_gran_assets = assets.clone();
+    let too_long_gran_frames = 121_000_u64;
+    let long_gran_pcm = long_gran_assets
+        .insert(
+            CanonicalAsset::from_pcm(
+                PcmShape::new(
+                    rate_1khz,
+                    SourceChannelCount::try_from(1).unwrap(),
+                    SourceFrameCount::try_from(too_long_gran_frames).unwrap(),
+                ),
+                &vec![0.0; too_long_gran_frames as usize],
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    let long_gran_sample = SampleAsset::new(
+        long_sample_id,
+        "Over-limit granular".into(),
+        String::new(),
+        long_gran_pcm,
+        SampleDefaults::new(None, None, None).unwrap(),
+        SampleSource::new(SampleOrigin::Recorded {}, None),
+    );
+    long_granular.sampling = SamplingData::new(
+        vec![long_gran_sample],
+        long_granular.sampling.maps().to_vec(),
+    )
+    .unwrap();
+    assert!(matches!(
+        long_granular.validate(&long_gran_assets),
+        Err(DocumentError::SampleLengthLimit {
+            kind: "granular sample",
+            ..
+        })
+    ));
+
     // Strict serde refusals for the three tagged source enums and WavetableFrameSize.
     use perty_project::native::{GranularSource, IrSource, WavetableFrameSize, WavetableSource};
     // Missing required `region` field (must not default to None):

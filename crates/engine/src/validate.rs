@@ -578,7 +578,9 @@ fn modulations(ir: &GraphIr, index: &Index<'_>) -> Result<(), CompileError> {
                     let ahead = ir
                         .node(source_node)
                         .and_then(|node| ir.descriptor(node.kind()));
-                    let runs_ahead = ahead.as_ref().is_some_and(|descriptor| descriptor.runs_ahead());
+                    let runs_ahead = ahead
+                        .as_ref()
+                        .is_some_and(|descriptor| descriptor.runs_ahead());
                     if !runs_ahead {
                         return Err(CompileError::ModulationSourceNotAhead {
                             modulation: modulation.id(),

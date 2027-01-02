@@ -5535,7 +5535,8 @@ fn prepare_granularosc(
                 });
             }
             let frames = pcm.frame_count.as_u32() as usize;
-            if !(32..=crate::voice::MAX_GRANULAR_SAMPLE_FRAMES).contains(&frames) {
+            let max_frames = perty_core::sampler::granular_max_frames(f64::from(ctx.rate.as_f32()));
+            if !(perty_core::sampler::GRANULAR_MIN_FRAMES..=max_frames).contains(&frames) {
                 return Err(insert_range(node, "granular sample length"));
             }
             let root = ctx

@@ -176,9 +176,19 @@ pub fn instrument_compiles_seed(snapshot: &ProjectSnapshot, instrument: Instrume
             .iter()
             .chain(i.channel.inserts.active_nodes())
     });
-    patch_and_channel
-        .chain(data.master.effects.active_nodes())
-        .any(has_script)
+    let mod_grid_scripts = data.mod_grids.iter().any(|grid| {
+        grid.data().nodes.iter().any(|node| {
+            matches!(
+                &node.config,
+                perty_project::mod_grid::ModGridConfig::Module { definition, .. }
+                    if matches!(definition.as_ref(), perty_project::graph::NodeDefinition::Script(_))
+            )
+        })
+    });
+    mod_grid_scripts
+        || patch_and_channel
+            .chain(data.master.effects.active_nodes())
+            .any(has_script)
 }
 
 fn has_script(node: &perty_project::graph::GraphNode) -> bool {

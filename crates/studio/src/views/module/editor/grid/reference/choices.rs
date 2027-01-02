@@ -425,22 +425,31 @@ pub(crate) fn granular_sources(
                     root_key: sample.defaults().root_key().unwrap_or(default_root),
                 },
             };
-            let frames = match source {
-                GranularSource::Sample {
-                    region: Some(crop), ..
-                } => Some(crop.length().as_u64()),
-                _ => snapshot
-                    .assets()
-                    .get(sample.pcm(), AssetEncoding::PcmF32LeV1)
-                    .ok()
-                    .and_then(|asset| asset.pcm_shape())
-                    .map(|shape| shape.frames().as_u64()),
-            };
-            let refusal = frames.and_then(|count| {
-                if count < 32 {
-                    Some("is shorter than the 32-frame granular minimum".to_owned())
-                } else if count > 5_760_000 {
-                    Some("exceeds the granular sample frame limit".to_owned())
+            let shape = snapshot
+                .assets()
+                .get(sample.pcm(), AssetEncoding::PcmF32LeV1)
+                .ok()
+                .and_then(|asset| asset.pcm_shape());
+            let refusal = shape.and_then(|shape| {
+                let count = match source {
+                    GranularSource::Sample {
+                        region: Some(crop), ..
+                    } => crop.length().as_u64(),
+                    _ => shape.frames().as_u64(),
+                };
+                let src_rate = f64::from(shape.rate().as_device_rate().as_u32());
+                let max_frames = perty_core::sampler::granular_max_frames(src_rate) as u64;
+                // Check minimum frames both at source rate and resampled to 48 kHz so downsampled
+                // short files cannot fail compilation after selection.
+                let min_at_48k = ((count as f64) * 48_000.0 / src_rate).floor() as u64;
+                let min = perty_core::sampler::GRANULAR_MIN_FRAMES as u64;
+                if count < min || min_at_48k < min {
+                    Some(format!("is shorter than the {min}-frame granular minimum"))
+                } else if count > max_frames {
+                    Some(format!(
+                        "exceeds the {:.0}-second granular sample limit",
+                        perty_core::sampler::GRANULAR_MAX_SECONDS
+                    ))
                 } else {
                     None
                 }
@@ -492,9 +501,15 @@ pub(crate) fn ir_sources(
                         } => crop.length().as_u64(),
                         _ => shape.frames().as_u64(),
                     };
-                    let max_frames = u64::from(shape.rate().as_device_rate().as_u32()) * 4;
-                    (frames > max_frames)
-                        .then(|| "exceeds the 4-second impulse response limit".to_owned())
+                    let max_frames = perty_core::sampler::convolver_max_ir_frames(f64::from(
+                        shape.rate().as_device_rate().as_u32(),
+                    )) as u64;
+                    (frames > max_frames).then(|| {
+                        format!(
+                            "exceeds the {:.0}-second impulse response limit",
+                            perty_core::sampler::CONVOLVER_MAX_IR_SECONDS
+                        )
+                    })
                 });
             sample_rows.push(Choice::source_row(
                 format!("sample-{}", sample.id().as_u64()),
@@ -529,7 +544,7 @@ pub(crate) fn wavetable_sources(snapshot: &ProjectSnapshot) -> Result<Vec<Row>, 
             let mut size_rows = Vec::new();
             for fs in [64_u16, 128, 256, 512, 1024, 2048] {
                 let waves = max_frames / u64::from(fs);
-                if waves == 0 || waves > 256 {
+                if waves == 0 || waves > perty_core::sampler::WAVETABLE_MAX_WAVES as u64 {
                     continue;
                 }
                 let frame_size =

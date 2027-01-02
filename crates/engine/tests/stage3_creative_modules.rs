@@ -852,4 +852,39 @@ fn fm_synth_topologies_envelope_frame_timing_and_duration_overflow_are_exact() {
             .is_err(),
         "overflowing FM operator envelope duration must be refused at prepare time"
     );
+
+    // 4. Retriggering during active release keeps continuous phase without a click jump (Claude L1).
+    let mut retrigger = FmSynthSettings {
+        algorithm: FmAlgorithm::Additive,
+        feedback: NormalizedValue::ZERO,
+        index: Gain::new(0.0).unwrap(),
+        index_velocity: NormalizedValue::ZERO,
+        level: NormalizedValue::FULL,
+        glide_time: Seconds::ZERO,
+        ..Default::default()
+    };
+    for op in &mut retrigger.ops {
+        op.level = NormalizedValue::ZERO;
+    }
+    retrigger.ops[0] = FmOperatorSettings {
+        ratio: Ratio::new(1.0).unwrap(),
+        detune: PitchCents::ZERO,
+        level: NormalizedValue::FULL,
+        waveform: FmWaveform::Sine,
+        attack: Seconds::ZERO,
+        decay: Seconds::ZERO,
+        sustain: NormalizedValue::FULL,
+        release: Seconds::new(0.2).unwrap(),
+    };
+    let events = [(0, 69, Some(1.0)), (500, 69, None), (700, 69, Some(1.0))];
+    let retriggered = render_fm(retrigger, &events, 1_024, None, None, None);
+    // Max adjacent-sample step around frame 700 must remain small (no hard phase reset jump).
+    let max_step = retriggered[695..705]
+        .windows(2)
+        .map(|w| (w[1] - w[0]).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(
+        max_step < 0.15,
+        "Retriggering FM synth during release should not jump phase, max_step={max_step}"
+    );
 }

@@ -496,7 +496,10 @@ fn eq_curve_editor_ignores_stationary_click_drags_one_axis_and_cancels_on_escape
     )?;
     assert_eq!(revision(&song), before + 1);
     let moved_freq = number(&song, &node, "/bands/2/frequency")?;
-    assert!(moved_freq > 1050.0, "expected higher freq, got {moved_freq}");
+    assert!(
+        moved_freq > 1050.0,
+        "expected higher freq, got {moved_freq}"
+    );
     assert_eq!(number(&song, &node, "/bands/2/gain")?, 30.0);
 
     // 4. Dragging disabled band 0 and pressing Escape cancels with zero edits.

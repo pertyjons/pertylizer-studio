@@ -173,7 +173,7 @@ fn empty_disconnected_and_generator_graphs_are_analyzed() {
     for config in [
         r#"{"arpeggiator":{"mode":"custom","rate":{"ticks":40},"octaves":2,"gate":0.75,"swing":0.2,"velocity":"ramp_up","latch":true,"legato":true,"continuous_phase":true,"custom":[0,7,12]}}"#,
         r#"{"arpeggiator":{"mode":"custom","rate":{"milli_hertz":4000},"octaves":2,"gate":0.75,"swing":0.2,"velocity":"ramp_up","latch":true,"legato":true,"continuous_phase":true,"custom":[0,7,12]}}"#,
-        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":10,"direction":"up"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":10,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
     ] {
         g.nodes[0].config = serde_json::from_str(config).unwrap();
         drop(analyzed(&g));

@@ -231,11 +231,12 @@ Remove compatibility debt before adding new module schemas:
   7-mode `drum_synth` monolith, `gate_logic`, `signal_switch`, external `clock_divider`
   multiplication.
 
-## Open Decisions Before Starting Stage 0B / Stage 1
+## Decisions Summary
 
-1. **Bypass semantics:** structural bypass (simpler, 64-frame fade) vs live latency-matched bypass
-   (no timing jump on `limiter`/`convolver`).
-2. **EQ schema detail:** fold 12/24 dB/oct into `EqShape` without `mix` (cleaner, avoids phase
-   cancellation) vs separate `slope` field with `mix`.
-3. **`ladder_filter`:** fold into `filter` as `FilterModel::Ladder` vs keep as a separate module
-   with clearer naming/description.
+1. **Bypass semantics *(Resolved in Stage 1)*:** structural bypass (64-frame fade on toggle, zero
+   CPU/memory/latency/detector overhead when bypassed).
+2. **EQ schema & state *(Resolved in Stage 2A)*:** 12/24 dB/oct folded into `EqShape` without `mix`;
+   double-precision Cytomic TPT SVF state (`[f64; 48]`, 384 bytes) lives inline in `NodeState` to
+   keep `f64` integrator precision without widening `io.history` from `f32`.
+3. **`ladder_filter` *(Open follow-up)*:** fold into `filter` as `FilterModel::Ladder` vs keep as a
+   separate module with clearer naming/description.

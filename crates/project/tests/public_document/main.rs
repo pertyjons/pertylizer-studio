@@ -244,9 +244,9 @@ mod tests {
             serde_json::from_str(&json!({"mod_matrix":{"slots":slots,"next_slot":16}}).to_string())
                 .unwrap(),
         );
-        assert_eq!(definitions.len(), 80);
+        assert_eq!(definitions.len(), 82);
         let names: std::collections::BTreeSet<_> = definitions.iter().map(kind).collect();
-        assert_eq!(names.len(), 80);
+        assert_eq!(names.len(), 82);
         for definition in definitions {
             let node = mint(&mut batch);
             candidate
@@ -289,7 +289,7 @@ mod tests {
     #[test]
     fn captured_authoring_serializes_after_its_asset_bank_is_destroyed() {
         let (document, assets) = fixture();
-        assert_eq!(document.data().master.effects.effects.len(), 80);
+        assert_eq!(document.data().master.effects.effects.len(), 82);
         let before = serde_json::to_vec(&document).unwrap();
         drop(assets);
         let after = serde_json::to_vec(&document).unwrap();

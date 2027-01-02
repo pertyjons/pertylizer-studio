@@ -259,13 +259,13 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
             "index" "Modulation index" / "Index" "Global phase-modulation depth in radians.";
             "feedback" "Op 4 feedback" / "Feedback" "Self-modulation amount on Operator 4.";
             "index_velocity" "Index velocity" / "Vel → Idx" "How strongly note velocity scales modulation index.";
-            "level" "Level" / "Level" "Master output level.";
+            "level" "Output level" / "Output" "Master output level.";
             "glide_time" "Glide" / "Glide" "Portamento glide time between notes.";
         }
         Primary "Operators" {
             "ops/*/ratio" "Ratio" / "Ratio" "Harmonic frequency multiplier relative to note pitch.";
             "ops/*/detune" "Detune" / "Detune" "Fine pitch offset in cents.";
-            "ops/*/level" "Level" / "Level" "Operator output or modulation level.";
+            "ops/*/level" "Operator level" / "Level" "Operator output or modulation level.";
             "ops/*/waveform" "Waveform" / "Wave" "Operator oscillator waveform.";
             "ops/*/attack" "Attack" / "Attack" "Operator envelope attack time.";
             "ops/*/decay" "Decay" / "Decay" "Operator envelope decay time.";

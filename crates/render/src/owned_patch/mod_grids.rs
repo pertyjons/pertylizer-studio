@@ -402,7 +402,12 @@ pub(super) fn emit(
                     &mut bad_cable_reports,
                 ) {
                     Ok(Some(ok)) => ok,
-                    Ok(None) => continue,
+                    Ok(None) => {
+                        for (bad_node, err) in bad_cable_reports.drain(..) {
+                            skip(&err.at(candidate.id, bad_node));
+                        }
+                        continue;
+                    }
                     Err(error) => {
                         skip(&error.at(candidate.id, node.id));
                         continue;

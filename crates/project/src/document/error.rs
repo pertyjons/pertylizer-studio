@@ -39,6 +39,11 @@ pub enum DocumentError {
     Transport(#[from] crate::transport::TransportError),
     #[error("sample validation failed: {0}")]
     Sampling(#[from] SamplingError),
+    #[error("node {node} references a sample outside its {kind} length limit")]
+    SampleLengthLimit {
+        node: crate::identity::NodeId,
+        kind: &'static str,
+    },
     #[error("automation validation failed: {0}")]
     Automation(#[from] AutomationError),
     #[error("send target {0} must be a return bus, not the master")]

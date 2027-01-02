@@ -22,7 +22,9 @@ const CURVE_SAMPLE_RATE: f64 = 48_000.0;
 const CURVE_SAMPLES: usize = 96;
 const HEIGHT: f32 = 128.0;
 const MOVE_THRESHOLD_PX: f32 = 0.5;
-const GRID_FREQS: [f64; 8] = [50.0, 100.0, 200.0, 500.0, 1_000.0, 2_000.0, 5_000.0, 10_000.0];
+const GRID_FREQS: [f64; 8] = [
+    50.0, 100.0, 200.0, 500.0, 1_000.0, 2_000.0, 5_000.0, 10_000.0,
+];
 
 struct BandSlots {
     enabled: Slot<bool>,
@@ -71,7 +73,10 @@ fn parse_shape(id: &ChoiceId) -> EqShape {
 }
 
 const fn shape_uses_gain(shape: EqShape) -> bool {
-    matches!(shape, EqShape::LowShelf | EqShape::Bell | EqShape::HighShelf)
+    matches!(
+        shape,
+        EqShape::LowShelf | EqShape::Bell | EqShape::HighShelf
+    )
 }
 
 fn log_bounds() -> (f64, f64) {
@@ -115,7 +120,12 @@ fn sample_frequencies(bands: &[EqBandSpec; EQ_BANDS]) -> Vec<f64> {
             freqs.push(fc);
             if band.q > 1.5 {
                 let half_bw = 0.5 / band.q;
-                for factor in [1.0 - half_bw, 1.0 - 0.35 * half_bw, 1.0 + 0.35 * half_bw, 1.0 + half_bw] {
+                for factor in [
+                    1.0 - half_bw,
+                    1.0 - 0.35 * half_bw,
+                    1.0 + 0.35 * half_bw,
+                    1.0 + half_bw,
+                ] {
                     let f = fc * factor;
                     if (MIN_HZ..=MAX_HZ).contains(&f) {
                         freqs.push(f);
@@ -220,7 +230,11 @@ impl EqCurve {
         if drag.moved_x
             && (after.frequency_hz as f32).to_bits() != (before.frequency_hz as f32).to_bits()
         {
-            changes.push(self.bands[i].frequency.write(&(after.frequency_hz as f32))?);
+            changes.push(
+                self.bands[i]
+                    .frequency
+                    .write(&(after.frequency_hz as f32))?,
+            );
         }
         if drag.moved_y {
             if (after.gain_db as f32).to_bits() != (before.gain_db as f32).to_bits() {
@@ -398,7 +412,10 @@ impl Component for EqCurve {
                 let freq = spec.frequency_hz.max(1.0);
                 let freq_bounds = (MIN_HZ.min(freq), MAX_HZ.max(freq));
                 let (vertical, vertical_bounds) = if shape_uses_gain(spec.shape) {
-                    (spec.gain_db, ((-MAX_DB).min(spec.gain_db), MAX_DB.max(spec.gain_db)))
+                    (
+                        spec.gain_db,
+                        ((-MAX_DB).min(spec.gain_db), MAX_DB.max(spec.gain_db)),
+                    )
                 } else {
                     let q = spec.q.max(0.05);
                     (q.ln(), (MIN_Q.min(q).ln(), MAX_Q.max(q).ln()))
@@ -496,7 +513,11 @@ impl Component for EqCurve {
             format!("{active} active bands, output {:+.1} dB", snap.output_trim)
         });
         let handles = snap
-            .and_then(|snap| graph::area(self.size.get()).ok().and_then(|plot| self.handles(snap, plot).ok()))
+            .and_then(|snap| {
+                graph::area(self.size.get())
+                    .ok()
+                    .and_then(|plot| self.handles(snap, plot).ok())
+            })
             .map(|pts| super::points(&pts))
             .unwrap_or_default();
         super::details("Parametric EQ curve", HELP, value, &[("handles", handles)])

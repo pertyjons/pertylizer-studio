@@ -124,9 +124,7 @@ pub(super) fn gain_reduction(
         let progress = pert_ui::parameter::NormalizedValue::try_from(fraction)
             .map_or(ProgressStatus::Idle, ProgressStatus::Determinate);
         Column::new([
-            Label::new(text)
-                .style(TextStyle::Caption)
-                .key("gr-readout"),
+            Label::new(text).style(TextStyle::Caption).key("gr-readout"),
             ProgressBar::new(progress)
                 .key("gr-bar")
                 .with_label("Gain reduction"),

@@ -153,6 +153,61 @@ impl ProjectCandidate {
                 let frames = sample.validate_assets(assets)?;
                 region.validate_source(frames)?;
             }
+            // Enforce shared device-rate-independent sample duration limits (Claude M1).
+            match &node.definition {
+                crate::graph::NodeDefinition::Convolver(conv) => {
+                    if let crate::native::IrSource::Sample { sample, region, .. } = conv.source
+                        && let Some(asset) = self
+                            .sampling
+                            .samples()
+                            .iter()
+                            .find(|s| s.id() == sample)
+                            .and_then(|s| {
+                                assets
+                                    .get(s.pcm(), crate::assets::AssetEncoding::PcmF32LeV1)
+                                    .ok()
+                            })
+                        && let Some(shape) = asset.pcm_shape()
+                    {
+                        let count = region.map_or(shape.frames().as_u64(), |r| r.length().as_u64());
+                        let rate = f64::from(shape.rate().as_device_rate().as_u32());
+                        let max = perty_core::sampler::convolver_max_ir_frames(rate) as u64;
+                        if count == 0 || count > max {
+                            return Err(DocumentError::SampleLengthLimit {
+                                node: node.id,
+                                kind: "convolver impulse response",
+                            });
+                        }
+                    }
+                }
+                crate::graph::NodeDefinition::GranularOsc(gran) => {
+                    if let crate::native::GranularSource::Sample { sample, region, .. } =
+                        gran.source
+                        && let Some(asset) = self
+                            .sampling
+                            .samples()
+                            .iter()
+                            .find(|s| s.id() == sample)
+                            .and_then(|s| {
+                                assets
+                                    .get(s.pcm(), crate::assets::AssetEncoding::PcmF32LeV1)
+                                    .ok()
+                            })
+                        && let Some(shape) = asset.pcm_shape()
+                    {
+                        let count = region.map_or(shape.frames().as_u64(), |r| r.length().as_u64());
+                        let rate = f64::from(shape.rate().as_device_rate().as_u32());
+                        let max = perty_core::sampler::granular_max_frames(rate) as u64;
+                        if count > max {
+                            return Err(DocumentError::SampleLengthLimit {
+                                node: node.id,
+                                kind: "granular sample",
+                            });
+                        }
+                    }
+                }
+                _ => {}
+            }
         }
         self.validate_structure()?;
         self.validate_parameter_references()?;

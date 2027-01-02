@@ -12,7 +12,7 @@ fn setup() -> (ProjectDocument, crate::assets::CanonicalAssets, Vec<NodeId>) {
     let mut batch = authority.begin();
     let graph = batch.allocate().unwrap();
     let configs = [
-        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
         r#"{"delay":{"delay":120,"repeats":3,"feedback":0.5}}"#,
         r#"{"ratchet":{"step_length":30,"count":4,"decay":0.5}}"#,
         r#"{"euclidean":{"steps":8,"pulses":3,"rotation":1,"step_length":120,"pitch":65,"velocity":0.7}}"#,

@@ -102,7 +102,7 @@ impl VoiceNoiseSeed {
 /// Authored DriftGenerator settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DriftGeneratorSettings {
-    /// Seed from the stable authored identity.
+    /// Authored deterministic seed for the drift random walk.
     pub seed: VoiceNoiseSeed,
     /// Rate.
     pub rate: crate::quantities::Hertz,
@@ -954,9 +954,6 @@ pub enum GrainSourceKind {
     },
 }
 
-/// Maximum admitted PCM length for sample-backed granular synthesis (30 s at 192 kHz).
-pub(crate) const MAX_GRANULAR_SAMPLE_FRAMES: usize = 192_000 * 30;
-
 /// Authored GranularOsc controls.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GranularOscSettings {
@@ -1403,7 +1400,7 @@ pub struct CombFilterSettings {
     pub key_tracking: crate::quantities::NormalizedValue,
     /// Positive (all harmonics) or negative (odd harmonics) comb polarity.
     pub polarity: Polarity,
-    /// Feedback gain (`0.0..=0.99`, strictly below unity with unity-gain Thiran allpass).
+    /// Feedback gain (`0.0..=0.99`, strictly passive with linear fractional delay).
     pub feedback: crate::quantities::NormalizedValue,
     /// One-pole lowpass damping inside the feedback loop (`0.0..=1.0`).
     pub damping: crate::quantities::NormalizedValue,

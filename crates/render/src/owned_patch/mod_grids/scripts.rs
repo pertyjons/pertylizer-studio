@@ -218,11 +218,11 @@ pub(super) fn bind_hosted_script(
                                     node.id,
                                     ModGridRefusal::Input(edge.to.port.clone()).into(),
                                 ));
-                                ScriptSource::Constant(ParameterValue::ZERO)
+                                return Ok(None);
                             }
                             Err(err) => {
                                 bad_cable_reports.push((src_node.id, err));
-                                ScriptSource::Constant(ParameterValue::ZERO)
+                                return Ok(None);
                             }
                         }
                     }

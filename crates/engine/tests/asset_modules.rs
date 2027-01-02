@@ -1077,3 +1077,135 @@ fn granular_osc_oversampling_preserves_pitch_and_scan_and_clamps_endpoints_witho
         "scan at position=0.75 must wrap cleanly to low ramp values (early_max={early_max}, wrapped_max={wrapped_max})"
     );
 }
+
+#[test]
+fn granular_pcm_position_one_starts_at_final_frame_for_reverse_playback() {
+    // Asymmetric ramp 0..1 over 12,000 frames: position=1.0 with freeze & reverse must start
+    // at the high end (~1.0), NOT wrap around to frame 0 (Codex M3).
+    let len = 12_000_usize;
+    let ramp: Vec<f32> = (0..len).map(|i| i as f32 / (len - 1) as f32).collect();
+    let sample = PreparedSample::prepare(ramp, ChannelLayout::Mono, RATE).unwrap();
+    let ir = GraphIr::builder()
+        .sample(sample)
+        .node(
+            NodeId::new(1),
+            IrNodeKind::GranularOsc {
+                settings: GranularOscSettings {
+                    grain_size: Milliseconds::new(80.0).unwrap(),
+                    density: NormalizedValue::new(0.5).unwrap(),
+                    position: NormalizedValue::FULL,
+                    pos_spread: NormalizedValue::ZERO,
+                    pitch_spread: NormalizedValue::ZERO,
+                    pan_spread: NormalizedValue::ZERO,
+                    freeze: true,
+                    window: GrainWindow::Trapezoid,
+                    source: GrainSourceKind::Sample {
+                        sample: SampleRef::new(0),
+                        root_key: MidiNote::new(69).unwrap(),
+                    },
+                    level: Gain::UNITY,
+                    glide_time: Seconds::ZERO,
+                    pitch_tracking: false,
+                    direction: PlayDirection::Reverse,
+                    scan_rate: Gain::new(0.0).unwrap(),
+                },
+            },
+            ExecutionScope::Voice,
+        )
+        .node(NodeId::new(2), IrNodeKind::MonoSum, ExecutionScope::Global)
+        .node(NodeId::new(3), IrNodeKind::Output, ExecutionScope::Global)
+        .connect(
+            (NodeId::new(1), PortId::FIRST),
+            (NodeId::new(2), PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (NodeId::new(2), PortId::FIRST),
+            (NodeId::new(3), PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .declaring(PlanDeclarations {
+            voices_per_instrument: VoiceCount::measured(1),
+            ..PlanDeclarations::default()
+        })
+        .build()
+        .unwrap();
+    let out = render_voice_mono(&ir, 440.0, 24);
+    let peak = out[300..1_200].iter().fold(0.0_f32, |m, v| m.max(v.abs()));
+    assert!(
+        peak > 0.7,
+        "PCM granular at position=1.0 in reverse must start near end of ramp, peak={peak}"
+    );
+}
+
+#[test]
+fn short_convolver_sample_ir_preserves_initial_impulse_under_minimum_decay() {
+    // 10-frame Dirac impulse IR trimmed by decay=0.1 -> 1 frame (Codex M4):
+    // fade_len must clamp to ir_samples - 1 = 0 so frame 0 is NEVER zeroed out.
+    for (channels, frames_data) in [
+        (ChannelLayout::Mono, {
+            let mut v = vec![0.0_f32; 10];
+            v[0] = 1.0;
+            v
+        }),
+        (ChannelLayout::Stereo, {
+            let mut v = vec![0.0_f32; 20];
+            v[0] = 1.0;
+            v[1] = 1.0;
+            v
+        }),
+    ] {
+        for normalize in [false, true] {
+            let sample = PreparedSample::prepare(frames_data.clone(), channels, RATE).unwrap();
+            let ir = GraphIr::builder()
+                .sample(sample)
+                .node(
+                    NodeId::new(1),
+                    IrNodeKind::Impulse {
+                        position: PlanPosition::ZERO,
+                    },
+                    ExecutionScope::Global,
+                )
+                .node(
+                    NodeId::new(2),
+                    IrNodeKind::Convolver {
+                        settings: ConvolverSettings {
+                            source: ConvolverSource::Sample {
+                                sample: SampleRef::new(0),
+                                frames: 10,
+                                channels,
+                                normalize,
+                            },
+                            mix: NormalizedValue::FULL,
+                            pre_delay: Milliseconds::ZERO,
+                            decay: ConvolverDecay::new(0.1).unwrap(),
+                            brightness: NormalizedValue::FULL,
+                            dynamic: NormalizedValue::ZERO,
+                        },
+                    },
+                    ExecutionScope::Global,
+                )
+                .node(NodeId::new(3), IrNodeKind::Output, ExecutionScope::Global)
+                .connect(
+                    (NodeId::new(1), PortId::FIRST),
+                    (NodeId::new(2), PortId::FIRST),
+                    SignalDomain::Audio,
+                )
+                .connect(
+                    (NodeId::new(2), PortId::FIRST),
+                    (NodeId::new(3), PortId::FIRST),
+                    SignalDomain::Audio,
+                )
+                .build()
+                .unwrap();
+            let plan = compile_ok(&ir);
+            let out = render_offline(plan, FrameCount::new(1024), PlanPosition::ZERO, &[])
+                .expect("renders");
+            let peak = out.iter().fold(0.0_f32, |m, v| m.max(v.abs()));
+            assert!(
+                peak > 0.5,
+                "1-frame trimmed IR ({channels:?}, normalize={normalize}) must preserve impulse, peak={peak}"
+            );
+        }
+    }
+}

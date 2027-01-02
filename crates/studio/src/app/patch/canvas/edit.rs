@@ -201,7 +201,8 @@ impl Palette {
                 None => (kind, None),
             };
             let module = presentation::module(kind).ok_or("Unknown module type")?;
-            let factory = creation::factory(kind, map)?;
+            let mut factory = creation::factory(kind, map)?;
+            creation::seed_factory(&mut factory, data.allocation.high_water().as_u64() + 1);
             let graph = match module.instrument_graph {
                 Some(InstrumentGraph::Patch) => voice.id,
                 Some(InstrumentGraph::Channel) => instance.channel.inserts.id,

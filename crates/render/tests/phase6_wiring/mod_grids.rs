@@ -948,7 +948,7 @@ fn stage2d_mod_grid_script_seed_invariance_dependencies_and_upstream_failure() {
     //    (`Script B` listed before `Script A`) + unread retained cable back from `Script B` to
     //    `Script A.in1` (`Script A` only writes `out1 = 0.5`) must compile cleanly without a
     //    false cycle!
-    let mut rev_chain = base_cand;
+    let mut rev_chain = base_cand.clone();
     let auth = AllocationAuthority::open(rev_chain.allocation.clone());
     let mut batch = auth.begin();
     let gid = batch.allocate().unwrap();
@@ -1075,7 +1075,7 @@ fn stage2d_mod_grid_script_seed_invariance_dependencies_and_upstream_failure() {
         .unwrap(),
     );
     rev_chain.allocation = batch.candidate_snapshot(&auth).unwrap();
-    let rev_snap = registry.open(rev_chain, assets).unwrap().snapshot();
+    let rev_snap = registry.open(rev_chain, assets.clone()).unwrap().snapshot();
     let rev_playback = perty_render::owned_patch::jobs::ArrangementPlayback::prepare(
         &rev_snap,
         DeviceSampleRate::DVD_QUALITY,
@@ -1093,5 +1093,113 @@ fn stage2d_mod_grid_script_seed_invariance_dependencies_and_upstream_failure() {
         rev_audio.stereo(),
         baseline.stereo(),
         "reverse script chain must modulate master volume"
+    );
+
+    // 4. Invalid upstream output port wired into a consumed script input (`1 - in1`) must report
+    // the faulty cable AND omit the script rather than substituting 0.0 (Codex M2).
+    let mut bad_port_cand = base_cand;
+    let auth = AllocationAuthority::open(bad_port_cand.allocation.clone());
+    let mut batch = auth.begin();
+    let grid_id = batch.allocate().unwrap();
+    let slew = batch.allocate().unwrap();
+    let scr = batch.allocate().unwrap();
+    let st_bad = batch.allocate().unwrap();
+    let tgt = batch.allocate().unwrap();
+    let slew_def = SlewLimiterDefinition {
+        rise: SlewTime::try_from(Milliseconds::new(5.0).unwrap()).unwrap(),
+        fall: SlewTime::try_from(Milliseconds::new(5.0).unwrap()).unwrap(),
+        link: true,
+        shape: SlewShape::Linear,
+    };
+    let scr_def = ScriptDefinition::new(
+        ScriptDomain::Control,
+        "out1 = 1.0 - in1".to_owned().into(),
+        st_bad,
+        ScriptParameterState::empty(),
+        ScriptBindingTable::empty(),
+    );
+    bad_port_cand.mod_grids.push(
+        ModGridDefinition::try_from(ModGridCandidate {
+            id: grid_id,
+            name: "Bad port script".into(),
+            description: String::new(),
+            color: None,
+            scope: ModGridScope::Global,
+            assigned_tracks: vec![],
+            nodes: vec![
+                ModGridNode {
+                    id: slew,
+                    description: "Slew".into(),
+                    config: ModGridConfig::Module {
+                        definition: Box::new(NodeDefinition::SlewLimiter(slew_def)),
+                    },
+                },
+                ModGridNode {
+                    id: scr,
+                    description: "Inverted".into(),
+                    config: ModGridConfig::Module {
+                        definition: Box::new(NodeDefinition::Script(scr_def)),
+                    },
+                },
+                ModGridNode {
+                    id: tgt,
+                    description: "Master vol".into(),
+                    config: ModGridConfig::Target {
+                        target: ModGridTarget::Absolute(AbsoluteTarget {
+                            owner: TargetOwner::Bus(bad_port_cand.master.id),
+                            parameter: ParameterSelector::Native(
+                                ParameterKey::try_from("volume".to_owned()).unwrap(),
+                            ),
+                        }),
+                        amount: TargetRelativeDepth::try_from(-0.5_f32).unwrap(),
+                    },
+                },
+            ],
+            edges: vec![
+                ModGridEdge {
+                    id: batch.allocate().unwrap(),
+                    from: GraphEndpoint {
+                        node: slew,
+                        port: port("nonexistent_port"),
+                    },
+                    to: GraphEndpoint {
+                        node: scr,
+                        port: port("in1"),
+                    },
+                },
+                ModGridEdge {
+                    id: batch.allocate().unwrap(),
+                    from: GraphEndpoint {
+                        node: scr,
+                        port: port("out1"),
+                    },
+                    to: GraphEndpoint {
+                        node: tgt,
+                        port: port("in"),
+                    },
+                },
+            ],
+        })
+        .unwrap(),
+    );
+    bad_port_cand.allocation = batch.candidate_snapshot(&auth).unwrap();
+    let bad_port_snap = registry.open(bad_port_cand, assets).unwrap().snapshot();
+    let bad_port_pb = perty_render::owned_patch::jobs::ArrangementPlayback::prepare(
+        &bad_port_snap,
+        DeviceSampleRate::DVD_QUALITY,
+    )
+    .unwrap();
+    assert!(
+        !bad_port_pb.parameter_warnings().is_empty(),
+        "invalid upstream output port into consumed script input must emit a warning"
+    );
+    let bad_port_audio =
+        ArrangementPreview::prepare(&bad_port_snap, DeviceSampleRate::DVD_QUALITY, || false)
+            .unwrap()
+            .unwrap();
+    assert_eq!(
+        bad_port_audio.stereo(),
+        baseline.stereo(),
+        "script with invalid consumed input cable must be omitted instead of emitting 1 - 0"
     );
 }

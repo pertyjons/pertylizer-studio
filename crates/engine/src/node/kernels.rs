@@ -9543,11 +9543,14 @@ pub fn fm_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
             } else if event.control == SAMPLER_TRIGGER {
                 let on = event.value.as_f32() > 0.0;
                 if on && !s.held {
+                    let was_active = s.active;
                     s.held = true;
                     s.active = true;
-                    s.phases = [0.0; 4];
-                    s.fb0 = 0.0;
-                    s.fb1 = 0.0;
+                    if !was_active {
+                        s.phases = [0.0; 4];
+                        s.fb0 = 0.0;
+                        s.fb1 = 0.0;
+                    }
                     for k in 0..4 {
                         let attack =
                             frames_of_scaled(settings.ops[k].attack.as_f32(), 1.0, rate_f64);
@@ -10713,10 +10716,19 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
                 }
                 let position = (settings.position.as_f32() + voice_cv(io.inputs[1], io.out, i))
                     .clamp(0.0, 1.0);
-                // Wrap the combined scan base `(playhead + position * len)` cleanly over the
-                // table so scanning works uniformly at every `position`, then apply random spread.
-                let scan_base =
-                    (s.playhead + f64::from(position) * len as f64).rem_euclid(len as f64);
+                // For PCM samples, map `position in [0, 1]` onto `[0, len - 1]` so 100%
+                // starts at the final frame (essential for reverse playback) instead of
+                // wrapping back to frame 0; only wrap when scan_rate advances `s.playhead`.
+                let scan_base = if is_sample {
+                    let base = f64::from(position) * (len - 1) as f64;
+                    if s.playhead == 0.0 {
+                        base
+                    } else {
+                        (s.playhead + base).rem_euclid(len as f64)
+                    }
+                } else {
+                    (s.playhead + f64::from(position) * len as f64).rem_euclid(len as f64)
+                };
                 let jitter = f64::from(
                     (clock_random(&mut s.rng) * 2.0 - 1.0) * settings.pos_spread.as_f32() * 0.5,
                 ) * len as f64;

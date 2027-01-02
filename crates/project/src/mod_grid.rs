@@ -483,8 +483,9 @@ pub enum ModGridDataError {
     RepeatedInput { node: NodeId, port: PortKey },
 }
 
-/// Returns the user-facing name of a YAMS [`SourceInput`] if it cannot be read by a Control
-/// Script hosted inside a Mod Grid (which runs at global/track scope with no voice note context).
+/// Returns the user-facing name of a YAMS [`perty_script::compile::SourceInput`] if it cannot be
+/// read by a Control Script hosted inside a Mod Grid (which runs at global/track scope with no
+/// voice note context).
 ///
 /// Single owner shared by Mod Grid lowering (`perty-render`) and the inline Mod Grid script
 /// editor (`pertylizer-studio`).
