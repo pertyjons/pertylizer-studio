@@ -233,7 +233,8 @@ impl Status {
     /// come since stays.
     pub(crate) fn advance(&self, shown: &str, next: String) -> Result<bool, RuntimeError> {
         let now = self.line.get()?;
-        if now.to_string() != shown {
+        let text = now.to_string();
+        if text != shown {
             return Ok(false);
         }
         self.line
