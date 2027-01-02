@@ -36,8 +36,8 @@ in existing editors.
 | 8, first version | Settings | Inspect and change audio device, MIDI and application settings. [MIDI input](studio/midi-plan.md) monitors notes on Linux. |
 | 9, first version | Activity Log | Inspect and filter actual events, warnings and errors. |
 
-[Tracker](studio/tracker-plan.md) is built (T1–T9): the shared editor and step entry, loop
-playback and live recording, note expression and commands, automation lanes, and every
+[Tracker](studio/tracker-plan.md) covers T1–T11, including the shared editor and step entry, loop
+playback and live recording, note expression and commands, editable pattern curves, and every
 track of the arrangement at once.
 
 For each view, exercise the interaction from its Studio entry point with real

@@ -5,7 +5,7 @@ The choices that shape Pertylizer Studio, and why they were made. What the progr
 
 Write a decision here when a choice is hard to change later or when a reader would ask why: the
 file format, a protocol, a new dependency, `unsafe`, or something the user has decided. A few
-sentences are enough. Take the next number, **0121**. If a decision changes, change the text;
+sentences are enough. Take the next number, **0122**. If a decision changes, change the text;
 git keeps the old one. Other choices need no entry.
 
 Until December 2026 each decision was a long document. They can be read with
@@ -110,6 +110,12 @@ and its older decisions are in `pertylizer@3363410e`.
 - **ADR-0016, ADR-0017 — One strict file format.** A ZIP archive with a version. An unknown field or
   version is refused, so a file is never half understood. Audio is stored in the project under the
   digest of its content.
+- **ADR-0121 — Project format may break during `0.0.0`.** While Pertylizer Studio is in active
+  development (`0.0.0`), the `.ptz.zip` file format need not remain backwards-compatible. Breaking
+  schema changes bump the archive version so older files are refused cleanly (ADR-0016, ADR-0017),
+  and bundled example songs and test fixtures are updated in the same change. If an older format
+  ever needs migration later, it belongs in a separate converter rather than in-app compatibility
+  shims.
 - **ADR-0034 — Tracks share instruments.** Several tracks can play one instrument. Volume, pan and
   sends belong to each track.
 - **ADR-0035 — An edit is whole or nothing**, and names the revision it was made for.

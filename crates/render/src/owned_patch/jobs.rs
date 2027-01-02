@@ -7,7 +7,7 @@ mod expression;
 mod handover;
 mod options;
 mod velocity;
-pub use expression::MidiExpression;
+pub use expression::{Controllers, MidiExpression};
 pub use velocity::MidiVelocityByte;
 mod render;
 use super::*;

@@ -21,8 +21,6 @@ pub(in crate::app) trait Change: Copy + PartialEq + 'static {
     const STEP: Step;
     /// How far to the left and to the right of it a press still takes it.
     const REACH: (f32, f32);
-    /// Whether a drag up or down changes it.
-    const TUNED: bool;
     /// Whether the one that is heard at the left edge stands there when it begins out of view.
     const PINNED: bool;
 
@@ -34,8 +32,9 @@ pub(in crate::app) trait Change: Copy + PartialEq + 'static {
     fn heard(points: &[Self], at: SongTick) -> Result<Self, Error>;
     /// The bars that the change at `index` is placed by.
     fn bars(points: &[Self], index: usize, song: &SongBars) -> SongBars;
-    /// What a drag `up` by so many pixels makes of `from`.
-    fn tune(&mut self, from: &Self, up: f32);
+    /// The value that a drag up or down changes, one for each pixel, and its limits.
+    fn tuning(&self) -> Option<(f64, (f64, f64))>;
+    fn tune(&mut self, value: f64);
     fn label(&self) -> String;
     fn row(timeline: &Timeline) -> &Row<Self>;
     fn row_mut(timeline: &mut Timeline) -> &mut Row<Self>;

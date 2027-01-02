@@ -92,6 +92,35 @@ fn a_meter_is_added_moved_and_removed() -> TestResult {
     Ok(())
 }
 
+/// Travel past the last free bar is not kept.
+#[test]
+fn a_drag_turns_at_the_bar_before_the_next_meter() -> TestResult {
+    let mut lab = open_edited(|data| {
+        let change = |at, text| -> Checked<_> {
+            Ok(perty_project::transport::MeterChange {
+                at: perty_project::automation::SongTick::new(at),
+                meter: arrangement::meter::parse(text).map_err(app_error)?,
+            })
+        };
+        data.transport.meter_changes = vec![change(BAR, "4/4")?, change(3 * BAR, "4/4")?];
+        Ok(())
+    })?;
+    let from = place(&lab, 1.02)?;
+    let (past, back) = (place(&lab, 3.5)?, place(&lab, 2.8)?);
+    pointer(
+        &mut lab.ui,
+        from,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(&mut lab.ui, past, PointerKind::Move)?;
+    pointer(&mut lab.ui, back, PointerKind::Move)?;
+    let release = PointerKind::Release(PointerButton::Primary);
+    pointer(&mut lab.ui, back, release)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert_eq!(meters(&lab)[1].0, BAR);
+    Ok(())
+}
+
 /// Two bars of 4/4 where the second one is cut short by 3/4.
 #[test]
 fn a_meter_inside_a_bar_stays_until_it_is_moved() -> TestResult {

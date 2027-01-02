@@ -25,9 +25,15 @@ impl Roll {
         if t.pending.is_some() {
             return Ok(InputOutcome::Handled);
         }
-        if t.navigate(cx, event, at, bar, &self.options.follow)? {
+        if !t.pulling() && t.navigate(cx, event, at, bar, &self.options.follow)? {
             return Ok(InputOutcome::Handled);
         }
+        if self.plot_pointer(cx, event, at)? {
+            return Ok(InputOutcome::Handled);
+        }
+        let (t, Ok(bar)) = (&mut self.tracker, &self.bar) else {
+            return Ok(InputOutcome::Ignored);
+        };
         match event.kind() {
             // A positive delta points towards later rows and voices.
             PointerKind::Scroll(delta) => {
@@ -81,7 +87,7 @@ impl Roll {
                 }
                 // A range stays in the voices or in one lane.
                 let same = lane.is_some() || column.is_some();
-                let extend = cx.modifiers().shift && (!same || lane == t.lane());
+                let extend = !t.pulling() && cx.modifiers().shift && (!same || lane == t.lane());
                 t.origin =
                     extend.then_some(t.origin.unwrap_or((anchor(t.cursor, t.spacing), t.voice)));
                 t.cursor = t.tick(row);

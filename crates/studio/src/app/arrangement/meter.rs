@@ -47,7 +47,6 @@ impl Change for MeterChange {
     const STEP: Step = Step::Bar;
     /// The meter stands to the right of its bar line.
     const REACH: (f32, f32) = (4., 32.);
-    const TUNED: bool = false;
     const PINNED: bool = true;
 
     fn at(&self) -> SongTick {
@@ -76,7 +75,10 @@ impl Change for MeterChange {
         others.remove(index);
         SongBars::new(others[0].meter, &others)
     }
-    fn tune(&mut self, _: &Self, _: f32) {}
+    fn tuning(&self) -> Option<(f64, (f64, f64))> {
+        None
+    }
+    fn tune(&mut self, _: f64) {}
     fn label(&self) -> String {
         label(self.meter)
     }

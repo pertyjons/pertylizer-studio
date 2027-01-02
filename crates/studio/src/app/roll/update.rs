@@ -91,7 +91,8 @@ impl Roll {
             self.marked.clear();
             cx.notifier().request();
         }
-        let mut cancel = switched
+        let mut cancel = self.tracker.pulling()
+            || switched
             || changed_pattern
             || self.band.is_some()
             || self
@@ -100,7 +101,7 @@ impl Roll {
                 .is_some_and(|d| d.revision != revision || Some(d.pattern) != selected)
             || self
                 .level
-                .is_some_and(|(_, _, _, rev)| rev != revision || !lane);
+                .is_some_and(|drag| drag.revision != revision || !lane);
         self.bar = selected
             .ok_or("Choose a pattern or use Patterns → New bar")
             .and_then(|id| Bar::grid(&self.owner.borrow().core.snapshot(), id));

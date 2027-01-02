@@ -135,3 +135,15 @@ pub(crate) fn nearest(points: &[Point], at: Point) -> Option<usize> {
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(index, _)| index)
 }
+
+/// Bends use the same signed range in ADSR and MSEG.
+pub(super) fn bend(
+    axis: &mut crate::components::drag::DragAxis,
+    y: f32,
+    height: f32,
+    rising: bool,
+    fine: bool,
+) -> f32 {
+    let direction = if rising { 2. } else { -2. };
+    axis.advance(y, direction / f64::from(height), fine, (-1., 1.)) as f32
+}

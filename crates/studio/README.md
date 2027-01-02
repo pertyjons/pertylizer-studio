@@ -20,10 +20,11 @@ Controllers lifts the pedal. All Notes Off respects sustain. All Sound Off
 releases even sustained keys, with the instrument’s normal release tail.
 Pitch bend spans two semitones each way. In a script, use `mod_wheel`,
 `aftertouch` and `pitch_bend` for instrument-wide control, or `poly_at` for
-pressure on one key and channel. The engine can also feed matching CC
-sources. Mod Grids do not run in previews or pattern loops, so other knobs
-have no automatic assignment here. **Reset MIDI** reconnects the current
-port and clears its keys and controls. Release keys and pedal first.
+pressure on one key and channel. Connect a **MIDI CC** module in a
+[Mod Grid](#note-grid-and-mod-grid) to give another knob something to move. It follows a MIDI
+keyboard, also in a pattern loop. A key held on the screen does not hear it.
+**Reset MIDI** reconnects the current port and clears its keys and controls. Release keys and
+pedal first.
 Record captures notes and velocity on the instrument channels selected at
 arming. A pedal press, wheel movement or other controller data during
 recording blocks Apply. Stop recording before changing ports. If the device
@@ -244,6 +245,14 @@ Hover over a dial or numeric field for its exact value. The tooltip updates
 while open. When you drag an ADSR or MSEG handle, the readout stays anchored
 to the graph. Press Escape to cancel the drag.
 
+Hold **Shift** before or during a drag for one tenth of the usual movement. Release it to
+return to normal sensitivity. Once you reach a limit, reversing direction moves the handle
+back immediately. This works on ADSR and MSEG nodes, automation points and bends, tempo
+points, velocity bars, Step LFO levels and the selection handles in Samples and Analyze.
+Time still snaps to the editor's grid and switches still have two positions.
+On a velocity bar or Step LFO level, start with Shift to adjust the existing value from
+where you grabbed it.
+
 Drag a number or type a value. A drag is one undo step. A text field saves
 on Enter or when you leave it. While a text field has focus, Undo belongs to
 that field. Imported values outside a control's usual travel are kept.
@@ -411,8 +420,15 @@ it to **In** on an **Envelope follower** to set **Attack**, **Release** and
 follow any other module.
 
 Mod Grids play in **Play arrangement**, in WAV export and in **Render note** in Analyze.
-Pattern loops and single instruments play without them. A module that cannot play is
-left out, and the status bar names it and the reason. Common reasons are:
+Pattern loops and single keys play what the grids do to the instrument and the master. What they
+do to other tracks and returns is left out there, and so is an **Audio Tap** on one. The mix of
+the track moves as the grid says, but from full volume in the middle, because a key is not heard
+through the track's own fader. If several tracks share the instrument, this goes for the first one
+whose mix a grid moves. Clocks and LFOs count from the start of the sound, and not from a seek or
+the start of the loop.
+
+A module that cannot play is left out, and the status bar names it and the reason. Common reasons
+are:
 
 - The target or audio tap belongs to a track without notes in the arrangement.
 - The target is track pitch, or a parameter that cannot be modulated.
@@ -1011,8 +1027,14 @@ that editor. Edits to a linked source affect all its placements.
    press Ctrl+V. This also works where the voice is still sounding, and the notes that are there
    stay in their voices.
 6. The pattern's automation lanes are columns left of the first voice. Go there with Left,
-   or click. A point is bright, a value that the line passes on its way is dim, and rows before
-   the first point are empty. Compact hides the lanes.
+   or click. Time runs down the graph and values increase to the right. Numbers mark points.
+   Hover over the graph to read the curve between points. The cursor also shows the value at
+   the start of an empty row after the first point. Compact hides the lanes.
+   Double-click in the graph to add a point snapped to **Rows**. Drag a dot sideways to
+   change its value or up and down to move it in time. Hold Shift at any time during a drag
+   for one tenth of the usual sensitivity. Release Shift to resume normal movement.
+   Drag a hollow circle sideways to bend a linear or exponential segment.
+   Right-click a dot to delete it. Escape cancels a drag. Ctrl+Z undoes it in one step.
    Type a decimal number on the scale of the Automation panel, and Enter. It changes the
    row's point, or adds one at the start of the row. Plus and minus move a point by 1% of the
    range. Where values can be negative, as in Pan, the first minus is a sign and more of them move
@@ -1020,9 +1042,9 @@ that editor. Edits to a linked source affect all its placements.
    With Shift, these and Delete work on several rows of one lane.
    Ctrl+C and Ctrl+V copy rows of a lane to others. Every row that is pasted over is
    replaced, also by an empty one.
-   A row with several points shows how many, and must be edited with shorter **Rows** or in the
-   panel. Enter opens the lane in the panel in Patterns. A point on the very end of
-   the pattern shows only there.
+   A row with several points shows how many. Drag individual dots or choose shorter **Rows**
+   to type values. Enter opens the lane in the Automation panel in Patterns.
+   A point at the pattern end appears at the bottom of the graph and has no row of its own.
 7. Drag the right scrollbar or click and drag the highlighted viewport in
    the lower-right **Map** to navigate the pattern without moving the edit
    cursor. The map shows lanes and voices across and time down. The view
@@ -1244,8 +1266,8 @@ changes tempo. The line has a point for each tempo, with its number.
 
 - Click the row to add a point. It lands on the nearest beat with the tempo that is heard there,
   so nothing changes yet.
-- Drag a point up or down for its tempo, one BPM for each pixel, or sideways to another beat. It
-  stays between its neighbours. A new point can be dragged in the same go. Escape cancels.
+- Drag a point up or down for its tempo, one BPM per pixel or 0.1 with Shift. Drag sideways
+  to another beat between its neighbours. A new point can be dragged in the same go. Escape cancels.
 - Right-click a point to choose how it goes **To the next tempo**: **Step** keeps the tempo until
   there, and **Ramp** glides to it.
 - Double-click a point, or press Enter or F2, to type its tempo in Inspector. Its place in bars
@@ -1319,7 +1341,7 @@ its curve comes back wherever the pattern is placed.
 2. Click the curve to add a point and drag it to its place. Drag a hollow handle
    to bend the line. Right-click removes a point. A drag stops at the points beside
    it. It is one undo step, and Escape cancels it. **Snap** applies to time only.
-   Shift-click or Shift-drag a rectangle to [select several points](#several-points).
+   Shift-click a point or Shift-drag from empty space to [select several points](#several-points).
 3. **Time (ticks)** and **Value** show a single selected point, and take an exact number.
    A quarter note is 960 ticks. A typed time can pass other points, but two points
    cannot share a time. Pan goes from -100 to 100. A switch, such as Mute, has a
@@ -1337,8 +1359,9 @@ Copying does not change the project.
 
 ### Several points
 
-Shift-click adds a point to the selection or takes it away, Shift-drag adds those inside
-a rectangle, and Ctrl/Cmd+A selects all. Drag one of the selected points to move them all.
+Shift-click adds a point to the selection or takes it away. Shift-drag a point or bend
+for fine adjustment. Shift-drag from empty space to add the points in a rectangle.
+Ctrl/Cmd+A selects all. Drag one of the selected points to move them all.
 They keep their distances in time and value, and stop together where one of them meets a
 point that is not selected, the end of a pattern, or the highest or lowest value. A click
 on one of them selects it alone, and Escape clears the selection. **Shape** and removal
@@ -1384,7 +1407,7 @@ Not available yet:
 A song plays even if a part of it cannot. The instrument, clip, automation lane, sidechain,
 Mod Matrix row or Mod Grid module is left out, and the status bar says **Plays without** it and
 why. The same goes for WAV export. **Loop pattern** and single keys play one instrument alone:
-without automation, Mod Grids and sidechains from other channels.
+without automation, sidechains from other channels and what Mod Grids do elsewhere.
 
 ## Mix and export
 

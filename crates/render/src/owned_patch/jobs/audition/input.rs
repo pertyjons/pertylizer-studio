@@ -201,6 +201,7 @@ impl Audition {
             expression.mapped(|key| mapped_key(key, self.range, self.transpose).ok())
         {
             self.waiting.push_back(bytes);
+            self.controllers.take(expression);
         }
         Ok(())
     }

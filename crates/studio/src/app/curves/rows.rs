@@ -10,6 +10,9 @@ const SEVERAL: &str =
 /// Characters of a name in the head of a column.
 const NAME: usize = 11;
 
+mod plot;
+
+#[derive(Clone)]
 pub(in crate::app) struct RowLane {
     pub id: AutomationLaneId,
     /// The parameter with its module or mix.
@@ -137,23 +140,8 @@ impl RowLane {
             Some([]) | None => {}
             Some(several) => return Cell::Points(several.len()),
         }
-        let Some(before) = (within.start.checked_sub(1)).and_then(|index| points.get(index)) else {
-            return Cell::Blank;
-        };
-        let level = match points.get(within.start) {
-            Some(next) => {
-                let from = before.at.as_u64();
-                let whole = (next.at.as_u64() - from) as f64;
-                let level = shape::value(before, next, (at.as_u64() - from) as f64 / whole);
-                if self.scale.stepped() {
-                    level.round()
-                } else {
-                    level
-                }
-            }
-            None => shape::level(before),
-        };
-        Cell::Between(self.number(level))
+        self.readout(at.as_u64() as f64)
+            .map_or(Cell::Blank, Cell::Between)
     }
 
     /// When each point comes, for the overview.

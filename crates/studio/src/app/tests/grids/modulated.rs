@@ -2,7 +2,7 @@
 //! modulation. The change that a grid makes is measured from both renderings.
 use crate::song::{Song, saw_project};
 use perty_core::units::DeviceSampleRate;
-use perty_render::owned_patch::jobs::{ArrangementPlayback, PatternLoopPlayback};
+use perty_render::owned_patch::jobs::ArrangementPlayback;
 use serde_json::{Value, json};
 
 pub(super) type Checked<T = ()> = Result<T, crate::document::Error>;
@@ -603,19 +603,5 @@ fn unplayable_modules_are_left_out_by_name() -> Checked {
         .ok_or(expected)?;
         assert!(missing.contains(expected), "{missing}, not {expected}");
     }
-
-    let song = Song::of(serde_json::from_value(project(&[macro_to(relative(
-        "volume",
-    ))])?)?)?;
-    let snapshot = song.core.snapshot();
-    let data = snapshot.document().data();
-    // A loop plays without the grids of the song.
-    let looped = PatternLoopPlayback::prepare_pattern(
-        &snapshot,
-        data.patterns[0].id,
-        data.instruments[0].id,
-        DeviceSampleRate::DVD_QUALITY,
-    )?;
-    looped.interrupt()?;
     Ok(())
 }

@@ -172,3 +172,30 @@ fn a_point_is_changed_from_its_menu_and_in_inspector() -> TestResult {
     assert_eq!(lab.revision(), revision);
     Ok(())
 }
+
+#[test]
+fn tempo_reverses_immediately_below_the_floor() -> TestResult {
+    let mut lab = arranged()?;
+    lab.click("tempo-row")?;
+    let start = place(&lab, 0.01)?;
+    let beyond = start.offset(0., 300.)?;
+    pointer(
+        &mut lab.ui,
+        start,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(&mut lab.ui, beyond, PointerKind::Move)?;
+    lab.ui.native_modifiers(pert_ui::Modifiers {
+        shift: true,
+        ..Default::default()
+    })?;
+    pointer(
+        &mut lab.ui,
+        beyond.offset(0., -5.)?,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    lab.ui.native_modifiers(pert_ui::Modifiers::default())?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert_eq!(tempos(&lab)[0].1, 20.5);
+    Ok(())
+}

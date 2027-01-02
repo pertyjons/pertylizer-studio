@@ -105,7 +105,11 @@ impl PatternLoopPlayback {
         };
         let at = self.stream.clock();
         let queued = self.try_queue_monitor(at, Some(expression.channel()), bytes, target)?;
-        Ok(matches!(queued, QueueOutcome::Queued(_)))
+        let taken = matches!(queued, QueueOutcome::Queued(_));
+        if taken {
+            self.controllers.take(expression);
+        }
+        Ok(taken)
     }
 
     pub(super) fn try_queue_monitor(

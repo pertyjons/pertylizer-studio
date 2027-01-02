@@ -183,6 +183,15 @@ fn drag_edges_cross_escape_type_and_zoom() -> TestResult {
         Driver::new(&mut ui).drag(at(from)?, at(to)?)?;
         check(&ui, expected);
     }
+    ui.native_modifiers(pert_ui::Modifiers {
+        shift: true,
+        ..Default::default()
+    })?;
+    Driver::new(&mut ui).drag(at(0.625)?, at(0.875)?)?;
+    check(&ui, "31200..42000");
+    Driver::new(&mut ui).drag(at(0.65)?, at(0.4)?)?;
+    ui.native_modifiers(pert_ui::Modifiers::default())?;
+    check(&ui, "30000..42000");
     let near = at(0.625)?.offset(5., 0.)?;
     Driver::new(&mut ui).click_at(near)?;
     Driver::new(&mut ui).settle()?;

@@ -103,6 +103,20 @@ pub(super) fn switches(points: &[Knot], from: f64, to: f64) -> Vec<(f64, f32)> {
     line
 }
 
+/// Range of pulls that keeps the bend within its signed strength.
+pub(super) fn bend_room(from: &Knot, to: &Knot) -> (f64, f64) {
+    let strength = match from.curve {
+        AutomationCurve::Exponential(s) => f64::from(s.as_i8()) / 127.,
+        _ => 0.,
+    };
+    let center = if level(to) >= level(from) {
+        strength
+    } else {
+        -strength
+    };
+    ((center - 1.) / 2., (center + 1.) / 2.)
+}
+
 /// The curve after its middle moves up by `pull`, as a share of the plot's height.
 /// A segment that holds or eases has no bend to pull.
 pub(super) fn bent(from: &Knot, to: &Knot, pull: f32) -> AutomationCurve {

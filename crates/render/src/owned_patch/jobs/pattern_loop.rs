@@ -48,7 +48,7 @@ pub use schedule::{OverlayNote, OverlayTakeId};
 
 use super::{
     JobError, JobStage, MidiExpression, MidiVelocityByte,
-    expression::{note_off, note_on},
+    expression::{Controllers, note_off, note_on},
     grid_refusal,
     handover::Handover,
     live_parameters::{Dial, LiveParameterTable, LiveParameterTarget, ParameterValue},
@@ -174,6 +174,7 @@ pub struct PatternLoopPlayback {
     sounding_seq: Vec<SoundingSeqNote>,
     /// The held keys in the order they were pressed, and how hard.
     active_monitor: Vec<(MonitoredKey, MidiVelocityByte)>,
+    controllers: Controllers,
     handover: Option<Handover>,
     playing: bool,
     faulted: bool,

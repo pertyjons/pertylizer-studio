@@ -1,5 +1,6 @@
 //! Shared pattern controls and time-aligned, noninteractive reference notes.
 use super::*;
+use crate::components::drag::DragAxis;
 use crate::components::interval::FollowAnchor;
 use crate::components::status::Message;
 use crate::components::toolbar;
@@ -316,8 +317,16 @@ pub(super) fn ghosts(
 }
 
 pub(super) const LANE: f32 = 54.;
-pub(super) fn velocity(g: Geometry, at: Point) -> Result<NoteVelocity, RuntimeError> {
-    let fraction = (g.body.y() + g.body.height() + LANE - at.y()) / LANE;
+#[derive(Clone, Copy)]
+pub(super) struct VelocityDrag {
+    pub note: NoteId,
+    pub value: NoteVelocity,
+    grid: Geometry,
+    pub revision: ProjectRevision,
+    axis: DragAxis,
+}
+
+fn velocity(fraction: f32) -> Result<NoteVelocity, RuntimeError> {
     Ok(NoteVelocity::new(
         UnitValue::try_from(fraction.clamp(0., 1.)).map_err(pert_ui::ApplicationError::new)?,
     ))
@@ -330,38 +339,39 @@ impl Roll {
         event: PointerEvent,
     ) -> Result<bool, RuntimeError> {
         let local = cx.to_local(event.position());
-        if let Some((note, _, g, revision)) = self.level {
-            if self.grid.get() != Some(g) || local.is_none() {
+        if let Some(mut drag) = self.level {
+            let Some(at) = local.filter(|_| self.grid.get() == Some(drag.grid)) else {
                 self.cancel_input(cx);
                 return Ok(true);
-            }
-            if let Some(at) = local {
-                let value = velocity(g, at)?;
-                self.level = Some((note, value, g, revision));
-                if event.kind() == PointerKind::Release(PointerButton::Primary) {
-                    self.level = None;
-                    cx.release_pointer();
-                    if let Ok(bar) = &self.bar
-                        && self.selected.get()? == Some(bar.id)
-                        && self.owner.borrow().core.snapshot().revision() == revision
-                        && let Some((_, tone)) = bar.notes.iter().find(|(id, _)| *id == note)
-                    {
-                        self.apply(Op::Musical(MusicalEdit::ReplaceNote {
-                            pattern: PatternTarget::Existing(bar.id),
-                            note,
-                            draft: bar
-                                .replacement(
-                                    note,
-                                    Tone {
-                                        velocity: value,
-                                        ..*tone
-                                    },
-                                )
-                                .map_err(crate::document::app_error)?,
-                        }))?;
-                        self.publish_selection()?;
-                    }
+            };
+            let value = velocity(drag.axis.level(at.y(), LANE, cx.modifiers().shift))?;
+            if event.kind() == PointerKind::Release(PointerButton::Primary) {
+                let note = drag.note;
+                self.level = None;
+                cx.release_pointer();
+                if let Ok(bar) = &self.bar
+                    && self.selected.get()? == Some(bar.id)
+                    && self.owner.borrow().core.snapshot().revision() == drag.revision
+                    && let Some((_, tone)) = bar.notes.iter().find(|(id, _)| *id == note)
+                {
+                    self.apply(Op::Musical(MusicalEdit::ReplaceNote {
+                        pattern: PatternTarget::Existing(bar.id),
+                        note,
+                        draft: bar
+                            .replacement(
+                                note,
+                                Tone {
+                                    velocity: value,
+                                    ..*tone
+                                },
+                            )
+                            .map_err(crate::document::app_error)?,
+                    }))?;
+                    self.publish_selection()?;
                 }
+            } else {
+                drag.value = value;
+                self.level = Some(drag);
             }
             cx.invalidate(Invalidation::Paint);
             return Ok(true);
@@ -378,7 +388,7 @@ impl Roll {
             && at.x() >= LEFT
         {
             let tick = grid_tick(g, at);
-            if let Some((id, _)) = bar
+            if let Some((id, tone)) = bar
                 .notes
                 .iter()
                 .filter(|(_, n)| n.start <= tick && tick < n.end())
@@ -388,7 +398,18 @@ impl Roll {
                 // scrolls the grid during a drag on a partially visible lane.
                 cx.capture_pointer()?;
                 self.marked = BTreeSet::from([*id]);
-                self.level = Some((*id, velocity(g, at)?, g, self.revision.get()?));
+                let value = if cx.modifiers().shift {
+                    tone.velocity
+                } else {
+                    velocity((g.body.y() + g.body.height() + LANE - at.y()) / LANE)?
+                };
+                self.level = Some(VelocityDrag {
+                    note: *id,
+                    value,
+                    grid: g,
+                    revision: self.revision.get()?,
+                    axis: DragAxis::new(at.y(), value.as_unit().as_normalized().as_f32()),
+                });
                 cx.invalidate(Invalidation::Paint);
             }
             return Ok(true);
@@ -421,8 +442,8 @@ impl Roll {
                 {
                     let value = self
                         .level
-                        .filter(|(note, _, _, _)| note == id)
-                        .map_or(tone.velocity, |(_, v, _, _)| v);
+                        .filter(|drag| drag.note == *id)
+                        .map_or(tone.velocity, |drag| drag.value);
                     let height = (LANE * value.as_unit().as_normalized().as_f32()).max(1.);
                     let x = g.x(step(tone.start));
                     let width = (g.x(step(tone.end())) - x - 2.).max(1.);

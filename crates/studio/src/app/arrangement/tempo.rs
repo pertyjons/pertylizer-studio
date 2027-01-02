@@ -30,7 +30,6 @@ impl Change for TempoChange {
     const ROW: f32 = 46.;
     const STEP: Step = Step::Beat;
     const REACH: (f32, f32) = (7., 7.);
-    const TUNED: bool = true;
     const PINNED: bool = false;
 
     fn at(&self) -> SongTick {
@@ -62,11 +61,12 @@ impl Change for TempoChange {
     fn bars(_: &[Self], _: usize, song: &SongBars) -> SongBars {
         song.clone()
     }
-    /// A pixel is one beat per minute, also outside the row.
-    fn tune(&mut self, from: &Self, up: f32) {
-        let (least, most) = range(from.bpm);
-        let tempo = from.bpm.as_f64() + f64::from(up).round();
-        if let Ok(bpm) = TempoBpm::try_from(tempo.clamp(least, most)) {
+    /// In beats per minute.
+    fn tuning(&self) -> Option<(f64, (f64, f64))> {
+        Some((self.bpm.as_f64(), range(self.bpm)))
+    }
+    fn tune(&mut self, value: f64) {
+        if let Ok(bpm) = TempoBpm::try_from(value) {
             self.bpm = bpm;
         }
     }

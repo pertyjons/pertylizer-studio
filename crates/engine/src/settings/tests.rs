@@ -451,6 +451,33 @@ fn an_equalizer_whose_frequency_jumps_does_not_run_away() {
     assert!(peak > 0.0 && peak < 8.0, "{peak}");
 }
 
+/// How far a source moves a setting is a setting too.
+#[test]
+fn another_depth_of_a_modulation_plays_on() {
+    use crate::ir::{ModulationDepth, ModulationUnit};
+    let wobbling = |depth| {
+        let first = PortId::FIRST;
+        let depth = ModulationDepth::new(ModulationUnit::Normalized, depth).unwrap();
+        GraphIr::builder()
+            .node(SOURCE, sine(), ExecutionScope::Global)
+            .node(WOBBLE, wobble(), ExecutionScope::Global)
+            .node(SUBJECT, eq(440.0), ExecutionScope::Global)
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+            .connect((SOURCE, first), (SUBJECT, first), SignalDomain::Audio)
+            .connect((SUBJECT, first), (OUTPUT, first), SignalDomain::Audio)
+            .modulate((WOBBLE, first), (SUBJECT, eq_field("mix")), depth)
+            .build()
+            .unwrap()
+    };
+    let mut playing = Playing::start(&wobbling(0.1));
+    let mut expected = Playing::start(&wobbling(-0.8));
+    let _ = (playing.render(40), expected.render(40));
+    assert_ne!(playing.render(4), expected.render(4));
+    playing.change(&wobbling(-0.8));
+    let _ = (playing.render(200), expected.render(200));
+    assert_eq!(playing.render(4), expected.render(4));
+}
+
 /// An edge that reads what a parameter was keeps a snapshot of every row, with no script.
 #[test]
 fn the_snapshots_of_an_edge_are_charged() {

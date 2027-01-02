@@ -16,11 +16,13 @@ use std::rc::Rc;
 
 /// Space above and below the curve, so that a handle at either end stays whole.
 const INSET: f32 = 9.;
+/// A shorter move in pixels is a slip of the hand.
+pub(in crate::app) const SLIP: f32 = 3.;
 /// A narrower segment shows no handle for its bend.
-const BEND_WIDTH: f32 = 36.;
+pub(in crate::app) const BEND_SPAN: f32 = 36.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Handle {
+pub(in crate::app) enum Handle {
     Knot(usize),
     /// The middle of the segment that starts at this point.
     Bend(usize),
@@ -32,6 +34,8 @@ struct Drag {
     handle: Handle,
     /// The points that move with the handle.
     group: Group,
+    motion: Motion,
+    toggle: bool,
     start: Point,
     grid: Geometry,
     /// The points at the press, with a new one already among them.
@@ -131,13 +135,17 @@ impl Editor {
         }
     }
 
+    fn value_height(g: Geometry) -> f32 {
+        (g.body.height() - 2. * INSET).max(1.)
+    }
+
     fn y(g: Geometry, value: f32) -> f32 {
-        let height = (g.body.height() - 2. * INSET).max(1.);
+        let height = Self::value_height(g);
         g.body.y() + INSET + (1. - value) * height
     }
 
     fn level(g: Geometry, y: f32) -> f32 {
-        let height = (g.body.height() - 2. * INSET).max(1.);
+        let height = Self::value_height(g);
         1. - (y - g.body.y() - INSET) / height
     }
 
@@ -177,7 +185,7 @@ impl Editor {
             return Ok(None);
         };
         let (left, right) = (self.place(g, from)?.x(), self.place(g, to)?.x());
-        if right - left < BEND_WIDTH || !shape::bends(from, to) {
+        if right - left < BEND_SPAN || !shape::bends(from, to) {
             return Ok(None);
         }
         let y = Self::y(g, shape::value(from, to, 0.5));

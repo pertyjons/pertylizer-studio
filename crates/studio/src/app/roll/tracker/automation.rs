@@ -12,7 +12,7 @@ use pert_ui::InspectValue as Value;
 use perty_project::identity::AutomationLaneId;
 
 /// The width of a lane, with room for the head's longest name.
-const WIDTH: f32 = 112.;
+const WIDTH: f32 = 192.;
 
 /// Where a lane opens as a curve. Patterns has the panel, also for Arrangement.
 pub(in crate::app::roll) struct Panel {
@@ -89,7 +89,7 @@ impl Tracker {
         })
     }
 
-    fn visible_lanes(&self) -> impl Iterator<Item = (usize, &RowLane, f32, f32)> + '_ {
+    pub(super) fn visible_lanes(&self) -> impl Iterator<Item = (usize, &RowLane, f32, f32)> + '_ {
         self.slots().map_while(|(slot, x, w)| {
             let lane = self.automation.lanes.get(slot);
             Some((slot, lane.filter(|_| slot < self.lane_count())?, x, w))
@@ -154,10 +154,11 @@ impl Roll {
         Ok(())
     }
 
-    /// A point is bright and what the line passes is dim.
+    /// Keep a separate strip for typed values and point labels.
     pub(super) fn paint_lane_row(
         &self,
         p: &mut Painter,
+        bar: &Bar,
         row: usize,
         y: f32,
     ) -> Result<(), DrawError> {
@@ -171,12 +172,22 @@ impl Roll {
                 p.fill_rect(slot, p.color(ColorRole::SelectionFocused));
             }
             p.fill_rect(Rect::new(x, y, 1., ROW)?, p.color(ColorRole::Outline));
+            let lane = t.plotted(index, lane);
+            let (label, hover) = t.label(bar, x, w, y);
             let (mut text, mut role) = match lane.cell(row as u64, t.spacing) {
-                Cell::Blank => ("···".to_owned(), ColorRole::Muted),
-                Cell::Between(text) => (text, ColorRole::Muted),
+                Cell::Between(text) if here == Some(index) && row == cursor => {
+                    (text, ColorRole::Muted)
+                }
+                Cell::Blank | Cell::Between(_) => (String::new(), ColorRole::Muted),
                 Cell::Point(text, _) => (text, ColorRole::OnSurface),
                 Cell::Points(count) => (format!("{count} points"), ColorRole::Warning),
             };
+            if role == ColorRole::Muted
+                && let Some(value) = hover.and_then(|tick| lane.readout(tick))
+            {
+                text = value;
+                role = ColorRole::Primary;
+            }
             if here == Some(index) && row == cursor {
                 let accent = p.color(ColorRole::Primary);
                 p.draw_shape(
@@ -194,7 +205,9 @@ impl Roll {
                     };
                 }
             }
-            paint::right(p, x, y, w, &text, role)?;
+            if !text.is_empty() {
+                paint::right(p, x, y, label, &text, role)?;
+            }
         }
         Ok(())
     }
