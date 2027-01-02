@@ -11,13 +11,17 @@ All code, comments, UI strings, documentation, and commit messages are in
 
 ## Project phase
 
-Pertylizer Studio is in active development (`0.0.0`). Code APIs may be broken when that makes
-things simpler or better; update every use in the same change. No compatibility shims.
+Pertylizer Studio is in active development (`0.0.0`). Code APIs and the `.ptz.zip` project file
+format may be broken when that makes things simpler or better; update every use in the same change.
+No compatibility shims.
 
-**Old projects must keep opening and sound about the same.** The sound need not be identical: a small
-difference is fine when it makes the code simpler or more uniform. Ask before you change the project
-format or what a saved value means, the MCP protocol, or a shipped dependency, and before you add
-`unsafe`. Refuse a file that is too old or unclear; never read it in another way without saying so.
+When a breaking change to the project format or what a saved value means lands, bump the archive
+version so older files are refused cleanly (ADR-0121), and update the bundled example songs and
+test fixtures together with the change. If compatibility with an older version is ever needed
+later, build a separate converter rather than keeping compatibility readers in the application.
+Ask before you change the project format at plan level, the MCP protocol, or a shipped dependency,
+and before you add `unsafe`. Refuse a file that is too old or unclear; never read it in another way
+without saying so.
 
 Prefer the simple solution. Do not add code, checks or documents for cases that a user will not
 meet, and remove what nothing uses.

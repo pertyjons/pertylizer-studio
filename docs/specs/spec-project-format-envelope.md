@@ -1,8 +1,10 @@
 # Project file
 
 The format of `.ptz.zip`. The document itself is described by the types in
-`crates/project/src/document.rs` and `crates/project/src/native.rs`. A change to what a file
-contains or means needs the maintainer's approval, and a file that is too old or unclear is
+`crates/project/src/document.rs` and `crates/project/src/native.rs`. During `0.0.0` development,
+breaking format changes are allowed without backwards compatibility (ADR-0121): confirm the format
+change at plan level, bump the archive version so older files are refused cleanly, and update
+bundled example songs and test fixtures in the same change. A file that is too old or unclear is
 refused, never read in another way.
 
 - **FORMAT-INV-001 — Archive.** A project is a ZIP archive with one `project.json` and the audio
