@@ -602,19 +602,13 @@ fn prepare_transportclock(
     kind: IrNodeKind,
     ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
-    let IrNodeKind::TransportClock {
-        source,
-        tempo,
-        bar_beats,
-    } = kind
-    else {
+    let IrNodeKind::TransportClock { source, tempo } = kind else {
         return Err(declared_for_another_kind(node));
     };
     Ok(PreparedNode::TransportClock {
         source,
         fallback_bpm: tempo.as_f64(),
         sample_rate: ctx.rate.as_f32(),
-        bar_beats: bar_beats.as_f64(),
     })
 }
 
@@ -2393,8 +2387,7 @@ pub(crate) static TRANSPORT_CLOCK: NodeDeclaration = NodeDeclaration {
     timing: stateless_timing,
     prepared_bytes: (size_of::<crate::ir::TransportClockSource>()
         + size_of::<f64>()
-        + size_of::<f32>()
-        + size_of::<f64>()) as u64,
+        + size_of::<f32>()) as u64,
     state_bytes: 0,
 };
 

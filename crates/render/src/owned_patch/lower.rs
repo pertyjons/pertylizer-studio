@@ -567,11 +567,11 @@ fn lower_rows(
     };
     let sample_rate = host.capabilities().sample_rate();
     let mut prepared_scripts = Vec::new();
-    // Each shared value, and a module that reads it.
-    let mut needed = BTreeMap::new();
+    // The shared values that are read.
+    let mut needed = BTreeSet::new();
     for route in &routes {
         if let modulation::RouteSource::Macro(source) = route.source {
-            needed.entry(source.into()).or_insert(route.matrix);
+            needed.insert(source.into());
         }
     }
     for (script_id, core_id, def, place) in pending_scripts {
@@ -584,15 +584,15 @@ fn lower_rows(
         let prepared = scripts::prepare_source(script_id, def, script_rate, place)?;
         for input in prepared.inputs() {
             if let Some(source) = scripts::SharedSource::of_input(input) {
-                needed.entry(source).or_insert(script_id);
+                needed.insert(source);
             }
         }
         prepared_scripts.push((script_id, core_id, def, prepared));
     }
     let instance_owner = checked(LogicalInstrumentIdentity::new(ns, instance.id.as_u64()))?;
     let mut shared = scripts::SharedSources::new();
-    for (source, reader) in needed {
-        let (role, kind, scope) = source.node(instance_owner, snapshot, reader)?;
+    for source in needed {
+        let (role, kind, scope) = source.node(instance_owner, snapshot)?;
         let id = take_address(&mut next, "shared source node address")?;
         let identity = checked(DerivedNodeIdentity::new(role))?;
         builder = builder.derived_node(id, identity, kind, scope);

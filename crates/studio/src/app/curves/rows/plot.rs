@@ -1,5 +1,6 @@
 //! The same points and interpolation as the Automation panel, in pattern ticks.
 use super::*;
+use lane::Snap;
 
 impl RowLane {
     pub fn readout(&self, tick: f64) -> Option<String> {
@@ -68,7 +69,7 @@ impl RowLane {
     }
 
     pub fn add_point(&self, tick: f64, step: TickSpan, level: f32) -> Edit {
-        let at = lane::snapped(tick, step).min(self.end);
+        let at = Snap { step, bars: None }.nearest(tick).min(self.end);
         let mut points = self.lane.points.clone();
         let Err(index) = points.binary_search_by_key(&at, |p| p.at) else {
             return Err("There is already a point at this time".into());
@@ -94,7 +95,7 @@ impl RowLane {
             &self.lane.points,
             handle,
             &Group::from([index]),
-            step,
+            &Snap { step, bars: None },
             self.end,
         )
     }
@@ -116,8 +117,9 @@ impl RowLane {
                 let time = if ticks == 0. {
                     origin.at
                 } else {
-                    let wanted = lane::snapped(origin.at.as_u64() as f64 + ticks, step);
-                    lane::between(points, &group, i, wanted, step, self.end)
+                    let snap = Snap { step, bars: None };
+                    let wanted = snap.nearest(origin.at.as_u64() as f64 + ticks);
+                    lane::between(points, &group, i, wanted, &snap, self.end)
                 };
                 let point = &mut points[i];
                 point.at = time;

@@ -16,31 +16,13 @@ use pert_ui::{
 use perty_project::{
     authoring::operations::ProjectOperation,
     automation::SongTick,
-    transport::{Meter, TempoBpm},
+    transport::{SongBars, TempoBpm},
 };
 
-/// The bar and beat at `tick`. Each change of meter starts a new bar.
-pub(super) fn bar_and_beat(
-    transport: &perty_project::transport::Transport,
-    tick: SongTick,
-) -> String {
-    let beats = |meter: Meter, ticks: u64| {
-        let whole = 4 * SongTick::TICKS_PER_QUARTER;
-        ticks * u64::from(meter.denominator.as_u16()) / whole
-    };
-    let (mut bars, mut meter, mut from) = (0, transport.default_meter, 0);
-    for change in &transport.meter_changes {
-        if change.at > tick {
-            break;
-        }
-        let span = change.at.as_u64() - from;
-        let per_bar = u64::from(meter.numerator.as_u16()) * 4 * SongTick::TICKS_PER_QUARTER;
-        bars += (span * u64::from(meter.denominator.as_u16())).div_ceil(per_bar);
-        (meter, from) = (change.meter, change.at.as_u64());
-    }
-    let beat = beats(meter, tick.as_u64() - from);
-    let per_bar = u64::from(meter.numerator.as_u16());
-    format!("{:03}:{:02}", bars + beat / per_bar + 1, beat % per_bar + 1)
+/// The bar and beat at `tick`.
+pub(super) fn bar_and_beat(bars: &SongBars, tick: SongTick) -> String {
+    let place = bars.place(tick);
+    format!("{:03}:{:02}", place.bar + 1, place.beat + 1)
 }
 
 /// The tempo that the song starts with, to read or to type.
@@ -77,24 +59,20 @@ fn tempo(session: &Session) -> Result<Element, RuntimeError> {
 }
 
 fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
-    let song = session.owner.borrow();
-    let snapshot = song.core.snapshot();
-    let data = snapshot.document().data();
     let nav = &session.nav;
-    let transport = &data.transport;
-    let meter = format!(
-        "{}/{}",
-        transport.default_meter.numerator.as_u16(),
-        transport.default_meter.denominator.as_u16()
-    );
-    let meter = ui.signal(meter);
     let play = session.audition.clone();
     let stop = play.clone();
     let repeat = play.clone();
-    let meters = transport.clone();
-    let position = play
-        .position()
-        .map(move |tick| bar_and_beat(&meters, tick.unwrap_or(SongTick::new(0))))?;
+    let place = ReadSignal::combine(
+        (&session.bars.read_only(), &play.position()),
+        |(bars, tick)| {
+            let tick = tick.unwrap_or(SongTick::new(0));
+            let meter = super::arrangement::meter::label(bars.at(tick).meter);
+            (meter, bar_and_beat(bars, tick))
+        },
+    )?;
+    let meter = place.map(|(meter, _)| meter.clone())?;
+    let position = place.map(|(_, position)| position.clone())?;
     let audio = session.audition.clone();
     let panic = session.audition.clone();
     let readout =
@@ -155,10 +133,10 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
                 [
                     readout(
                         "time-signature",
-                        "Project time signature",
+                        "Meter at the playback position",
                         &nav.icons.time_signature,
-                        meter.read_only(),
-                        "4/4",
+                        meter,
+                        "12/8",
                     ),
                     readout(
                         "position",

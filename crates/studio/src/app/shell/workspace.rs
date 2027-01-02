@@ -252,8 +252,6 @@ impl Navigation {
         if !held {
             return (self.status).set("The link leads to something that was removed".into());
         }
-        // The Arrangement has no rows in another meter.
-        let rows = crate::app::arrangement::edit::regular_meter(&snapshot);
         let editor = match place {
             Place::Clip(id) => Editor::Object(Object::Placement(id)),
             Place::Return(id) => Editor::Object(Object::Return(id)),
@@ -261,18 +259,17 @@ impl Navigation {
                 Some(grid) => Editor::Object(grid),
                 None => return self.status.set("The Mod Grid was removed".into()),
             },
-            Place::Track(id) if !rows => Editor::Object(Object::Track(id)),
             Place::Track(_) => Editor::Preview(Workspace::Arrangement),
             Place::Instrument(_) => Editor::Patch,
             Place::SampleMap(_) => Editor::Preview(Workspace::Samples),
         };
         self.show(ui, editor, Visit::Open)?;
         match place {
-            Place::Track(id) if rows => {
+            Place::Track(id) => {
                 self.objects.choose_track(id)?;
                 return self.objects.reveal.set(Some(id));
             }
-            Place::Clip(id) if rows => return self.objects.jump.set(Some(id)),
+            Place::Clip(id) => return self.objects.jump.set(Some(id)),
             _ => {}
         }
         let showing = self.on_place.borrow().clone();

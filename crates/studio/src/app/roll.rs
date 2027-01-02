@@ -125,7 +125,9 @@ impl Roll {
                     note_name(n.pitch),
                     n.pitch.as_u8()
                 );
-                let detail = phrase::interval_label(TickSpan::new(n.start.as_u64()), n.length);
+                let start = perty_project::automation::SongTick::new(n.start.as_u64());
+                let bars = perty_project::transport::SongBars::default();
+                let detail = super::arrangement::interval(&bars, start, n.length.as_u64());
                 return self.tip.show(cx, at, format!("{title}\n{detail}"));
             }
         }

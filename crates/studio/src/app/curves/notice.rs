@@ -19,9 +19,6 @@ pub(super) fn notice(
     chosen: Option<AutomationLaneId>,
 ) -> String {
     // The curve says why it is empty.
-    if subject.unruled(snapshot).is_some() {
-        return String::new();
-    }
     let Some(shown) = Curves::shown(snapshot, subject, chosen) else {
         return String::new();
     };

@@ -1,6 +1,7 @@
 //! The plan positions visible to one fixed render quantum.
 
 use super::{FrameCount, PlanPosition, QuantumOffset};
+use crate::tempo::BarBeats;
 
 /// A kernel's plan timeline, independent of the callback's output partition.
 #[derive(Debug, Clone, Copy)]
@@ -74,6 +75,13 @@ impl<'a> QuantumTimeline<'a> {
             subframe,
             rate / f32::from(self.rate.multiplier()),
         ))
+    }
+    /// How much of its bar has passed at a beat, from zero to one.
+    pub(crate) fn bar_phase(self, beats: f64) -> f64 {
+        match self.delay_clock {
+            Some(map) => map.bar_phase(beats),
+            None => BarBeats::FOUR_FOUR.phase(beats),
+        }
     }
     /// The position at a validated quantum offset, if representable.
     pub fn position_at(self, offset: QuantumOffset) -> Option<PlanPosition> {

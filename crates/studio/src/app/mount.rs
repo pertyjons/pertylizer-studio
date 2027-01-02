@@ -170,6 +170,7 @@ pub(super) fn mount_with_commands(
         mixer: mixer::Mixer::new(ui, &owner).map_err(crate::document::app_error)?,
         audition,
         tempo: ui.signal(tempo(&owner.borrow().core.snapshot())),
+        bars: ui.signal(bars(&owner.borrow().core.snapshot())),
         recorder,
         owner: owner.clone(),
         projection: patch.projection,
@@ -299,7 +300,7 @@ pub(super) fn mount_with_commands(
     let audition = Rc::downgrade(&session.audition);
     let projection = Rc::downgrade(&session.projection);
     let recorder = Rc::downgrade(&session.recorder);
-    let shown_tempo = session.tempo.clone();
+    let (shown_tempo, shown_bars) = (session.tempo.clone(), session.bars.clone());
     owner.borrow_mut().core.projection = Some(Box::new(move |snapshot| {
         let cancelled = audition
             .upgrade()
@@ -312,12 +313,14 @@ pub(super) fn mount_with_commands(
             .upgrade()
             .map_or(Ok(()), |palette| palette.follow(snapshot));
         let timed = shown_tempo.set(tempo(snapshot));
+        let barred = shown_bars.set(bars(snapshot));
         revision.set(snapshot.revision().ordinal())?;
         cancelled?;
         previewed?;
         followed?;
         mixed?;
         timed?;
+        barred?;
         refreshed
     }));
     commands.attach(&session);
@@ -345,6 +348,12 @@ pub(super) fn mount_with_commands(
 fn tempo(snapshot: &perty_project::authoring::revision::ProjectSnapshot) -> f64 {
     let transport = &snapshot.document().data().transport;
     transport.start_tempo().as_f64()
+}
+
+fn bars(
+    snapshot: &perty_project::authoring::revision::ProjectSnapshot,
+) -> perty_project::transport::SongBars {
+    snapshot.document().data().transport.bars()
 }
 
 /// Keeps the bindings behind a view for as long as the view is mounted.

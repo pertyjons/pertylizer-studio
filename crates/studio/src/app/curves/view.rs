@@ -69,9 +69,6 @@ pub(in crate::app) fn window(
         };
         let snapshot = tools.snapshot();
         let (revision, subject, lane) = (*revision, *subject, *lane);
-        if subject.unruled(&snapshot).is_some() {
-            return Label::new("").key("nothing");
-        }
         Curves::shown(&snapshot, subject, lane)
             .map_or_else(
                 || Ok(Label::new("").key("nothing")),

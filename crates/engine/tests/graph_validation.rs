@@ -446,7 +446,6 @@ catalog! {
     IrNodeKind::TransportClock {
         source: perty_engine::ir::TransportClockSource::BeatPhase,
         tempo: perty_engine::tempo::Bpm::DEFAULT,
-        bar_beats: perty_engine::ir::BarBeats::FOUR_FOUR,
     } => IrNodeKind::TransportClock { .. },
     IrNodeKind::Sine {
         frequency: perty_engine::quantities::Hertz::new(440.0).expect("finite"),

@@ -264,7 +264,7 @@ after it starts, with all its values at once: `gate_on`, `age`, `gate`, `note_hz
 In an AudioScript `age` counts every sample, and `gate_on` is `1` for one sample.
 
 `beat` is where the song is. When a key or a pattern plays on its own it counts from the start,
-and `playing` is `0`. `bar_phase` needs a song that keeps one meter.
+and `playing` is `0`. `bar_phase` follows the meter of the song.
 
 The transport vars (`beat`, `bar_phase`, `tempo`, `playing`) are global —
 every voice sees the same value each block — and are meant for tempo-synced

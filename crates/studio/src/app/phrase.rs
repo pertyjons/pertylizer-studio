@@ -260,31 +260,6 @@ impl Bar {
     }
 }
 
-/// Both editors display one-based bars and beats with a zero-based tick offset.
-pub(super) fn position_label(ticks: u64) -> String {
-    let beat = SongTick::TICKS_PER_QUARTER;
-    format!(
-        "{}.{}.{:03}",
-        ticks / BAR.as_u64() + 1,
-        ticks % BAR.as_u64() / beat + 1,
-        ticks % beat
-    )
-}
-
-pub(super) fn interval_label(start: TickSpan, length: TickSpan) -> String {
-    let duration = if length.as_u64().is_multiple_of(BAR.as_u64()) {
-        let bars = length.as_u64() / BAR.as_u64();
-        format!("{bars} bar{}", if bars == 1 { "" } else { "s" })
-    } else {
-        format!("{} ticks", length.as_u64())
-    };
-    format!(
-        "{} → {}  ·  {duration}",
-        position_label(start.as_u64()),
-        position_label(start.as_u64().saturating_add(length.as_u64()))
-    )
-}
-
 /// A native pattern with a free first beat, a chord and an off-grid answer.
 pub(crate) fn lab() -> Result<crate::song::Song, crate::document::Error> {
     use crate::song::Song;

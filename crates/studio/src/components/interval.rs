@@ -2,7 +2,7 @@
 //! Keep origins local to the sheet so long song positions never pass through f32.
 mod geometry;
 use geometry::View;
-pub(crate) use geometry::{Geometry, Zone};
+pub(crate) use geometry::{Geometry, RulerCell, Zone};
 mod overview;
 pub(crate) use overview::{HEADER, MAP_HEIGHT, Span};
 use pert_ui::{AxisMapping, GeometryError, TextStyle, component::*};

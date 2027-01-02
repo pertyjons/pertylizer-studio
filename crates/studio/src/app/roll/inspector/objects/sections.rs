@@ -1,11 +1,12 @@
 //! Properties of a named part of the song.
 use super::*;
 use crate::{
-    app::arrangement::{bars, sections},
+    app::arrangement::{number, sections},
     components::toolbar,
 };
 use perty_project::{
     authoring::operations::SectionDraft, automation::SongTick, identity::SectionId,
+    transport::SongBars,
 };
 
 fn change(s: &ProjectSnapshot, section: SectionId, edit: impl FnOnce(&mut SectionDraft)) -> Edits {
@@ -14,20 +15,26 @@ fn change(s: &ProjectSnapshot, section: SectionId, edit: impl FnOnce(&mut Sectio
     Ok(vec![Op::SetSection { section, draft }])
 }
 
-/// Bars as they are typed, in ticks. Part of a bar is a decimal.
-fn ticks(text: &str) -> Result<u64, Error> {
+/// A number of bars as it is typed. Part of a bar is a decimal.
+fn count(text: &str) -> Result<f64, Error> {
     let bars: f64 = text.trim().parse()?;
     if !(0. ..=f64::from(sections::SONG_BARS)).contains(&bars) {
         return Err(out_of_range());
     }
-    // At most the bars of a song, and never negative.
-    Ok((bars * phrase::BAR.as_u64() as f64).round() as u64)
+    Ok(bars)
 }
 
 /// Where a typed bar starts. The song begins with bar 1.
-pub(super) fn start(text: &str) -> Result<SongTick, Error> {
-    let start = ticks(text)?.checked_sub(phrase::BAR.as_u64());
-    start.map(SongTick::new).ok_or_else(out_of_range)
+pub(super) fn start(bars: &SongBars, text: &str) -> Result<SongTick, Error> {
+    let before = count(text)? - 1.;
+    if before < 0. {
+        return Err(out_of_range());
+    }
+    Ok(bars.time(before))
+}
+
+fn bars(s: &ProjectSnapshot) -> SongBars {
+    s.document().data().transport.bars()
 }
 
 fn out_of_range() -> Error {
@@ -42,7 +49,7 @@ impl Form {
         id: SectionId,
     ) -> Result<Element, Error> {
         let section = sections::find(s, id)?;
-        let (start, length) = (section.start.as_u64(), section.length.as_u64());
+        let [start, end] = [section.start, section.end()].map(|at| bars(s).position(at));
         let kind = ui.signal(section.kind);
         let (form, old) = (self.clone(), section.kind);
         let choices = sections::kinds().map(|(kind, name)| pert_ui::Choice::new(kind, name));
@@ -93,9 +100,10 @@ impl Form {
                 ui,
                 "section-start",
                 "First bar",
-                (bars(start) + 1.).to_string(),
+                number(start + 1.),
                 move |s, v| {
-                    let (start, length) = (self::start(v)?, sections::find(s, id)?.length);
+                    let (start, length) =
+                        (self::start(&bars(s), v)?, sections::find(s, id)?.length);
                     let end = SongTick::new(start.as_u64().saturating_add(length.as_u64()));
                     Ok(vec![sections::placed(s, id, start, end)?])
                 },
@@ -104,10 +112,11 @@ impl Form {
                 ui,
                 "section-length",
                 "Length (bars)",
-                bars(length).to_string(),
+                number(end - start),
                 move |s, v| {
                     let start = sections::find(s, id)?.start;
-                    let end = SongTick::new(start.as_u64().saturating_add(ticks(v)?));
+                    let bars = bars(s);
+                    let end = bars.time(bars.position(start) + count(v)?);
                     Ok(vec![sections::placed(s, id, start, end)?])
                 },
             ),

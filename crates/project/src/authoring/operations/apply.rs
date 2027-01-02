@@ -150,6 +150,14 @@ pub(super) fn apply_operation(
             touched.insert(EditedEntity::Song);
             Ok(None)
         }
+        ProjectOperation::SetMeterPoints(points) => {
+            if !candidate.transport.set_meter_points(points) {
+                let reason = "only the first meter must be at the start of the song";
+                return Err(EditError::Invalid(reason));
+            }
+            touched.insert(EditedEntity::Song);
+            Ok(None)
+        }
         ProjectOperation::CreateSection(draft) => {
             let id = batch.allocate()?;
             candidate.transport.sections.push(draft.with_id(id));

@@ -16,7 +16,8 @@ impl Editor {
         };
         let accent = p.color(ColorRole::Primary);
         let clip = self.color.unwrap_or(accent);
-        g.ruler(p, |column| (self.sheet.label)(column, g.width()))?;
+        let cells = self.cells(g);
+        g.ruler(p, &cells)?;
         let spans = self.clips.iter().map(|&(start, end)| Span {
             row: 0,
             start,
@@ -28,7 +29,7 @@ impl Editor {
         g.overview(p, spans, playhead)?;
         self.paint_scale(p, g, plot.scale)?;
         p.with_clip(g.body, |p| -> Result<(), DrawError> {
-            self.paint_sheet(p, g, clip)?;
+            self.paint_sheet(p, g, &cells, clip)?;
             self.paint_line(p, g, accent)?;
             self.paint_band(p, accent)
         })?;
@@ -63,12 +64,18 @@ impl Editor {
         })
     }
 
-    fn paint_sheet(&self, p: &mut Painter, g: Geometry, clip: Color) -> Result<(), DrawError> {
+    fn paint_sheet(
+        &self,
+        p: &mut Painter,
+        g: Geometry,
+        cells: &[RulerCell],
+        clip: Color,
+    ) -> Result<(), DrawError> {
         let (top, height) = (g.body.y(), g.body.height());
-        for column in g.divisions() {
-            let x = g.x(f64::from(column));
+        for cell in cells {
+            let (x, end) = (g.x(cell.start), g.x(cell.end));
             p.fill_rect(
-                Rect::new(x + 1., top, (g.width() - 2.).max(0.), height)?,
+                Rect::new(x + 1., top, (end - x - 2.).max(0.), height)?,
                 p.color(ColorRole::SurfaceContainer),
             );
         }

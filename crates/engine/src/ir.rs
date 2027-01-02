@@ -239,8 +239,6 @@ pub enum IrNodeKind {
         source: TransportClockSource,
         /// Fallback tempo when no dynamic `TempoMap` is attached.
         tempo: crate::tempo::Bpm,
-        /// Quarter-note beats per bar for `BarPhase` (for example `4.0` in 4/4, `3.0` in 3/4).
-        bar_beats: BarBeats,
     },
     /// A sine, from a phase accumulator.
     ///
@@ -1290,38 +1288,6 @@ pub mod parameters {
     pub const POST_FADER_SEND_MUTE: ParameterId = ParameterId::new(2);
     /// A post-fader send's level, a linear amplitude under the decibel law. Quantum-rate.
     pub const POST_FADER_SEND_LEVEL: ParameterId = ParameterId::new(3);
-}
-
-/// Quarter-note beats per bar for [`TransportClockSource::BarPhase`].
-#[derive(Debug, Clone, Copy, PartialEq)]
-#[must_use]
-pub struct BarBeats(f64);
-impl BarBeats {
-    /// Standard 4/4 time (4 quarter-note beats per bar).
-    pub const FOUR_FOUR: Self = Self(4.0);
-
-    /// Construct a validated positive finite bar length in quarter-note beats.
-    pub fn new(beats: f64) -> Result<Self, crate::quantities::QuantityError> {
-        if !beats.is_finite() {
-            return Err(crate::quantities::QuantityError::NotFinite {
-                quantity: "BarBeats",
-                value: beats as f32,
-            });
-        }
-        if beats <= 0.0 {
-            return Err(crate::quantities::QuantityError::NotPositive {
-                quantity: "BarBeats",
-                value: beats as f32,
-            });
-        }
-        Ok(Self(beats))
-    }
-
-    /// Quarter-note beats per bar.
-    #[must_use]
-    pub const fn as_f64(self) -> f64 {
-        self.0
-    }
 }
 
 /// Transport-derived control signal emitted by [`IrNodeKind::TransportClock`].

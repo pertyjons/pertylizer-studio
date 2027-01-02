@@ -15,7 +15,8 @@ struct Shared {
     follow: Signal<bool>,
     patterns: Signal<bool>,
     sections: sections::Sections,
-    tempo: tempo::Tempo,
+    meter: changes::Actions<MeterChange>,
+    tempo: changes::Actions<TempoChange>,
 }
 
 pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
@@ -28,14 +29,9 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         message: message.clone(),
         root: session.nav.root.clone(),
     };
-    // A song that changes tempo shows it from the start.
-    let changes = tempo::points(&session.owner.borrow().core.snapshot()).len() > 1;
     let shared = Shared {
-        tempo: tempo::Tempo {
-            marks: marks.clone(),
-            opener: std::rc::Rc::default(),
-            shown: ui.signal(changes),
-        },
+        meter: changes::Actions::new(ui, &marks),
+        tempo: changes::Actions::new(ui, &marks),
         sections: sections::Sections {
             marks,
             audition: session.audition.clone(),
@@ -57,8 +53,11 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
     let timeline = timeline(ui, session, &shared, grid, &source, &inspector)?;
     let timeline = pert_ui::ContextMenu::new(ui, Element::new("timeline", timeline), menu)?;
     let timeline = Element::new("timeline-menu", timeline);
-    let timeline = pert_ui::ContextMenu::new(ui, timeline, shared.tempo.menu())?;
+    let timeline = pert_ui::ContextMenu::new(ui, timeline, tempo::menu(&shared.tempo))?;
     (shared.tempo.opener).get_or_init(|| timeline.controller());
+    let timeline = Element::new("tempo-menu", timeline);
+    let timeline = pert_ui::ContextMenu::new(ui, timeline, meter::menu(&shared.meter))?;
+    (shared.meter.opener).get_or_init(|| timeline.controller());
     let list = shared.sections.window(ui, session)?;
     let message = shared.message;
     let controller = &inspector.controller;
@@ -68,7 +67,16 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         crate::app::mixer::mini::window(session, mini.clone(), shared.reveal_track.clone())?;
     let editor = roll::panels::Editor::Arrangement {
         mini,
-        tempo: shared.tempo.shown.read_only(),
+        changes: ReadSignal::combine(
+            (
+                &shared.meter.shown.read_only(),
+                &shared.tempo.shown.read_only(),
+            ),
+            |(meter, tempo)| {
+                let height = |shown: &bool, row| if *shown { row } else { 0. };
+                height(meter, MeterChange::ROW) + height(tempo, TempoChange::ROW)
+            },
+        )?,
         roll: controller.expanded_binding(ui, roll_key)?,
         curves: controller.expanded_binding(ui, curves::KEY)?,
     };
@@ -85,7 +93,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         session,
         &inspector,
         &message,
-        Element::new("tempo-menu", timeline),
+        Element::new("meter-menu", timeline),
         &editor,
         [list],
     )?
@@ -170,7 +178,7 @@ fn timeline(
         inspector: inspector.clone(),
         jump: std::cell::Cell::new(None),
         row: std::cell::Cell::new(None),
-        reveal_bar: std::cell::Cell::new(None),
+        reveal_part: std::cell::Cell::new(None),
         follow_clip,
         out_of_range: false,
         owner: session.owner.clone(),
@@ -202,10 +210,11 @@ fn timeline(
         part: None,
         chosen_part: inspector.section_signal()?,
         part_drag: None,
-        tempo: tempo::Row::new(shared.tempo.clone())?,
+        bars: SongBars::default(),
+        meter: changes::Row::new(shared.meter.clone())?,
+        tempo: changes::Row::new(shared.tempo.clone())?,
         columns: 16,
         page: None,
         rows: Vec::new(),
-        meter: false,
     })
 }

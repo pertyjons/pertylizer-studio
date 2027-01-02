@@ -38,11 +38,22 @@ pub(in super::super) fn tempo(
             TempoShape::LinearPeriod => TempoChange::ramp(at, bpm),
         });
     }
-    checked(TempoMap::new(
+    let mut bars = Vec::new();
+    for change in transport.meter_points() {
+        let meter = change.meter;
+        let quarters =
+            f64::from(meter.numerator.as_u16()) * 4.0 / f64::from(meter.denominator.as_u16());
+        bars.push(BarChange {
+            at: MusicalTick::new(change.at.as_u64()),
+            length: checked(BarBeats::new(quarters))?,
+        });
+    }
+    let map = checked(TempoMap::new(
         checked(Bpm::new(transport.default_tempo.as_f64()))?,
         &changes,
         host.capabilities().sample_rate(),
-    ))
+    ))?;
+    checked(map.with_bars(bars))
 }
 
 pub(super) fn accumulate(total: &mut usize, amount: usize, field: &'static str) -> Result<()> {

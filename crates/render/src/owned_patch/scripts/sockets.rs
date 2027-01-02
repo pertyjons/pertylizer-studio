@@ -60,12 +60,11 @@ impl SharedSource {
         !matches!(self, Self::Note(NoteSource::Frequency))
     }
 
-    /// The node that supplies the value. `reader` is at fault when nothing can.
+    /// The node that supplies the value.
     pub(in super::super) fn node(
         self,
         owner: LogicalInstrumentIdentity,
         snapshot: &ProjectSnapshot,
-        reader: NodeId,
     ) -> Result<(DerivedNodeRole, IrNodeKind, ExecutionScope)> {
         Ok(match self {
             Self::Note(source) => (
@@ -80,8 +79,7 @@ impl SharedSource {
             ),
             Self::Transport(source) => (
                 DerivedNodeRole::InstrumentTransport { owner, source },
-                transport_clock(&snapshot.document().data().transport, source)?
-                    .ok_or_else(|| unsupported(reader, "the bar in a song that changes meter"))?,
+                transport_clock(&snapshot.document().data().transport, source)?,
                 ExecutionScope::Global,
             ),
         })

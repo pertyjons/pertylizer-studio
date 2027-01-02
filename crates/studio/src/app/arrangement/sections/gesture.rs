@@ -1,4 +1,5 @@
 //! Draws, moves and resizes sections by whole bars. Release makes one edit.
+use super::super::bars::{carried, time_at};
 use super::*;
 use crate::components::interval::{Geometry, HEADER, Zone};
 
@@ -16,8 +17,8 @@ pub(super) type Span = (SongTick, SongTick);
 pub(in crate::app::arrangement) struct Drag {
     gesture: Gesture,
     pressed: Point,
-    anchor: u32,
-    target: u32,
+    anchor: u64,
+    target: u64,
     grid: Geometry,
     revision: ProjectRevision,
     pub(super) span: Result<Span, &'static str>,
@@ -40,13 +41,13 @@ pub(super) fn check_space(
 /// What a drag from one bar to another makes. Drawing and resizing stop at the next
 /// section.
 pub(super) fn proposal(
+    bars: &SongBars,
     sections: &[Section],
     gesture: Gesture,
-    anchor: u32,
-    target: u32,
+    anchor: u64,
+    target: u64,
 ) -> Result<Span, &'static str> {
-    let bar = BAR.as_u64();
-    let [anchor, target] = [anchor, target].map(u64::from);
+    let bar = |index| bars.bar(index).start.as_u64();
     // The nearest sections around a place.
     let before = |at: u64| {
         let ends = sections.iter().map(|section| section.end().as_u64());
@@ -63,8 +64,8 @@ pub(super) fn proposal(
         Gesture::Create(at) => {
             let at = at.as_u64();
             let (first, last) = (anchor.min(target), anchor.max(target));
-            let start = (first * bar).max(before(at));
-            (start, ((last + 1) * bar).min(after(at)))
+            let start = bar(first).max(before(at));
+            (start, bar(last + 1).min(after(at)))
         }
         Gesture::Edit(id, zone) => {
             let own = sections.iter().find(|section| section.id == id);
@@ -72,19 +73,19 @@ pub(super) fn proposal(
             let (start, end) = (own.start.as_u64(), own.end().as_u64());
             match zone {
                 Zone::Body => {
-                    let to = start
-                        .saturating_add(target * bar)
-                        .saturating_sub(anchor * bar);
+                    let new = (bars.at(own.start).index + target).saturating_sub(anchor);
+                    let to = carried(bars, own.start, new).as_u64();
                     let end = to.saturating_add(end - start);
                     check_space(sections, id, SongTick::new(to), SongTick::new(end))?;
                     (to, end)
                 }
                 Zone::Start => {
-                    let to = target.min((end - 1) / bar) * bar;
+                    let last = bars.at(SongTick::new(end - 1)).index;
+                    let to = bar(target.min(last));
                     (to.max(before(start)), end)
                 }
                 Zone::End => {
-                    let to = (target.max(start / bar) + 1) * bar;
+                    let to = bar(target.max(bars.at(own.start).index) + 1);
                     (start, to.min(after(end)))
                 }
             }
@@ -94,10 +95,9 @@ pub(super) fn proposal(
 }
 
 /// The bar at `x`, or the nearest one in view.
-fn bar_at(g: Geometry, x: f32) -> u32 {
+fn bar_at(bars: &SongBars, g: Geometry, x: f32) -> u64 {
     let inside = x.clamp(g.body.x(), g.body.x() + g.body.width() - 0.01);
-    // The grid has at most u32::MAX columns.
-    g.column(inside).floor() as u32
+    bars.at(time_at(g, inside)).index
 }
 
 impl Timeline {
@@ -167,12 +167,11 @@ impl Timeline {
             None => {
                 self.clicks.reset();
                 self.inspector.leave_mark()?;
-                let tick = (g.column(at.x()) * BAR.as_u64() as f64).floor() as u64;
-                Gesture::Create(SongTick::new(tick))
+                Gesture::Create(time_at(g, at.x()))
             }
         };
         cx.capture_pointer()?;
-        let bar = bar_at(g, at.x());
+        let bar = bar_at(&self.bars, g, at.x());
         self.part_drag = Some(Drag {
             gesture,
             pressed: at,
@@ -197,15 +196,15 @@ impl Timeline {
         };
         let at = cx.to_local(event.position());
         if let Some(at) = at {
-            let target = bar_at(drag.grid, at.x());
-            // A new section can have a single bar.
-            let single = matches!(drag.gesture, Gesture::Create(_))
+            let target = bar_at(&self.bars, drag.grid, at.x());
+            // A new section can have a single bar, and an edge can lie inside one.
+            let single = !matches!(drag.gesture, Gesture::Edit(_, Zone::Body))
                 && drag.span.is_err()
                 && at.distance(drag.pressed) >= pert_ui::DRAG_THRESHOLD;
             if target != drag.target || single {
                 self.clicks.reset();
                 drag.target = target;
-                drag.span = proposal(&self.parts, drag.gesture, drag.anchor, target);
+                drag.span = proposal(&self.bars, &self.parts, drag.gesture, drag.anchor, target);
             }
         }
         if event.kind() == PointerKind::Release(PointerButton::Primary) {
@@ -235,8 +234,7 @@ impl Timeline {
             Gesture::Edit(_, Zone::Start | Zone::End) => "Resize",
         };
         let length = end.as_u64().saturating_sub(start.as_u64());
-        let [start, length] = [start.as_u64(), length].map(TickSpan::new);
-        let time = crate::app::phrase::interval_label(start, length);
+        let time = interval(&self.bars, start, length);
         format!("{action}\n{time}")
     }
 
@@ -251,8 +249,10 @@ impl Timeline {
             Gesture::Edit(id, _) => {
                 // Not at the press, since Inspector can open then and move the timeline.
                 self.inspector.section(id)?;
-                // A click only chooses.
-                if drag.target == drag.anchor {
+                // A click only chooses, and a drag back changes nothing.
+                let own = self.parts.iter().find(|section| section.id == id);
+                let same = own.is_some_and(|own| drag.span == Ok((own.start, own.end())));
+                if same || (drag.target == drag.anchor && drag.span.is_err()) {
                     return Ok(());
                 }
             }
