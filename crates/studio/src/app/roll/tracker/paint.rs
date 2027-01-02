@@ -52,13 +52,9 @@ impl Roll {
         p: &mut Painter,
         bar: &Bar,
     ) -> Result<(), DrawError> {
-        use ColorRole::{
-            Info, Muted, OnSurface, Outline, Primary, Secondary, SurfaceContainer, Warning,
-        };
+        use ColorRole::{Muted, Primary, SurfaceContainer};
         let t = &self.tracker;
         let width = p.size().width();
-        let played = t.take_cells(&self.take);
-        let play = self.playhead.map(|tick| anchor(tick, t.spacing));
         p.fill_rect(Rect::new(0., 0., width, ROW)?, p.color(SurfaceContainer));
         right(
             p,
@@ -102,15 +98,25 @@ impl Roll {
                 )?;
             }
         }
-        for r in 0..t.rows.get() {
-            let row = t.top(bar) + r;
-            if row >= t.count(bar) {
-                break;
-            }
+        let body = Rect::new(0., ROW, width, t.body_height(p.size()))?;
+        p.with_clip(body, |p| self.paint_tracker_rows(p, bar))?;
+        self.paint_navigation(p, bar)
+    }
+
+    fn paint_tracker_rows(&self, p: &mut Painter, bar: &Bar) -> Result<(), DrawError> {
+        use ColorRole::{
+            Info, Muted, OnSurface, Outline, Primary, Secondary, SurfaceContainer, Warning,
+        };
+        let t = &self.tracker;
+        let width = p.size().width();
+        let played = t.take_cells(&self.take);
+        let play = self.playhead.map(|tick| anchor(tick, t.spacing));
+        let start = t.origin(bar).y(ROW);
+        for (r, row) in t.shown(bar).enumerate() {
             let at = t.tick(row);
             let tick = at.as_u64();
             let beat = SongTick::TICKS_PER_QUARTER;
-            let y = (r + 1) as f32 * ROW;
+            let y = start + r as f32 * ROW;
             let strong = tick.is_multiple_of(beat);
             if strong || play == Some(at) {
                 p.fill_rect(
@@ -259,7 +265,6 @@ impl Roll {
                 }
             }
         }
-        t.paint_plots(p, bar)?;
-        self.paint_navigation(p, bar)
+        t.paint_plots(p, bar)
     }
 }

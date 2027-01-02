@@ -52,7 +52,7 @@ impl SongTracker {
             ("first_row", number(shown.start)),
             ("visible_rows", number(shown.len())),
             ("row_height", Value::from(ROW)),
-            ("first_row_y", Value::from(TOP)),
+            ("first_row_y", Value::from(self.origin(plan).y(TOP))),
             ("columns", self.inspect_columns(plan)),
             ("clips", self.inspect_clips(plan, &window)),
             ("cells", self.inspect_cells(plan, &window)),

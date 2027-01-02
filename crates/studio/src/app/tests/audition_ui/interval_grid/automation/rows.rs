@@ -445,3 +445,27 @@ fn tracker_reverses_from_the_value_limit_outside_the_column() -> TestResult {
     assert!((read(&lab)[0].1 - 0.95).abs() < 0.00001);
     Ok(())
 }
+
+#[test]
+fn horizontal_scrollbar_returns_to_the_curve_without_moving_the_cursor() -> TestResult {
+    for editor in EDITORS {
+        let (mut lab, node) = in_lane(editor)?;
+        let revision = lab.revision();
+        // Cross the lane and enough note fields to scroll it off the left edge.
+        keys(&mut lab, &[KeyCode::ArrowRight; 21])?;
+        let cursor = told(&lab, &node, "cursor")?;
+        let r = lab.ui.bounds(&node)?.ok_or("tracker")?;
+        let y = r.y() + r.height() - 4.;
+        let left = Point::new(r.x() + 85., y)?;
+        let right = Point::new(r.x() + r.width() - 30., y)?;
+        let hidden = Value::List(Vec::new());
+        assert_eq!(told(&lab, &node, "lanes")?, hidden);
+        Driver::new(&mut lab.ui).drag(right, left)?;
+        assert_ne!(told(&lab, &node, "lanes")?, hidden);
+        Driver::new(&mut lab.ui).drag(left, right)?;
+        assert_eq!(told(&lab, &node, "lanes")?, hidden);
+        assert_eq!(told(&lab, &node, "cursor")?, cursor);
+        assert_eq!(lab.revision(), revision);
+    }
+    Ok(())
+}

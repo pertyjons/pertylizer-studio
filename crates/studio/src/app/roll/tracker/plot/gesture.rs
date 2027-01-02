@@ -93,7 +93,7 @@ impl Roll {
         }
         let located = t.visible_lanes().find_map(|(slot, _, x, w)| {
             let grid = Grid::new(t, bar, x, w)?;
-            grid.contains(at).then_some((slot, grid))
+            (at.y() >= ROW && grid.contains(at)).then_some((slot, grid))
         });
         let hover = located
             .filter(|_| kind != PointerKind::Leave && !event.is_outside())

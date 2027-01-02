@@ -979,7 +979,9 @@ that editor. Edits to a linked source affect all its placements.
    the same tick. Escape, losing focus or Panic cancels an unfinished chord.
 3. Use arrows to move between rows and fields, Tab or Shift+Tab between
    occupied voices, and the wheel to scroll. Tab leaves the grid after the last
-   occupied voice. Shift+wheel scrolls horizontally.
+   occupied voice. Use Shift+wheel or drag the bottom scrollbar to move between columns.
+   The scrollbar appears when columns extend beyond the view. Vertical scrolling and
+   Follow move smoothly between rows.
    **Rows** changes display spacing. **Compact** shows pitch only.
    Click a voice header to collapse or expand just that voice when Compact is off.
    Each row groups starts by the preceding grid tick. Offset shows the

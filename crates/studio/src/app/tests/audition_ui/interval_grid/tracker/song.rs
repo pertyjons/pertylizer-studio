@@ -223,3 +223,38 @@ fn track_curve_uses_song_time_before_the_first_clip() -> TestResult {
     assert!(snapshot.document().data().patterns[0].automation.is_empty());
     Ok(())
 }
+
+#[test]
+fn all_tracks_scrolls_in_both_directions_without_editing() -> TestResult {
+    let mut project = clips(&[(0, 0, 0), (1, 0, 1), (0, 4, 0)])?
+        .core
+        .snapshot()
+        .document()
+        .candidate();
+    // A four-note chord makes the columns wider than the viewport.
+    for note in &mut project.patterns[0].notes {
+        note.start = perty_project::notes::ClipTick::new(0);
+    }
+    let (mut lab, node) = mounted(Song::of(project).map_err(app_error)?)?;
+    let revision = lab.revision();
+    let cursor = told(&lab, &node, "cursor")?;
+    let first = |lab: &Lab| entries(told(lab, &node, "columns")?, "column");
+    let r = lab.ui.bounds(&node)?.ok_or("tracker")?;
+    let y = r.y() + r.height() - 4.;
+    let left = Point::new(r.x() + 85., y)?;
+    let right = Point::new(r.x() + r.width() - 30., y)?;
+    let columns = first(&lab)?;
+    Driver::new(&mut lab.ui).drag(left, right)?;
+    assert_ne!(first(&lab)?, columns);
+    Driver::new(&mut lab.ui).drag(right, left)?;
+    assert_eq!(first(&lab)?, columns);
+    let at = Point::new(r.x() + 120., r.y() + 65.)?;
+    let mut driver = Driver::new(&mut lab.ui);
+    driver.pointer(at, PointerKind::Scroll(Point::new(0., 20.)?))?;
+    driver.advance(std::time::Duration::from_millis(120))?;
+    assert_eq!(told(&lab, &node, "first_row")?, Value::Number(1.));
+    assert_eq!(told(&lab, &node, "first_row_y")?, Value::Number(34.5));
+    assert_eq!(told(&lab, &node, "cursor")?, cursor);
+    assert_eq!(lab.revision(), revision);
+    Ok(())
+}

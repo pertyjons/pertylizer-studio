@@ -31,14 +31,16 @@ impl SongTracker {
             shown.len(),
             self.slots(plan).map(|(_, slot, _)| slot),
         );
-        for (index, row) in shown.enumerate() {
-            self.paint_row(p, plan, &window, row, TOP + index as f32 * ROW)?;
-        }
-        self.paint_curves(p, plan)?;
-        if let Some(bar) = self.scrollbar(plan)? {
-            p.fill_rect(bar.track(), p.color(SurfaceContainer));
-            bar.paint(p, self.grab.is_some());
-        }
+        let body = Rect::new(0., TOP, width, self.body_height(plan))?;
+        let start = self.origin(plan).y(TOP);
+        p.with_clip(body, |p| -> Result<(), DrawError> {
+            for (index, row) in shown.enumerate() {
+                self.paint_row(p, plan, &window, row, start + index as f32 * ROW)?;
+            }
+            self.paint_curves(p, plan)
+        })?;
+        self.scrollbars(plan)?
+            .paint(p, self.grab.map(|thumb| thumb.axis).or(self.hover));
         Ok(())
     }
 

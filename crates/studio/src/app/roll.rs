@@ -204,6 +204,10 @@ impl Component for Roll {
         self.follow_inputs(cx)
     }
     fn measure(&self, _: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        // Tracker scrolls its own rows. Let it fit the viewport so its bottom bar stays visible.
+        if self.tracker.enabled {
+            return Ok(Size::new(space.width().unwrap_or(560.), 0.)?);
+        }
         // Keep all thirteen default pitches reachable at the grid's five-pixel row minimum.
         let lane = if self.lane { controls::LANE } else { 0. };
         Ok(Size::new(

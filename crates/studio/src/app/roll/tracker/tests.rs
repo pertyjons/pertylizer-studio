@@ -72,3 +72,14 @@ fn played_keys_take_the_voices_that_are_silent() -> Result<(), crate::document::
     );
     Ok(())
 }
+
+#[test]
+fn follow_moves_between_rows_and_stops_at_the_last_page() {
+    let mut scroll = Scroll::default();
+    let step = TickSpan::new(240);
+    scroll.follow(1320, step, 6);
+    assert_eq!(scroll.first(), 2);
+    assert_eq!(scroll.y(ROW), ROW * 0.5);
+    assert_eq!(scroll.y(2. * ROW), ROW * 1.5);
+    assert_eq!(scroll.limited(2, 0).y(ROW), ROW);
+}

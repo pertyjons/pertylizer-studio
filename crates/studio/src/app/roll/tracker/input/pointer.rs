@@ -1,17 +1,6 @@
 //! Pointer gestures on Tracker cells.
 use super::*;
 
-/// How far a wheel event moves. A zero delta stays in place.
-fn steps(delta: f32, distance: isize) -> isize {
-    if delta == 0. {
-        0
-    } else if delta < 0. {
-        -distance
-    } else {
-        distance
-    }
-}
-
 impl Roll {
     pub(in crate::app::roll) fn tracker_pointer(
         &mut self,
@@ -24,6 +13,9 @@ impl Roll {
         let t = &mut self.tracker;
         if t.pending.is_some() {
             return Ok(InputOutcome::Handled);
+        }
+        if matches!(event.kind(), PointerKind::Press(_)) {
+            t.scroll.stop();
         }
         if !t.pulling() && t.navigate(cx, event, at, bar, &self.options.follow)? {
             return Ok(InputOutcome::Handled);
@@ -38,23 +30,9 @@ impl Roll {
             // A positive delta points towards later rows and voices.
             PointerKind::Scroll(delta) => {
                 self.options.follow.set(false)?;
-                if cx.modifiers().shift || delta.x().abs() > delta.y().abs() {
-                    // Some systems have already turned Shift+wheel sideways.
-                    let dx = if cx.modifiers().shift && delta.y() != 0. {
-                        delta.y()
-                    } else {
-                        delta.x()
-                    };
-                    t.left = t
-                        .leftmost()
-                        .saturating_add_signed(steps(dx, 1))
-                        .min(t.max_left());
-                } else {
-                    t.first = t
-                        .top(bar)
-                        .saturating_add_signed(steps(delta.y(), 3))
-                        .min(t.count(bar).saturating_sub(t.rows.get()));
-                }
+                t.scroll = t.origin(bar);
+                t.scroll.wheel(delta, cx, t.last_top(bar))?;
+                t.scroll = t.origin(bar);
             }
             PointerKind::Press(PointerButton::Primary) => {
                 let slot = t.slots().find(|(_, x, w)| at.x() >= *x && at.x() < x + w);
@@ -80,9 +58,9 @@ impl Roll {
                     }
                     return Ok(InputOutcome::Handled);
                 }
-                let offset = (at.y() / ROW) as usize - 1;
+                let offset = ((at.y() - t.origin(bar).y(ROW)) / ROW) as usize;
                 let row = t.top(bar) + offset;
-                if offset >= t.rows.get() || row >= t.count(bar) {
+                if !t.shown(bar).contains(&row) {
                     return Ok(InputOutcome::Handled);
                 }
                 // A range stays in the voices or in one lane.

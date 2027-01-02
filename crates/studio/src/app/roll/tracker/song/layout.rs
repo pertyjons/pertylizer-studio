@@ -48,19 +48,35 @@ impl SongTracker {
         (edge(field), edge(field + 1) - edge(field))
     }
 
-    pub(super) fn rows(&self) -> usize {
-        let height = self.size.get().map_or(0., |(size, _)| size.height());
-        ((height / ROW) as usize).saturating_sub(HEADS).max(1)
+    pub(super) fn body_height(&self, plan: &Plan) -> f32 {
+        self.size.get().map_or(0., |(size, metrics)| {
+            let bottom = if self.max_left(plan) > 0 {
+                metrics.lane()
+            } else {
+                0.
+            };
+            (size.height() - TOP - bottom).max(0.)
+        })
+    }
+
+    pub(super) fn rows(&self, plan: &Plan) -> usize {
+        ((self.body_height(plan) / ROW) as usize).max(1)
+    }
+
+    pub(super) fn origin(&self, plan: &Plan) -> Scroll {
+        self.scroll.limited(
+            plan.count().saturating_sub(self.rows(plan)),
+            self.max_left(plan),
+        )
     }
 
     pub(super) fn top(&self, plan: &Plan) -> usize {
-        self.first.min(plan.count().saturating_sub(self.rows()))
+        self.origin(plan).first()
     }
 
-    /// The rows in view that the song has.
     pub(super) fn shown(&self, plan: &Plan) -> std::ops::Range<usize> {
-        let top = self.top(plan);
-        top..(top + self.rows()).min(plan.count())
+        self.origin(plan)
+            .shown(self.body_height(plan), plan.count())
     }
 
     /// The first column in view, so that the one before `end` is whole.
@@ -75,8 +91,12 @@ impl SongTracker {
         end.saturating_sub(count.max(1))
     }
 
+    fn max_left(&self, plan: &Plan) -> usize {
+        self.aligned_left(plan, plan.slots.len())
+    }
+
     pub(super) fn leftmost(&self, plan: &Plan) -> usize {
-        self.left.min(self.aligned_left(plan, plan.slots.len()))
+        self.scroll.left.min(self.max_left(plan))
     }
 
     /// The columns in view, with their left edges.
@@ -144,10 +164,9 @@ impl SongTracker {
             return;
         };
         let (row, slot) = (plan.row(self.cursor), self.slot(&plan));
-        self.first = self
-            .top(&plan)
-            .clamp((row + 1).saturating_sub(self.rows()), row);
-        self.left = self
+        self.scroll = self.origin(&plan);
+        self.scroll.reveal(row, self.rows(&plan));
+        self.scroll.left = self
             .leftmost(&plan)
             .clamp(self.aligned_left(&plan, slot + 1), slot);
         self.plan = Some(plan);
@@ -160,22 +179,18 @@ impl SongTracker {
         plan.clip(group, plan.row(self.cursor))
     }
 
-    pub(super) fn scrollbar(
-        &self,
-        plan: &Plan,
-    ) -> Result<Option<ScrollbarGeometry>, pert_ui::GeometryError> {
+    pub(super) fn scrollbars(&self, plan: &Plan) -> Result<Bars, pert_ui::GeometryError> {
         let Some((size, metrics)) = self.size.get() else {
-            return Ok(None);
+            return Ok(Bars::default());
         };
-        let height = (size.height() - TOP).max(0.);
-        let extra = plan.count().saturating_sub(self.rows());
-        ScrollbarGeometry::new(
+        Bars::new(
+            size,
             metrics,
-            Rect::new(0., TOP, size.width(), height)?,
-            Orientation::Vertical,
-            f64::from(height) + extra as f64 * f64::from(ROW),
-            self.top(plan) as f64 * f64::from(ROW),
-            0.,
+            TOP,
+            self.origin(plan),
+            plan.count().saturating_sub(self.rows(plan)),
+            plan.slots.len(),
+            self.max_left(plan),
         )
     }
 
@@ -229,7 +244,6 @@ impl SongTracker {
         self.place = (plan.slots.get(slot)).and_then(|slot| Self::place_of(plan, *slot));
         let fields = plan.slots.get(slot).map_or(1, |slot| self.fields(*slot));
         self.field = self.field.min(fields - 1);
-        self.first = self.top(plan);
-        self.left = self.leftmost(plan);
+        self.scroll = self.origin(plan);
     }
 }

@@ -4,11 +4,13 @@ mod cells;
 mod commands;
 mod copied;
 mod entry;
+mod scroll;
 mod settings;
 mod song;
 mod voices;
 use super::*;
 use perty_project::editor::VoiceLaneIndex;
+use scroll::{Bars, Scroll, Thumb};
 pub(super) use settings::{ColumnMode, Settings, rows};
 pub(super) use song::{SongTracker, Switch};
 use std::collections::BTreeMap;
@@ -51,8 +53,7 @@ pub(super) struct Tracker {
     // Viewport columns, independent of the identities of notes currently displayed.
     folded: BTreeSet<usize>,
     origin: Option<(ClipTick, usize)>,
-    first: usize,
-    left: usize,
+    scroll: Scroll,
     rows: std::cell::Cell<usize>,
     columns: std::cell::Cell<usize>,
     width: std::cell::Cell<f32>,
@@ -78,8 +79,7 @@ impl Default for Tracker {
             field: 0,
             folded: BTreeSet::new(),
             origin: None,
-            first: 0,
-            left: 0,
+            scroll: Scroll::default(),
             rows: std::cell::Cell::new(1),
             columns: std::cell::Cell::new(1),
             width: std::cell::Cell::new(VOICE),
@@ -101,15 +101,28 @@ impl Tracker {
         self.cancel_navigation();
         self.digits.clear();
     }
+    pub fn update_scroll(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.scroll.update(cx)
+    }
     pub fn follow(&mut self, at: ClipTick) {
-        self.first =
-            ((at.as_u64() / self.spacing.as_u64()) as usize).saturating_sub(self.rows.get() / 2);
+        self.scroll
+            .follow(at.as_u64(), self.spacing, self.rows.get());
     }
     // Layout can grow without an input event. Always use the visible origin
     // for drawing, hit testing and the next scroll gesture.
+    fn origin(&self, bar: &Bar) -> Scroll {
+        self.scroll.limited(self.last_top(bar), self.max_left())
+    }
     fn top(&self, bar: &Bar) -> usize {
-        self.first
-            .min(self.count(bar).saturating_sub(self.rows.get()))
+        self.origin(bar).first()
+    }
+    fn shown(&self, bar: &Bar) -> std::ops::Range<usize> {
+        let height = self
+            .nav
+            .size
+            .get()
+            .map_or(self.rows.get() as f32 * ROW, |size| self.body_height(size));
+        self.origin(bar).shown(height, self.count(bar))
     }
     fn extent(&self) -> usize {
         self.lanes
@@ -143,7 +156,7 @@ impl Tracker {
         self.aligned_left(self.extent())
     }
     fn leftmost(&self) -> usize {
-        self.left.min(self.max_left())
+        self.scroll.left.min(self.max_left())
     }
     fn compact_voice(&self, voice: usize) -> bool {
         self.column_mode == ColumnMode::Compact || self.folded.contains(&voice)
@@ -172,16 +185,6 @@ impl Tracker {
     pub fn resize(&self, size: Size, metrics: pert_ui::ScrollbarMetrics) {
         self.nav.size.set(Some(size));
         self.nav.metrics.set(metrics);
-        let margin = if self.lane_count() > 0 {
-            plot::END_MARGIN
-        } else {
-            0.
-        };
-        self.rows.set(
-            (((size.height() - margin) / ROW) as usize)
-                .saturating_sub(1)
-                .max(1),
-        );
         let width = (size.width() - GUTTER - metrics.lane()).max(1.);
         self.width.set(if self.column_mode == ColumnMode::Compact {
             62_f32.min(width)
@@ -190,18 +193,31 @@ impl Tracker {
         });
         self.columns
             .set(((width / self.width.get()) as usize).max(1));
+        self.rows
+            .set(((self.body_height(size) / ROW) as usize).max(1));
     }
+
+    // Only the last page needs room for a point at the pattern end.
+    fn last_top(&self, bar: &Bar) -> usize {
+        let rows = if self.lane_count() > 0
+            && let Some(size) = self.nav.size.get()
+        {
+            (((self.body_height(size) - plot::END_MARGIN) / ROW) as usize).max(1)
+        } else {
+            self.rows.get()
+        };
+        self.count(bar).saturating_sub(rows)
+    }
+
     fn reveal(&mut self) {
         let row = (self.cursor.as_u64() / self.spacing.as_u64()) as usize;
-        self.first = self
-            .first
-            .clamp((row + 1).saturating_sub(self.rows.get()), row);
+        self.scroll.reveal(row, self.rows.get());
         self.reveal_column();
     }
     /// Scrolls sideways to the cursor. The overview does not cover it if there is room.
     pub fn reveal_column(&mut self) {
         let slot = self.lane().unwrap_or(self.lane_count() + self.voice);
-        self.left = self.leftmost().clamp(self.aligned_left(slot + 1), slot);
+        self.scroll.left = self.leftmost().clamp(self.aligned_left(slot + 1), slot);
     }
     pub fn select(&mut self, bar: &Bar, marked: &BTreeSet<NoteId>) {
         self.origin = None;
@@ -288,8 +304,7 @@ impl Tracker {
         }
         if changed {
             self.folded.clear();
-            self.first = 0;
-            self.left = 0;
+            self.scroll = Scroll::default();
             self.voice = 0;
             self.cursor = ClipTick::new(0);
         }
@@ -322,8 +337,7 @@ impl Tracker {
             }
             self.reveal_column();
         }
-        self.first = self.top(bar);
-        self.left = self.leftmost();
+        self.scroll = self.origin(bar);
         if self.compact_voice(self.voice) {
             self.field = 0;
         }

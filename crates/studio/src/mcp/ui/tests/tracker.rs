@@ -106,6 +106,15 @@ fn the_wheel_moves_towards_later_rows() -> Checked {
     for delta in [40., 0., -40.] {
         let kind = pert_ui::PointerKind::Scroll(pert_ui::Point::new(0., delta)?);
         lab.ui.pointer_input(pert_ui::PointerEvent::new(at, kind))?;
+        let mut driver = pert_ui::testing::Driver::new(&mut lab.ui);
+        driver.advance(std::time::Duration::from_millis(25))?;
+        if delta == 40. {
+            let state = lab.tracker()?;
+            assert!(state["first_row"].as_u64().ok_or("row")? < 3);
+            assert!(state["first_row_y"].as_f64().ok_or("y")? < 23.);
+        }
+        pert_ui::testing::Driver::new(&mut lab.ui)
+            .advance(std::time::Duration::from_millis(100))?;
         rows.push(lab.tracker()?["first_row"].as_u64().ok_or("row")?);
     }
     assert_eq!(rows, [0, 3, 3, 0]);

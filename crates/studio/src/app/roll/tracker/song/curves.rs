@@ -147,7 +147,8 @@ impl SongTracker {
                 let origin = origin.as_u64() as f64;
                 let from = (start - origin).max(0.);
                 let to = (stop - origin).min(end.as_u64() as f64);
-                let top = TOP + ((origin + from - start) / step as f64) as f32 * ROW;
+                let top =
+                    self.origin(plan).y(TOP) + ((origin + from - start) / step as f64) as f32 * ROW;
                 if let Some(grid) =
                     plot::Grid::song(x, self.width(slot), top, from, to, plan.spacing)
                 {
@@ -194,8 +195,9 @@ impl SongTracker {
             let lane = held.map_or(source.as_ref(), |pull| &pull.preview);
             let hover = self.curves.hover.filter(|at| grid.contains(*at));
             grid.draw(p, lane, hover, held.map(|pull| pull.handle))?;
-            for i in grid.rows(TOP, rows.len()) {
-                let y = TOP + i as f32 * ROW;
+            let start = self.origin(plan).y(TOP);
+            for i in grid.rows(start, rows.len()) {
+                let y = start + i as f32 * ROW;
                 let at = hover
                     .filter(|at| (y..y + ROW).contains(&at.y()))
                     .map_or(y + ROW * 0.5, |at| at.y());
@@ -260,7 +262,7 @@ impl SongTracker {
             .pieces(plan)
             .into_iter()
             .rev()
-            .filter(|piece| piece.grid.contains(at))
+            .filter(|piece| at.y() >= TOP && piece.grid.contains(at))
             .map(|piece| {
                 let hit = piece.grid.hit(&plan.curves[piece.column].lane, at);
                 (piece, hit)

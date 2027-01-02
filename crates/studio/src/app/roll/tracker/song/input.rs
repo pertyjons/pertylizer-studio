@@ -155,7 +155,7 @@ impl SongTracker {
                 .get(slot)
                 .map_or(0, |slot| self.fields(*slot) - 1)
         };
-        let page = self.rows();
+        let page = self.rows(plan);
         let (row, slot, field) = match k.control_key(event) {
             ArrowUp => (row.saturating_sub(1), slot, field),
             ArrowDown => (row + 1, slot, field),
@@ -296,7 +296,7 @@ impl SongTracker {
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
         let plan = self.plan.as_ref().filter(|plan| !plan.slots.is_empty());
-        let (Some(at), Some(_)) = (cx.to_local(event.position()), plan) else {
+        let (Some(at), Some(plan)) = (cx.to_local(event.position()), plan) else {
             if self.grab.is_some() || self.curves.drag.is_some() {
                 self.cancel_input(cx);
             }
@@ -311,27 +311,27 @@ impl SongTracker {
             self.inspector.transform.cancel()?;
             return Ok(InputOutcome::Handled);
         }
-        if self.grab.is_none() && self.curve_pointer(cx, event, at)? {
-            return Ok(InputOutcome::Handled);
+        if matches!(event.kind(), PointerKind::Press(_)) {
+            self.scroll.stop();
         }
-        let Some(plan) = &self.plan else {
-            return Ok(InputOutcome::Ignored);
-        };
-        let bar = self.scrollbar(plan)?;
-        let pressed = event.kind() == PointerKind::Press(PointerButton::Primary);
+        let bars = self.scrollbars(plan)?;
+        let hover = bars.hit(at);
+        if self.hover != hover {
+            self.hover = hover;
+            cx.invalidate(Invalidation::Paint);
+        }
         if self.grab.is_none()
-            && pressed
-            && let Some(bar) = bar.filter(|bar| bar.track().contains(at))
+            && self.curves.drag.is_none()
+            && event.kind() == PointerKind::Press(PointerButton::Primary)
+            && let Some(thumb) = bars.grab(at, self.origin(plan))
         {
-            self.grab = Some((bar.grab(at), self.top(plan)));
+            self.grab = Some(thumb);
             self.follow.set(false)?;
             cx.capture_pointer()?;
         }
-        if let Some((grab, _)) = self.grab {
-            if !event.is_refresh()
-                && let Some(offset) = bar.and_then(|bar| bar.offset_for_pointer(at, grab))
-            {
-                self.first = (offset / f64::from(ROW)).round() as usize;
+        if let Some(thumb) = self.grab {
+            if !event.is_refresh() {
+                bars.drag(thumb, at, &mut self.scroll);
             }
             if event.kind() == PointerKind::Release(PointerButton::Primary) {
                 self.grab = None;
@@ -340,35 +340,26 @@ impl SongTracker {
             cx.invalidate(Invalidation::Paint);
             return Ok(InputOutcome::Handled);
         }
+        if self.curve_pointer(cx, event, at)? {
+            return Ok(InputOutcome::Handled);
+        }
+        let Some(plan) = &self.plan else {
+            return Ok(InputOutcome::Ignored);
+        };
         match event.kind() {
             PointerKind::Scroll(delta) => {
-                let step = |delta: f32, distance: isize| match delta {
-                    d if d < 0. => -distance,
-                    d if d > 0. => distance,
-                    _ => 0,
-                };
-                let shift = cx.modifiers().shift;
-                if shift || delta.x().abs() > delta.y().abs() {
-                    // Some systems have already turned Shift+wheel sideways.
-                    let dx = if shift && delta.y() != 0. {
-                        delta.y()
-                    } else {
-                        delta.x()
-                    };
-                    self.left = self.leftmost(plan).saturating_add_signed(step(dx, 1));
-                    self.left = self.leftmost(plan);
-                } else {
-                    self.first = self.top(plan).saturating_add_signed(step(delta.y(), 3));
-                    self.first = self.top(plan);
-                }
+                self.scroll = self.origin(plan);
+                self.scroll
+                    .wheel(delta, cx, plan.count().saturating_sub(self.rows(plan)))?;
+                self.scroll = self.origin(plan);
                 self.follow.set(false)?;
             }
             PointerKind::Press(PointerButton::Primary) => {
                 let hit = (self.slots(plan))
                     .find(|(_, slot, x)| at.x() >= *x && at.x() < x + self.width(*slot));
-                let row = self.top(plan) + (at.y() / ROW) as usize;
-                let row = row.checked_sub(HEADS).filter(|_| at.y() >= TOP);
-                let row = row.filter(|row| self.shown(plan).contains(row));
+                let offset = ((at.y() - self.origin(plan).y(TOP)) / ROW) as usize;
+                let row = self.top(plan) + offset;
+                let row = (at.y() >= TOP && self.shown(plan).contains(&row)).then_some(row);
                 let (Some(row), true) = (row, hit.is_some() || at.x() < GUTTER) else {
                     return Ok(InputOutcome::Handled);
                 };

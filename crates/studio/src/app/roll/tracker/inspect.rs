@@ -9,7 +9,7 @@ impl Roll {
     pub(in crate::app::roll) fn inspect_tracker(&self, bar: &Bar) -> Value {
         let t = &self.tracker;
         let top = t.top(bar);
-        let rows = t.rows.get().min(t.count(bar).saturating_sub(top));
+        let rows = t.shown(bar).len();
         let held = t.pending.as_ref();
         object([
             (
@@ -42,7 +42,7 @@ impl Roll {
             ("first_row", number(top)),
             ("visible_rows", number(rows)),
             ("row_height", Value::from(ROW)),
-            ("first_row_y", Value::from(ROW)),
+            ("first_row_y", Value::from(t.origin(bar).y(ROW))),
             ("voices", self.inspect_voices()),
             ("lanes", self.inspect_lanes(top, rows)),
             ("selected_notes", number(self.marked.len())),

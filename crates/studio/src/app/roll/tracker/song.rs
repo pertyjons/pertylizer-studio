@@ -16,7 +16,7 @@ use super::*;
 use crate::app::workspace::Navigation;
 use crate::components::plus_minus::PlusMinus;
 use crate::components::status::Message;
-use pert_ui::{Orientation, ScrollbarGeometry, ScrollbarGrab, ScrollbarMetrics};
+use pert_ui::{Orientation, ScrollbarMetrics};
 use perty_project::{
     authoring::operations::AtomicEdit,
     automation::SongTick,
@@ -72,15 +72,14 @@ pub(in crate::app::roll) struct SongTracker {
     plan: Option<Plan>,
     curves: curves::Interaction,
     playing: Option<usize>,
-    following: bool,
+    hover: Option<Orientation>,
     bars: SongBars,
     cursor: SongTick,
     place: Option<Place>,
     field: usize,
-    first: usize,
-    left: usize,
+    scroll: Scroll,
     size: Cell<Option<(Size, ScrollbarMetrics)>>,
-    grab: Option<(ScrollbarGrab, usize)>,
+    grab: Option<Thumb>,
     /// Where Shift was held, for a block to the cursor.
     origin: Option<(SongTick, Option<Place>)>,
     /// The notes in the block. They are marked wherever a clip plays them.
@@ -128,13 +127,12 @@ impl SongTracker {
             plan: None,
             curves: Default::default(),
             playing: None,
-            following: false,
+            hover: None,
             bars: SongBars::default(),
             cursor: SongTick::new(0),
             place: None,
             field: 0,
-            first: 0,
-            left: 0,
+            scroll: Scroll::default(),
             size: Cell::new(None),
             grab: None,
             origin: None,
@@ -254,22 +252,25 @@ impl Component for SongTracker {
             self.digits.clear();
             cx.request_layout();
         }
-        let playing = (self.plan.as_ref()).and_then(|plan| Some(plan.row(position?)));
-        let follow = follow && cx.motion() != pert_ui::MotionPreference::Reduced;
-        let started = !std::mem::replace(&mut self.following, follow) && follow;
-        if playing != self.playing || started {
-            self.playing = playing;
-            if let Some(row) =
-                playing.filter(|_| follow && self.grab.is_none() && self.curves.drag.is_none())
-            {
-                self.first = row.saturating_sub(self.rows() / 2);
-            }
+        self.scroll.update(cx)?;
+        self.playing = self
+            .plan
+            .as_ref()
+            .and_then(|plan| Some(plan.row(position?)));
+        if follow
+            && cx.motion() != pert_ui::MotionPreference::Reduced
+            && self.grab.is_none()
+            && self.curves.drag.is_none()
+            && let (Some(at), Some(plan)) = (position, &self.plan)
+        {
+            self.scroll
+                .follow(at.as_u64(), plan.spacing, self.rows(plan));
         }
         Ok(())
     }
 
     fn measure(&self, _: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
-        Ok(Size::new(space.width().unwrap_or(560.), GRID_HEIGHT)?)
+        Ok(Size::new(space.width().unwrap_or(560.), 0.)?)
     }
 
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
@@ -286,8 +287,8 @@ impl Component for SongTracker {
         self.curves = Default::default();
         self.release_keys();
         self.digits.clear();
-        if let Some((_, first)) = self.grab.take() {
-            self.first = first;
+        if let Some(thumb) = self.grab.take() {
+            self.scroll = thumb.start;
         }
     }
 

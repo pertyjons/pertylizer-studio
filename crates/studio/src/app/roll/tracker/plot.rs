@@ -58,11 +58,11 @@ impl Grid {
         let half_row = t.spacing.as_u64() as f64 * 0.5;
         let from = t.tick(top).as_u64() as f64 - half_row;
         let end = bar.length.as_u64() as f64;
-        let next = t.tick(top + t.rows.get()).as_u64() as f64;
+        let next = t.tick(t.shown(bar).end).as_u64() as f64;
         // Only the final page includes the boundary beyond the last row.
         let to = if next >= end { end } else { next - half_row };
         Some(Self {
-            top: ROW,
+            top: t.origin(bar).y(ROW),
             left: x + LABEL + INSET,
             width,
             from,

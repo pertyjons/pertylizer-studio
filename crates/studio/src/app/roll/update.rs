@@ -28,6 +28,7 @@ impl Roll {
         self.grid.corner_map = show_map;
         let switched = self.tracker.enabled != tracker;
         self.tracker.enabled = tracker;
+        self.tracker.update_scroll(cx)?;
         self.playback(cx, selected, reference)?;
         let selection = cx.read(&self.inspector.selection.read_only())?;
         if self.drag.is_none()

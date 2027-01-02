@@ -397,9 +397,10 @@ fn tracker_map_and_scrollbar_move_the_viewport_without_editing() -> TestResult {
     let r = lab.ui.bounds(&node)?.ok_or("bounds")?;
     let right = r.x() + r.width();
     let bottom = r.y() + r.height();
+    let map_bottom = bottom - pert_ui::ScrollbarMetrics::STANDARD.lane();
     let before = lab.revision();
     let cell = Point::new(r.x() + 92., r.y() + 33.)?;
-    Driver::new(&mut lab.ui).click_at(Point::new(right - 50., bottom - 12.)?)?;
+    Driver::new(&mut lab.ui).click_at(Point::new(right - 50., map_bottom - 12.)?)?;
     assert_eq!(before, lab.revision());
     Driver::new(&mut lab.ui).click_at(cell)?;
     Driver::new(&mut lab.ui).key(KeyCode::KeyZ)?;
@@ -407,7 +408,7 @@ fn tracker_map_and_scrollbar_move_the_viewport_without_editing() -> TestResult {
     assert!(bar.notes[0].1.start.as_u64() > 0);
     let after = lab.revision();
     Driver::new(&mut lab.ui).drag(
-        Point::new(right - 4., bottom - 10.)?,
+        Point::new(right - 4., map_bottom - 10.)?,
         Point::new(right - 4., r.y() + 24.)?,
     )?;
     assert_eq!(lab.revision(), after);
@@ -422,8 +423,8 @@ fn tracker_map_and_scrollbar_move_the_viewport_without_editing() -> TestResult {
     );
     let revision = lab.revision();
     Driver::new(&mut lab.ui).drag(
-        Point::new(right - 50., bottom - 105.)?,
-        Point::new(right - 50., bottom - 12.)?,
+        Point::new(right - 50., map_bottom - 105.)?,
+        Point::new(right - 50., map_bottom - 12.)?,
     )?;
     assert_eq!(lab.revision(), revision);
     Driver::new(&mut lab.ui).click_at(cell)?;

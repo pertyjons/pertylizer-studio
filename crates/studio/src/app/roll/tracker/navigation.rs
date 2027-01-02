@@ -1,13 +1,13 @@
 //! The thumb and overview move only the viewport. Both use the arranged geometry.
 use super::*;
-use pert_ui::{Orientation, ScrollbarGeometry, ScrollbarGrab, ScrollbarMetrics};
+use pert_ui::{Orientation, ScrollbarMetrics};
 use std::cell::Cell;
 
 pub(super) struct Navigation {
     pub size: Cell<Option<Size>>,
     pub metrics: Cell<ScrollbarMetrics>,
     pub drag: Option<Drag>,
-    hover: bool,
+    hover: Option<Orientation>,
 }
 impl Default for Navigation {
     fn default() -> Self {
@@ -15,26 +15,19 @@ impl Default for Navigation {
             size: Cell::new(None),
             metrics: Cell::new(ScrollbarMetrics::STANDARD),
             drag: None,
-            hover: false,
+            hover: None,
         }
     }
 }
 #[derive(Clone, Copy)]
-pub(super) struct Drag {
-    first: usize,
-    left: usize,
-    grip: Grip,
-}
-#[derive(Clone, Copy)]
-enum Grip {
-    Thumb(ScrollbarGrab),
-    Map(Point),
+pub(super) enum Drag {
+    Thumb(Thumb),
+    Map(Point, Scroll),
 }
 
 struct Map {
     area: Rect,
     window: Rect,
-    rows: usize,
     voices: usize,
 }
 
@@ -50,24 +43,32 @@ impl Tracker {
         let w = (size.width() * 0.16).clamp(54., 104.);
         let h = ((size.height() - ROW) * 0.46).clamp(44., 164.);
         let x = size.width() - self.nav.metrics.get().lane() - w - 8.;
-        let y = size.height() - h - 8.;
+        let y = size.height() - self.nav.metrics.get().lane() - h - 8.;
         let map = Size::new(w, h).ok()?;
         (x >= GUTTER && y >= ROW).then_some((map, (x, y)))
     }
 
-    fn scrollbar(&self, bar: &Bar) -> Result<Option<ScrollbarGeometry>, pert_ui::GeometryError> {
-        let Some(size) = self.nav.size.get() else {
-            return Ok(None);
+    pub(super) fn body_height(&self, size: Size) -> f32 {
+        let bottom = if self.max_left() > 0 {
+            self.nav.metrics.get().lane()
+        } else {
+            0.
         };
-        let height = (size.height() - ROW).max(0.);
-        let extra = self.count(bar).saturating_sub(self.rows.get());
-        ScrollbarGeometry::new(
+        (size.height() - ROW - bottom).max(0.)
+    }
+
+    fn bars(&self, bar: &Bar) -> Result<Bars, pert_ui::GeometryError> {
+        let Some(size) = self.nav.size.get() else {
+            return Ok(Bars::default());
+        };
+        Bars::new(
+            size,
             self.nav.metrics.get(),
-            Rect::new(0., ROW, size.width(), height)?,
-            Orientation::Vertical,
-            f64::from(height) + extra as f64 * f64::from(ROW),
-            self.top(bar) as f64 * f64::from(ROW),
-            0.,
+            ROW,
+            self.origin(bar),
+            self.last_top(bar),
+            self.extent(),
+            self.max_left(),
         )
     }
 
@@ -82,24 +83,17 @@ impl Tracker {
         // The columns after the last scroll position, so that the window has room to travel.
         let seen = voices - self.max_left().min(voices);
         let view_width = (w * seen as f32 / voices as f32).clamp(3., w);
-        let view_height = (h * self.rows.get() as f32 / rows as f32).clamp(3., h);
-        let place = |first: usize, limit: usize, travel: f32| {
-            travel * first.min(limit) as f32 / limit.max(1) as f32
-        };
+        let view_height = (h * (rows - self.last_top(bar)) as f32 / rows as f32).clamp(3., h);
+        let origin = self.origin(bar);
         let window = Rect::new(
-            x + place(self.leftmost(), self.max_left(), w - view_width),
-            y + place(
-                self.top(bar),
-                rows.saturating_sub(self.rows.get()),
-                h - view_height,
-            ),
+            x + (w - view_width) * origin.left as f32 / self.max_left().max(1) as f32,
+            y + (h - view_height) * origin.row() as f32 / self.last_top(bar).max(1) as f32,
             view_width,
             view_height,
         )?;
         Ok(Some(Map {
             area,
             window,
-            rows,
             voices,
         }))
     }
@@ -112,62 +106,59 @@ impl Tracker {
         bar: &Bar,
         follow: &Signal<bool>,
     ) -> Result<bool, RuntimeError> {
-        let scroll = self.scrollbar(bar)?;
+        let bars = self.bars(bar)?;
         let map = self.map(bar)?;
-        let hover = scroll.is_some_and(|s| s.track().contains(at));
+        let hover = bars.hit(at);
         if self.nav.hover != hover {
             self.nav.hover = hover;
             cx.invalidate(Invalidation::Paint);
         }
         if event.kind() == PointerKind::Press(PointerButton::Primary) {
-            let grip = if let Some(scroll) = scroll.filter(|s| s.track().contains(at)) {
-                Grip::Thumb(scroll.grab(at))
+            let start = self.origin(bar);
+            let drag = if let Some(thumb) = bars.grab(at, start) {
+                Drag::Thumb(thumb)
             } else if let Some(map) = &map
                 && map.area.contains(at)
             {
                 let w = map.window;
-                Grip::Map(if w.contains(at) {
-                    Point::new(at.x() - w.x(), at.y() - w.y())?
-                } else {
-                    Point::new(w.width() / 2., w.height() / 2.)?
-                })
+                Drag::Map(
+                    if w.contains(at) {
+                        Point::new(at.x() - w.x(), at.y() - w.y())?
+                    } else {
+                        Point::new(w.width() / 2., w.height() / 2.)?
+                    },
+                    start,
+                )
             } else {
                 return Ok(false);
             };
             follow.set(false)?;
             cx.capture_pointer()?;
-            self.nav.drag = Some(Drag {
-                grip,
-                first: self.top(bar),
-                left: self.leftmost(),
-            });
+            self.nav.drag = Some(drag);
         }
         let Some(drag) = self.nav.drag else {
             return Ok(false);
         };
         let release = event.kind() == PointerKind::Release(PointerButton::Primary);
         if !event.is_refresh() {
-            match drag.grip {
-                Grip::Thumb(grab) => {
-                    if let Some(offset) = scroll.and_then(|s| s.offset_for_pointer(at, grab)) {
-                        self.first = (offset / f64::from(ROW)).round() as usize;
-                    }
-                }
-                Grip::Map(inset) => {
+            match drag {
+                Drag::Thumb(thumb) => bars.drag(thumb, at, &mut self.scroll),
+                Drag::Map(inset, _) => {
                     if let Some(map) = map {
                         let position = |p: f32, travel: f32, limit: usize| {
-                            ((p / travel.max(1.)).clamp(0., 1.) * limit as f32).round() as usize
+                            f64::from((p / travel.max(1.)).clamp(0., 1.)) * limit as f64
                         };
-                        self.first = position(
+                        let row = position(
                             at.y() - map.area.y() - inset.y(),
                             map.area.height() - map.window.height(),
-                            map.rows.saturating_sub(self.rows.get()),
+                            self.last_top(bar),
                         );
-                        self.left = position(
+                        let left = position(
                             at.x() - map.area.x() - inset.x(),
                             map.area.width() - map.window.width(),
                             self.max_left(),
                         );
+                        self.scroll.map(row, left.round() as usize);
                     }
                 }
             }
@@ -181,8 +172,10 @@ impl Tracker {
     }
     pub(super) fn cancel_navigation(&mut self) {
         if let Some(drag) = self.nav.drag.take() {
-            self.first = drag.first;
-            self.left = drag.left;
+            self.scroll = match drag {
+                Drag::Thumb(thumb) => thumb.start,
+                Drag::Map(_, start) => start,
+            };
         }
     }
 }
@@ -190,20 +183,11 @@ impl Tracker {
 impl Roll {
     pub(super) fn paint_navigation(&self, p: &mut Painter, bar: &Bar) -> Result<(), DrawError> {
         let t = &self.tracker;
-        if let Some(scroll) = t.scrollbar(bar)? {
-            p.fill_rect(scroll.track(), p.color(ColorRole::SurfaceContainer));
-            scroll.paint(
-                p,
-                t.nav.hover
-                    || matches!(
-                        t.nav.drag,
-                        Some(Drag {
-                            grip: Grip::Thumb(_),
-                            ..
-                        })
-                    ),
-            );
-        }
+        let active = match t.nav.drag {
+            Some(Drag::Thumb(thumb)) => Some(thumb.axis),
+            _ => t.nav.hover,
+        };
+        t.bars(bar)?.paint(p, active);
         let Some(map) = t.map(bar)? else {
             return Ok(());
         };
