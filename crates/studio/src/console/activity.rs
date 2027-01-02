@@ -124,18 +124,19 @@ impl Console {
         level: Level,
         messages: &[impl AsRef<str>],
     ) {
-        if messages.iter().all(|message| message.as_ref().is_empty()) {
+        let mut nonempty = messages
+            .iter()
+            .map(AsRef::as_ref)
+            .filter(|text| !text.is_empty())
+            .peekable();
+        if nonempty.peek().is_none() {
             return;
         }
         let elapsed = self.started.elapsed();
         let timestamp = utc_time(SystemTime::now());
         let limit = MAX_MESSAGE_BYTES - prefix_len(&timestamp, source);
         if let Err(error) = self.history.update(|history| {
-            for message in messages
-                .iter()
-                .map(AsRef::as_ref)
-                .filter(|text| !text.is_empty())
-            {
+            for message in nonempty {
                 history.push(Entry {
                     timestamp: timestamp.clone(),
                     elapsed,

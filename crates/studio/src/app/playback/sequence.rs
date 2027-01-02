@@ -749,36 +749,37 @@ impl Cursor {
         self.keys.lost = false;
     }
 
+    fn append_news(&self, messages: &mut Vec<String>, known_failure: Option<&str>) {
+        for failure in &self.failed {
+            if Some(failure.as_str()) != known_failure {
+                messages.push(format!("The notes were silent in one pass · {failure}"));
+            }
+        }
+        messages.extend(self.warnings.messages());
+        if self.keys.lost {
+            messages.push("Some played keys are not shown".to_owned());
+        }
+    }
+
     /// The report of the loop as it stands, with every warning that waits.
     pub fn event(&self, standing: &Standing) -> super::press::Event {
-        let refused = self.refused.as_ref();
-        let news = |known: Option<&String>| {
-            let mut messages: Vec<_> = self
-                .failed
-                .iter()
-                .filter(|message| Some(*message) != known)
-                .map(|failed| format!("The notes were silent in one pass · {failed}"))
-                .collect();
-            messages.extend(self.warnings.messages());
-            if self.keys.lost {
-                messages.push("Some played keys are not shown".to_owned());
-            }
-            messages
-        };
+        use super::press::Event;
+
         let mut messages = Vec::new();
-        if let Some(refused) = refused {
+        if let Some(refused) = &self.refused {
             messages.push(refused.reason.clone());
         }
         messages.extend_from_slice(&standing.notes);
         // While the notes are still silent, the standing gives the reason.
-        messages.extend(news(standing.silent.as_ref()));
-        match refused {
-            // The part that is told once stands alone, in case the rest is out of date.
-            Some(refused) => {
-                super::press::Event::BarRefused(refused.revision, messages, news(None))
-            }
-            None => super::press::Event::Bar(standing.installed, messages),
-        }
+        self.append_news(&mut messages, standing.silent.as_deref());
+
+        let Some(refused) = &self.refused else {
+            return Event::Bar(standing.installed, messages);
+        };
+        // A newer revision may supersede the refusal before the UI receives it.
+        let mut news = Vec::new();
+        self.append_news(&mut news, None);
+        Event::BarRefused(refused.revision, messages, news)
     }
 
     /// Ends the recording and hands the take over. The loop plays on.

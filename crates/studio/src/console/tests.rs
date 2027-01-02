@@ -93,15 +93,13 @@ fn markers_follow_entry_starts_after_multiline_text_and_filtering() -> Result<()
     console.record(Source::Audio, Level::Warning, "Ångström\nSecond line");
     let history = console.history.get()?;
     let compact = history.output(false, None, None, "");
+    let mut line_starts = compact.text.match_indices('\n').map(|(index, _)| index + 1);
     assert_eq!(
         compact.starts,
         [
             (0, Level::Warning),
-            (
-                compact.text.find("Second line\n").unwrap() + "Second line\n".len(),
-                Level::Info
-            ),
-            (compact.text.rfind('\n').unwrap() + 1, Level::Error),
+            (line_starts.nth(1).unwrap(), Level::Info),
+            (line_starts.next().unwrap(), Level::Error),
         ]
     );
     let errors = history.output(true, None, Some(Level::Error), "");
