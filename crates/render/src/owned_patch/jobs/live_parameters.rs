@@ -22,6 +22,7 @@ use perty_engine::{
     node::ParameterUnit,
     plan::{CompiledPlan, ControlRate, ParameterSlot, ParameterWritePolicy},
     profile::HostProfile,
+    quantities::PreparedBytes,
 };
 use perty_project::{
     authoring::revision::ProjectSnapshot,
@@ -127,6 +128,24 @@ pub(super) fn is_live_eligible(plan: &CompiledPlan, slot: ParameterSlot) -> Opti
 impl LiveParameterTable {
     pub(super) fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    /// Keep the instrument playable if the stream cannot admit its live controls.
+    pub(super) fn prepare_stream_controls(
+        &mut self,
+        stream: &mut LiveInputStream,
+        budget: PreparedBytes,
+        warning: &mut Option<String>,
+    ) {
+        if !self.is_empty()
+            && let Err(error) = stream.prepare_parameters(self.slots(), budget)
+        {
+            self.clear();
+            crate::owned_patch::fault::append_warning(
+                warning,
+                format!("Live controls unavailable: {error}"),
+            );
+        }
     }
 
     pub(super) fn slots(&self) -> &[ParameterSlot] {

@@ -10,6 +10,7 @@ pub(in crate::app) use objects::modulators::grids;
 
 use super::*;
 use crate::components::status::Message;
+use crate::console::EditorStatus;
 use crate::{
     app::{curves::Subject, mixer::strips::StripId},
     components::toolbar,
@@ -321,7 +322,7 @@ impl Inspector {
         &self,
         ui: &Runtime,
         session: &Session,
-        message: &crate::console::EditorStatus,
+        message: &EditorStatus,
     ) -> Result<ToolWindow, RuntimeError> {
         let objects = session.nav.objects.clone();
         let shown = ReadSignal::combine(
@@ -357,7 +358,7 @@ impl Inspector {
         &self,
         ui: &Runtime,
         session: &Session,
-        message: &crate::console::EditorStatus,
+        message: &EditorStatus,
     ) -> Result<ToolWindow, RuntimeError> {
         let shown = ReadSignal::combine(
             (
@@ -385,7 +386,7 @@ impl Inspector {
         &self,
         ui: &Runtime,
         session: &Session,
-        message: &crate::console::EditorStatus,
+        message: &EditorStatus,
         shown: ReadSignal<Option<Target>>,
         empty: &'static str,
         home: Workspace,
@@ -451,7 +452,7 @@ impl Inspector {
 struct Form {
     owner: SongOwner,
     revision: ProjectRevision,
-    message: crate::console::EditorStatus,
+    message: EditorStatus,
     inspector: Inspector,
     objects: crate::app::shell::objects::Browser,
 }

@@ -215,9 +215,8 @@ impl Status {
     /// Moves a running message on without another console line. A message that has
     /// come since stays.
     pub(crate) fn advance(&self, shown: &str, next: String) -> Result<bool, RuntimeError> {
-        let now = self.line.value.get()?;
-        let text = now.to_string();
-        if text != shown {
+        let now = self.line.get()?;
+        if now.to_string() != shown {
             return Ok(false);
         }
         self.line
@@ -227,11 +226,11 @@ impl Status {
     }
 
     pub(crate) fn binding(&self) -> ReadSignal<Message> {
-        self.line.value.read_only()
+        self.line.read_only()
     }
 
     pub(crate) fn get(&self) -> Result<String, RuntimeError> {
-        Ok(self.line.value.get()?.to_string())
+        Ok(self.line.get()?.to_string())
     }
 }
 

@@ -2,6 +2,7 @@
 pub(in crate::app) mod source;
 use super::*;
 use crate::components::panels;
+use crate::console::EditorStatus;
 use pert_ui::{Dynamic, EdgeMode, ToolEdge, ToolWindow, ToolWindowLayout};
 use perty_project::timeline::Placement;
 use source::{BrowserRow, Item, Transfer};
@@ -12,7 +13,7 @@ pub(in crate::app) fn layout(
     ui: &Runtime,
     session: &Session,
     inspector: &inspector::Inspector,
-    message: &crate::console::EditorStatus,
+    message: &EditorStatus,
     center: Element,
     editor: &Editor,
     lists: impl IntoIterator<Item = ToolWindow>,
@@ -124,7 +125,7 @@ pub(in crate::app) fn layout(
 /// The list's own button, which is in reach in both editors at any window size.
 fn remove_pattern(
     session: &Session,
-    message: &crate::console::EditorStatus,
+    message: &EditorStatus,
     prefix: &str,
 ) -> Result<Element, RuntimeError> {
     let selected = session.nav.objects.pattern()?;
@@ -155,7 +156,7 @@ fn remove_pattern(
 fn instruments(
     ui: &Runtime,
     session: &Session,
-    message: &crate::console::EditorStatus,
+    message: &EditorStatus,
     controller: &pert_ui::ToolWindowController,
     editor: &Editor,
 ) -> Result<ToolWindow, RuntimeError> {

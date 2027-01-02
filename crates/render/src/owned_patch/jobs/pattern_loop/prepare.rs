@@ -78,15 +78,7 @@ impl PatternLoopPlayback {
             host,
             limits,
         );
-        if !params.is_empty()
-            && let Err(error) = stream.prepare_parameters(params.slots(), HOST_BYTES)
-        {
-            params.clear();
-            crate::owned_patch::fault::append_warning(
-                &mut param_warning,
-                format!("Live controls unavailable: {error}"),
-            );
-        }
+        params.prepare_stream_controls(&mut stream, HOST_BYTES, &mut param_warning);
 
         let quota_cap =
             usize::try_from(LIVE_EVENT_QUOTA.get()).map_err(|_| JobError::Limit("event quota"))?;

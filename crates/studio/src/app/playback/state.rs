@@ -1,12 +1,13 @@
 //! Playback state shared with the UI signals.
 use super::*;
+use crate::console::Status;
 
 pub(super) struct State {
     pub(super) current: RefCell<Option<Arc<Press>>>,
     pub(super) cancelled: RefCell<Option<(Arc<Press>, String)>>,
     pub(super) rejected:
         RefCell<BTreeMap<LiveParameterTarget, (pert_ui::parameter::EditToken, &'static str)>>,
-    pub(super) rejection: crate::console::Status,
+    pub(super) rejection: Status,
     pub(super) failed_key: RefCell<std::sync::Weak<Press>>,
     pub(super) physical: Cell<Option<(InstrumentId, MidiNote)>>,
     pub(super) hold: Signal<bool>,
@@ -17,10 +18,10 @@ pub(super) struct State {
     pub(super) position: Signal<Option<SongTick>>,
     pub(super) meters: Signal<Option<Rc<MeterWindow>>>,
     pub(super) loop_at: Signal<Option<(PatternId, LoopPassIndex, ClipTick)>>,
-    pub(super) status: crate::console::Status,
-    pub(super) live: crate::console::Status,
+    pub(super) status: Status,
+    pub(super) live: Status,
     /// The latest key played over a loop and where it fell.
-    pub(super) heard: crate::console::Status,
+    pub(super) heard: Status,
     pub(super) recent: Signal<Vec<super::super::keyboard::Recent>>,
     pub(super) take: Signal<Take>,
     /// The take that is being recorded.
@@ -29,8 +30,8 @@ pub(super) struct State {
     pub(super) kept: Signal<Kept>,
     pub(super) layer: RefCell<Option<(PatternId, sequence::Layer)>>,
     pub(super) metronome: Arc<AtomicBool>,
-    pub(super) warning: crate::console::Status,
-    pub(super) underrun: crate::console::Status,
+    pub(super) warning: Status,
+    pub(super) underrun: Status,
     /// Render times of the latest playback.
     pub(super) load: Signal<String>,
     /// Kept after its end, for those times only.
@@ -38,7 +39,7 @@ pub(super) struct State {
     pub(super) underrun_missing: Cell<FrameCount>,
     pub(super) underrun_detailed: Cell<bool>,
     pub(super) last_underrun_log: Cell<Option<(std::time::Instant, FrameCount)>>,
-    pub(super) previous: crate::console::Status,
+    pub(super) previous: Status,
     pub(super) waiting: Cell<Option<(live_edit::PublicationId, live_edit::Phase)>>,
     /// The arrangement compiles an edit that is not heard yet.
     pub(super) updating: Cell<bool>,

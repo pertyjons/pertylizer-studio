@@ -128,16 +128,7 @@ impl Audition {
                 .map_err(preparation)?;
         let settings =
             SettingsBase::for_instrument(snapshot, instrument, None, &stream, host, limits);
-        if !params.is_empty() {
-            // This atomic admission also checks the strict session share and total host bytes.
-            if let Err(error) = stream.prepare_parameters(params.slots(), control_budget) {
-                params.clear();
-                crate::owned_patch::fault::append_warning(
-                    &mut unavailable,
-                    format!("Live controls unavailable: {error}"),
-                );
-            }
-        }
+        params.prepare_stream_controls(&mut stream, control_budget, &mut unavailable);
         Ok(Self {
             stream,
             settings,
