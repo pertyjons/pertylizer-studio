@@ -551,16 +551,7 @@ depth: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
 mix: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
 voices: perty_engine::inserts::NodeVoiceCount::new(2),
 }} => IrNodeKind::Chorus { .. },
-IrNodeKind::Eq { settings: perty_engine::inserts::EqSettings {
-low_frequency: perty_engine::quantities::Hertz::new(200.0).unwrap(),
-low_gain: perty_engine::quantities::Decibels::new(0.0).unwrap(),
-mid_frequency: perty_engine::quantities::Hertz::new(1000.0).unwrap(),
-mid_gain: perty_engine::quantities::Decibels::new(0.0).unwrap(),
-mid_q: perty_engine::quantities::Resonance::new(1.0).unwrap(),
-high_frequency: perty_engine::quantities::Hertz::new(4000.0).unwrap(),
-high_gain: perty_engine::quantities::Decibels::new(0.0).unwrap(),
-mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
-}} => IrNodeKind::Eq { .. },
+IrNodeKind::Eq { settings: perty_engine::inserts::EqSettings::default() } => IrNodeKind::Eq { .. },
 IrNodeKind::Limiter { settings: perty_engine::inserts::LimiterSettings {
 ceiling: perty_engine::quantities::Decibels::new(-0.3).unwrap(),
 look_ahead: perty_engine::quantities::Milliseconds::new(3.0).unwrap(),
@@ -751,7 +742,9 @@ mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
         settings: perty_engine::inserts::DelaySettings::default(),
     } => IrNodeKind::Delay { .. },
     IrNodeKind::Latency { frames: FrameCount::new(7) } => IrNodeKind::Latency { .. },
+    IrNodeKind::AudioUtility { settings: perty_engine::inserts::AudioUtilitySettings::default() } => IrNodeKind::AudioUtility { .. },
     IrNodeKind::Compressor { settings: perty_engine::inserts::CompressorSettings::default() } => IrNodeKind::Compressor { .. },
+    IrNodeKind::NoiseGate { settings: perty_engine::inserts::NoiseGateSettings::default() } => IrNodeKind::NoiseGate { .. },
     IrNodeKind::Sampler {
         pitch_tracking: perty_engine::sample::PitchTracking::Follow,
         fine_tune: perty_engine::quantities::Cents::ZERO,
@@ -867,6 +860,29 @@ fn every_kernel_admits_exactly_one_channel_on_every_port() {
             }
             continue;
         }
+        if matches!(
+            kind,
+            IrNodeKind::Compressor { .. } | IrNodeKind::NoiseGate { .. }
+        ) {
+            use ChannelLayout::{Mono, Stereo};
+            use PortDirection::{Input, Output};
+            for layout in [Mono, Stereo] {
+                let ports: Vec<_> = perty_engine::node::ports(kind, layout)
+                    .iter()
+                    .map(|p| (p.direction(), p.id(), p.layout()))
+                    .collect();
+                assert_eq!(
+                    ports,
+                    [
+                        (Input, PortId::FIRST, Stereo),
+                        (Input, PortId::new(1), Stereo),
+                        (Output, PortId::FIRST, Stereo),
+                        (Output, perty_engine::node::GAIN_REDUCTION_OUT, Mono),
+                    ]
+                );
+            }
+            continue;
+        }
         let admitted = if matches!(
             kind,
             IrNodeKind::Channel { .. }
@@ -903,7 +919,7 @@ fn every_kernel_admits_exactly_one_channel_on_every_port() {
                 | IrNodeKind::TiltEq { .. }
                 | IrNodeKind::Distortion { .. }
                 | IrNodeKind::Delay { .. }
-                | IrNodeKind::Compressor { .. }
+                | IrNodeKind::AudioUtility { .. }
                 | IrNodeKind::StereoMonitor
                 | IrNodeKind::StereoVelocityScaler { .. }
                 | IrNodeKind::LaneGate { .. }

@@ -142,7 +142,7 @@ pub(super) fn build(
     let Control::Reference(token, _) = control else {
         return Ok(None);
     };
-    if matches!(widget, Widget::Target | Widget::Tap) {
+    if matches!(widget, Widget::Target | Widget::Tap | Widget::Detector) {
         let picker = reference::element(widget, token, &target)?;
         return Ok(Some(Row::new([picker]).key(key)));
     }

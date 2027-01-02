@@ -122,6 +122,8 @@ fn compressor_follows_its_gain_law_with_both_detectors() {
         let settings = CompressorSettings {
             threshold: Decibels::new(threshold).unwrap(),
             ratio: Ratio::new(ratio).unwrap(),
+            knee: Decibels::ZERO,
+            detector: perty_engine::inserts::CompressorDetector::Peak,
             attack: ms(attack),
             release: ms(release),
             makeup: Decibels::new(makeup).unwrap(),
@@ -138,7 +140,9 @@ fn compressor_follows_its_gain_law_with_both_detectors() {
         let step = 1.0 / 48_000.0_f64;
         let pole = |ms: f32| (-step / (f64::from(ms) / 1000.0)).exp();
         let rc = 1.0 / (std::f64::consts::TAU * f64::from(cutoff));
-        let (mut envelope, mut filtered, mut previous) = (-120.0_f64, 0.0_f64, 0.0_f64);
+        let mut envelope = -120.0_f64;
+        let mut filtered = [0.0_f64; 2];
+        let mut previous = [0.0_f64; 2];
         let mut reduced = 0.0_f64;
         for block in 0..15 {
             let mut main = [0.0_f32; 128];
@@ -153,12 +157,13 @@ fn compressor_follows_its_gain_law_with_both_detectors() {
             inputs[0] = InputBuffer::Patched(&main);
             inputs[1] = InputBuffer::Patched(&side);
             let mut out = [0.0_f32; 128];
+            let mut gr = [0.0_f32; 64];
             kernels::compressor(
                 &prepared,
                 &mut state,
                 &mut NodeIo {
                     assignments: Default::default(),
-                    auxiliary: [None, None, None],
+                    auxiliary: [Some(&mut gr), None, None],
                     out: &mut out,
                     inputs,
                     channels: ChannelLayout::Stereo,
@@ -174,17 +179,24 @@ fn compressor_follows_its_gain_law_with_both_detectors() {
             );
             for frame in 0..64 {
                 let heard = if external { &side } else { &main };
-                let mut peak = f64::from(heard[frame * 2].abs().max(heard[frame * 2 + 1].abs()));
-                if external {
-                    let next = rc / (rc + step) * (filtered + peak - previous);
-                    (previous, filtered) = (peak, next);
-                    peak = next.abs();
+                let mut det = [f64::from(heard[frame * 2]), f64::from(heard[frame * 2 + 1])];
+                for ch in 0..2 {
+                    let next = rc / (rc + step) * (filtered[ch] + det[ch] - previous[ch]);
+                    previous[ch] = det[ch];
+                    filtered[ch] = next;
+                    det[ch] = next;
                 }
+                let peak = det[0].abs().max(det[1].abs());
                 let peak_db = 20.0 * peak.max(1e-6).log10();
                 let kept = pole(if peak_db > envelope { attack } else { release });
                 envelope = kept * envelope + (1.0 - kept) * peak_db;
                 let over = (envelope - f64::from(threshold)).max(0.0);
                 let reduction = over * (1.0 - 1.0 / f64::from(ratio));
+                assert!(
+                    (f64::from(gr[frame]) - reduction).abs() < 2e-3,
+                    "GR tap mismatch external {external}, block {block}, frame {frame}: {} vs {reduction}",
+                    gr[frame]
+                );
                 reduced = reduced.max(reduction);
                 let gain = 10.0_f64.powf((f64::from(makeup) - reduction) / 20.0);
                 let gain = 1.0 - f64::from(mix) + f64::from(mix) * gain;

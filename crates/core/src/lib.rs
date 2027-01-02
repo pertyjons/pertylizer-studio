@@ -13,6 +13,7 @@
 
 mod choice;
 pub mod effects;
+pub mod eq;
 pub mod filter;
 pub mod identity;
 pub mod midi;

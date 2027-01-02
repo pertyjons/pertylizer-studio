@@ -167,25 +167,31 @@ pub(in super::super) fn kind(
             },
             None,
         ),
-        NodeDefinition::Eq(fx) => (
-            IrNodeKind::Eq {
-                settings: perty_engine::inserts::EqSettings {
-                    low_frequency: fx.low_frequency.as_hertz(),
-                    low_gain: fx.low_gain.as_decibels(),
-                    mid_frequency: fx.mid_frequency.as_hertz(),
-                    mid_gain: fx.mid_gain.as_decibels(),
-                    mid_q: parameter(
+        NodeDefinition::Eq(fx) => {
+            let mut bands = perty_engine::inserts::EqSettings::default().bands;
+            for (dst, src) in bands.iter_mut().zip(&fx.bands) {
+                *dst = perty_engine::inserts::EqBandSettings {
+                    enabled: src.enabled,
+                    shape: src.shape,
+                    frequency: src.frequency.as_hertz(),
+                    gain: src.gain.as_decibels(),
+                    q: parameter(
                         node.id,
-                        "mid_q",
-                        perty_engine::quantities::Resonance::new(fx.mid_q.as_f32()),
+                        "q",
+                        perty_engine::quantities::Resonance::new(src.q.as_f32()),
                     )?,
-                    high_frequency: fx.high_frequency.as_hertz(),
-                    high_gain: fx.high_gain.as_decibels(),
-                    mix: fx.mix.as_normalized(),
+                };
+            }
+            (
+                IrNodeKind::Eq {
+                    settings: perty_engine::inserts::EqSettings {
+                        bands,
+                        output_trim: fx.output_trim.as_decibels(),
+                    },
                 },
-            },
-            None,
-        ),
+                None,
+            )
+        }
         NodeDefinition::Limiter(fx) => (
             IrNodeKind::Limiter {
                 settings: perty_engine::inserts::LimiterSettings {
@@ -356,6 +362,19 @@ pub(in super::super) fn kind(
             },
             (!fx.tempo_sync).then_some("sync_division"),
         ),
+        NodeDefinition::AudioUtility(fx) => (
+            IrNodeKind::AudioUtility {
+                settings: perty_engine::inserts::AudioUtilitySettings {
+                    gain: fx.gain.as_decibels(),
+                    invert_left: fx.invert_left,
+                    invert_right: fx.invert_right,
+                    swap_lr: fx.swap_lr,
+                    channel_mode: fx.channel_mode,
+                    dc_block: fx.dc_block,
+                },
+            },
+            None,
+        ),
         NodeDefinition::Compressor(fx) => {
             let external = matches!(
                 fx.detector_source,
@@ -366,6 +385,8 @@ pub(in super::super) fn kind(
                     settings: perty_engine::inserts::CompressorSettings {
                         threshold: fx.threshold.as_decibels(),
                         ratio: fx.ratio.as_ratio(),
+                        knee: fx.knee.as_decibels(),
+                        detector: fx.detector,
                         attack: fx.attack.as_milliseconds(),
                         release: fx.release.as_milliseconds(),
                         makeup: fx.makeup.as_decibels(),
@@ -374,7 +395,27 @@ pub(in super::super) fn kind(
                         sidechain_filter: fx.sidechain_filter.as_hertz(),
                     },
                 },
-                (!external).then_some("sidechain_filter"),
+                None,
+            )
+        }
+        NodeDefinition::NoiseGate(fx) => {
+            let external = matches!(
+                fx.detector_source,
+                perty_project::document::DetectorSource::External(_)
+            );
+            (
+                IrNodeKind::NoiseGate {
+                    settings: perty_engine::inserts::NoiseGateSettings {
+                        threshold: fx.threshold.as_decibels(),
+                        range: fx.range.as_decibels(),
+                        attack: fx.attack.as_milliseconds(),
+                        hold: fx.hold.as_milliseconds(),
+                        release: fx.release.as_milliseconds(),
+                        hysteresis: fx.hysteresis.as_decibels(),
+                        sidechain_enabled: external,
+                    },
+                },
+                None,
             )
         }
         NodeDefinition::Oscilloscope(_)

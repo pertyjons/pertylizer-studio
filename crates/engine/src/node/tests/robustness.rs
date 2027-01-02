@@ -200,10 +200,7 @@ fn all_stateful_voice_and_insert_kernels_survive_nonfinite_and_extreme_inputs() 
                 settings.mix = NormalizedValue::FULL;
                 ("Reverb", ChannelLayout::Stereo, true)
             }
-            IrNodeKind::Eq { settings } => {
-                settings.mix = NormalizedValue::FULL;
-                ("Eq", ChannelLayout::Stereo, true)
-            }
+            IrNodeKind::Eq { .. } => ("Eq", ChannelLayout::Stereo, true),
             IrNodeKind::TransientShaper { settings } => {
                 settings.mix = NormalizedValue::FULL;
                 ("TransientShaper", ChannelLayout::Stereo, true)
@@ -254,7 +251,9 @@ fn all_stateful_voice_and_insert_kernels_survive_nonfinite_and_extreme_inputs() 
                 settings.mix = NormalizedValue::FULL;
                 ("TiltEq", ChannelLayout::Stereo, true)
             }
+            IrNodeKind::AudioUtility { .. } => ("AudioUtility", ChannelLayout::Stereo, true),
             IrNodeKind::Compressor { .. } => ("Compressor", ChannelLayout::Stereo, true),
+            IrNodeKind::NoiseGate { .. } => ("NoiseGate", ChannelLayout::Stereo, true),
             IrNodeKind::Convolver { settings } => {
                 settings.pre_delay = crate::quantities::Milliseconds::ZERO;
                 settings.mix = NormalizedValue::FULL;

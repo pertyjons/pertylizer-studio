@@ -124,6 +124,7 @@ impl Form {
             ui,
             &desk.views,
             &desk.nav.icons,
+            desk.levels.clone(),
             self.objects.revision(),
             &self.message,
             chain,

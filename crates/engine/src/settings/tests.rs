@@ -263,8 +263,8 @@ fn eq(mid: f32) -> IrNodeKind {
     let IrNodeKind::Eq { settings } = &mut kind else {
         unreachable!()
     };
-    settings.mid_frequency = Hertz::new(mid).unwrap();
-    settings.mid_gain = Decibels::new(12.0).unwrap();
+    settings.bands[2].frequency = Hertz::new(mid).unwrap();
+    settings.bands[2].gain = Decibels::new(12.0).unwrap();
     kind
 }
 
@@ -438,8 +438,8 @@ fn an_equalizer_whose_frequency_jumps_does_not_run_away() {
     let IrNodeKind::Eq { settings } = &mut kind else {
         panic!("an equalizer");
     };
-    settings.mid_q = crate::quantities::Resonance::new(32.0).unwrap();
-    let parameter = eq_field("mid_frequency");
+    settings.bands[2].q = crate::quantities::Resonance::new(32.0).unwrap();
+    let parameter = eq_field("band_3_frequency");
     let mut playing = Playing::start(&moving(sine(), kind, &[parameter]));
     let _ = playing.render(1);
     let mut peak = 0.0_f32;
@@ -457,7 +457,7 @@ fn another_depth_of_a_modulation_plays_on() {
     use crate::ir::{ModulationDepth, ModulationUnit};
     let wobbling = |depth| {
         let first = PortId::FIRST;
-        let depth = ModulationDepth::new(ModulationUnit::Normalized, depth).unwrap();
+        let depth = ModulationDepth::new(ModulationUnit::Physical, depth).unwrap();
         GraphIr::builder()
             .node(SOURCE, sine(), ExecutionScope::Global)
             .node(WOBBLE, wobble(), ExecutionScope::Global)
@@ -465,15 +465,15 @@ fn another_depth_of_a_modulation_plays_on() {
             .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
             .connect((SOURCE, first), (SUBJECT, first), SignalDomain::Audio)
             .connect((SUBJECT, first), (OUTPUT, first), SignalDomain::Audio)
-            .modulate((WOBBLE, first), (SUBJECT, eq_field("mix")), depth)
+            .modulate((WOBBLE, first), (SUBJECT, eq_field("output_trim")), depth)
             .build()
             .unwrap()
     };
-    let mut playing = Playing::start(&wobbling(0.1));
-    let mut expected = Playing::start(&wobbling(-0.8));
+    let mut playing = Playing::start(&wobbling(2.0));
+    let mut expected = Playing::start(&wobbling(-8.0));
     let _ = (playing.render(40), expected.render(40));
     assert_ne!(playing.render(4), expected.render(4));
-    playing.change(&wobbling(-0.8));
+    playing.change(&wobbling(-8.0));
     let _ = (playing.render(200), expected.render(200));
     assert_eq!(playing.render(4), expected.render(4));
 }
@@ -482,7 +482,7 @@ fn another_depth_of_a_modulation_plays_on() {
 #[test]
 fn the_snapshots_of_an_edge_are_charged() {
     use crate::{ir::parameters, report::ResourceField, script::ParameterRead};
-    let mix = eq_field("mix");
+    let trim = eq_field("output_trim");
     let first = PortId::FIRST;
     let charged = |read| {
         let ir = GraphIr::builder()
@@ -494,8 +494,8 @@ fn the_snapshots_of_an_edge_are_charged() {
             .modulate_from_parameter(
                 (SOURCE, parameters::SINE_AMPLITUDE),
                 read,
-                (SUBJECT, mix),
-                crate::ir::ModulationDepth::new(crate::ir::ModulationUnit::Normalized, 0.5)
+                (SUBJECT, trim),
+                crate::ir::ModulationDepth::new(crate::ir::ModulationUnit::Physical, 0.5)
                     .unwrap(),
             )
             .build()
@@ -547,7 +547,7 @@ fn a_place_starts_from_the_setting_itself() {
         held.change(&moving(sine(), kind, &all));
         assert_eq!(free.render(40), held.render(40), "{kind:?}");
     }
-    assert_eq!(covered, 72);
+    assert_eq!(covered, 74);
 }
 
 /// The kind with the choices that let every setting of it be heard.
@@ -597,6 +597,22 @@ fn audible(mut kind: IrNodeKind) -> IrNodeKind {
         }
         IrNodeKind::Distortion { mode, .. } => *mode = crate::inserts::DistortionMode::Bitcrush,
         IrNodeKind::Compressor { settings } => settings.sidechain_enabled = true,
+        IrNodeKind::AudioUtility { settings } => {
+            settings.invert_left = true;
+        }
+        IrNodeKind::NoiseGate { settings } => {
+            settings.threshold = Decibels::new(-10.0).unwrap();
+            settings.hold = crate::quantities::Milliseconds::ZERO;
+            settings.release = crate::quantities::Milliseconds::new(10.0).unwrap();
+            settings.hysteresis = Decibels::new(4.0).unwrap();
+        }
+        IrNodeKind::Eq { settings } => {
+            for band in &mut settings.bands {
+                band.enabled = true;
+                band.shape = crate::inserts::EqShape::Bell;
+                band.gain = Decibels::new(6.0).unwrap();
+            }
+        }
         IrNodeKind::Lfo { waveform, .. } => *waveform = crate::ir::LfoWaveform::Sine,
         IrNodeKind::AdditiveOsc { settings } => settings.tilt = none,
         IrNodeKind::BeatDetector { settings } => settings.sensitivity = full,
@@ -686,7 +702,7 @@ fn a_slot_reaches_both_ends_of_every_setting() {
             covered += 1;
         }
     }
-    assert_eq!(covered, 421);
+    assert_eq!(covered, 450);
 }
 
 /// A frequency can go above what a low sample rate holds.
@@ -735,7 +751,7 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
         };
         // Beats and notes, for those that listen for them.
         let source = match kind {
-            IrNodeKind::BeatDetector { .. } => sine_at(4.0),
+            IrNodeKind::BeatDetector { .. } | IrNodeKind::NoiseGate { .. } => sine_at(4.0),
             // A sine needs no more than the lowest order, and this one is too soft for a sync.
             IrNodeKind::Vocoder { .. } | IrNodeKind::SidOscillator { .. } => IrNodeKind::Saw {
                 frequency: Hertz::A4,
@@ -812,12 +828,12 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(covered, 421);
+    assert_eq!(covered, 450);
 }
 
 #[test]
 fn a_setting_has_a_place_only_where_something_moves_it() {
-    let (frequency, gain) = (eq_field("mid_frequency"), eq_field("mid_gain"));
+    let (frequency, gain) = (eq_field("band_3_frequency"), eq_field("band_3_gain"));
     let resting = Playing::start(&chain(sine(), eq(440.0)));
     let one = moving(sine(), eq(440.0), &[frequency]);
     let mut playing = Playing::start(&one);
@@ -953,12 +969,12 @@ fn a_held_dial_sounds_as_if_its_value_were_the_setting_and_lets_go() {
             }
         }
     }
-    assert_eq!(covered, 421);
+    assert_eq!(covered, 450);
 
     let (before, after) = (chain(sine(), eq(440.0)), chain(sine(), eq(3000.0)));
     let mut held = Playing::start(&before);
     let mut fresh = Playing::start(&after);
-    held.hold(eq_field("mid_frequency"), Some(3000.0));
+    held.hold(eq_field("band_3_frequency"), Some(3000.0));
     assert_eq!(held.render(40), fresh.render(40));
     // The project takes the value, and then another that no dial holds.
     held.change(&after);
@@ -970,12 +986,12 @@ fn a_held_dial_sounds_as_if_its_value_were_the_setting_and_lets_go() {
 
 #[test]
 fn two_held_dials_of_a_module_are_both_heard() {
-    let (gain, frequency) = (eq_field("mid_gain"), eq_field("mid_frequency"));
+    let (gain, frequency) = (eq_field("band_3_gain"), eq_field("band_3_frequency"));
     let mut after = eq(3000.0);
     let IrNodeKind::Eq { settings } = &mut after else {
         panic!("an equalizer");
     };
-    settings.mid_gain = Decibels::new(-6.0).unwrap();
+    settings.bands[2].gain = Decibels::new(-6.0).unwrap();
     let mut fresh = Playing::start(&chain(sine(), after));
     let mut held = Playing::start(&moving(sine(), eq(440.0), &[gain]));
     held.hold(frequency, Some(3000.0));
@@ -985,7 +1001,7 @@ fn two_held_dials_of_a_module_are_both_heard() {
 
 #[test]
 fn a_held_dial_goes_over_the_lane_until_it_is_let_go() {
-    let gain = eq_field("mid_gain");
+    let gain = eq_field("band_3_gain");
     let ir = moving(sine(), eq(440.0), &[gain]);
     let mut lane = Playing::start(&ir);
     let mut held = Playing::start(&ir);
@@ -1003,4 +1019,111 @@ fn a_held_dial_goes_over_the_lane_until_it_is_let_go() {
     for (held, lane) in held.render(8).iter().zip(lane.render(8)) {
         assert!((held - lane).abs() < 1e-5, "{held} {lane}");
     }
+}
+
+#[test]
+fn noise_gate_sine_in_hysteresis_band_stays_open_and_range_edit_preserves_state() {
+    use crate::inserts::NoiseGateSettings;
+    use crate::quantities::Milliseconds;
+
+    let sine_amp = |amp: f32| IrNodeKind::Sine {
+        frequency: Hertz::new(100.0).unwrap(),
+        amplitude: Amplitude::new(amp).unwrap(),
+    };
+
+    for hold_ms in [0.0_f32, 15.0_f32] {
+        let settings = NoiseGateSettings {
+            threshold: Decibels::new(-20.0).unwrap(),
+            range: Decibels::new(40.0).unwrap(),
+            attack: Milliseconds::new(1.0).unwrap(),
+            hold: Milliseconds::new(hold_ms).unwrap(),
+            release: Milliseconds::new(10.0).unwrap(),
+            hysteresis: Decibels::new(4.0).unwrap(),
+            sidechain_enabled: false,
+        };
+        let mut playing = Playing::start(&chain(sine_amp(0.5), IrNodeKind::NoiseGate { settings }));
+        let _ = playing.render(20);
+
+        // Drop sine to -21.5 dBFS (inside [-24, -20] hysteresis band); zero crossings at 100 Hz
+        // must NOT chatter the gate closed.
+        let hyst_amp = 10.0_f32.powf(-21.5 / 20.0);
+        playing.change(&chain(sine_amp(hyst_amp), IrNodeKind::NoiseGate { settings }));
+        let _ = playing.render(40);
+        let tail = playing.render(40);
+        let peak = tail.iter().fold(0.0_f32, |a, b| a.max(b.abs()));
+        assert!(
+            peak > hyst_amp * 0.85,
+            "gate chattered closed in hysteresis band (hold={hold_ms} ms): peak={peak} vs amp={hyst_amp}"
+        );
+
+        // Live-changing `range` must succeed without `SettingsRefusal::State`.
+        let new_range = NoiseGateSettings {
+            range: Decibels::new(24.0).unwrap(),
+            ..settings
+        };
+        playing.change(&chain(
+            sine_amp(0.001),
+            IrNodeKind::NoiseGate { settings: new_range },
+        ));
+    }
+}
+
+#[test]
+fn disabled_eq_band_and_dc_block_clear_stale_filter_state() {
+    use crate::inserts::{AudioUtilitySettings, EqBandSettings, EqSettings, EqShape};
+    use crate::quantities::Resonance;
+
+    // 1. High-Q EQ band excited, disabled during silence, then re-enabled in silence -> zero ringing.
+    let mut eq_on = EqSettings::default();
+    eq_on.bands[2] = EqBandSettings {
+        enabled: true,
+        shape: EqShape::Bell,
+        frequency: Hertz::new(1000.0).unwrap(),
+        gain: Decibels::new(12.0).unwrap(),
+        q: Resonance::new(18.0).unwrap(),
+    };
+    let mut eq_off = eq_on;
+    eq_off.bands[2].enabled = false;
+    let sine_amp = |amp: f32| IrNodeKind::Sine {
+        frequency: Hertz::new(1000.0).unwrap(),
+        amplitude: Amplitude::new(amp).unwrap(),
+    };
+
+    let mut eq_play = Playing::start(&chain(sine_amp(0.5), IrNodeKind::Eq { settings: eq_on }));
+    let _ = eq_play.render(30);
+    eq_play.change(&chain(sine_amp(0.0), IrNodeKind::Eq { settings: eq_off }));
+    let _ = eq_play.render(4);
+    eq_play.change(&chain(sine_amp(0.0), IrNodeKind::Eq { settings: eq_on }));
+    let eq_peak = eq_play
+        .render(8)
+        .iter()
+        .fold(0.0_f32, |a, b| a.max(b.abs()));
+    assert_eq!(
+        eq_peak, 0.0,
+        "re-enabled EQ band leaked stale ringing: {eq_peak}"
+    );
+
+    // 2. AudioUtility DC blocker excited with DC, disabled in silence, re-enabled in silence -> zero transient.
+    let dc_src = |amp: f32| IrNodeKind::Constant {
+        level: Amplitude::new(amp).unwrap(),
+    };
+    let util = |dc_block: bool| IrNodeKind::AudioUtility {
+        settings: AudioUtilitySettings {
+            dc_block,
+            ..Default::default()
+        },
+    };
+    let mut dc_play = Playing::start(&chain(dc_src(0.5), util(true)));
+    let _ = dc_play.render(20);
+    dc_play.change(&chain(dc_src(0.0), util(false)));
+    let _ = dc_play.render(2);
+    dc_play.change(&chain(dc_src(0.0), util(true)));
+    let dc_peak = dc_play
+        .render(4)
+        .iter()
+        .fold(0.0_f32, |a, b| a.max(b.abs()));
+    assert_eq!(
+        dc_peak, 0.0,
+        "re-enabled DC blocker leaked stale state transient: {dc_peak}"
+    );
 }

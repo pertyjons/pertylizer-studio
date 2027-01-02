@@ -6,7 +6,11 @@ use perty_project::authoring::parameter_domains::ParameterDomain;
 // Only these references have neither numeric travel nor a closed list of
 // choices. Compare the entire set so a missing endpoint also fails.
 fn references() -> BTreeSet<(&'static str, String)> {
-    let mut expected = BTreeSet::from([("sampler", "/map".to_owned())]);
+    let mut expected = BTreeSet::from([
+        ("sampler", "/map".to_owned()),
+        ("compressor", "/detector_source".to_owned()),
+        ("noise_gate", "/detector_source".to_owned()),
+    ]);
     for end in ["source", "destination"] {
         expected.insert(("mod_matrix", format!("/slots/0/{end}")));
     }
@@ -182,7 +186,7 @@ fn inventory_matches_the_complete_register_and_dynamic_declarations() -> Result<
     assert!(missing.is_empty(), "Expected reference fields: {missing:?}");
     assert_eq!(
         (numeric, selectors, options),
-        (428, 67, 223),
+        (447, 84, 295),
         "Review the UI-011 inventory when the register changes"
     );
     let scripts = declarations()?;

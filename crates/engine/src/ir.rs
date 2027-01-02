@@ -842,10 +842,20 @@ pub enum IrNodeKind {
         /// and the tail the kind declares exists.
         settings: crate::inserts::DelaySettings,
     },
+    /// Stereo audio utility: gain, polarity, L/R swap, channel routing and DC block.
+    AudioUtility {
+        /// What every source can move.
+        settings: crate::inserts::AudioUtilitySettings,
+    },
     /// Stereo compressor with a separately routed detector.
     Compressor {
         /// What every source can move.
         settings: crate::inserts::CompressorSettings,
+    },
+    /// Stereo noise gate with hysteresis, hold, range and optional external detector.
+    NoiseGate {
+        /// What every source can move.
+        settings: crate::inserts::NoiseGateSettings,
     },
     /// A declared latency and nothing else (`P08-S005`, `SOUND-INV-035`): its output at frame
     /// `n` is its input at frame `n − frames`, and it declares exactly `frames` as the latency
@@ -3058,7 +3068,9 @@ impl GraphIr {
             | IrNodeKind::Eq { .. }
             | IrNodeKind::TiltEq { .. }
             | IrNodeKind::Limiter { .. }
+            | IrNodeKind::AudioUtility { .. }
             | IrNodeKind::Compressor { .. }
+            | IrNodeKind::NoiseGate { .. }
             | IrNodeKind::MidSide { .. } => 1.5,
             IrNodeKind::Script { .. } | IrNodeKind::AudioScript { .. } => 0.35,
             IrNodeKind::Noise { .. }

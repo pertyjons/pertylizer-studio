@@ -362,7 +362,7 @@ fn deleting_a_return_bus_referenced_by_a_compressor_detector_is_refused() {
     let before = f.core.snapshot();
     let master_graph = before.document().data().master.effects.id;
     let comp_def: perty_project::native::CompressorDefinition = serde_json::from_value(
-        serde_json::json!({"threshold":-18.0,"ratio":4.0,"attack":5.0,"release":80.0,"makeup":0.0,"mix":1.0,"detector_source":"internal","sidechain_filter":120.0}),
+        serde_json::json!({"threshold":-18.0,"ratio":4.0,"knee":0.0,"detector":"Peak","attack":5.0,"release":80.0,"makeup":0.0,"mix":1.0,"detector_source":"internal","sidechain_filter":120.0}),
     )
     .unwrap();
     let added = f
@@ -432,7 +432,7 @@ fn deleting_a_return_bus_referenced_by_a_compressor_detector_is_refused() {
         position: TapPosition::PostFader,
     });
     let mut guessed_comp: perty_project::native::CompressorDefinition = serde_json::from_value(
-        serde_json::json!({"threshold":-18.0,"ratio":4.0,"attack":5.0,"release":80.0,"makeup":0.0,"mix":1.0,"detector_source":"internal","sidechain_filter":120.0}),
+        serde_json::json!({"threshold":-18.0,"ratio":4.0,"knee":0.0,"detector":"Peak","attack":5.0,"release":80.0,"makeup":0.0,"mix":1.0,"detector_source":"internal","sidechain_filter":120.0}),
     )
     .unwrap();
     guessed_comp.detector_source = guessed;

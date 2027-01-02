@@ -21,6 +21,13 @@ driven! {
     AudioInput {
         0 level (level): Gain, 0.0 to 100.0;
     }
+    AudioUtility {
+        0 dc_block (dc_block): bool, 0.0 to 1.0;
+        1 gain (gain): Decibels, -120.0 to 48.0;
+        2 invert_left (invert_left): bool, 0.0 to 1.0;
+        3 invert_right (invert_right): bool, 0.0 to 1.0;
+        4 swap_lr (swap_lr): bool, 0.0 to 1.0;
+    }
     BbdDelay {
         0 clock_noise (clock_noise): NormalizedValue, 0.0 to 1.0;
         1 feedback (feedback): NormalizedValue, 0.0 to 0.95;
@@ -53,12 +60,13 @@ driven! {
     }
     Compressor {
         0 attack (attack): Milliseconds, 0.1 to 100.0;
-        1 makeup (makeup): Decibels, 0.0 to 24.0;
-        2 mix (mix): NormalizedValue, 0.0 to 1.0;
-        3 ratio (ratio): Ratio, 1.0 to 20.0;
-        4 release (release): Milliseconds, 10.0 to 1000.0;
-        5 sidechain_filter (sidechain_filter): Hertz, 20.0 to 500.0;
-        6 threshold (threshold): Decibels, -60.0 to 0.0;
+        1 knee (knee): Decibels, 0.0 to 24.0;
+        2 makeup (makeup): Decibels, 0.0 to 24.0;
+        3 mix (mix): NormalizedValue, 0.0 to 1.0;
+        4 ratio (ratio): Ratio, 1.0 to 20.0;
+        5 release (release): Milliseconds, 10.0 to 1000.0;
+        6 sidechain_filter (sidechain_filter): Hertz, 20.0 to 500.0;
+        7 threshold (threshold): Decibels, -60.0 to 0.0;
     }
     Convolver {
         0 brightness (brightness): NormalizedValue, 0.0 to 1.0;
@@ -126,14 +134,31 @@ driven! {
         2 sensitivity (sensitivity): NormalizedValue, 0.0 to 1.0;
     }
     Eq {
-        0 high_frequency (high_frequency): Hertz, 1.0 to 96000.0;
-        1 high_gain (high_gain): Decibels, -48.0 to 48.0;
-        2 low_frequency (low_frequency): Hertz, 1.0 to 96000.0;
-        3 low_gain (low_gain): Decibels, -48.0 to 48.0;
-        4 mid_frequency (mid_frequency): Hertz, 1.0 to 96000.0;
-        5 mid_gain (mid_gain): Decibels, -48.0 to 48.0;
-        6 mid_q (mid_q): Resonance, 0.05 to 32.0;
-        7 mix (mix): NormalizedValue, 0.0 to 1.0;
+        0 band_1_enabled (bands[0].enabled): bool, 0.0 to 1.0;
+        1 band_2_enabled (bands[1].enabled): bool, 0.0 to 1.0;
+        2 band_3_enabled (bands[2].enabled): bool, 0.0 to 1.0;
+        3 band_4_enabled (bands[3].enabled): bool, 0.0 to 1.0;
+        4 band_5_enabled (bands[4].enabled): bool, 0.0 to 1.0;
+        5 band_6_enabled (bands[5].enabled): bool, 0.0 to 1.0;
+        6 band_1_frequency (bands[0].frequency): Hertz, 1.0 to 96000.0;
+        7 band_2_frequency (bands[1].frequency): Hertz, 1.0 to 96000.0;
+        8 band_3_frequency (bands[2].frequency): Hertz, 1.0 to 96000.0;
+        9 band_4_frequency (bands[3].frequency): Hertz, 1.0 to 96000.0;
+        10 band_5_frequency (bands[4].frequency): Hertz, 1.0 to 96000.0;
+        11 band_6_frequency (bands[5].frequency): Hertz, 1.0 to 96000.0;
+        12 band_1_gain (bands[0].gain): Decibels, -48.0 to 48.0;
+        13 band_2_gain (bands[1].gain): Decibels, -48.0 to 48.0;
+        14 band_3_gain (bands[2].gain): Decibels, -48.0 to 48.0;
+        15 band_4_gain (bands[3].gain): Decibels, -48.0 to 48.0;
+        16 band_5_gain (bands[4].gain): Decibels, -48.0 to 48.0;
+        17 band_6_gain (bands[5].gain): Decibels, -48.0 to 48.0;
+        18 band_1_q (bands[0].q): Resonance, 0.05 to 32.0;
+        19 band_2_q (bands[1].q): Resonance, 0.05 to 32.0;
+        20 band_3_q (bands[2].q): Resonance, 0.05 to 32.0;
+        21 band_4_q (bands[3].q): Resonance, 0.05 to 32.0;
+        22 band_5_q (bands[4].q): Resonance, 0.05 to 32.0;
+        23 band_6_q (bands[5].q): Resonance, 0.05 to 32.0;
+        24 output_trim (output_trim): Decibels, -48.0 to 48.0;
     }
     Euclidean {
         0 pulses (pulses): StepCount, 0.0 to 32.0;
@@ -348,6 +373,14 @@ driven! {
     }
     Noise {
         0 level (level): Gain, 0.0 to 100.0;
+    }
+    NoiseGate {
+        0 attack (attack): Milliseconds, 0.1 to 100.0;
+        1 hold (hold): Milliseconds, 0.0 to 500.0;
+        2 hysteresis (hysteresis): Decibels, 0.0 to 24.0;
+        3 range (range): Decibels, 0.0 to 96.0;
+        4 release (release): Milliseconds, 5.0 to 2000.0;
+        5 threshold (threshold): Decibels, -80.0 to 0.0;
     }
     Oscillator {
         0 cross_mod_amount (cross_mod_amount): NormalizedValue, 0.0 to 1.0;

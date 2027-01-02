@@ -4,6 +4,7 @@ modules! {
     AmFormant "am_formant" AmFormant
     Amplifier "amplifier" VoiceAmplifier
     AudioInput "audio_input" AudioInput
+    AudioUtility "audio_utility" AudioUtility
     BbdDelay "bbd_delay" BbdDelay
     BeatDetector "beat_detector" BeatDetector
     BodyResonance "body_resonance" BodyResonance
@@ -43,6 +44,7 @@ modules! {
     ModalResonator "modal_resonator" ModalResonator
     Mseg "mseg" Mseg
     Noise "noise" Noise
+    NoiseGate "noise_gate" NoiseGate
     Oscillator "oscillator" Oscillator
     PadSynth "pad_synth" PadSynth
     PhaseVocoder "phase_vocoder" PhaseVocoder

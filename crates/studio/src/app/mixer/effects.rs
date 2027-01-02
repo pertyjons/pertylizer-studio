@@ -1,8 +1,9 @@
 //! The Effects page: the chain of the shown strip and the controls of one effect in it.
 use super::chain::{Chain, ChainId, Direction, catalogue};
+use super::meters;
 use crate::components::status::Message;
 use crate::{
-    app::{Retained, roll::panels::source::BrowserRow, shell::views::Views},
+    app::{Retained, playback::MeterWindow, roll::panels::source::BrowserRow, shell::views::Views},
     components::toolbar,
     document::{Error, app_error},
     views::module::{Live, controls},
@@ -33,6 +34,7 @@ struct State {
     chain: ChainId,
     views: Views,
     icons: Rc<crate::icons::Icons>,
+    levels: ReadSignal<Option<Rc<MeterWindow>>>,
     message: crate::console::EditorStatus,
     /// One for the whole life of the page, because the mounted picker keeps its first.
     picker: QuickPickController,
@@ -60,6 +62,7 @@ pub(in crate::app) fn page(
     ui: &impl StateOwner,
     views: &Views,
     icons: &Rc<crate::icons::Icons>,
+    levels: ReadSignal<Option<Rc<MeterWindow>>>,
     revision: ReadSignal<ProjectRevision>,
     message: &crate::console::EditorStatus,
     chain: ChainId,
@@ -68,6 +71,7 @@ pub(in crate::app) fn page(
         chain,
         views: views.clone(),
         icons: icons.clone(),
+        levels,
         message: message.clone(),
         picker: QuickPickController::new(ui),
         selected: Cell::new(None),
@@ -186,7 +190,19 @@ impl State {
             let hint = Label::new(hint(node)?)
                 .style(TextStyle::Caption)
                 .overflow(pert_ui::TextOverflow::Wrap);
-            let body = Column::new([panel, hint.key("live-hint")])
+            let mut items = Vec::with_capacity(3);
+            match node.definition {
+                NodeDefinition::Compressor(_) => {
+                    items.push(meters::gain_reduction(self.levels.clone(), node.id, 24.0));
+                }
+                NodeDefinition::NoiseGate(_) => {
+                    items.push(meters::gain_reduction(self.levels.clone(), node.id, 60.0));
+                }
+                _ => {}
+            }
+            items.push(panel);
+            items.push(hint.key("live-hint"));
+            let body = Column::new(items)
                 .gap(8)
                 .align(Align::Stretch)
                 .key("body");

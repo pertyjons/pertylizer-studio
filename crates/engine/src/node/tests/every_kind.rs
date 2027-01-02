@@ -237,16 +237,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
             },
         },
         IrNodeKind::Eq {
-            settings: crate::inserts::EqSettings {
-                low_frequency: crate::quantities::Hertz::new(200.0).unwrap(),
-                low_gain: crate::quantities::Decibels::new(0.0).unwrap(),
-                mid_frequency: crate::quantities::Hertz::new(1000.0).unwrap(),
-                mid_gain: crate::quantities::Decibels::new(0.0).unwrap(),
-                mid_q: crate::quantities::Resonance::new(1.0).unwrap(),
-                high_frequency: crate::quantities::Hertz::new(4000.0).unwrap(),
-                high_gain: crate::quantities::Decibels::new(0.0).unwrap(),
-                mix: crate::quantities::NormalizedValue::new(1.0).unwrap(),
-            },
+            settings: crate::inserts::EqSettings::default(),
         },
         IrNodeKind::Limiter {
             settings: crate::inserts::LimiterSettings {
@@ -743,8 +734,14 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         IrNodeKind::Latency {
             frames: FrameCount::new(7),
         },
+        IrNodeKind::AudioUtility {
+            settings: crate::inserts::AudioUtilitySettings::default(),
+        },
         IrNodeKind::Compressor {
             settings: crate::inserts::CompressorSettings::default(),
+        },
+        IrNodeKind::NoiseGate {
+            settings: crate::inserts::NoiseGateSettings::default(),
         },
         IrNodeKind::Amplifier,
         IrNodeKind::Monitor,

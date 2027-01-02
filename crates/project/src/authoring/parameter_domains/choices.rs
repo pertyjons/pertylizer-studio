@@ -9,10 +9,13 @@ macro_rules! with_choice_types {
     ($then:ident) => {
         $then!(
             AntiAliasMode,
+            ChannelMode,
             ChaoticSystem,
+            CompressorDetector,
             DelayMode,
             DistortionMode,
             EasingCurve,
+            EqShape,
             FftSizeOption,
             FilterMode,
             FilterModel,

@@ -411,6 +411,8 @@ fn validate_node_context(node: &ModGridNode) -> Result<(), ModGridDataError> {
             | NodeDefinition::VoiceSynth(_)
             | NodeDefinition::MidSide(_)
             | NodeDefinition::TiltEq(_)
+            | NodeDefinition::AudioUtility(_)
+            | NodeDefinition::NoiseGate(_)
             | NodeDefinition::Distortion(_)
             | NodeDefinition::Envelope(_)
             | NodeDefinition::Eq(_)

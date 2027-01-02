@@ -340,11 +340,11 @@ fn a_setting_without_a_live_edit_can_be_dragged_and_put_back() -> Result<(), cra
     let node = before.document().data().returns[0].effects.effects[0]
         .node
         .id;
-    song.write_field_json(before.revision().expected(), node, "/mid_gain", "3.5")?;
+    song.write_field_json(before.revision().expected(), node, "/bands/2/gain", "3.5")?;
     let after = song.core.snapshot();
     assert!(classify(&before, &after, Scope::Arrangement).is_none());
     song.dial_preview = Some(std::rc::Rc::new(|_, _, _| {}));
-    let (_, target) = song.patch_preview(node, "/mid_gain").ok_or("preview")?;
+    let (_, target) = song.patch_preview(node, "/bands/2/gain").ok_or("preview")?;
     assert_eq!(
         read_target_value(&after, &target).map(ParameterValue::as_f32),
         Some(3.5)

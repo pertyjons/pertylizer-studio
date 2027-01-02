@@ -906,6 +906,8 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
     let crate_accessors = [
         // `SettingsUpdate`: one comparison of two pointers.
         "replaces",
+        // `CompiledPlan::compiled_event_share` is a `const fn` Copy field read.
+        "compiled_event_share",
         // `Octaves` is a Copy field read.
         "as_i32",
         // The curve of a distortion: one of the functions in `kernels.rs`.
@@ -1251,6 +1253,9 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "libm::log2f",
         "libm::log10f",
         "core::sync::atomic::fence",
+        // Pure scalar `f64` Cytomic TPT SVF coefficient builder in `perty-core`
+        // (`#![forbid(unsafe_code)]`, no allocation, locks, panics, or I/O).
+        "perty_core::eq::band_sections",
     ];
 
     let mut unresolved: Vec<String> = Vec::new();

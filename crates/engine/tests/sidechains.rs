@@ -181,10 +181,11 @@ fn dynamics_outside_their_range_are_refused() {
         let fault = refusal(settings).expect("refused");
         assert!(fault.contains(field), "{fault}");
     }
-    // A corner that nothing listens through does not matter.
-    let silent = CompressorSettings {
+    // Detector HPF applies to both internal and external detectors, so an out-of-range corner is refused either way.
+    let internal_bad = CompressorSettings {
         sidechain_filter: corner,
         ..base
     };
-    assert_eq!(refusal(silent), None);
+    let fault = refusal(internal_bad).expect("refused");
+    assert!(fault.contains("sidechain_filter"), "{fault}");
 }

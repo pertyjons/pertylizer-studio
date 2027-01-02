@@ -89,7 +89,27 @@ pub(super) static PORTS: &[(&str, &[PortPresentation])] = sockets! {
         Out "out_y" Control/Bipolar "Y output" / "Y"
             "The attractor's second coordinate.";
     }
+    "audio_utility" {
+        In "in_l" Audio/Audio "Left input" / "In L"
+            "Left channel of the signal to process.";
+        In "in_r" Audio/Audio "Right input" / "In R"
+            "Right channel of the signal to process.";
+        Out "out_l" Audio/Audio "Left output" / "Out L"
+            "Left channel of the result.";
+        Out "out_r" Audio/Audio "Right output" / "Out R"
+            "Right channel of the result.";
+    }
     "compressor" {
+        In "in_l" Audio/Audio "Left input" / "In L"
+            "Left channel of the signal to process.";
+        In "in_r" Audio/Audio "Right input" / "In R"
+            "Right channel of the signal to process.";
+        Out "out_l" Audio/Audio "Left output" / "Out L"
+            "Left channel of the result.";
+        Out "out_r" Audio/Audio "Right output" / "Out R"
+            "Right channel of the result.";
+    }
+    "noise_gate" {
         In "in_l" Audio/Audio "Left input" / "In L"
             "Left channel of the signal to process.";
         In "in_r" Audio/Audio "Right input" / "In R"

@@ -432,3 +432,88 @@ fn envelope_and_mseg_reverse_at_the_level_limit_with_shift() -> Result<(), Error
     }
     Ok(())
 }
+
+/// Clicking an EQ handle without moving creates no edit and does not enable a
+/// disabled band; dragging along one axis leaves the other axis (even when
+/// authored past the plot bounds) untouched; pressing Escape cancels cleanly.
+#[test]
+fn eq_curve_editor_ignores_stationary_click_drags_one_axis_and_cancels_on_escape()
+-> Result<(), Error> {
+    let mut cfg = configuration("eq")?;
+    cfg["bands"][0]["enabled"] = json!(false);
+    cfg["bands"][2]["enabled"] = json!(true);
+    cfg["bands"][2]["shape"] = json!("Bell");
+    cfg["bands"][2]["frequency"] = json!(1000.0);
+    cfg["bands"][2]["gain"] = json!(30.0);
+    let (song, node) = document("eq", &cfg)?;
+    let mut mounted = mount(&song, &node)?;
+    let (_, bounds) = editor(&mounted, "eq-editor")?;
+    let handles = on_screen(&reported(&mounted, "handles")?, bounds)?;
+    assert_eq!(handles.len(), 6);
+
+    // 1. Stationary click on disabled band 0 does nothing and leaves it disabled.
+    let before = revision(&song);
+    pointer(
+        &mut mounted.ui,
+        handles[0],
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(
+        &mut mounted.ui,
+        handles[0],
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    assert_eq!(revision(&song), before);
+    assert_eq!(read_back(&song, &node, "/bands/0/enabled")?, json!(false));
+
+    // 2. Stationary click on enabled band 2 also commits zero edits and preserves +30 dB gain.
+    pointer(
+        &mut mounted.ui,
+        handles[2],
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(
+        &mut mounted.ui,
+        handles[2],
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    assert_eq!(revision(&song), before);
+    assert_eq!(number(&song, &node, "/bands/2/gain")?, 30.0);
+
+    // 3. Horizontal-only drag on band 2 changes frequency in one edit without altering gain.
+    let to = handles[2].offset(28.0, 0.0)?;
+    pointer(
+        &mut mounted.ui,
+        handles[2],
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(&mut mounted.ui, to, PointerKind::Move)?;
+    assert_eq!(revision(&song), before);
+    pointer(
+        &mut mounted.ui,
+        to,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    assert_eq!(revision(&song), before + 1);
+    let moved_freq = number(&song, &node, "/bands/2/frequency")?;
+    assert!(moved_freq > 1050.0, "expected higher freq, got {moved_freq}");
+    assert_eq!(number(&song, &node, "/bands/2/gain")?, 30.0);
+
+    // 4. Dragging disabled band 0 and pressing Escape cancels with zero edits.
+    let handles = on_screen(&reported(&mounted, "handles")?, bounds)?;
+    let rev_before_esc = revision(&song);
+    pointer(
+        &mut mounted.ui,
+        handles[0],
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(
+        &mut mounted.ui,
+        handles[0].offset(24.0, -10.0)?,
+        PointerKind::Move,
+    )?;
+    Driver::new(&mut mounted.ui).key(KeyCode::Escape)?;
+    assert_eq!(revision(&song), rev_before_esc);
+    assert_eq!(read_back(&song, &node, "/bands/0/enabled")?, json!(false));
+    Ok(())
+}

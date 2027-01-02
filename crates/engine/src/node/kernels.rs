@@ -440,6 +440,10 @@ pub fn vector_mixer(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<
     }
 }
 
+/// Stereo audio utility.
+pub const AUDIO_UTILITY: Kernel = Kernel(audio_utility);
+/// Stereo noise gate.
+pub const NOISE_GATE: Kernel = Kernel(noise_gate);
 /// Mid/side stereo field processing.
 pub const MID_SIDE: Kernel = Kernel(mid_side);
 /// Stereo tilt equalizer.
@@ -801,12 +805,12 @@ pub enum PreparedNode {
         /// Per-channel history frames.
         line: usize,
     },
-    /// Prepared equalizer mix and normalized filter coefficients.
+    /// Prepared 6-band parametric equalizer.
     Eq {
         /// Authored controls.
         settings: crate::inserts::EqSettings,
-        /// Low shelf, mid peak and high shelf.
-        sections: crate::inserts::EqSections,
+        /// The stream's sample rate.
+        rate: SampleRate,
     },
     /// Prepared limiter insert.
     Limiter {
@@ -1177,10 +1181,24 @@ pub enum PreparedNode {
         /// history the renderer hands the kernel holds two of these.
         line: usize,
     },
+    /// Stereo audio utility insert.
+    AudioUtility {
+        /// What every source can move.
+        settings: crate::inserts::AudioUtilitySettings,
+        /// The stream's rate (for DC-block filter).
+        rate: SampleRate,
+    },
     /// Stereo compressor with a separately routed detector.
     Compressor {
         /// What every source can move.
         settings: crate::inserts::CompressorSettings,
+        /// The stream's rate.
+        rate: SampleRate,
+    },
+    /// Stereo noise gate with optional external detector.
+    NoiseGate {
+        /// What every source can move.
+        settings: crate::inserts::NoiseGateSettings,
         /// The stream's rate.
         rate: SampleRate,
     },
@@ -1517,10 +1535,10 @@ pub enum NodeState {
         phase: f32,
         depth: crate::dsp::Glide,
     },
-    /// Mutable eq history.
+    /// Mutable 6-band eq history (`[band][stage][channel][ic1, ic2]`).
     Eq {
-        /// For each channel: the low shelf, the two of the mid peak, and the high shelf.
-        memory: [[f64; 4]; 2],
+        /// Cytomic TPT SVF integrator states per band, stage and channel.
+        states: [[[[f64; 2]; 2]; 2]; perty_core::eq::EQ_BANDS],
     },
     /// Mutable limiter history.
     Limiter {
@@ -1665,11 +1683,25 @@ pub enum NodeState {
         /// The time of each side, which goes to a new one without a click.
         times: [crate::dsp::Glide; 2],
     },
-    /// Detector envelope and high-pass history; signal processing internals.
+    /// Stereo DC-blocker memory for AudioUtility.
+    AudioUtility {
+        dc_x: [f64; 2],
+        dc_y: [f64; 2],
+    },
+    /// Detector envelope, RMS energy and per-channel pre-rectification high-pass history.
     Compressor {
         envelope: f32,
-        filtered: f32,
-        previous: f32,
+        rms_sq: f32,
+        hpf_y: [f32; 2],
+        hpf_x: [f32; 2],
+    },
+    /// Gate open/hold state, short peak detector and smoothed gain.
+    NoiseGate {
+        open: bool,
+        initialized: bool,
+        hold_remaining: u32,
+        detector: f32,
+        gain: f32,
     },
     /// Current positions in the converter history.
     Decimator(crate::oversampling::DecimatorPosition),
@@ -1995,7 +2027,7 @@ impl NodeState {
                 phase: 0.0,
             },
             PreparedNode::Eq { .. } => Self::Eq {
-                memory: [[0.0; 4]; 2],
+                states: [[[[0.0; 2]; 2]; 2]; perty_core::eq::EQ_BANDS],
             },
             PreparedNode::Limiter { .. } => Self::Limiter {
                 cursor: 0,
@@ -2111,10 +2143,22 @@ impl NodeState {
             PreparedNode::Decimator(_) => Self::Decimator(Default::default()),
             PreparedNode::Latency { .. } => Self::Latency { write: 0, valid: 0 },
             PreparedNode::Feedback => Self::Feedback { stale: 0 },
+            PreparedNode::AudioUtility { .. } => Self::AudioUtility {
+                dc_x: [0.0; 2],
+                dc_y: [0.0; 2],
+            },
             PreparedNode::Compressor { .. } => Self::Compressor {
                 envelope: COMPRESSOR_SILENCE_DB,
-                filtered: 0.0,
-                previous: 0.0,
+                rms_sq: 0.0,
+                hpf_y: [0.0; 2],
+                hpf_x: [0.0; 2],
+            },
+            PreparedNode::NoiseGate { .. } => Self::NoiseGate {
+                open: false,
+                initialized: false,
+                hold_remaining: 0,
+                detector: 0.0,
+                gain: 1.0,
             },
             PreparedNode::MidSide { .. }
             | PreparedNode::Trim { .. }
@@ -2419,7 +2463,9 @@ impl NodeState {
             | Self::Decimator(_)
             | Self::Latency { .. }
             | Self::Feedback { .. }
+            | Self::AudioUtility { .. }
             | Self::Compressor { .. }
+            | Self::NoiseGate { .. }
             | Self::Mixer(..)
             | Self::Stateless => None,
         }
@@ -2662,7 +2708,9 @@ pub(crate) fn authored_value(
         | PreparedNode::UnisonSum { .. }
         | PreparedNode::Copy
         | PreparedNode::VoiceOutput { .. }
+        | PreparedNode::AudioUtility { .. }
         | PreparedNode::Compressor { .. }
+        | PreparedNode::NoiseGate { .. }
         | PreparedNode::Script { .. } => None,
     }
 }
@@ -4755,44 +4803,61 @@ pub fn reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
     });
 }
 
-/// Two first-order bilinear shelves and an RBJ peaking mid band.
+/// Six-band double-precision parametric equalizer (cascaded Cytomic TPT SVF + output trim).
 pub fn eq(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (PreparedNode::Eq { settings, sections }, NodeState::Eq { memory }) = (prepared, state)
-    else {
+    let (PreparedNode::Eq { settings, rate }, NodeState::Eq { states }) = (prepared, state) else {
         return;
     };
-    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, _, _| {
-        if reset {
-            *memory = [[0.0; 4]; 2];
+    let rate_hz = f64::from(rate.as_f32());
+    let mut stages = [[perty_core::eq::SvfSection::IDENTITY; 2]; perty_core::eq::EQ_BANDS];
+    for (dst, band) in stages.iter_mut().zip(settings.bands) {
+        if band.enabled {
+            *dst = perty_core::eq::band_sections(
+                perty_core::eq::EqBandSpec {
+                    enabled: true,
+                    shape: band.shape,
+                    frequency_hz: f64::from(band.frequency.as_f32()),
+                    gain_db: f64::from(band.gain.as_f32()),
+                    q: f64::from(band.q.as_f32()),
+                },
+                rate_hz,
+            );
         }
-        let mut wet = dry;
+    }
+    let output_gain = f64::from(finite_or_zero(dsp_math::db_to_linear_f32(
+        settings.output_trim.as_f32(),
+    )));
+    stereo_insert_frames(io, 1.0, |dry, reset, _, _| {
+        if reset {
+            *states = [[[[0.0; 2]; 2]; 2]; perty_core::eq::EQ_BANDS];
+        }
+        let mut wet = [0.0_f32; 2];
         for ch in 0..2 {
-            let [low, first, second, high] = &mut memory[ch];
-            let x = first_order(sections.low, low, f64::from(dry[ch]));
-            // The peak is a state variable filter: what it remembers means the same at every
-            // frequency and quality, so its settings can move while it sounds.
-            let [a1, a2, a3, amount] = sections.mid;
-            let v3 = x - *second;
-            let v1 = a1 * *first + a2 * v3;
-            let v2 = *second + a2 * *first + a3 * v3;
-            *first = flush_f64(2.0 * v1 - *first);
-            *second = flush_f64(2.0 * v2 - *second);
-            let x = first_order(sections.high, high, x + amount * v1);
-            if is_nonfinite_f64(x) {
-                memory[ch] = [0.0; 4];
-                wet[ch] = 0.0;
-                continue;
+            let mut x = f64::from(dry[ch]);
+            for (band_stages, band_state) in stages.iter().zip(states.iter_mut()) {
+                for (s, z) in band_stages.iter().zip(band_state.iter_mut()) {
+                    if s.g == 0.0 {
+                        z[ch] = [0.0; 2];
+                        continue;
+                    }
+                    let [ic1, ic2] = &mut z[ch];
+                    let v3 = x - *ic2;
+                    let v1 = s.a1 * *ic1 + s.a2 * v3;
+                    let v2 = *ic2 + s.a2 * *ic1 + s.a3 * v3;
+                    *ic1 = flush_f64(2.0 * v1 - *ic1);
+                    *ic2 = flush_f64(2.0 * v2 - *ic2);
+                    x = s.m0 * x + s.m1 * v1 + s.m2 * v2;
+                }
+                if is_nonfinite_f64(x) {
+                    band_state[0][ch] = [0.0; 2];
+                    band_state[1][ch] = [0.0; 2];
+                    x = 0.0;
+                }
             }
-            wet[ch] = finite_or_zero(x as f32);
+            wet[ch] = finite_or_zero((x * output_gain) as f32);
         }
         wet
     });
-}
-
-fn first_order([b0, b1, a1]: [f64; 3], memory: &mut f64, x: f64) -> f64 {
-    let y = b0 * x + *memory;
-    *memory = flush_f64(b1 * x - a1 * y);
-    y
 }
 
 /// How much of a one-pole envelope is left after one frame.
@@ -7495,15 +7560,89 @@ pub struct NodeResources<'a> {
 /// Silence detector floor (`20 * log10(1e-6) = -120 dBFS`) for compressor envelope init/reset.
 const COMPRESSOR_SILENCE_DB: f32 = -120.0;
 
-/// V1's stereo compressor arithmetic, with detector audio supplied by the compiled graph.
+/// Stereo audio utility: channel routing, L/R swap, polarity invert, 10 Hz DC block and gain.
+pub fn audio_utility(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::AudioUtility { settings, rate },
+        NodeState::AudioUtility { dc_x, dc_y },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    let gain = finite_or_zero(dsp_math::db_to_linear_f32(settings.gain.as_f32()));
+    let dc_r = (-std::f64::consts::TAU * 10.0 / f64::from(rate.as_f32()).max(1.0)).exp();
+    stereo_insert_frames(io, 1.0, |dry, reset, _, _| {
+        if reset {
+            *dc_x = [0.0; 2];
+            *dc_y = [0.0; 2];
+        }
+        let (mut l, mut r) = match settings.channel_mode {
+            crate::inserts::ChannelMode::Stereo => (dry[0], dry[1]),
+            crate::inserts::ChannelMode::Mono => {
+                let m = (0.5 * (f64::from(dry[0]) + f64::from(dry[1]))) as f32;
+                (m, m)
+            }
+            crate::inserts::ChannelMode::Left => (dry[0], dry[0]),
+            crate::inserts::ChannelMode::Right => (dry[1], dry[1]),
+        };
+        if settings.invert_left {
+            l = -l;
+        }
+        if settings.invert_right {
+            r = -r;
+        }
+        if settings.swap_lr {
+            core::mem::swap(&mut l, &mut r);
+        }
+        let mut pair = [l, r];
+        if settings.dc_block {
+            for ch in 0..2 {
+                let x = f64::from(pair[ch]);
+                let y = flush_f64(x - dc_x[ch] + dc_r * dc_y[ch]);
+                dc_x[ch] = x;
+                dc_y[ch] = y;
+                pair[ch] = finite_or_zero(y as f32);
+            }
+        } else {
+            *dc_x = [0.0; 2];
+            *dc_y = [0.0; 2];
+        }
+        [finite_or_zero(pair[0] * gain), finite_or_zero(pair[1] * gain)]
+    });
+}
+
+/// Soft-knee compressor gain reduction in decibels (non-negative).
+#[inline]
+fn soft_knee_gr(overshoot: f32, slope: f32, knee: f32) -> f32 {
+    if knee <= 1e-4 {
+        return if overshoot > 0.0 {
+            overshoot * slope
+        } else {
+            0.0
+        };
+    }
+    let half_knee = knee * 0.5;
+    if overshoot <= -half_knee {
+        0.0
+    } else if overshoot >= half_knee {
+        overshoot * slope
+    } else {
+        let x = overshoot + half_knee;
+        slope * x * x / (2.0 * knee)
+    }
+}
+
+/// Stereo compressor with pre-rectification L/R detector HPF, soft knee, Peak/RMS detection
+/// and mono gain-reduction observation output (`io.auxiliary[0]`).
 pub fn compressor(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let PreparedNode::Compressor { settings, rate } = prepared else {
         return;
     };
     let NodeState::Compressor {
         envelope,
-        filtered,
-        previous,
+        rms_sq,
+        hpf_y,
+        hpf_x,
     } = state
     else {
         return;
@@ -7515,9 +7654,17 @@ pub fn compressor(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
     let rate = rate.as_f32();
     let attack = envelope_decay(settings.attack.as_f32() / 1000.0, rate);
     let release = envelope_decay(settings.release.as_f32() / 1000.0, rate);
+    let rms_decay = envelope_decay(0.010, rate);
     let corner = settings.sidechain_filter.as_f32();
-    let rc = 1.0 / (std::f32::consts::TAU * corner);
+    let use_hpf = corner > 20.0;
+    let rc = 1.0 / (std::f32::consts::TAU * corner.max(1.0));
     let high_pass = rc / (rc + 1.0 / rate);
+    let threshold = settings.threshold.as_f32();
+    let slope = 1.0 - 1.0 / settings.ratio.as_f32().max(1.0);
+    let knee = settings.knee.as_f32().max(0.0);
+    let makeup = settings.makeup.as_f32();
+    let mix = settings.mix.as_f32();
+    let mut gr_out = io.auxiliary[0].as_deref_mut();
     let mut due = 0;
     for frame in 0..io.out.len() / 2 {
         while let Some(control) = io.controls.get(due) {
@@ -7530,41 +7677,163 @@ pub fn compressor(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
             };
             if control.control == ControlIndex::RESET {
                 *envelope = COMPRESSOR_SILENCE_DB;
-                *filtered = 0.0;
-                *previous = 0.0;
+                *rms_sq = 0.0;
+                *hpf_y = [0.0; 2];
+                *hpf_x = [0.0; 2];
             }
         }
         let index = frame * 2;
         let left = stage_input(main, io.out, index);
         let right = stage_input(main, io.out, index + 1);
-        let mut peak = if external {
+        let mut det = if external {
+            [
+                stage_input(side, io.out, index),
+                stage_input(side, io.out, index + 1),
+            ]
+        } else {
+            [left, right]
+        };
+        if use_hpf {
+            for ch in 0..2 {
+                let next = flush(high_pass * (hpf_y[ch] + det[ch] - hpf_x[ch]));
+                hpf_x[ch] = flush(det[ch]);
+                hpf_y[ch] = next;
+                det[ch] = next;
+            }
+        } else {
+            *hpf_x = [0.0; 2];
+            *hpf_y = [0.0; 2];
+        }
+        let level = match settings.detector {
+            crate::inserts::CompressorDetector::Peak => det[0].abs().max(det[1].abs()),
+            crate::inserts::CompressorDetector::Rms => {
+                let dl = f64::from(det[0]);
+                let dr = f64::from(det[1]);
+                let energy = 0.5 * (dl * dl + dr * dr);
+                let next = f64::from(rms_decay) * f64::from(*rms_sq)
+                    + (1.0 - f64::from(rms_decay)) * energy;
+                let clamped = if next.is_finite() {
+                    next.max(0.0).min(f64::from(f32::MAX)) as f32
+                } else {
+                    0.0
+                };
+                *rms_sq = flush(clamped);
+                rms_sq.sqrt()
+            }
+        };
+        let level_db = finite_or_zero(20.0 * level.max(1e-6).log10());
+        let coefficient = if level_db > *envelope { attack } else { release };
+        *envelope = finite_or_zero(coefficient * *envelope + (1.0 - coefficient) * level_db);
+        let gr_db = finite_or_zero(soft_knee_gr(*envelope - threshold, slope, knee).max(0.0));
+        if let Some(buf) = gr_out.as_deref_mut()
+            && let Some(sample) = buf.get_mut(frame)
+        {
+            *sample = gr_db;
+        }
+        let gain = finite_or_zero(dsp_math::db_to_linear_f32(-gr_db + makeup));
+        if let Some(out) = io.out.get_mut(index..index + 2) {
+            out[0] = finite_or_zero(left * (1.0 - mix) + (left * gain) * mix);
+            out[1] = finite_or_zero(right * (1.0 - mix) + (right * gain) * mix);
+        }
+    }
+}
+
+/// Stereo noise gate with peak-envelope detector, hysteresis, hold, attenuation range,
+/// optional external detector and mono gain-reduction observation output (`io.auxiliary[0]`).
+pub fn noise_gate(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let PreparedNode::NoiseGate { settings, rate } = prepared else {
+        return;
+    };
+    let NodeState::NoiseGate {
+        open,
+        initialized,
+        hold_remaining,
+        detector,
+        gain,
+    } = state
+    else {
+        return;
+    };
+    let main = io.inputs[0];
+    let side = io.inputs[1];
+    let external = settings.sidechain_enabled && !matches!(side, InputBuffer::Unpatched);
+    let rate = rate.as_f32();
+    let attack = envelope_decay(settings.attack.as_f32() / 1000.0, rate);
+    let release = envelope_decay(settings.release.as_f32() / 1000.0, rate);
+    let det_attack = envelope_decay(0.0005, rate);
+    let det_release = envelope_decay(0.010, rate);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let hold_samples = (settings.hold.as_f32() * 0.001 * rate)
+        .round()
+        .clamp(0.0, 1_000_000_000.0) as u32;
+    let open_thresh = settings.threshold.as_f32();
+    let close_thresh = open_thresh - settings.hysteresis.as_f32().max(0.0);
+    let closed_gain =
+        finite_or_zero(dsp_math::db_to_linear_f32(-settings.range.as_f32().max(0.0)));
+    if !*initialized {
+        *gain = closed_gain;
+        *initialized = true;
+    }
+    let mut gr_out = io.auxiliary[0].as_deref_mut();
+    let mut due = 0;
+    for frame in 0..io.out.len() / 2 {
+        while let Some(control) = io.controls.get(due) {
+            if control.frame() != frame {
+                break;
+            }
+            due += 1;
+            let Some(control) = control.scalar() else {
+                continue;
+            };
+            if control.control == ControlIndex::RESET {
+                *open = false;
+                *hold_remaining = 0;
+                *detector = 0.0;
+                *gain = closed_gain;
+                *initialized = true;
+            }
+        }
+        let index = frame * 2;
+        let left = stage_input(main, io.out, index);
+        let right = stage_input(main, io.out, index + 1);
+        let peak = if external {
             stage_input(side, io.out, index)
                 .abs()
                 .max(stage_input(side, io.out, index + 1).abs())
         } else {
             left.abs().max(right.abs())
         };
-        if external && corner > 20.0 {
-            let next = finite_or_zero(high_pass * (*filtered + peak - *previous));
-            *previous = peak;
-            *filtered = next;
-            peak = next.abs();
-        }
-        let peak_db = finite_or_zero(20.0 * peak.max(1e-6).log10());
-        let coefficient = if peak_db > *envelope { attack } else { release };
-        *envelope = finite_or_zero(coefficient * *envelope + (1.0 - coefficient) * peak_db);
-        let gain_db = if *envelope > settings.threshold.as_f32() {
-            let overshoot = *envelope - settings.threshold.as_f32();
-            overshoot / settings.ratio.as_f32() - overshoot + settings.makeup.as_f32()
+        let det_coeff = if peak > *detector {
+            det_attack
         } else {
-            settings.makeup.as_f32()
+            det_release
         };
-        // Unit conversion only; parameter-layer composition stays in render::slot.
-        let gain = finite_or_zero(dsp_math::db_to_linear_f32(gain_db));
-        let mix = settings.mix.as_f32();
+        *detector = flush(det_coeff * *detector + (1.0 - det_coeff) * peak).max(0.0);
+        let level_db = finite_or_zero(20.0 * (*detector).max(1e-6).log10());
+        if *open {
+            if level_db >= close_thresh {
+                *hold_remaining = hold_samples;
+            } else if *hold_remaining > 0 {
+                *hold_remaining -= 1;
+            } else {
+                *open = false;
+            }
+        } else if level_db >= open_thresh {
+            *open = true;
+            *hold_remaining = hold_samples;
+        }
+        let target = if *open { 1.0 } else { closed_gain };
+        let coeff = if target > *gain { attack } else { release };
+        *gain = finite_or_zero(coeff * *gain + (1.0 - coeff) * target).clamp(0.0, 1.0);
+        let gr_db = finite_or_zero((-20.0 * (*gain).max(1e-6).log10()).max(0.0));
+        if let Some(buf) = gr_out.as_deref_mut()
+            && let Some(sample) = buf.get_mut(frame)
+        {
+            *sample = gr_db;
+        }
         if let Some(out) = io.out.get_mut(index..index + 2) {
-            out[0] = finite_or_zero(left * (1.0 - mix) + (left * gain) * mix);
-            out[1] = finite_or_zero(right * (1.0 - mix) + (right * gain) * mix);
+            out[0] = finite_or_zero(left * *gain);
+            out[1] = finite_or_zero(right * *gain);
         }
     }
 }

@@ -164,6 +164,57 @@
         "/bindings"
       ]
     },
+    "audio_utility": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "audio_utility",
+      "parameters": {
+        "channel_mode": {
+          "role": "value",
+          "targets": [
+            "/channel_mode"
+          ],
+          "note": "Authored AudioUtility parameter."
+        },
+        "dc_block": {
+          "role": "value",
+          "targets": [
+            "/dc_block"
+          ],
+          "note": "Authored AudioUtility parameter."
+        },
+        "gain": {
+          "role": "value",
+          "targets": [
+            "/gain"
+          ],
+          "note": "Authored AudioUtility parameter."
+        },
+        "invert_left": {
+          "role": "value",
+          "targets": [
+            "/invert_left"
+          ],
+          "note": "Authored AudioUtility parameter."
+        },
+        "invert_right": {
+          "role": "value",
+          "targets": [
+            "/invert_right"
+          ],
+          "note": "Authored AudioUtility parameter."
+        },
+        "swap_lr": {
+          "role": "value",
+          "targets": [
+            "/swap_lr"
+          ],
+          "note": "Authored AudioUtility parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
     "bbd_delay": {
       "disposition": "retained",
       "decision": "0B-07",
@@ -374,6 +425,20 @@
             "/attack"
           ],
           "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "detector": {
+          "role": "value",
+          "targets": [
+            "/detector"
+          ],
+          "note": "Peak or RMS detector law."
+        },
+        "knee": {
+          "role": "value",
+          "targets": [
+            "/knee"
+          ],
+          "note": "Soft knee width in decibels."
         },
         "makeup": {
           "role": "value",
@@ -835,61 +900,222 @@
       "decision": "0B-07",
       "v2_variant": "eq",
       "parameters": {
-        "high_freq": {
+        "band_1_enabled": {
           "role": "value",
           "targets": [
-            "/high_frequency"
+            "/bands/0/enabled"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Six-band parametric EQ band field."
         },
-        "high_gain": {
+        "band_1_frequency": {
           "role": "value",
           "targets": [
-            "/high_gain"
+            "/bands/0/frequency"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Six-band parametric EQ band field."
         },
-        "low_freq": {
+        "band_1_gain": {
           "role": "value",
           "targets": [
-            "/low_frequency"
+            "/bands/0/gain"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Six-band parametric EQ band field."
         },
-        "low_gain": {
+        "band_1_q": {
           "role": "value",
           "targets": [
-            "/low_gain"
+            "/bands/0/q"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Six-band parametric EQ band field."
         },
-        "mid_freq": {
+        "band_1_shape": {
           "role": "value",
           "targets": [
-            "/mid_frequency"
+            "/bands/0/shape"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Six-band parametric EQ band field."
         },
-        "mid_gain": {
+        "band_2_enabled": {
           "role": "value",
           "targets": [
-            "/mid_gain"
+            "/bands/1/enabled"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Six-band parametric EQ band field."
         },
-        "mid_q": {
+        "band_2_frequency": {
           "role": "value",
           "targets": [
-            "/mid_q"
+            "/bands/1/frequency"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Six-band parametric EQ band field."
         },
-        "mix": {
+        "band_2_gain": {
           "role": "value",
           "targets": [
-            "/mix"
+            "/bands/1/gain"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_2_q": {
+          "role": "value",
+          "targets": [
+            "/bands/1/q"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_2_shape": {
+          "role": "value",
+          "targets": [
+            "/bands/1/shape"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_3_enabled": {
+          "role": "value",
+          "targets": [
+            "/bands/2/enabled"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_3_frequency": {
+          "role": "value",
+          "targets": [
+            "/bands/2/frequency"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_3_gain": {
+          "role": "value",
+          "targets": [
+            "/bands/2/gain"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_3_q": {
+          "role": "value",
+          "targets": [
+            "/bands/2/q"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_3_shape": {
+          "role": "value",
+          "targets": [
+            "/bands/2/shape"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_4_enabled": {
+          "role": "value",
+          "targets": [
+            "/bands/3/enabled"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_4_frequency": {
+          "role": "value",
+          "targets": [
+            "/bands/3/frequency"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_4_gain": {
+          "role": "value",
+          "targets": [
+            "/bands/3/gain"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_4_q": {
+          "role": "value",
+          "targets": [
+            "/bands/3/q"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_4_shape": {
+          "role": "value",
+          "targets": [
+            "/bands/3/shape"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_5_enabled": {
+          "role": "value",
+          "targets": [
+            "/bands/4/enabled"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_5_frequency": {
+          "role": "value",
+          "targets": [
+            "/bands/4/frequency"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_5_gain": {
+          "role": "value",
+          "targets": [
+            "/bands/4/gain"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_5_q": {
+          "role": "value",
+          "targets": [
+            "/bands/4/q"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_5_shape": {
+          "role": "value",
+          "targets": [
+            "/bands/4/shape"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_6_enabled": {
+          "role": "value",
+          "targets": [
+            "/bands/5/enabled"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_6_frequency": {
+          "role": "value",
+          "targets": [
+            "/bands/5/frequency"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_6_gain": {
+          "role": "value",
+          "targets": [
+            "/bands/5/gain"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_6_q": {
+          "role": "value",
+          "targets": [
+            "/bands/5/q"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_6_shape": {
+          "role": "value",
+          "targets": [
+            "/bands/5/shape"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "output_trim": {
+          "role": "value",
+          "targets": [
+            "/output_trim"
+          ],
+          "note": "Post-EQ output gain trim in decibels."
         }
       },
       "generated_fields": [],
@@ -2907,6 +3133,64 @@
             "/noise_type"
           ],
           "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "noise_gate": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "noise_gate",
+      "parameters": {
+        "attack": {
+          "role": "value",
+          "targets": [
+            "/attack"
+          ],
+          "note": "Authored NoiseGate parameter."
+        },
+        "detector_source": {
+          "role": "value",
+          "targets": [
+            "/detector_source"
+          ],
+          "note": "Authored NoiseGate parameter."
+        },
+        "hold": {
+          "role": "value",
+          "targets": [
+            "/hold"
+          ],
+          "note": "Authored NoiseGate parameter."
+        },
+        "hysteresis": {
+          "role": "value",
+          "targets": [
+            "/hysteresis"
+          ],
+          "note": "Authored NoiseGate parameter."
+        },
+        "range": {
+          "role": "value",
+          "targets": [
+            "/range"
+          ],
+          "note": "Authored NoiseGate parameter."
+        },
+        "release": {
+          "role": "value",
+          "targets": [
+            "/release"
+          ],
+          "note": "Authored NoiseGate parameter."
+        },
+        "threshold": {
+          "role": "value",
+          "targets": [
+            "/threshold"
+          ],
+          "note": "Authored NoiseGate parameter."
         }
       },
       "generated_fields": [],

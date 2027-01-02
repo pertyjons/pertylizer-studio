@@ -13,7 +13,7 @@ fn decode(kind: &str, body: Value) -> Result<NodeDefinition, serde_json::Error> 
 #[test]
 fn every_shape_round_trips_and_refuses_each_missing_or_unknown_field() {
     let cases = configurations::cases();
-    assert_eq!(cases.len(), 69);
+    assert_eq!(cases.len(), 71);
     for (kind, body) in cases {
         let definition = decode(kind, body.clone()).unwrap();
         let encoded = serde_json::to_vec(&definition).unwrap();
@@ -164,7 +164,18 @@ fn canonical_domains_preserve_values_outside_legacy_knob_and_array_limits() {
             NodeDefinition::TiltEq(eq) => assert_eq!(eq.center_freq.as_hertz().as_f32(), 1234.5),
             NodeDefinition::Distortion(d) => assert_eq!(d.bit_depth.as_f32(), 12.75),
             NodeDefinition::Envelope(e) => assert_eq!(e.time_scale.as_f32(), 0.005),
-            NodeDefinition::Eq(e) => assert_eq!(e.mid_q.as_f32(), 2.5),
+            NodeDefinition::Eq(e) => {
+                assert_eq!(e.bands[2].q.as_f32(), 2.5);
+                assert_eq!(e.output_trim.as_decibels().as_f32(), -1.5);
+            }
+            NodeDefinition::AudioUtility(u) => {
+                assert_eq!(u.gain.as_decibels().as_f32(), -3.0);
+                assert!(u.invert_left);
+            }
+            NodeDefinition::NoiseGate(g) => {
+                assert_eq!(g.threshold.as_decibels().as_f32(), -36.0);
+                assert_eq!(g.range.as_decibels().as_f32(), 60.0);
+            }
             NodeDefinition::Lfo(l) => {
                 assert_eq!(l.rate.as_hertz().as_f32(), 0.0);
                 assert_eq!(l.sync_division.as_f32(), 8.0);

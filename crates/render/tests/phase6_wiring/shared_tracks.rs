@@ -41,6 +41,8 @@ fn render(second_alone: bool, edit: Edit<'_>) -> Vec<[f32; 2]> {
                 definition: NodeDefinition::Compressor(CompressorDefinition {
                     threshold: AuthoredDecibels::try_from(Decibels::new(-40.0).unwrap()).unwrap(),
                     ratio: CompressionRatio::try_from(Ratio::new(10.0).unwrap()).unwrap(),
+                    knee: AuthoredDecibels::try_from(Decibels::ZERO).unwrap(),
+                    detector: perty_core::effects::CompressorDetector::Peak,
                     attack: AuthoredMilliseconds::try_from(Milliseconds::new(0.5).unwrap())
                         .unwrap(),
                     release: AuthoredMilliseconds::try_from(Milliseconds::new(50.0).unwrap())

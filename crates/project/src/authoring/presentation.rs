@@ -366,6 +366,8 @@ pub fn script_module_prefix(variant: &str) -> Option<&'static str> {
         "fractal_osc" => "frc",
         "sampler" => "sam",
         "audio_input" => "ain",
+        "audio_utility" => "utl",
+        "noise_gate" => "gat",
         "ladder_filter" => "ldr",
         "drift_generator" => "drf",
         "chaotic_osc" => "cha",

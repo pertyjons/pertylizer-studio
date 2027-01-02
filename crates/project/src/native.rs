@@ -9,8 +9,9 @@ use crate::{
 };
 use perty_core::{
     effects::{
-        DelayMode, DistortionMode, FftSizeOption, FrequencyShifterMode, ImpulseResponse,
-        ReverseGateMode, ReverseGateTrigger, WaveshaperCurve,
+        ChannelMode, CompressorDetector, DelayMode, DistortionMode, EqShape, FftSizeOption,
+        FrequencyShifterMode, ImpulseResponse, ReverseGateMode, ReverseGateTrigger,
+        WaveshaperCurve,
     },
     filter::{FilterMode, FilterModel},
     modulation::{EasingCurve, KineticLoopMode, LfoWaveform, Polarity, TuringScale},

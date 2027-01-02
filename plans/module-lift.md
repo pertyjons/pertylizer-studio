@@ -95,37 +95,30 @@ Remove compatibility debt before adding new module schemas:
      `prepared_immutable_bytes`, preserving `SettingsRefusal::History` via `same_tables`.
 4. **Fixed-array parameter infrastructure:**
    Extended `LISTS` in `scripts/generate_v2_parameter_domains.py` with `bands: 6` and `ops: 4` and
-   added an explicit `<= 255` guard for `ControlIndex::driven(u8)`.
+   added an explicit `<= 126` guard for `ControlIndex::driven(u8)` (128..=253).
 
 ## Stage 2 — Upgrade Existing Modules In Place
 
-### 2A. Core Mix & Dynamics
+### 2A. Core Mix & Dynamics *(Implemented)*
 - **`eq` → 6-band Parametric EQ** (in place; `tilt_eq` stays for quick tilt):
-  - Fixed `[EqBand; 6]` (never reordered on drag so automation stays stable), `output_trim`
-    (±24 dB).
-  - Bands: `enabled`, `shape`, `frequency` (20–20,000 Hz log), `gain` (±24 dB), `q` (0.1–18 log).
-  - Defaults (flat initial response): LowCut 30 Hz (off), LowShelf 100 Hz, Bell 400 Hz, Bell 2 kHz,
-    HighShelf 8 kHz, HighCut 18 kHz (off); all gains 0 dB, Q 0.7071.
-  - Filter states in `io.history` (verify `f32` vs `f64` stability at 20 Hz / 192 kHz). Preview
-    curve computed from the exact DSP coefficients. Studio: compact response preview on card +
-    interactive curve editor following the Envelope/MSEG gesture architecture.
-  - *Open decision (2):* Fold 12/24 dB/oct into `EqShape` (`LowCut12`, `LowCut24`, `LowShelf`,
-    `Bell`, `Notch`, `HighShelf`, `HighCut12`, `HighCut24`) and drop `mix` (avoiding phase
-    cancellation on dry/wet cuts) vs separate `slope` field + `mix`.
+  - Fixed `[EqBandDefinition; 6]` (`enabled`, `shape`, `frequency`, `gain`, `q`) + `output_trim`
+    (±24 dB), folding 12/24 dB/oct into `EqShape` (`LowCut12`, `LowCut24`, `LowShelf`, `Bell`,
+    `Notch`, `HighShelf`, `HighCut12`, `HighCut24`) and dropping `mix`.
+  - Shared double-precision Cytomic TPT SVF coefficient & response math in `crates/core/src/eq.rs`
+    (stable under rapid high-Q modulation and at 20 Hz / 192 kHz), driving both `perty-engine` DSP
+    and Studio's interactive EQ curve editor (`crates/studio/src/views/module/editor/eq.rs`).
 - **`compressor`:**
-  - **Fix detector HPF DSP bug** (`crates/engine/src/node/kernels.rs:7522-7553`): move the high-pass
-    filter *before* `abs()`/`max()` on independent L/R channels (filtering detector audio rather than
-    the rectified envelope). Apply to both internal and external detectors, with an explicit off or
-    genuine 20 Hz corner.
-  - Add `knee` (dB, 0 = hard), `detector` (`Peak` / `Rms` with defined integration time),
-    `auto_release` (optional follow-up), and gain-reduction observation via a `TapSpec` (positive
-    attenuation in dB before makeup/mix; no cable port needed on effect chains).
-- **`audio_utility`** (Channel / Return / Master):
+  - Fixed detector HPF DSP bug: independent L/R 1st-order high-pass runs *before* rectification/RMS
+    for both internal and external detectors whenever `sidechain_filter > 20 Hz`.
+  - Added `knee` (0–24 dB soft knee), `detector` (`Peak` / `Rms` 10 ms), and mono `TapData::GainReduction`
+    observation (`GAIN_REDUCTION_OUT`), plumbed through `ObservationTarget::GainReduction`,
+    `MixerLevels.gain_reduction`, and live Studio mixer GR meters.
+- **`audio_utility`** (Channel / Return / Master, YAMS prefix `utl`):
   `gain` (dB), `invert_left`, `invert_right`, `swap_lr`, `channel_mode` (`Stereo` / `Mono` / `Left`
-  / `Right`), `dc_block`.
-- **`noise_gate`** (Channel / Return / Master):
+  / `Right`), `dc_block` (~10 Hz).
+- **`noise_gate`** (Channel / Return / Master, YAMS prefix `gat`):
   `threshold`, `range` (max attenuation dB), `attack`, `hold`, `release`, `hysteresis`,
-  `detector_source: DetectorSource`, GR observation tap.
+  `detector_source: DetectorSource`, mono `TapData::GainReduction` observation + live Studio GR meter.
 
 ### 2B. Mod Grid Expansion & Core CV Utilities
 - **Mod Grid hosting** (in order):

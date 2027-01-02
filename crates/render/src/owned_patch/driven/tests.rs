@@ -10,8 +10,8 @@ fn a_lane_covers_the_dial() {
         let module = saved.as_object().unwrap().keys().next().unwrap();
         for (owner, key, ends) in [
             ("filter", "cutoff", (20.0, 20_000.0)),
-            ("eq", "mid_q", (0.1, 10.0)),
-            ("eq", "high_gain", (-12.0, 12.0)),
+            ("eq", "band_3_q", (0.1, 18.0)),
+            ("eq", "band_5_gain", (-24.0, 24.0)),
             ("oscillator", "level", (0.0, 2.0)),
             ("sid_oscillator", "pw_reg", (0.0, 4_095.0)),
         ] {
@@ -33,7 +33,10 @@ fn a_lane_covers_the_dial() {
             assert!(scale.normalized(f64::from(ends.1) + 1.).is_none());
             covered += 1;
             assert_eq!((map.map(0.0), map.map(1.0)), ends, "{key}");
-            assert_eq!(matches!(map, ValueMap::LogRange { .. }), key == "cutoff");
+            assert_eq!(
+                matches!(map, ValueMap::LogRange { .. }),
+                matches!(key, "cutoff" | "band_3_q")
+            );
         }
     }
     assert_eq!(covered, 5);

@@ -47,7 +47,7 @@ pub(super) fn enrich(
     assets: CanonicalAssets,
 ) -> (ProjectCandidate, CanonicalAssets) {
     let definitions = definitions();
-    assert_eq!(definitions.len(), 69);
+    assert_eq!(definitions.len(), 71);
     let authority = AllocationAuthority::open(candidate.allocation.clone());
     let mut batch = authority.begin();
     append_graph(

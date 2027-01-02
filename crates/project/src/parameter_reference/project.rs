@@ -253,6 +253,8 @@ fn script_definition(definition: &NodeDefinition) -> Option<&crate::scripts::Scr
         | NodeDefinition::VoiceSynth(_)
         | NodeDefinition::MidSide(_)
         | NodeDefinition::TiltEq(_)
+        | NodeDefinition::AudioUtility(_)
+        | NodeDefinition::NoiseGate(_)
         | NodeDefinition::Distortion(_)
         | NodeDefinition::Envelope(_)
         | NodeDefinition::Eq(_)

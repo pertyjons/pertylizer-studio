@@ -118,6 +118,7 @@ fn control(m: &Mounted, f: &Field, side: &str) -> Result<WidgetId, Error> {
     let part = match f.kind {
         Kind::Choice { .. } => "select",
         Kind::Switch => "toggle",
+        Kind::Reference(_) if f.key() == "detector_source" => "menu",
         _ => "value",
     };
     m.part(side, &key, part)
@@ -331,6 +332,23 @@ fn exercise(
     f: &Field,
     map: &Value,
 ) -> Result<Value, Error> {
+    if f.key() == "detector_source" {
+        let native = read_back(song, node, &f.path)?;
+        if native != json!("internal") {
+            return Err(format!("Unexpected initial detector_source: {native}").into());
+        }
+        let tree_id = control(m, f, "tree")?;
+        let card_id = card(m, variant, f)?;
+        for (side, id) in [("tree", tree_id), ("card", card_id)] {
+            let driver = Driver::new(&mut m.ui);
+            let trigger = driver.exposed_part(&id, "trigger")?;
+            let name = driver.semantics(&trigger)?.name;
+            if name.as_deref() != Some("Internal") {
+                return Err(format!("{side} detector menu expected Internal, got {name:?}").into());
+            }
+        }
+        return Ok(json!({"detector_menu": "Internal"}));
+    }
     let before = state(m, song, node, variant, f)?;
     if before.native != f.value {
         return Err("Field does not match the mounted fixture".into());

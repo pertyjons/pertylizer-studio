@@ -185,20 +185,49 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
             "mix" "Mix" / "Mix" "Balance between the input and the result.";
         }
     }
+    "audio_utility" Effect "Audio utility" / "Utility"
+    "Adjusts gain, polarity, channel routing and DC offset."
+    ["utility", "gain", "phase", "mono"] {
+        Primary "" {
+            "gain" "Gain" / "Gain" "Clean output level adjustment in decibels.";
+            "channel_mode" "Channel mode" / "Channels" "How left and right channels are routed.";
+            "invert_left" "Invert left" / "Inv L" "Flips the polarity of the left channel.";
+            "invert_right" "Invert right" / "Inv R" "Flips the polarity of the right channel.";
+            "swap_lr" "Swap L/R" / "Swap" "Exchanges the left and right channels.";
+            "dc_block" "DC block" / "DC" "Removes sub-audible DC offset with a 10 Hz high-pass filter.";
+        }
+    }
     "compressor" Effect "Compressor" / "Compressor"
     "Evens out the dynamics of the signal."
     ["compressor", "dynamics"] {
         Primary "" {
             "threshold" "Threshold" / "Threshold" "Level above which the signal is reduced.";
             "ratio" "Ratio" / "Ratio" "How strongly the signal is reduced.";
+            "knee" "Knee" / "Knee" "Width of the soft transition around the threshold.";
+            "detector" "Detector" / "Detector" "Whether the level detector tracks instantaneous peaks or RMS energy.";
             "attack" "Attack" / "Attack" "How fast the reduction sets in.";
             "release" "Release" / "Release" "How fast the reduction lets go.";
             "makeup" "Makeup gain" / "Makeup" "Gain after the reduction.";
             "mix" "Mix" / "Mix" "Balance between the input and the result.";
         }
         Advanced "Sidechain" {
-            "detector_source" "Detector source" / "Detector" "Audio signal that drives the compressor detector.";
-            "sidechain_filter" "Sidechain filter" / "Filter" "Frequency below which the sidechain is ignored.";
+            "detector_source" "Detector source" / "Source" "Audio signal that drives the compressor detector.";
+            "sidechain_filter" "Detector filter" / "Filter" "High-pass cutoff on the detector signal (20 Hz disables).";
+        }
+    }
+    "noise_gate" Effect "Noise gate" / "Gate"
+    "Attenuates the signal when it falls below a threshold."
+    ["gate", "noise", "dynamics"] {
+        Primary "" {
+            "threshold" "Threshold" / "Threshold" "Level above which the gate opens.";
+            "range" "Range" / "Range" "Maximum attenuation applied when the gate is closed.";
+            "attack" "Attack" / "Attack" "How fast the gate opens.";
+            "hold" "Hold" / "Hold" "Time the gate stays open after falling below the close threshold.";
+            "release" "Release" / "Release" "How fast the gate closes.";
+            "hysteresis" "Hysteresis" / "Hysteresis" "Margin below the threshold before the gate begins to close.";
+        }
+        Advanced "Sidechain" {
+            "detector_source" "Detector source" / "Source" "Audio signal that keys the noise gate.";
         }
     }
     "limiter" Effect "Limiter" / "Limiter"
@@ -222,22 +251,18 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
             "mix" "Mix" / "Mix" "Balance between the input and the result.";
         }
     }
-    "eq" Effect "Equalizer" / "EQ"
-    "Adjusts the low, middle and high frequencies."
+    "eq" Effect "Parametric EQ" / "EQ"
+    "Six-band parametric equalizer with selectable filter shapes."
     ["eq", "filter"] {
-        Primary "Low" {
-            "low_frequency" "Low frequency" / "Frequency" "Frequency of the low shelf.";
-            "low_gain" "Low gain" / "Gain" "Gain of the low shelf.";
+        Primary "" {
+            "output_trim" "Output trim" / "Output" "Overall gain trim after all six bands.";
         }
-        Primary "Mid" {
-            "mid_frequency" "Mid frequency" / "Frequency" "Center of the middle band.";
-            "mid_gain" "Mid gain" / "Gain" "Gain of the middle band.";
-            "mid_q" "Mid Q" / "Q" "Sharpness of the middle band.";
-        }
-        Primary "High" {
-            "high_frequency" "High frequency" / "Frequency" "Frequency of the high shelf.";
-            "high_gain" "High gain" / "Gain" "Gain of the high shelf.";
-            "mix" "Mix" / "Mix" "Balance between the input and the result.";
+        Primary "Bands" {
+            "bands/*/enabled" "Band enabled" / "On" "Turns this band on or off.";
+            "bands/*/shape" "Band shape" / "Shape" "Filter topology of this band.";
+            "bands/*/frequency" "Band frequency" / "Freq" "Center or corner frequency of this band.";
+            "bands/*/gain" "Band gain" / "Gain" "Boost or cut of this band in decibels.";
+            "bands/*/q" "Band Q" / "Q" "Sharpness or resonance of this band.";
         }
     }
     "tilt_eq" Effect "Tilt EQ" / "Tilt EQ"

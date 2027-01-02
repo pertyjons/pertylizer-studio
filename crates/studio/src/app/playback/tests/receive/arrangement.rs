@@ -306,6 +306,7 @@ fn window(level: f32) -> Result<Arc<MixerLevels>, Error> {
                 tracks: Arc::from([track]),
             },
         )]),
+        gain_reduction: BTreeMap::new(),
         unavailable: None,
         master_gap: false,
     }))
@@ -782,7 +783,7 @@ fn a_dial_that_is_let_go_keeps_its_value_until_the_settings_arrive() -> TestResu
         node,
         path: path.into(),
     };
-    let (taken, held) = (dial("/mid_gain"), dial("/mix"));
+    let (taken, held) = (dial("/bands/2/gain"), dial("/output_trim"));
     let rig = Rig::new(&before, source(&before), false)?;
     let state = rig.state();
     let targets = BTreeSet::from([taken.clone(), held.clone()]);
@@ -790,7 +791,7 @@ fn a_dial_that_is_let_go_keeps_its_value_until_the_settings_arrive() -> TestResu
     rig.draft(taken.clone(), 0.)?;
     rig.draft(held.clone(), 1.)?;
 
-    song.write_field_json(before.revision().expected(), node, "/mid_gain", "-6")?;
+    song.write_field_json(before.revision().expected(), node, "/bands/2/gain", "-6")?;
     let after = song.core.snapshot();
     rig.controller.changed(&after)?;
     assert_eq!(pushed(&rig)?, Some(after.revision()));

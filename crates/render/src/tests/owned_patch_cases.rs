@@ -1334,7 +1334,7 @@ pub(crate) fn effect_storage_fixture() -> ProjectSnapshot {
         {"id": delay, "description": "", "definition": {"delay": {"mode": "Mono", "time_left": 0.013, "time_right": 0.017, "feedback": 0.4, "mix": 0.55, "high_cut": 14060.0, "tempo_sync": false, "sync_division": 2.0}}}
     ])).unwrap();
     let master_nodes: Vec<GraphNode> = serde_json::from_value(json!([
-        {"id": comp, "description": "", "definition": {"compressor": {"threshold": -23.0, "ratio": 5.0, "attack": 0.5, "release": 70.0, "makeup": 3.0, "mix": 0.7, "detector_source": "internal", "sidechain_filter": 180.0}}}
+        {"id": comp, "description": "", "definition": {"compressor": {"threshold": -23.0, "ratio": 5.0, "knee": 0.0, "detector": "Peak", "attack": 0.5, "release": 70.0, "makeup": 3.0, "mix": 0.7, "detector_source": "internal", "sidechain_filter": 180.0}}}
     ])).unwrap();
     data.instruments[0].channel.inserts.effects = channel_nodes
         .into_iter()

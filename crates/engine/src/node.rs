@@ -351,7 +351,12 @@ impl ParameterDefault {
 pub enum TapData {
     /// The audio samples of the tapped output port, one quantum at a time.
     Audio,
+    /// Non-negative gain reduction in decibels (mono), one quantum at a time.
+    GainReduction,
 }
+
+/// Output port carrying per-frame gain reduction in decibels on dynamics processors.
+pub const GAIN_REDUCTION_OUT: crate::ir::PortId = crate::ir::PortId::new(1);
 
 /// One observation tap a node kind declares — `SOUND-INV-022`'s single source.
 ///
@@ -1597,8 +1602,12 @@ pub enum NodeKindId {
     /// A declared latency and nothing else, the first kind with one (`P08-S005`,
     /// `SOUND-INV-035`).
     Latency,
+    /// Stereo audio utility: gain, polarity, swap, channel routing and DC block.
+    AudioUtility,
     /// Stereo dynamics with a current-quantum sidechain input.
     Compressor,
+    /// Stereo noise gate with hysteresis, hold, range and optional sidechain.
+    NoiseGate,
     /// An amplifier driven by a control input.
     Amplifier,
     /// A low-pass filter.
@@ -2632,7 +2641,7 @@ fn prepare_script_program(
 /// the declarations are `static` rather than `const`: a `const` is materialised at each
 /// use and has no single address to compare — so a kind declared but left out here cannot
 /// be discovered, and one listed here but not resolvable cannot compile.
-static DECLARED: [&NodeDeclaration; 112] = [
+static DECLARED: [&NodeDeclaration; 114] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &MONO_SUM,
@@ -2731,7 +2740,9 @@ static DECLARED: [&NodeDeclaration; 112] = [
     &DISTORTION,
     &DELAY,
     &LATENCY,
+    &AUDIO_UTILITY,
     &COMPRESSOR,
+    &NOISE_GATE,
     &SAMPLER,
     &NOTE_SAMPLER,
     &LFO,
@@ -3722,28 +3733,24 @@ fn prepare_eq(
     let IrNodeKind::Eq { settings } = kind else {
         return Err(declared_for_another_kind(node));
     };
-    if !(-48.0..=48.0).contains(&settings.low_gain.as_f32()) {
-        return Err(insert_range(node, "low_gain"));
+    if !(-48.0..=48.0).contains(&settings.output_trim.as_f32()) {
+        return Err(insert_range(node, "output_trim"));
     }
-    if !(-48.0..=48.0).contains(&settings.mid_gain.as_f32()) {
-        return Err(insert_range(node, "mid_gain"));
+    for band in settings.bands {
+        if !(-48.0..=48.0).contains(&band.gain.as_f32()) {
+            return Err(insert_range(node, "gain"));
+        }
+        if !(0.05..=32.0).contains(&band.q.as_f32()) {
+            return Err(insert_range(node, "q"));
+        }
+        if band.frequency.as_f32() <= 0.0 {
+            return Err(insert_range(node, "frequency"));
+        }
     }
-    if !(-48.0..=48.0).contains(&settings.high_gain.as_f32()) {
-        return Err(insert_range(node, "high_gain"));
-    }
-    if !(0.05..=32.0).contains(&settings.mid_q.as_f32()) {
-        return Err(insert_range(node, "mid_q"));
-    }
-    if settings.low_frequency.as_f32() <= 0.0 {
-        return Err(insert_range(node, "low_frequency"));
-    }
-    if settings.mid_frequency.as_f32() <= 0.0 {
-        return Err(insert_range(node, "mid_frequency"));
-    }
-    if settings.high_frequency.as_f32() <= 0.0 {
-        return Err(insert_range(node, "high_frequency"));
-    }
-    Ok(driven::hot::eq(settings, ctx.rate))
+    Ok(PreparedNode::Eq {
+        settings,
+        rate: ctx.rate,
+    })
 }
 static EQ: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::Eq,
@@ -3756,8 +3763,8 @@ static EQ: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_eq,
     timing: undeclared_timing,
-    prepared_bytes: size_of::<(crate::inserts::EqSettings, crate::inserts::EqSections)>() as u64,
-    state_bytes: size_of::<([[f64; 4]; 2],)>() as u64,
+    prepared_bytes: size_of::<(crate::inserts::EqSettings, SampleRate)>() as u64,
+    state_bytes: size_of::<([[[[f64; 2]; 2]; 2]; perty_core::eq::EQ_BANDS],)>() as u64,
 };
 fn limiter_line(settings: crate::inserts::LimiterSettings, rate: SampleRate) -> usize {
     (settings.look_ahead.as_f32() * 0.001 * rate.as_f32()).round() as usize
@@ -6140,7 +6147,9 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
 
         IrNodeKind::Delay { .. } => Some(&DELAY),
         IrNodeKind::Latency { .. } => Some(&LATENCY),
+        IrNodeKind::AudioUtility { .. } => Some(&AUDIO_UTILITY),
         IrNodeKind::Compressor { .. } => Some(&COMPRESSOR),
+        IrNodeKind::NoiseGate { .. } => Some(&NOISE_GATE),
         IrNodeKind::Sampler { .. } => Some(&SAMPLER),
         IrNodeKind::NoteSampler { .. } => Some(&NOTE_SAMPLER),
         IrNodeKind::Filter { .. } => Some(&FILTER),
@@ -6287,7 +6296,9 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
 
         IrNodeKind::Delay { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Latency { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::AudioUtility { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Compressor { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::NoiseGate { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::VoiceOutput { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Sampler { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::NoteSampler { .. } => declared.map(NodeDeclaration::descriptor),
@@ -6639,7 +6650,9 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
 
         IrNodeKind::Delay { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Latency { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::AudioUtility { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Compressor { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::NoiseGate { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::VoiceOutput { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Sampler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::NoteSampler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
@@ -6805,7 +6818,9 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
 
         IrNodeKind::Delay { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Latency { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::AudioUtility { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Compressor { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::NoiseGate { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::VoiceOutput { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Sampler { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::NoteSampler { .. } => return declared.map_or(0, |d| d.state_bytes),
@@ -6821,39 +6836,101 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
     }) as u64
 }
 
+fn timing_audioutility(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::AudioUtility { settings } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    let tail = if settings.dc_block {
+        let dc_r = (-std::f64::consts::TAU * 10.0 / f64::from(rate.as_f32()).max(1.0)).exp();
+        Some(FrameCount::new(one_pole_decay_frames(dc_r)))
+    } else {
+        Some(FrameCount::ZERO)
+    };
+    NodeTiming {
+        latency: FrameCount::ZERO,
+        tail,
+        history: FrameCount::ZERO,
+    }
+}
+
+/// Stereo audio utility: gain, polarity, L/R swap, channel routing and DC block.
+static AUDIO_UTILITY: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::AudioUtility,
+    name: "audio_utility",
+    kernel: kernels::AUDIO_UTILITY,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: driven::hot::controls(NodeKindId::AudioUtility),
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_audioutility,
+    timing: timing_audioutility,
+    prepared_bytes: size_of::<(crate::inserts::AudioUtilitySettings, SampleRate)>() as u64,
+    state_bytes: size_of::<([f64; 2], [f64; 2])>() as u64,
+};
+
+fn prepare_audioutility(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::AudioUtility { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    let prepared = PreparedNode::AudioUtility {
+        settings,
+        rate: ctx.rate,
+    };
+    checked(node, prepared)?;
+    Ok(prepared)
+}
+
+const DYNAMICS_GR_TAP: &[TapSpec] = &[TapSpec {
+    port: GAIN_REDUCTION_OUT,
+    data: TapData::GainReduction,
+}];
+
+const DYNAMICS_PORTS: &[PortSpec] = &[
+    PortSpec::new(
+        crate::ir::PortId::FIRST,
+        PortDirection::Input,
+        SignalDomain::Audio,
+        ChannelLayout::Stereo,
+    ),
+    PortSpec::new(
+        crate::ir::PortId::new(1),
+        PortDirection::Input,
+        SignalDomain::Audio,
+        ChannelLayout::Stereo,
+    ),
+    PortSpec::new(
+        crate::ir::PortId::FIRST,
+        PortDirection::Output,
+        SignalDomain::Audio,
+        ChannelLayout::Stereo,
+    ),
+    PortSpec::new(
+        GAIN_REDUCTION_OUT,
+        PortDirection::Output,
+        SignalDomain::Control,
+        ChannelLayout::Mono,
+    ),
+];
+
 /// Stereo compressor. The second audio input is a detector, never audible by itself.
 static COMPRESSOR: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::Compressor,
     name: "compressor",
     kernel: kernels::COMPRESSOR,
-    ports: &[
-        PortSpec::new(
-            crate::ir::PortId::FIRST,
-            PortDirection::Input,
-            SignalDomain::Audio,
-            ChannelLayout::Stereo,
-        ),
-        PortSpec::new(
-            crate::ir::PortId::new(1),
-            PortDirection::Input,
-            SignalDomain::Audio,
-            ChannelLayout::Stereo,
-        ),
-        PortSpec::new(
-            crate::ir::PortId::FIRST,
-            PortDirection::Output,
-            SignalDomain::Audio,
-            ChannelLayout::Stereo,
-        ),
-    ],
+    ports: DYNAMICS_PORTS,
     controls: driven::hot::controls(NodeKindId::Compressor),
     in_place_safe: true,
     note_control: None,
-    taps: &[],
+    taps: DYNAMICS_GR_TAP,
     prepare: prepare_compressor,
     timing: stateless_timing,
     prepared_bytes: size_of::<(crate::inserts::CompressorSettings, SampleRate)>() as u64,
-    state_bytes: size_of::<[f32; 3]>() as u64,
+    state_bytes: size_of::<(f32, f32, [f32; 2], [f32; 2])>() as u64,
 };
 
 fn prepare_compressor(
@@ -6864,20 +6941,44 @@ fn prepare_compressor(
     let IrNodeKind::Compressor { settings } = kind else {
         return Err(declared_for_another_kind(node));
     };
-    // The filter says nothing while the detector listens to the main input alone.
-    let mut heard = settings;
-    if !settings.sidechain_enabled {
-        heard.sidechain_filter = crate::inserts::CompressorSettings::default().sidechain_filter;
-    }
-    let rate = ctx.rate;
-    checked(
-        node,
-        PreparedNode::Compressor {
-            settings: heard,
-            rate,
-        },
-    )?;
-    Ok(PreparedNode::Compressor { settings, rate })
+    let prepared = PreparedNode::Compressor {
+        settings,
+        rate: ctx.rate,
+    };
+    checked(node, prepared)?;
+    Ok(prepared)
+}
+
+/// Stereo noise gate with hysteresis, hold, range and optional external detector.
+static NOISE_GATE: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::NoiseGate,
+    name: "noise_gate",
+    kernel: kernels::NOISE_GATE,
+    ports: DYNAMICS_PORTS,
+    controls: driven::hot::controls(NodeKindId::NoiseGate),
+    in_place_safe: true,
+    note_control: None,
+    taps: DYNAMICS_GR_TAP,
+    prepare: prepare_noisegate,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<(crate::inserts::NoiseGateSettings, SampleRate)>() as u64,
+    state_bytes: size_of::<(bool, bool, u32, f32, f32)>() as u64,
+};
+
+fn prepare_noisegate(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::NoiseGate { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    let prepared = PreparedNode::NoiseGate {
+        settings,
+        rate: ctx.rate,
+    };
+    checked(node, prepared)?;
+    Ok(prepared)
 }
 
 /// Stereo observation uses the same copy kernel and host subscription as the mono tap.

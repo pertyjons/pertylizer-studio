@@ -384,8 +384,16 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
                 | (IrNodeKind::Delay { .. }, PreparedNode::Delay { .. })
                 | (IrNodeKind::Latency { .. }, PreparedNode::Latency { .. })
                 | (
+                    IrNodeKind::AudioUtility { .. },
+                    PreparedNode::AudioUtility { .. }
+                )
+                | (
                     IrNodeKind::Compressor { .. },
                     PreparedNode::Compressor { .. }
+                )
+                | (
+                    IrNodeKind::NoiseGate { .. },
+                    PreparedNode::NoiseGate { .. }
                 )
                 | (IrNodeKind::Amplifier, PreparedNode::Amplifier)
                 | (
@@ -536,7 +544,9 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             | IrNodeKind::TiltEq { .. }
             | IrNodeKind::Distortion { .. }
             | IrNodeKind::Delay { .. }
+            | IrNodeKind::AudioUtility { .. }
             | IrNodeKind::Compressor { .. }
+            | IrNodeKind::NoiseGate { .. }
             | IrNodeKind::VoiceAmplifier { .. }
             | IrNodeKind::Latency { .. } => (true, true),
             IrNodeKind::NoteSource {
@@ -613,7 +623,9 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
                     | IrNodeKind::TiltEq { .. }
                     | IrNodeKind::Distortion { .. }
                     | IrNodeKind::Delay { .. }
+                    | IrNodeKind::AudioUtility { .. }
                     | IrNodeKind::Compressor { .. }
+                    | IrNodeKind::NoiseGate { .. }
                     | IrNodeKind::Latency { .. }
                     | IrNodeKind::Filter { .. }
             ),

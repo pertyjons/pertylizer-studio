@@ -303,6 +303,8 @@ fn only_the_monitor_declares_a_tap_and_a_tap_names_an_output_port() {
                 | NodeKindId::StereoMonitor
                 | NodeKindId::Channel
                 | NodeKindId::VoiceOutput
+                | NodeKindId::Compressor
+                | NodeKindId::NoiseGate
         ) {
             1
         } else {

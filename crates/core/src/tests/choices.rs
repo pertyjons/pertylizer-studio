@@ -28,6 +28,12 @@ fn the_saved_names_of_the_choices_stay() {
     saved(FrequencyShifterMode::ALL, "Up Down Stereo");
     saved(FftSizeOption::ALL, "Fft512 Fft1024 Fft2048 Fft4096");
     saved(
+        EqShape::ALL,
+        "LowCut12 LowCut24 LowShelf Bell Notch HighShelf HighCut12 HighCut24",
+    );
+    saved(CompressorDetector::ALL, "Peak Rms");
+    saved(ChannelMode::ALL, "Stereo Mono Left Right");
+    saved(
         FilterMode::ALL,
         "Lowpass Highpass Bandpass Notch Peak LowShelf HighShelf",
     );

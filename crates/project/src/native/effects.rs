@@ -1,6 +1,14 @@
 //! Effects and audio processors.
 use super::*;
 
+definition!(AudioUtilityDefinition {
+    gain: AuthoredDecibels,
+    invert_left: bool,
+    invert_right: bool,
+    swap_lr: bool,
+    channel_mode: ChannelMode,
+    dc_block: bool
+});
 definition!(ChorusDefinition {
     rate: ModulationRate,
     depth: UnitValue,
@@ -10,12 +18,23 @@ definition!(ChorusDefinition {
 definition!(CompressorDefinition {
     threshold: AuthoredDecibels,
     ratio: CompressionRatio,
+    knee: AuthoredDecibels,
+    detector: CompressorDetector,
     attack: AuthoredMilliseconds,
     release: AuthoredMilliseconds,
     makeup: AuthoredDecibels,
     mix: UnitValue,
     detector_source: crate::document::DetectorSource,
     sidechain_filter: Frequency
+});
+definition!(NoiseGateDefinition {
+    threshold: AuthoredDecibels,
+    range: AuthoredDecibels,
+    attack: AuthoredMilliseconds,
+    hold: AuthoredMilliseconds,
+    release: AuthoredMilliseconds,
+    hysteresis: AuthoredDecibels,
+    detector_source: crate::document::DetectorSource
 });
 definition!(DelayDefinition {
     mode: DelayMode,
@@ -178,15 +197,16 @@ definition!(DistortionDefinition {
     mix: UnitValue,
     bit_depth: ContinuousBitDepth
 });
+definition!(EqBandDefinition {
+    enabled: bool,
+    shape: EqShape,
+    frequency: Frequency,
+    gain: AuthoredDecibels,
+    q: QualityFactor
+});
 definition!(EqDefinition {
-    low_frequency: Frequency,
-    low_gain: AuthoredDecibels,
-    mid_frequency: Frequency,
-    mid_gain: AuthoredDecibels,
-    mid_q: QualityFactor,
-    high_frequency: Frequency,
-    high_gain: AuthoredDecibels,
-    mix: UnitValue
+    bands: [EqBandDefinition; 6],
+    output_trim: AuthoredDecibels
 });
 definition!(LimiterDefinition {
     ceiling: AuthoredDecibels,

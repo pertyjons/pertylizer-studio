@@ -218,12 +218,20 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         ("audio_input", json!({"level":0.25})),
         (
+            "audio_utility",
+            json!({"gain":-3.0,"invert_left":true,"invert_right":false,"swap_lr":true,"channel_mode":"Mono","dc_block":true}),
+        ),
+        (
             "chorus",
             json!({"rate":0.25,"depth":0.75,"mix":0.5,"voices":9}),
         ),
         (
             "compressor",
-            json!({"threshold":-18.5,"ratio":64.0,"attack":0.0,"release":12.5,"makeup":-3.25,"mix":0.75,"detector_source":"internal","sidechain_filter":173.5}),
+            json!({"threshold":-18.5,"ratio":64.0,"knee":6.0,"detector":"Rms","attack":0.0,"release":12.5,"makeup":-3.25,"mix":0.75,"detector_source":"internal","sidechain_filter":173.5}),
+        ),
+        (
+            "noise_gate",
+            json!({"threshold":-36.0,"range":60.0,"attack":2.5,"hold":40.0,"release":150.0,"hysteresis":6.0,"detector_source":"internal"}),
         ),
         (
             "delay",
@@ -239,7 +247,17 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "eq",
-            json!({"low_frequency":90.5,"low_gain":-7.25,"mid_frequency":1234.5,"mid_gain":2.25,"mid_q":2.5,"high_frequency":12345.5,"high_gain":-1.75,"mix":0.875}),
+            json!({
+                "bands": [
+                    {"enabled": true, "shape": "LowCut24", "frequency": 35.0, "gain": 0.0, "q": 0.75},
+                    {"enabled": true, "shape": "LowShelf", "frequency": 90.5, "gain": -7.25, "q": 0.75},
+                    {"enabled": true, "shape": "Bell", "frequency": 1234.5, "gain": 2.25, "q": 2.5},
+                    {"enabled": false, "shape": "Notch", "frequency": 3000.0, "gain": 0.0, "q": 4.0},
+                    {"enabled": true, "shape": "HighShelf", "frequency": 12345.5, "gain": -1.75, "q": 0.75},
+                    {"enabled": false, "shape": "HighCut12", "frequency": 18000.0, "gain": 0.0, "q": 0.75}
+                ],
+                "output_trim": -1.5
+            }),
         ),
         (
             "filter",

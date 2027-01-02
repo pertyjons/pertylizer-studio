@@ -62,6 +62,9 @@ pub enum ObservationTarget {
         output: PortKey,
         track: Option<TrackId>,
     },
+    /// Non-negative gain reduction in decibels (mono) on a dynamics effect (`Compressor` or
+    /// `NoiseGate`).
+    GainReduction { node: NodeId },
 }
 
 /// Read-only authored presentation settings for an observer node (`ADR-0027`).
@@ -394,6 +397,15 @@ impl ObservationMap {
                             instance,
                         );
                     }
+                }
+                NodeDefinition::Compressor(_) | NodeDefinition::NoiseGate(_) => {
+                    self.insert_tap(
+                        plan,
+                        ObservationTarget::GainReduction { node: node.id },
+                        core_node,
+                        perty_engine::node::GAIN_REDUCTION_OUT,
+                        VoiceInstanceIndex::FIRST,
+                    );
                 }
                 NodeDefinition::StereoOutput(_) => {
                     for idx in 0..voice_instances {

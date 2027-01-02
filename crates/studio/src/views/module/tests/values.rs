@@ -140,7 +140,7 @@ fn typed_numbers_are_kept_exactly_and_invalid_ones_refused() -> Result<(), Error
 fn readouts_are_short_and_typed_text_keeps_its_unit() -> Result<(), Error> {
     for (variant, path, native, shown, typed, token) in [
         ("envelope", "/time_scale", 1.0, "1 ×", "2.5", 2.5),
-        ("eq", "/mid_q", 2.5, "2.5 Q", "0.7", 0.7),
+        ("eq", "/bands/2/q", 2.5, "2.5 Q", "0.7", 0.7),
         ("chaotic_osc", "/rate", 1.0, "1 Hz", "0.25", 0.25),
         ("amplifier", "/level", 0.8, "80%", "50", 0.5),
         ("filter", "/cutoff", 224.07744, "224.1 Hz", "1000", 1000.0),

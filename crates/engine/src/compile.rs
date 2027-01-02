@@ -2004,18 +2004,29 @@ fn lower(
         // count so callers can resolve either instance 0 or any specific voice instance.
         // The region is the lowering's virtual slot here; the arena's mapping resolves it below.
         for tap in crate::node::declaration(kind).map_or(&[][..], |declared| declared.taps) {
+            let Some((out_offset, tap_port)) = descriptor
+                .ports
+                .iter()
+                .filter(|p| p.direction() == crate::validate::PortDirection::Output)
+                .enumerate()
+                .find(|(_, p)| p.id() == tap.port)
+            else {
+                fault = fault.or(Some(CompileError::DestinationWithoutSlot { node: *id }));
+                continue;
+            };
             let slot = crate::plan::TapSlot::new(plan_id, taps.len());
             let instances = crate::quantities::VoiceCount::measured(
                 u32::try_from(outs.len()).unwrap_or(u32::MAX),
             );
+            let tap_layout = tap_port.layout();
             for (instance, out) in outs.iter().enumerate() {
                 taps.push(crate::plan::TapTarget {
                     node: NodeSlot::new(node_slot.index().saturating_add(instance)),
-                    region: *out,
+                    region: BufferSlot::new(out.index().saturating_add(out_offset)),
                     data: tap.data,
                     rate: processing_rate,
                     bytes_per_quantum: crate::quantities::QuantumBytes::measured(
-                        (out_layout.channels() as u64)
+                        (tap_layout.channels() as u64)
                             .saturating_mul(processing_rate.quantum() as u64)
                             .saturating_mul(size_of::<f32>() as u64),
                     ),

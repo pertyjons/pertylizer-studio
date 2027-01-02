@@ -37,7 +37,9 @@ pub(super) fn probe_name(map: &ObservationMap, target: &ObservationTarget) -> Op
         _ => return None, // includes StereoOutput and track aliases
     };
     let metadata = map.metadata(target)?;
-    let TapData::Audio = metadata.data;
+    if metadata.data != TapData::Audio {
+        return None;
+    }
     let layout = match metadata.layout {
         ChannelLayout::Mono => "mono",
         ChannelLayout::Stereo => "stereo",
@@ -67,7 +69,9 @@ impl Format {
         base: DeviceSampleRate,
     ) -> Result<Self, Error> {
         let metadata = map.metadata(target).ok_or("Missing tap format")?;
-        let TapData::Audio = metadata.data;
+        if metadata.data != TapData::Audio {
+            return Err("Not an audio tap".into());
+        }
         let mut format = Self {
             rate: base,
             layout: metadata.layout,

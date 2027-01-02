@@ -325,7 +325,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 102] = [
+    const DECLARED: [(&str, &str); 104] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("Lfo { .. }", "LFO"),
@@ -425,6 +425,8 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("StereoToMono { .. }", "STEREO_TO_MONO"),
         ("StereoVelocityScaler { .. }", "STEREO_VELOCITY_SCALER"),
         ("LaneGate { .. }", "LANE_GATE"),
+        ("AudioUtility { .. }", "AUDIO_UTILITY"),
+        ("NoiseGate { .. }", "NOISE_GATE"),
         ("Monitor", "MONITOR"),
         ("Gain { .. }", "GAIN"),
         ("Filter { .. }", "FILTER"),
@@ -767,16 +769,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                 },
             },
             NodeKindId::Eq => IrNodeKind::Eq {
-                settings: perty_engine::inserts::EqSettings {
-                    low_frequency: perty_engine::quantities::Hertz::new(200.0).unwrap(),
-                    low_gain: perty_engine::quantities::Decibels::new(0.0).unwrap(),
-                    mid_frequency: perty_engine::quantities::Hertz::new(1000.0).unwrap(),
-                    mid_gain: perty_engine::quantities::Decibels::new(0.0).unwrap(),
-                    mid_q: perty_engine::quantities::Resonance::new(1.0).unwrap(),
-                    high_frequency: perty_engine::quantities::Hertz::new(4000.0).unwrap(),
-                    high_gain: perty_engine::quantities::Decibels::new(0.0).unwrap(),
-                    mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
-                },
+                settings: perty_engine::inserts::EqSettings::default(),
             },
             NodeKindId::Limiter => IrNodeKind::Limiter {
                 settings: perty_engine::inserts::LimiterSettings {
@@ -1294,8 +1287,14 @@ fn discovery_and_validation_describe_the_same_ports() {
                 play_mode: perty_engine::sample::SamplerPlayMode::Sustain,
                 direction: perty_engine::sample::PlayDirection::Forward,
             },
+            NodeKindId::AudioUtility => IrNodeKind::AudioUtility {
+                settings: perty_engine::inserts::AudioUtilitySettings::default(),
+            },
             NodeKindId::Compressor => IrNodeKind::Compressor {
                 settings: perty_engine::inserts::CompressorSettings::default(),
+            },
+            NodeKindId::NoiseGate => IrNodeKind::NoiseGate {
+                settings: perty_engine::inserts::NoiseGateSettings::default(),
             },
             NodeKindId::Monitor => IrNodeKind::Monitor,
             NodeKindId::VoiceAmplifier => IrNodeKind::VoiceAmplifier {
@@ -1356,7 +1355,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        112,
+        114,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

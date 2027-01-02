@@ -89,8 +89,10 @@ pub enum NodeDefinition {
     Sampler(SamplerDefinition),
     ModMatrix(Box<crate::mod_matrix::ModMatrixDefinition>),
     AudioInput(crate::native::AudioInputDefinition),
+    AudioUtility(crate::native::AudioUtilityDefinition),
     Chorus(crate::native::ChorusDefinition),
     Compressor(crate::native::CompressorDefinition),
+    NoiseGate(crate::native::NoiseGateDefinition),
     Delay(crate::native::DelayDefinition),
     Waveshaper(crate::native::WaveshaperDefinition),
     Phaser(crate::native::PhaserDefinition),
@@ -414,6 +416,7 @@ impl NodeDefinition {
     pub const fn detector_source(&self) -> Option<DetectorSource> {
         match self {
             Self::Compressor(compressor) => Some(compressor.detector_source),
+            Self::NoiseGate(gate) => Some(gate.detector_source),
             _ => None,
         }
     }
@@ -454,8 +457,10 @@ impl NodeDefinition {
             NodeDefinition::Oscillator(_)
             | NodeDefinition::Amplifier(_)
             | NodeDefinition::AudioInput(_)
+            | NodeDefinition::AudioUtility(_)
             | NodeDefinition::Chorus(_)
             | NodeDefinition::Compressor(_)
+            | NodeDefinition::NoiseGate(_)
             | NodeDefinition::Delay(_)
             | NodeDefinition::Waveshaper(_)
             | NodeDefinition::Phaser(_)
@@ -545,8 +550,10 @@ impl NodeDefinition {
             | Self::Amplifier(_)
             | Self::Sampler(_)
             | Self::AudioInput(_)
+            | Self::AudioUtility(_)
             | Self::Chorus(_)
             | Self::Compressor(_)
+            | Self::NoiseGate(_)
             | Self::Delay(_)
             | Self::Waveshaper(_)
             | Self::Phaser(_)
@@ -627,8 +634,10 @@ impl NodeDefinition {
             | Self::Amplifier(_)
             | Self::Sampler(_)
             | Self::AudioInput(_)
+            | Self::AudioUtility(_)
             | Self::Chorus(_)
             | Self::Compressor(_)
+            | Self::NoiseGate(_)
             | Self::Delay(_)
             | Self::Waveshaper(_)
             | Self::Phaser(_)
