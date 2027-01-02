@@ -37,6 +37,7 @@ pub(super) struct PendingReplacement {
     pub(super) clock: TempoMap,
     pub(super) end_tick: SongTick,
     pub(super) end_frame: FrameCount,
+    pub(super) around: looping::Around,
     pub(super) params: LiveParameterTable,
     pub(super) observation: ObservationMap,
     pub(super) param_warning: Option<String>,
@@ -57,7 +58,7 @@ impl ArrangementPlayback {
             return false;
         }
         // If draining the remaining carry frames to the replacement boundary would cross
-        // the incumbent arrangement end, let the pass finish or wrap sample-accurately first.
+        // the end of the loop or the song, let the pass finish or wrap sample-accurately first.
         let carry = self
             .audio
             .clock()
@@ -69,7 +70,7 @@ impl ArrangementPlayback {
         } else {
             0
         };
-        current_musical.saturating_add(carry) < self.end_frame.as_u64()
+        current_musical.saturating_add(carry) < self.around.turn(self.end_frame)
     }
 
     /// Compile `snapshot` off-audio and queue a one-quantum crossfade replacement.
@@ -217,6 +218,7 @@ impl ArrangementPlayback {
             fade_remaining: 0,
             fade_musical_pos: start.as_u64(),
             settings,
+            around: self.around.carried(&new_clock, new_end_tick),
             clock: new_clock,
             end_tick: new_end_tick,
             end_frame: new_end_frame,
@@ -240,6 +242,7 @@ impl ArrangementPlayback {
             clock,
             end_tick,
             end_frame,
+            around,
             params,
             observation,
             param_warning,
@@ -260,6 +263,7 @@ impl ArrangementPlayback {
                 self.clock = clock;
                 self.end_tick = end_tick;
                 self.end_frame = end_frame;
+                self.around = around;
                 self.params = params;
                 self.observation = observation;
                 if let Some(prepared) = meters {

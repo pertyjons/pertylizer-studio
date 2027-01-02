@@ -41,21 +41,16 @@ impl ArrangementPlayback {
             self.try_dispatch_requested_seek()?;
             let remaining = total_frames - offset;
 
-            // Handle exact arrangement end (sample-accurate non-drifting loop wrap or exact stop)
-            // before pulling any samples beyond `self.end_frame`.
-            if self.pending_replacement.is_none()
-                && self.pending_jump.is_none()
-                && self.requested_seek.is_none()
-                && self.audio_frames_pulled >= self.active_origin_output
-                && self.current_musical_frame(self.audio_frames_pulled) >= self.end_frame.as_u64()
-            {
-                if !repeat {
+            // Handle the exact end of the loop or the song (sample-accurate non-drifting wrap or
+            // exact stop) before pulling any samples beyond it.
+            if self.at_turn() {
+                let Some(start) = self.goes_on_at(repeat) else {
                     self.finished = true;
                     samples[offset * 2..].fill(0.0);
                     break;
-                }
+                };
                 // Discard any overshoot frames remaining in the current quantum's output carry
-                // so the next loop pass begins at frame 0 immediately after `end_frame - 1`.
+                // so the next pass begins immediately after the last frame of this one.
                 let carry = self
                     .audio
                     .clock()
@@ -84,7 +79,7 @@ impl ArrangementPlayback {
                 let at = SampleTime::new(align_up_quantum(self.audio.clock().as_u64())?);
                 let mut cmd = self
                     .control
-                    .prepare_play_at(at, PlanPosition::ZERO)
+                    .prepare_play_at(at, PlanPosition::new(start))
                     .map_err(rendering)?;
                 if let Err(error) = self.apply_overrides_to_play_command(&mut cmd) {
                     let _ = self.control.cancel(cmd);
@@ -94,7 +89,8 @@ impl ArrangementPlayback {
                     .enqueue(cmd)
                     .map_err(|(_, error)| rendering(error))?;
                 self.active_origin_output = self.audio_frames_pulled;
-                self.active_start_frame = 0;
+                self.active_start_frame = start;
+                self.around.jumped(start);
                 self.pending_jump = None;
                 continue;
             }
@@ -148,11 +144,9 @@ impl ArrangementPlayback {
                     }
                 } else {
                     // Render only through fade completion AND never emit samples past the
-                    // successor's exclusive `end_frame` (e.g., if the edit shortened the song).
-                    let allowed_before_end = pending
-                        .end_frame
-                        .as_u64()
-                        .saturating_sub(pending.fade_musical_pos);
+                    // successor's exclusive end (e.g., if the edit shortened the song).
+                    let end = pending.around.turn(pending.end_frame);
+                    let allowed_before_end = end.saturating_sub(pending.fade_musical_pos);
                     let emit_step = if allowed_before_end == 0 {
                         0
                     } else {
@@ -176,13 +170,11 @@ impl ArrangementPlayback {
                             .fade_musical_pos
                             .saturating_add(u64::try_from(emit_step).map_err(|_| JobError::State)?);
                     }
-                    // If the fade reached or passed `pending.end_frame`, drain the remaining
+                    // If the fade reached or passed that end, drain the remaining
                     // overshoot fade frames into stack scratch so installation finishes cleanly
-                    // without exposing samples beyond `pending.end_frame`.
+                    // without exposing samples beyond it.
                     let mut discarded_fade = 0u64;
-                    if pending.fade_remaining > 0
-                        && pending.fade_musical_pos >= pending.end_frame.as_u64()
-                    {
+                    if pending.fade_remaining > 0 && pending.fade_musical_pos >= end {
                         let discard_frames = pending.fade_remaining;
                         let mut discard = [0.0f32; QUANTUM_FRAMES as usize * 2];
                         let block = AudioBlockMut::new(
@@ -220,6 +212,7 @@ impl ArrangementPlayback {
                 }
             } else {
                 // Bound chunk to one quantum, priming boundary, pending seek boundary, or exact end.
+                let end = self.around.turn(self.end_frame);
                 let mut step = remaining.min(QUANTUM_FRAMES as usize);
                 if self.audio_frames_pulled < self.active_origin_output {
                     let prime_left = self.active_origin_output - self.audio_frames_pulled;
@@ -229,10 +222,10 @@ impl ArrangementPlayback {
                 {
                     let jump_left = jump_output - self.audio_frames_pulled;
                     let current = self.current_musical_frame(self.audio_frames_pulled);
-                    let frames_left = self.end_frame.as_u64().saturating_sub(current);
+                    let frames_left = end.saturating_sub(current);
                     if frames_left == 0 {
-                        // Already at `end_frame`: discard remaining carry into scratch before
-                        // taking the jump so we never emit samples past the exclusive song end.
+                        // Already at the end: discard remaining carry into scratch before
+                        // taking the jump so we never emit samples past it.
                         let discard_usize =
                             usize::try_from(jump_left).map_err(|_| JobError::State)?;
                         self.discard_meters(discard_usize);
@@ -260,7 +253,7 @@ impl ArrangementPlayback {
                     step = step.min(usize::try_from(jump_left.min(frames_left)).unwrap_or(step));
                 } else if self.pending_jump.is_none() && self.requested_seek.is_none() {
                     let current = self.current_musical_frame(self.audio_frames_pulled);
-                    let frames_left = self.end_frame.as_u64().saturating_sub(current);
+                    let frames_left = end.saturating_sub(current);
                     if frames_left > 0 {
                         step = step.min(usize::try_from(frames_left).unwrap_or(step));
                     }
@@ -292,13 +285,7 @@ impl ArrangementPlayback {
                 self.active_start_frame = jump_frame;
                 self.pending_jump = None;
             }
-            if !repeat
-                && self.pending_replacement.is_none()
-                && self.pending_jump.is_none()
-                && self.requested_seek.is_none()
-                && self.audio_frames_pulled >= self.active_origin_output
-                && self.current_musical_frame(self.audio_frames_pulled) >= self.end_frame.as_u64()
-            {
+            if self.goes_on_at(repeat).is_none() && self.at_turn() {
                 self.finished = true;
                 if offset < total_frames {
                     samples[offset * 2..].fill(0.0);
@@ -315,7 +302,7 @@ impl ArrangementPlayback {
         } else {
             let musical = self
                 .current_musical_frame(self.audio_frames_pulled)
-                .min(self.end_frame.as_u64());
+                .min(self.last().0);
             self.position(FrameCount::new(musical))?
         };
         Ok(ArrangementProgress {

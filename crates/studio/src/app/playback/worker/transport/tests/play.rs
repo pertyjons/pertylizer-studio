@@ -78,6 +78,7 @@ fn press(snapshot: &ProjectSnapshot, repeat: bool, output: Option<Arc<Gate>>) ->
         source: Source::Arrangement {
             repeat: AtomicBool::new(repeat),
             seek: Mutex::new(None),
+            region: Default::default(),
             updates: Arc::new(ArrangementUpdates::new(snapshot.revision())),
         },
         revision: snapshot.revision(),
@@ -137,6 +138,7 @@ impl Stage {
             repeat,
             seek,
             updates,
+            ..
         } = &self.press.source
         else {
             unreachable!("every press in these tests is an arrangement");
@@ -320,6 +322,46 @@ fn seeks_move_the_playhead_and_ignore_targets_past_the_end() -> TestResult {
 }
 
 #[test]
+fn the_loop_of_the_project_can_change_while_it_plays() -> TestResult {
+    let mut song = arranged()?;
+    place(&mut song, BAR)?;
+    let snapshot = song.core.snapshot();
+    let press = press(&snapshot, false, None);
+    let around = |start, end| {
+        let Source::Arrangement { region, .. } = &press.source else {
+            return Err::<(), Error>("arrangement".into());
+        };
+        *region.lock().map_err(|_| "region")? = Some(TransportLoop {
+            start: SongTick::new(start),
+            end: SongTick::new(end),
+            enabled: true,
+        });
+        Ok(())
+    };
+    // It begins in the loop, and without repeat only the loop goes back.
+    around(BAR / 2, BAR)?;
+    let mut stage = Stage::start(&snapshot, press.clone(), 64, None)?;
+    let late = stage.wait(0, |event| {
+        position(event).is_some_and(|at| at.as_u64() > BAR * 7 / 8)
+    })?;
+    let back = stage.wait(late, |event| {
+        position(event).is_some_and(|at| at.as_u64() < BAR * 5 / 8)
+    })?;
+    let positions: Vec<_> = (stage.seen.borrow().iter().filter_map(position)).collect();
+    assert!(positions.iter().all(|at| at.as_u64() >= BAR / 2));
+    around(0, BAR / 4)?;
+    let first = stage.wait(back, |event| {
+        position(event).is_some_and(|at| at.as_u64() < BAR / 4)
+    })?;
+    stage.wait(first + 10, |event| position(event).is_some())?;
+    let seen = stage.seen.borrow();
+    let mut positions = seen[first..].iter().filter_map(position);
+    assert!(positions.all(|at| at.as_u64() <= BAR / 4));
+    drop(seen);
+    stage.stop()
+}
+
+#[test]
 fn readings_follow_a_seek_with_its_generation() -> TestResult {
     let mut song = arranged()?;
     place(&mut song, BAR)?;
@@ -486,6 +528,7 @@ fn a_failure_after_the_last_block_is_reported() -> TestResult {
     let Source::Arrangement {
         repeat,
         seek,
+        region,
         updates,
     } = &press.source
     else {
@@ -518,6 +561,8 @@ fn a_failure_after_the_last_block_is_reported() -> TestResult {
         ui: &reports.sender(),
         repeat,
         seek,
+        region,
+        around: None,
         updates,
         ready: &ready,
         playing: &playing,

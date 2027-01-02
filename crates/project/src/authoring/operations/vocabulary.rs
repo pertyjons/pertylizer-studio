@@ -136,6 +136,8 @@ pub enum ProjectOperation {
     SetTempoPoints(Vec<crate::transport::TempoChange>),
     /// Set every meter of the song, in order. The first one must be at the start.
     SetMeterPoints(Vec<crate::transport::MeterChange>),
+    /// Set the part of the song that playback goes around in, or take it away.
+    SetLoop(Option<crate::transport::TransportLoop>),
     CreateSection(SectionDraft),
     SetSection {
         section: crate::identity::SectionId,

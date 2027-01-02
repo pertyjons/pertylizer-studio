@@ -31,6 +31,7 @@ impl ArrangementPlayback {
         self.audio
             .enqueue(cmd)
             .map_err(|(_, error)| rendering(error))?;
+        self.around.jumped(frame);
         let jump_output = at.as_u64() + u64::from(QUANTUM_FRAMES);
         if self.audio_frames_pulled >= jump_output {
             self.clear_mixer_levels();
@@ -93,16 +94,17 @@ impl ArrangementPlayback {
 
     /// Invert the active tempo map for a given musical frame offset.
     pub fn position(&self, frame: FrameCount) -> Result<SongTick, JobError> {
-        if frame.as_u64() >= self.end_frame.as_u64() {
-            return Ok(self.end_tick);
+        let (end, end_tick) = self.last();
+        if frame.as_u64() >= end {
+            return Ok(end_tick);
         }
         self.tick_at(PlanPosition::new(frame.as_u64()))
     }
 
-    /// The last tick at or before a position inside the arrangement.
+    /// The last tick at or before a position inside what can play.
     fn tick_at(&self, position: PlanPosition) -> Result<SongTick, JobError> {
         let mut lower = 0;
-        let mut upper = self.end_tick.as_u64();
+        let mut upper = self.last().1.as_u64();
         while upper.saturating_sub(lower) > 1 {
             let mid = lower + (upper - lower) / 2;
             let at = self

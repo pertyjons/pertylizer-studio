@@ -130,10 +130,12 @@ impl Controller {
             );
         }
         let initial_revision = snapshot.revision();
+        let region = snapshot.document().data().transport.loop_region;
         drop(snapshot);
         self.start(Source::Arrangement {
             repeat: AtomicBool::new(self.state.repeat.get()?),
             seek: Default::default(),
+            region: region.into(),
             updates: Arc::new(ArrangementUpdates::new(initial_revision)),
         })
         .map(|_| ())

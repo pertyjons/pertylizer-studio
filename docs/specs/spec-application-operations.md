@@ -24,6 +24,8 @@ owner. The code is `crates/project/src/authoring/` and `crates/files/`.
 start; later tempo changes stay. `SetTempoPoints` sets all of them, where the first must be at the
 start. A playing arrangement goes on from the same beat, and a playing pattern loop stops.
 `SetMeterPoints` sets the meters in the same way. Each one begins a bar, and nothing else moves.
+`SetLoop` sets the part of the song that playback goes around in, or takes it away. What plays
+follows it at once, without a new plan.
 `CreateSection`, `SetSection` and `Delete` handle the named
 parts of the song, which are kept in the order of their start and change nothing that is heard.
 `SetProjectSeed` sets the seed; a project without one plays with seed 1.

@@ -1,6 +1,7 @@
 //! One accepted gesture and its reports to the UI.
 use super::*;
 use perty_core::{midi::MidiChannel, units::DeviceSampleRate};
+use perty_project::transport::TransportLoop;
 use perty_render::owned_patch::jobs::MidiVelocityByte;
 
 pub(super) enum Source {
@@ -17,6 +18,8 @@ pub(super) enum Source {
     Arrangement {
         repeat: AtomicBool,
         seek: std::sync::Mutex<Option<SongTick>>,
+        /// The part of the song to go around in.
+        region: std::sync::Mutex<Option<TransportLoop>>,
         updates: Arc<ArrangementUpdates>,
     },
 }

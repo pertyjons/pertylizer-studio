@@ -1,7 +1,7 @@
 //! Draws, moves and resizes sections by whole bars. Release makes one edit.
 use super::super::bars::{carried, time_at};
 use super::*;
-use crate::components::interval::{Geometry, HEADER, Zone};
+use crate::components::interval::{Geometry, Zone};
 
 #[derive(Clone, Copy)]
 pub(super) enum Gesture {
@@ -12,7 +12,7 @@ pub(super) enum Gesture {
 }
 
 /// Start and end, where the end is outside.
-pub(super) type Span = (SongTick, SongTick);
+pub(in crate::app::arrangement) type Span = (SongTick, SongTick);
 
 pub(in crate::app::arrangement) struct Drag {
     gesture: Gesture,
@@ -36,6 +36,30 @@ pub(super) fn check_space(
         return Err("Another section is there");
     }
     Ok(())
+}
+
+/// `own` after a drag of a part of it from one bar to another.
+pub(in crate::app::arrangement) fn reshaped(
+    bars: &SongBars,
+    own: Span,
+    zone: Zone,
+    anchor: u64,
+    target: u64,
+) -> Span {
+    let (start, end) = own;
+    match zone {
+        Zone::Body => {
+            let bar = (bars.at(start).index + target).saturating_sub(anchor);
+            let to = carried(bars, start, bar).as_u64();
+            let length = end.as_u64() - start.as_u64();
+            (SongTick::new(to), SongTick::new(to.saturating_add(length)))
+        }
+        Zone::Start => {
+            let last = bars.at(SongTick::new(end.as_u64() - 1)).index;
+            (bars.bar(target.min(last)).start, end)
+        }
+        Zone::End => (start, bars.bar(target.max(bars.at(start).index)).end),
+    }
 }
 
 /// What a drag from one bar to another makes. Drawing and resizing stop at the next
@@ -70,23 +94,20 @@ pub(super) fn proposal(
         Gesture::Edit(id, zone) => {
             let own = sections.iter().find(|section| section.id == id);
             let own = own.ok_or("Section removed")?;
-            let (start, end) = (own.start.as_u64(), own.end().as_u64());
+            let own = (own.start, own.end());
+            let (start, end) = reshaped(bars, own, zone, anchor, target);
             match zone {
                 Zone::Body => {
-                    let new = (bars.at(own.start).index + target).saturating_sub(anchor);
-                    let to = carried(bars, own.start, new).as_u64();
-                    let end = to.saturating_add(end - start);
-                    check_space(sections, id, SongTick::new(to), SongTick::new(end))?;
-                    (to, end)
+                    check_space(sections, id, start, end)?;
+                    (start.as_u64(), end.as_u64())
                 }
                 Zone::Start => {
-                    let last = bars.at(SongTick::new(end - 1)).index;
-                    let to = bar(target.min(last));
-                    (to.max(before(start)), end)
+                    let to = start.as_u64().max(before(own.0.as_u64()));
+                    (to, end.as_u64())
                 }
                 Zone::End => {
-                    let to = bar(target.max(bars.at(own.start).index) + 1);
-                    (start, to.min(after(end)))
+                    let to = end.as_u64().min(after(own.1.as_u64()));
+                    (start.as_u64(), to)
                 }
             }
         }
@@ -95,7 +116,7 @@ pub(super) fn proposal(
 }
 
 /// The bar at `x`, or the nearest one in view.
-fn bar_at(bars: &SongBars, g: Geometry, x: f32) -> u64 {
+pub(in crate::app::arrangement) fn bar_at(bars: &SongBars, g: Geometry, x: f32) -> u64 {
     let inside = x.clamp(g.body.x(), g.body.x() + g.body.width() - 0.01);
     bars.at(time_at(g, inside)).index
 }
@@ -103,7 +124,7 @@ fn bar_at(bars: &SongBars, g: Geometry, x: f32) -> u64 {
 impl Timeline {
     /// The section in the strip at `at`, and the part of it. None beside the strip.
     fn section_at(&self, g: Geometry, at: Point) -> Option<Option<(SectionId, Zone)>> {
-        let strip = (HEADER..TOP).contains(&at.y());
+        let strip = (START..TOP).contains(&at.y());
         if !strip || at.x() < g.body.x() || at.x() >= g.body.x() + g.body.width() {
             return None;
         }

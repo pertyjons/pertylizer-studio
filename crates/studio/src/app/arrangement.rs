@@ -10,6 +10,7 @@ mod changes;
 mod drag;
 mod drop;
 pub(in crate::app) mod edit;
+mod looping;
 mod marks;
 pub(in crate::app) mod meter;
 pub(in crate::app) mod sections;
@@ -42,7 +43,7 @@ use perty_project::{
     identity::{PatternId, PlacementId, SectionId, TrackId},
     notes::TickSpan,
     timeline::{LoopMode, PatternPlacement, Placement},
-    transport::{MeterChange, Section, SongBars, TempoChange},
+    transport::{MeterChange, Section, SongBars, TempoChange, TransportLoop},
 };
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
@@ -55,7 +56,7 @@ const TRACK_HEIGHT: f32 = 36.;
 pub(super) const TIMELINE_HEIGHT: f32 = TOP + 1.4 * TRACK_HEIGHT;
 pub(super) const TIMELINE_WIDTH: f32 = LEFT + 240.;
 pub(super) const LEFT: f32 = 145.;
-pub(super) const TOP: f32 = crate::components::interval::HEADER + sections::STRIP;
+pub(super) const TOP: f32 = crate::components::interval::HEADER + looping::STRIP + sections::STRIP;
 
 struct RowData {
     instrument: Option<perty_project::identity::InstrumentId>,
@@ -163,6 +164,9 @@ pub(in crate::app) struct Timeline {
     part: Option<SectionId>,
     chosen_part: ReadSignal<Option<SectionId>>,
     part_drag: Option<sections::Drag>,
+    looping: looping::Actions,
+    around: Option<TransportLoop>,
+    loop_drag: Option<looping::Drag>,
     bars: SongBars,
     meter: changes::Row<MeterChange>,
     tempo: changes::Row<TempoChange>,
@@ -383,6 +387,7 @@ impl Component for Timeline {
         self.tip.reset();
         self.drag = None;
         self.part_drag = None;
+        self.loop_drag = None;
         self.meter.reset();
         self.tempo.reset();
         self.drop_preview = drop::Preview::Idle;
@@ -401,6 +406,7 @@ impl Component for Timeline {
     }
     fn cursor(&self, at: Point) -> Option<CursorIcon> {
         let cursor = (self.section_cursor(at))
+            .or_else(|| self.loop_cursor(at))
             .or_else(|| self.change_cursor::<MeterChange>(at))
             .or_else(|| self.change_cursor::<TempoChange>(at));
         if cursor.is_some() {

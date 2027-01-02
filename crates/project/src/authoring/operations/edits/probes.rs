@@ -165,7 +165,9 @@ pub(in crate::authoring::operations) fn changed(
 ) -> bool {
     match entity {
         EditedEntity::Song => {
-            old.metadata.name != new.metadata.name || !old.transport.same_time(&new.transport)
+            old.metadata.name != new.metadata.name
+                || !old.transport.same_time(&new.transport)
+                || old.transport.loop_region != new.transport.loop_region
         }
         EditedEntity::Seed => old.seed != new.seed,
         EditedEntity::ProjectEditor => {

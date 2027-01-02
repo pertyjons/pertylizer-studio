@@ -90,6 +90,7 @@ impl Timeline {
             }
             Ok(())
         })?;
+        self.paint_loop(p, g)?;
         self.paint_sections(p, g)?;
         self.paint_meter(p, g)?;
         self.paint_tempo(p, g)?;

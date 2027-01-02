@@ -62,6 +62,7 @@ impl Timeline {
             return Ok(InputOutcome::Handled);
         }
         if self.section_drag(cx, event)?
+            || self.loop_drag(cx, event)?
             || self.change_drag::<MeterChange>(cx, event)?
             || self.change_drag::<TempoChange>(cx, event)?
         {
@@ -77,7 +78,8 @@ impl Timeline {
             self.clicks.reset();
             return Ok(InputOutcome::Handled);
         }
-        if self.change_press::<MeterChange>(cx, event)?
+        if self.loop_press(cx, event)?
+            || self.change_press::<MeterChange>(cx, event)?
             || self.change_press::<TempoChange>(cx, event)?
         {
             return Ok(InputOutcome::Handled);
@@ -240,6 +242,7 @@ impl Timeline {
             let key = keyboard.control_key(event);
             if self.drag.is_some()
                 || self.part_drag.is_some()
+                || self.loop_drag.is_some()
                 || self.meter.dragging()
                 || self.tempo.dragging()
             {

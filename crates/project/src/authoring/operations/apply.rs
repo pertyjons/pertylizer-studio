@@ -158,6 +158,11 @@ pub(super) fn apply_operation(
             touched.insert(EditedEntity::Song);
             Ok(None)
         }
+        ProjectOperation::SetLoop(region) => {
+            candidate.transport.loop_region = region;
+            touched.insert(EditedEntity::Song);
+            Ok(None)
+        }
         ProjectOperation::CreateSection(draft) => {
             let id = batch.allocate()?;
             candidate.transport.sections.push(draft.with_id(id));

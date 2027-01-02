@@ -2,7 +2,7 @@
 use super::*;
 use crate::components::{
     inspection::{identity, object},
-    interval::{Geometry, HEADER},
+    interval::Geometry,
 };
 use pert_ui::{InspectValue as Value, TextOverflow, TextStyle};
 
@@ -16,14 +16,14 @@ impl Timeline {
         let muted = p.color(ColorRole::Muted);
         p.text("Sections", None, TextStyle::Caption)?.paint(
             p,
-            Point::new(8., HEADER + 3.)?,
+            Point::new(8., START + 3.)?,
             muted,
         )?;
-        let strip = Rect::new(g.body.x(), HEADER, g.body.width(), STRIP)?;
+        let strip = Rect::new(g.body.x(), START, g.body.width(), STRIP)?;
         p.with_clip(strip, |p| -> Result<(), DrawError> {
             if self.parts.is_empty() && self.part_drag.is_none() {
                 let text = "Drag over bars to name a part of the song";
-                let place = Point::new(strip.x() + 6., HEADER + 3.)?;
+                let place = Point::new(strip.x() + 6., START + 3.)?;
                 p.text(text, None, TextStyle::Caption)?
                     .paint(p, place, muted)?;
             }
@@ -31,7 +31,7 @@ impl Timeline {
                 let Some((left, width)) = visible(g, section) else {
                     continue;
                 };
-                let rect = Rect::new(left + 1., HEADER + 1., (width - 1.).max(1.), STRIP - 2.)?;
+                let rect = Rect::new(left + 1., START + 1., (width - 1.).max(1.), STRIP - 2.)?;
                 let [r, green, b, _] = section.color.as_rgba();
                 let color = Color::from_srgb8(r, green, b, 255);
                 let chosen = self.part == Some(section.id);
@@ -47,7 +47,7 @@ impl Timeline {
                     let style = TextStyle::Caption;
                     p.fitted_text(title(section), room, style, TextOverflow::Ellipsis)?
                         .layout()
-                        .paint(p, Point::new(rect.x() + 7., HEADER + 3.)?, ink)?;
+                        .paint(p, Point::new(rect.x() + 7., START + 3.)?, ink)?;
                 }
             }
             if let Some(Drag {
@@ -58,7 +58,7 @@ impl Timeline {
                 let (left, right) = (bars::x(g, *start), bars::x(g, *end));
                 let color = p.color(ColorRole::Primary);
                 p.draw_shape(
-                    Rect::new(left, HEADER, right - left, STRIP)?,
+                    Rect::new(left, START, right - left, STRIP)?,
                     Shape::RECTANGLE,
                     ShapeStyle::fill(color.scale_alpha(0.25)?).with_border(Length::from(2), color),
                 )?;
@@ -83,7 +83,7 @@ impl Timeline {
             ]))
         });
         object([
-            ("y", Value::from(HEADER)),
+            ("y", Value::from(START)),
             ("height", Value::from(STRIP)),
             ("shown", Value::List(sections.collect())),
         ])

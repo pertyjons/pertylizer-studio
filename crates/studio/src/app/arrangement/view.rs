@@ -4,6 +4,7 @@ mod tools;
 use super::*;
 use crate::components::status::Message;
 use crate::{app::curves, components::status};
+use std::rc::Rc;
 
 /// What the tools and the timeline both change.
 struct Shared {
@@ -14,6 +15,7 @@ struct Shared {
     reveal_track: Signal<Option<TrackId>>,
     follow: Signal<bool>,
     patterns: Signal<bool>,
+    looping: looping::Actions,
     sections: sections::Sections,
     meter: changes::Actions<MeterChange>,
     tempo: changes::Actions<TempoChange>,
@@ -30,6 +32,10 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         root: session.nav.root.clone(),
     };
     let shared = Shared {
+        looping: looping::Actions {
+            marks: marks.clone(),
+            opener: Rc::default(),
+        },
         meter: changes::Actions::new(ui, &marks),
         tempo: changes::Actions::new(ui, &marks),
         sections: sections::Sections {
@@ -58,6 +64,9 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
     let timeline = Element::new("tempo-menu", timeline);
     let timeline = pert_ui::ContextMenu::new(ui, timeline, meter::menu(&shared.meter))?;
     (shared.meter.opener).get_or_init(|| timeline.controller());
+    let timeline = Element::new("meter-menu", timeline);
+    let timeline = pert_ui::ContextMenu::new(ui, timeline, shared.looping.menu())?;
+    (shared.looping.opener).get_or_init(|| timeline.controller());
     let list = shared.sections.window(ui, session)?;
     let message = shared.message;
     let controller = &inspector.controller;
@@ -93,7 +102,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         session,
         &inspector,
         &message,
-        Element::new("meter-menu", timeline),
+        Element::new("loop-menu", timeline),
         &editor,
         [list],
     )?
@@ -209,6 +218,9 @@ fn timeline(
         part: None,
         chosen_part: inspector.section_signal()?,
         part_drag: None,
+        looping: shared.looping.clone(),
+        around: None,
+        loop_drag: None,
         bars: SongBars::default(),
         meter: changes::Row::new(shared.meter.clone())?,
         tempo: changes::Row::new(shared.tempo.clone())?,

@@ -43,8 +43,7 @@ fn compile_times_of_the_bundled_songs() -> Test {
                 slowest = Some(one);
             }
         }
-        let settings = PreparedArrangementProgram::compile(&snapshot, rate)
-            .and_then(ArrangementPlayback::prepare_compiled)
+        let settings = ArrangementPlayback::prepare(&snapshot, rate)
             .ok()
             .and_then(|song| {
                 let base = song.settings_base().clone();

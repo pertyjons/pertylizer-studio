@@ -7,6 +7,9 @@ pub(super) struct Stream<'a> {
     pub(super) ui: &'a UiSender<Report>,
     pub(super) repeat: &'a AtomicBool,
     pub(super) seek: &'a Mutex<Option<SongTick>>,
+    /// The loop of the project, and the one that playback has.
+    pub(super) region: &'a Mutex<Option<TransportLoop>>,
+    pub(super) around: Option<TransportLoop>,
     pub(super) updates: &'a ArrangementUpdates,
     pub(super) ready: &'a Mutex<Option<CompiledCandidate>>,
     /// What the compiler compares an edit with.
@@ -46,6 +49,7 @@ impl Stream<'_> {
                 // New settings wait for every live value that was sent, so they come first.
                 self.take_replacement()?;
                 self.take_edits()?;
+                self.take_loop()?;
                 self.take_seek()?;
             }
             let mut block = [0.0_f32; BLOCK * 2];
@@ -183,6 +187,19 @@ impl Stream<'_> {
                 }
             }
             None => {}
+        }
+        Ok(())
+    }
+
+    fn take_loop(&mut self) -> Result<(), JobError> {
+        let region = match self.region.try_lock() {
+            Ok(region) => *region,
+            Err(TryLockError::WouldBlock) => return Ok(()),
+            Err(TryLockError::Poisoned(_)) => return Err(JobError::Poisoned),
+        };
+        if region != self.around {
+            self.around = region;
+            self.playback.set_loop(region);
         }
         Ok(())
     }
