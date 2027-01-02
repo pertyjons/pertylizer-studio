@@ -883,7 +883,7 @@ fn lower_rows(
                 }
                 // Only what moves the mix is heard, and not where the track has it.
                 GraphRoute::Audition(_) => {
-                    let Some(track) = alone.as_ref().and_then(mod_grids::Alone::track) else {
+                    let Some(track) = alone.as_ref().and_then(|alone| alone.track) else {
                         continue;
                     };
                     let owner = checked(LogicalTrackIdentity::new(ns, track.as_u64()))?;
@@ -891,7 +891,7 @@ fn lower_rows(
                         DerivedNodeRole::TrackPerformanceMix { owner },
                         IrNodeKind::Balance {
                             level: Amplitude::UNITY,
-                            pan: perty_engine::controller::BipolarValue::CENTER,
+                            pan: BipolarValue::CENTER,
                             muted: false,
                         },
                         ExecutionScope::Voice,
@@ -929,11 +929,7 @@ fn lower_rows(
                 DerivedNodeRole::MasterFader {
                     owner: master_owner,
                 },
-                if mod_grids::targets_master_volume_runtime(snapshot) {
-                    IrNodeKind::MasterGain { level: master_gain }
-                } else {
-                    IrNodeKind::Trim { level: master_gain }
-                },
+                mod_grids::master_fader(snapshot, master_gain),
                 ExecutionScope::Global,
             ),
             PerformanceStage::MasterLimiter => (

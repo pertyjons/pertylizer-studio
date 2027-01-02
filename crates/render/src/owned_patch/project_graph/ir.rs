@@ -708,11 +708,7 @@ fn empty_master(
         let (role, kind) = match stage {
             PerformanceStage::MasterFader => (
                 DerivedNodeRole::MasterFader { owner },
-                if mod_grids::targets_master_volume_runtime(snapshot) {
-                    IrNodeKind::MasterGain { level: gain }
-                } else {
-                    IrNodeKind::Trim { level: gain }
-                },
+                mod_grids::master_fader(snapshot, gain),
             ),
             PerformanceStage::MasterLimiter => (
                 DerivedNodeRole::MasterLimiter { owner },

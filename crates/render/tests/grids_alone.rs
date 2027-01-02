@@ -21,7 +21,7 @@ use perty_render::owned_patch::jobs::{
 };
 use serde_json::{Value, json};
 
-type Test = Result<(), Box<dyn std::error::Error>>;
+type Checked<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 /// An instrument (5, channel 7, filter 23) on track 10, a return (12) and a master (3) with
 /// one effect (30).
@@ -31,11 +31,15 @@ const RETURNS: &[u8] =
 const PLAIN: &[u8] = include_bytes!("../../../fixtures/native-projects/subtractive-voice.ptz.zip");
 const RATE: DeviceSampleRate = DeviceSampleRate::DVD_QUALITY;
 
-fn song(
+fn song(source: &[u8], grids: &[Value]) -> Checked<ApplicationCore> {
+    edited_song(source, grids, |_| {})
+}
+
+fn edited_song(
     source: &[u8],
     grids: &[Value],
     edit: impl FnOnce(&mut ProjectCandidate),
-) -> Result<ApplicationCore, Box<dyn std::error::Error>> {
+) -> Checked<ApplicationCore> {
     let DecodedArchive::Native {
         document, assets, ..
     } = archive::decode(&mut std::io::Cursor::new(source), ArchiveLimits::DEFAULT)?
@@ -93,19 +97,32 @@ fn wheel() -> Value {
     json!({"midi_cc": {"version": 2, "cc": 1, "channel": {"omni": {}}}})
 }
 
+/// This one cannot run in a song either.
+fn broken() -> Value {
+    json!({"midi_cc": {"version": 2, "cc": 1, "channel": {"channel_request": 3}}})
+}
+
 fn this_track(what: &str) -> Value {
     json!({"relative": {"this_track_performance_mix": what}})
 }
 
-fn absolute(owner: Value, parameter: &str) -> Value {
-    json!({"absolute": {"owner": owner, "parameter": {"native": parameter}}})
+fn absolute(owner: &str, id: &str, parameter: &str) -> Value {
+    json!({"absolute": {"owner": {owner: id}, "parameter": {"native": parameter}}})
 }
 
 fn cutoff(filter: &str) -> Value {
-    absolute(json!({"node": filter}), "cutoff")
+    absolute("node", filter, "cutoff")
 }
 
-fn key(snapshot: &ProjectSnapshot) -> Result<Audition, Box<dyn std::error::Error>> {
+/// Adds track 90, a copy of the first one that plays `instrument`.
+fn add_track(data: &mut ProjectCandidate, instrument: Value) {
+    let mut track = serde_json::to_value(&data.tracks[0]).unwrap();
+    track["instrument"]["id"] = json!("90");
+    track["instrument"]["instrument"] = instrument;
+    (data.tracks).push(serde_json::from_str(&track.to_string()).unwrap());
+}
+
+fn key(snapshot: &ProjectSnapshot) -> Checked<Audition> {
     let instrument = snapshot.document().data().instruments[0].id;
     let mut key = Audition::prepare(
         snapshot,
@@ -118,19 +135,17 @@ fn key(snapshot: &ProjectSnapshot) -> Result<Audition, Box<dyn std::error::Error
     Ok(key)
 }
 
-fn held(key: &mut Audition, blocks: usize) -> Result<Vec<[f32; 2]>, Box<dyn std::error::Error>> {
-    let mut all = Vec::new();
-    for _ in 0..blocks {
-        let mut block = [[0.0; 2]; 256];
+fn held(key: &mut Audition, blocks: usize) -> Checked<Vec<[f32; 2]>> {
+    let mut all = vec![[0.0; 2]; blocks * 256];
+    for block in all.chunks_mut(256) {
         key.render(block.as_flattened_mut())?;
-        all.extend(block);
     }
     Ok(all)
 }
 
 /// About half a second of a held key, which plays everything that it should.
-fn heard(source: &[u8], grids: &[Value]) -> Result<Vec<[f32; 2]>, Box<dyn std::error::Error>> {
-    let mut key = key(&song(source, grids, |_| {})?.snapshot())?;
+fn heard(source: &[u8], grids: &[Value]) -> Checked<Vec<[f32; 2]>> {
+    let mut key = key(&song(source, grids)?.snapshot())?;
     assert_eq!(key.live_warning(), None);
     held(&mut key, 100)
 }
@@ -147,57 +162,30 @@ fn level(samples: &[[f32; 2]]) -> f32 {
 }
 
 #[test]
-fn a_key_hears_what_moves_its_instrument_its_track_and_the_master() -> Test {
+fn a_key_hears_what_moves_its_instrument_its_track_and_the_master() -> Checked {
     let plain = heard(RETURNS, &[])?;
     let beat = json!({"transport": {"source": "beat_phase"}});
-    for (name, grid) in [
-        ("filter", grid(100, &[], &beat, &cutoff("23"), -0.9)),
-        (
-            "channel",
-            grid(
-                100,
-                &[],
-                &lfo(),
-                &absolute(json!({"channel": "7"}), "pan"),
-                0.9,
-            ),
-        ),
+    for (name, tracks, source, target, amount) in [
+        ("filter", &[][..], beat, cutoff("23"), -0.9),
+        ("channel", &[], lfo(), absolute("channel", "7", "pan"), 0.9),
         (
             "trim",
-            grid(
-                100,
-                &[],
-                &constant(),
-                &absolute(json!({"instance": "5"}), "trim"),
-                -0.5,
-            ),
+            &[],
+            constant(),
+            absolute("instance", "5", "trim"),
+            -0.5,
         ),
-        (
-            "track",
-            grid(100, &[10], &lfo(), &this_track("volume"), -0.5),
-        ),
+        ("track", &[10], lfo(), this_track("volume"), -0.5),
         (
             "named track",
-            grid(
-                100,
-                &[],
-                &lfo(),
-                &absolute(json!({"track": "10"}), "pan"),
-                0.9,
-            ),
+            &[],
+            lfo(),
+            absolute("track", "10", "pan"),
+            0.9,
         ),
-        (
-            "master",
-            grid(
-                100,
-                &[],
-                &lfo(),
-                &absolute(json!({"bus": "3"}), "volume"),
-                -0.9,
-            ),
-        ),
+        ("master", &[], lfo(), absolute("bus", "3", "volume"), -0.9),
     ] {
-        let moved = heard(RETURNS, &[grid])?;
+        let moved = heard(RETURNS, &[grid(100, tracks, &source, &target, amount)])?;
         assert!(most(&plain, &moved) > 0.01, "{name}");
     }
     Ok(())
@@ -205,9 +193,9 @@ fn a_key_hears_what_moves_its_instrument_its_track_and_the_master() -> Test {
 
 /// Where the fader of the track stands is not heard, also when a grid moves it.
 #[test]
-fn a_grid_on_the_track_leaves_the_level_of_a_key() -> Test {
+fn a_grid_on_the_track_leaves_the_level_of_a_key() -> Checked {
     let still = [grid(100, &[10], &constant(), &this_track("volume"), 0.0)];
-    let quiet = song(RETURNS, &still, |data| {
+    let quiet = edited_song(RETURNS, &still, |data| {
         let perty_project::document::Track::Instrument(track) = &mut data.tracks[0] else {
             panic!("an instrument track");
         };
@@ -222,25 +210,18 @@ fn a_grid_on_the_track_leaves_the_level_of_a_key() -> Test {
 
 /// What a grid does elsewhere is left out without a message, and the rest of it plays.
 #[test]
-fn what_is_not_heard_with_a_key_is_left_out_quietly() -> Test {
-    let other_track = |data: &mut ProjectCandidate| {
-        let mut track = serde_json::to_value(&data.tracks[0]).unwrap();
-        track["instrument"]["id"] = json!("90");
-        track["instrument"]["instrument"] = Value::Null;
-        (data.tracks).push(serde_json::from_str(&track.to_string()).unwrap());
-    };
-    let on_return = absolute(json!({"bus": "12"}), "volume");
+fn what_is_not_heard_with_a_key_is_left_out_quietly() -> Checked {
+    let on_return = absolute("bus", "12", "volume");
     let tap = json!({"audio_tap": {"source": {"point":
         {"owner": {"bus": "12"}, "position": "post_fader"}}}});
-    // This one could not run in a song either, but it is not about this instrument.
-    let broken = json!({"midi_cc": {"version": 2, "cc": 1, "channel": {"channel_request": 3}}});
     let away = [
         grid(100, &[], &lfo(), &on_return, -0.9),
         grid(110, &[90], &lfo(), &this_track("volume"), -0.9),
         grid(120, &[], &tap, &cutoff("23"), -0.9),
-        grid(130, &[90], &broken, &this_track("pan"), 0.9),
+        // It is not about this instrument, so nobody is told that it cannot run.
+        grid(130, &[90], &broken(), &this_track("pan"), 0.9),
     ];
-    let song = song(RETURNS, &away, other_track)?;
+    let song = edited_song(RETURNS, &away, |data| add_track(data, Value::Null))?;
     let mut alone = key(&song.snapshot())?;
     assert_eq!(alone.live_warning(), None);
     let plain = heard(RETURNS, &[])?;
@@ -258,14 +239,9 @@ fn what_is_not_heard_with_a_key_is_left_out_quietly() -> Test {
 }
 
 #[test]
-fn a_part_that_belongs_to_the_key_and_cannot_play_is_named() -> Test {
-    let broken = json!({"midi_cc": {"version": 2, "cc": 1, "channel": {"channel_request": 3}}});
-    let song = song(
-        RETURNS,
-        &[grid(100, &[], &broken, &cutoff("23"), 0.5)],
-        |_| {},
-    )?;
-    let key = key(&song.snapshot())?;
+fn a_part_that_belongs_to_the_key_and_cannot_play_is_named() -> Checked {
+    let song = self::song(RETURNS, &[grid(100, &[], &broken(), &cutoff("23"), 0.5)])?;
+    let key = self::key(&song.snapshot())?;
     let warning = key.live_warning().ok_or("no warning")?;
     assert!(
         warning.contains("can only listen to all MIDI channels"),
@@ -273,7 +249,7 @@ fn a_part_that_belongs_to_the_key_and_cannot_play_is_named() -> Test {
     );
 
     let pitch = json!({"relative": "this_track_pitch"});
-    let song = self::song(RETURNS, &[grid(100, &[10], &lfo(), &pitch, 0.5)], |_| {})?;
+    let song = self::song(RETURNS, &[grid(100, &[10], &lfo(), &pitch, 0.5)])?;
     let key = self::key(&song.snapshot())?;
     let warning = key.live_warning().ok_or("no warning")?;
     assert!(warning.contains("track pitch"), "{warning}");
@@ -282,7 +258,7 @@ fn a_part_that_belongs_to_the_key_and_cannot_play_is_named() -> Test {
 
 /// A new tap listens to the master after its effects, also where there are none.
 #[test]
-fn an_audio_tap_hears_the_instrument_and_the_master() -> Test {
+fn an_audio_tap_hears_the_instrument_and_the_master() -> Checked {
     let plain = heard(PLAIN, &[])?;
     for (owner, position) in [
         (json!({"bus": "3"}), "post_effects"),
@@ -300,55 +276,42 @@ fn an_audio_tap_hears_the_instrument_and_the_master() -> Test {
 
 /// A key does not say which track it is for, so the first one with a moving mix is heard.
 #[test]
-fn a_grid_on_the_second_track_of_an_instrument_is_heard() -> Test {
-    let second = |data: &mut ProjectCandidate| {
-        let mut track = serde_json::to_value(&data.tracks[0]).unwrap();
-        track["instrument"]["id"] = json!("90");
-        (data.tracks).push(serde_json::from_str(&track.to_string()).unwrap());
-    };
-    let pan = |tracks: &[u32]| {
-        let song = song(
-            RETURNS,
-            &[grid(100, tracks, &lfo(), &this_track("pan"), 0.9)],
-            second,
-        )?;
+fn a_grid_on_the_second_track_of_an_instrument_is_heard() -> Checked {
+    let second = |grids: &[Value]| {
+        let song = edited_song(RETURNS, grids, |data| add_track(data, json!("5")))?;
         held(&mut key(&song.snapshot())?, 100)
     };
+    let pan = |tracks: &[u32]| grid(100, tracks, &lfo(), &this_track("pan"), 0.9);
     let plain = heard(RETURNS, &[])?;
-    let second_only = pan(&[90])?;
+    let second_only = second(&[pan(&[90])])?;
     assert!(most(&plain, &second_only) > 0.01);
-    assert_eq!(pan(&[10, 90])?, second_only);
+    assert_eq!(second(&[pan(&[10, 90])])?, second_only);
 
     // A target without a cable moves nothing, so it does not choose the track.
     let mut loose = grid(110, &[10], &lfo(), &this_track("volume"), 0.9);
     loose["edges"] = json!([]);
-    let wired = grid(100, &[90], &lfo(), &this_track("pan"), 0.9);
-    let song = song(RETURNS, &[loose, wired], second)?;
-    assert_eq!(held(&mut key(&song.snapshot())?, 100)?, second_only);
+    assert_eq!(second(&[loose, pan(&[90])])?, second_only);
     Ok(())
 }
 
-fn set_amount(
-    core: &mut ApplicationCore,
-    amount: &str,
-) -> Result<ProjectSnapshot, Box<dyn std::error::Error>> {
-    let edit = ProjectOperation::SetGridField {
-        node: NodeId::try_from(102)?,
-        change: FieldChange::new("/amount", amount)?,
-    };
+fn edit(core: &mut ApplicationCore, operation: ProjectOperation) -> Checked<ProjectSnapshot> {
     let revision = core.snapshot().revision().expected();
-    let edited = core.execute(revision, AtomicEdit::single(edit))?;
+    let edited = core.execute(revision, AtomicEdit::single(operation))?;
     assert_eq!(edited.effect(), OperationEffect::Complete);
     Ok(core.snapshot())
 }
 
+fn set_amount(core: &mut ApplicationCore, amount: &str) -> Checked<ProjectSnapshot> {
+    let operation = ProjectOperation::SetGridField {
+        node: NodeId::try_from(102)?,
+        change: FieldChange::new("/amount", amount)?,
+    };
+    edit(core, operation)
+}
+
 #[test]
-fn the_amount_of_a_target_changes_under_a_held_key() -> Test {
-    let mut core = song(
-        PLAIN,
-        &[grid(100, &[], &wheel(), &cutoff("21"), 0.0)],
-        |_| {},
-    )?;
+fn the_amount_of_a_target_changes_under_a_held_key() -> Checked {
+    let mut core = song(PLAIN, &[grid(100, &[], &wheel(), &cutoff("21"), 0.0)])?;
     let mut key = key(&core.snapshot())?;
     let turned = MidiExpression::from_bytes([0xb0, 1, 127]).ok_or("no controller")?;
     key.expression(turned)?;
@@ -362,27 +325,40 @@ fn the_amount_of_a_target_changes_under_a_held_key() -> Test {
     Ok(())
 }
 
-fn cut_cable(core: &mut ApplicationCore) -> Result<ProjectSnapshot, Box<dyn std::error::Error>> {
-    let edit = ProjectOperation::Grid(GridEdit::Disconnect {
+fn cut_cable(core: &mut ApplicationCore) -> Checked<ProjectSnapshot> {
+    let operation = ProjectOperation::Grid(GridEdit::Disconnect {
         graph: GraphId::try_from(110)?,
         edge: EdgeId::try_from(113)?,
     });
-    let revision = core.snapshot().revision().expected();
-    let edited = core.execute(revision, AtomicEdit::single(edit))?;
-    assert_eq!(edited.effect(), OperationEffect::Complete);
-    Ok(core.snapshot())
+    edit(core, operation)
+}
+
+fn start_loop(snapshot: &ProjectSnapshot) -> Checked<PatternLoopPlayback> {
+    let data = snapshot.document().data();
+    let (pattern, instrument) = (data.patterns[0].id, data.instruments[0].id);
+    Ok(PatternLoopPlayback::prepare_pattern(
+        snapshot, pattern, instrument, RATE,
+    )?)
+}
+
+fn looped(playing: &mut PatternLoopPlayback, blocks: usize) -> Checked<Vec<[f32; 2]>> {
+    let mut all = vec![[0.0; 2]; blocks * 256];
+    for block in all.chunks_mut(256) {
+        let _progress = playing.render(block.as_flattened_mut())?;
+    }
+    Ok(all)
 }
 
 /// A cable makes a new program. The wheel is not turned again, so it has to stay.
 #[test]
-fn a_controller_stays_where_it_was_when_a_cable_is_removed() -> Test {
+fn a_controller_stays_where_it_was_when_a_cable_is_removed() -> Checked {
     let grids = [
         grid(100, &[], &wheel(), &cutoff("21"), -1.0),
         grid(110, &[10], &lfo(), &this_track("pan"), 0.9),
     ];
     let turned = MidiExpression::from_bytes([0xb0, 1, 127]).ok_or("no controller")?;
 
-    let mut core = song(PLAIN, &grids, |_| {})?;
+    let mut core = song(PLAIN, &grids)?;
     let mut key = key(&core.snapshot())?;
     let open = level(&held(&mut key, 100)?[20_000..]);
     key.expression(turned)?;
@@ -393,62 +369,40 @@ fn a_controller_stays_where_it_was_when_a_cable_is_removed() -> Test {
     let closed = level(&held(&mut key, 100)?[20_000..]);
     assert!(closed > 0.0 && closed < open * 0.5, "{open} {closed}");
 
-    let mut core = song(PLAIN, &grids, |_| {})?;
+    let mut core = song(PLAIN, &grids)?;
     let start = core.snapshot();
-    let data = start.document().data();
-    let (pattern, instrument) = (data.patterns[0].id, data.instruments[0].id);
-    let mut looped = PatternLoopPlayback::prepare_pattern(&start, pattern, instrument, RATE)?;
-    assert!(looped.monitor_expression(turned)?);
-    let closed = looped_level(&mut looped, 400)?;
-    let _ = looped.apply_snapshot_update(&start, &cut_cable(&mut core)?)?;
-    let _ = looped_level(&mut looped, 20)?;
-    let after = looped_level(&mut looped, 400)?;
+    let mut playing = start_loop(&start)?;
+    assert!(playing.monitor_expression(turned)?);
+    let closed = level(&looped(&mut playing, 400)?);
+    let _ = playing.apply_snapshot_update(&start, &cut_cable(&mut core)?)?;
+    let _ = looped(&mut playing, 20)?;
+    let after = level(&looped(&mut playing, 400)?);
     assert!(after > 0.0 && after < closed * 1.5, "{closed} {after}");
     Ok(())
 }
 
-fn looped_level(
-    looped: &mut PatternLoopPlayback,
-    blocks: usize,
-) -> Result<f32, Box<dyn std::error::Error>> {
-    let mut peak = 0.0_f32;
-    for _ in 0..blocks {
-        let mut block = [[0.0; 2]; 256];
-        let _progress = looped.render(block.as_flattened_mut())?;
-        peak = peak.max(level(&block));
-    }
-    Ok(peak)
+/// How far the left side is from the right.
+fn apart(samples: &[[f32; 2]]) -> f32 {
+    let samples = samples.iter();
+    samples.fold(0.0, |most, [left, right]| most.max((left - right).abs()))
 }
 
 #[test]
-fn a_loop_hears_its_grids_and_plays_on_while_they_are_edited() -> Test {
-    let target = this_track("pan");
-    let mut core = song(PLAIN, &[grid(100, &[10], &lfo(), &target, 0.0)], |_| {})?;
+fn a_loop_hears_its_grids_and_plays_on_while_they_are_edited() -> Checked {
+    let pan = grid(100, &[10], &lfo(), &this_track("pan"), 0.0);
+    let mut core = song(PLAIN, &[pan])?;
     let start = core.snapshot();
-    let data = start.document().data();
-    let (pattern, instrument) = (data.patterns[0].id, data.instruments[0].id);
-    let mut looped = PatternLoopPlayback::prepare_pattern(&start, pattern, instrument, RATE)?;
-    let side = |looped: &mut PatternLoopPlayback, blocks| {
-        let (mut apart, mut peak) = (0.0_f32, 0.0_f32);
-        for _ in 0..blocks {
-            let mut block = [[0.0; 2]; 256];
-            let _progress = looped.render(block.as_flattened_mut())?;
-            for [left, right] in block {
-                apart = apart.max((left - right).abs());
-                peak = peak.max(left.abs());
-            }
-        }
-        Ok::<_, Box<dyn std::error::Error>>((apart, peak))
-    };
-    let (apart, peak) = side(&mut looped, 200)?;
-    assert!(apart < 1e-6 && peak > 0.01, "{apart} {peak}");
+    let mut playing = start_loop(&start)?;
+    let centred = looped(&mut playing, 200)?;
+    let (sides, peak) = (apart(&centred), level(&centred));
+    assert!(sides < 1e-6 && peak > 0.01, "{sides} {peak}");
     let edited = set_amount(&mut core, "0.9")?;
-    let report = looped.apply_snapshot_update(&start, &edited)?;
+    let report = playing.apply_snapshot_update(&start, &edited)?;
     assert_eq!(report.outcome, PatternUpdateOutcome::EditorOnlyNoOp);
-    while looped.clock().producer_position()?.pass().as_u64() < 2 {
-        let _ = side(&mut looped, 50)?;
+    while playing.clock().producer_position()?.pass().as_u64() < 2 {
+        let _ = looped(&mut playing, 50)?;
     }
-    let (apart, _) = side(&mut looped, 400)?;
-    assert!(apart > 0.01, "{apart}");
+    let sides = apart(&looped(&mut playing, 400)?);
+    assert!(sides > 0.01, "{sides}");
     Ok(())
 }

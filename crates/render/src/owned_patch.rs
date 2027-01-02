@@ -65,7 +65,7 @@ use perty_project::{
 pub use program::NativeProgram;
 use route::{
     Binding, CompilerBindings, GraphRoute, PerformanceStage, bind_instance, compiler_bindings,
-    master_gain, performance_stages, source_placement, track_lane, validate_settings,
+    master_gain, performance_stages, source_placement, track_lane, tracks_of, validate_settings,
 };
 use sockets::{authored_outlet, control_mixer_input_port, oscillator_audio_modulation_port};
 use std::collections::{BTreeMap, BTreeSet};

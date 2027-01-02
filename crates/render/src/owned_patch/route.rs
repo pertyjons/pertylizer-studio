@@ -51,14 +51,20 @@ pub(super) struct Binding<'a> {
     all: &'a [Track],
 }
 
+/// The tracks that play the instrument, in the order of the project.
+pub(super) fn tracks_of(
+    all: &[Track],
+    instrument: InstrumentId,
+) -> impl Iterator<Item = &InstrumentTrack> {
+    all.iter().filter_map(move |track| match track {
+        Track::Instrument(track) if track.instrument == Some(instrument) => Some(track),
+        _ => None,
+    })
+}
+
 impl<'a> Binding<'a> {
-    /// The tracks that play the instrument, in the order of the project.
     pub(super) fn tracks(&self) -> impl Iterator<Item = &'a InstrumentTrack> {
-        let id = self.instance.id;
-        self.all.iter().filter_map(move |track| match track {
-            Track::Instrument(track) if track.instrument == Some(id) => Some(track),
-            _ => None,
-        })
+        tracks_of(self.all, self.instance.id)
     }
 
     pub(super) fn shares_instrument(&self) -> bool {

@@ -12,12 +12,7 @@ pub(super) fn tracks(
     data: &ProjectCandidate,
     instrument: InstrumentId,
 ) -> impl Iterator<Item = &InstrumentTrack> {
-    let bound = move || {
-        data.tracks.iter().filter_map(move |track| match track {
-            Track::Instrument(track) if track.instrument == Some(instrument) => Some(track),
-            _ => None,
-        })
-    };
+    let bound = move || tracks_of(&data.tracks, instrument);
     let shared = bound().nth(1).is_some();
     bound().filter(move |track| shared && !track.sends.is_empty())
 }

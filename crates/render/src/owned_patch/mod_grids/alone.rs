@@ -3,12 +3,14 @@
 //! Such a plan has the instrument and the master, but no other tracks and no returns.
 //! What a grid does there is left out without a message, because it is not missed.
 use super::*;
-use perty_project::document::{InstrumentInstance, InstrumentTrack, ProjectCandidate};
+use perty_project::document::ProjectCandidate;
 
 pub(in super::super) struct Alone<'a> {
     data: &'a ProjectCandidate,
     instrument: &'a InstrumentInstance,
-    track: Option<&'a InstrumentTrack>,
+    /// The track whose mix the grids move: the first one that they do that to, because a
+    /// key does not say which track it is played for.
+    pub(in super::super) track: Option<TrackId>,
 }
 
 impl<'a> Alone<'a> {
@@ -16,21 +18,12 @@ impl<'a> Alone<'a> {
         data: &'a ProjectCandidate,
         instrument: &'a InstrumentInstance,
     ) -> Self {
-        let mut tracks = data.tracks.iter().filter_map(|track| match track {
-            Track::Instrument(track) if track.instrument == Some(instrument.id) => Some(track),
-            _ => None,
-        });
+        let mut tracks = tracks_of(&data.tracks, instrument.id).map(|track| track.id);
         Self {
             data,
             instrument,
-            track: tracks.find(|track| moves_mix(data, track.id)),
+            track: tracks.find(|track| moves_mix(data, *track)),
         }
-    }
-
-    /// The track whose mix the grids move: the first one that they do that to, because a
-    /// key does not say which track it is played for.
-    pub(in super::super) fn track(&self) -> Option<TrackId> {
-        self.track.map(|track| track.id)
     }
 
     /// The modules that lead to something that is heard here, and those targets.
@@ -60,13 +53,13 @@ impl<'a> Alone<'a> {
         let target = match target {
             ModGridTarget::Absolute(target) => target,
             ModGridTarget::Relative(RelativeTarget::ThisTrackPerformanceMix(_)) => {
-                return run.is_some() && run == self.track();
+                return run.is_some() && run == self.track;
             }
             // Nothing else of a track can move yet, and the one who plays it is told so.
             ModGridTarget::Relative(_) => return run.is_some_and(|track| self.plays_for(track)),
         };
         match &target.owner {
-            TargetOwner::Track(id) => Some(*id) == self.track(),
+            TargetOwner::Track(id) => Some(*id) == self.track,
             TargetOwner::Channel(id) => *id == self.instrument.channel.id,
             TargetOwner::Instance(id) => *id == self.instrument.id,
             TargetOwner::Patch(id) => *id == self.instrument.patch.id,
@@ -79,10 +72,7 @@ impl<'a> Alone<'a> {
     }
 
     fn plays_for(&self, track: TrackId) -> bool {
-        self.data.tracks.iter().any(|entry| {
-            matches!(entry, Track::Instrument(entry)
-                if entry.id == track && entry.instrument == Some(self.instrument.id))
-        })
+        tracks_of(&self.data.tracks, self.instrument.id).any(|entry| entry.id == track)
     }
 
     fn has_source(&self, config: &ModGridConfig) -> bool {
@@ -103,15 +93,18 @@ impl<'a> Alone<'a> {
 /// Whether a grid has a cable to the volume, pan or mute of a track.
 fn moves_mix(data: &ProjectCandidate, track: TrackId) -> bool {
     data.mod_grids.iter().any(|grid| {
-        let assigned = || invocations(grid).any(|run| run == Some(track));
-        let wired = |node| grid.data().edges.iter().any(|edge| edge.to.node == node);
-        (grid.data().nodes.iter()).any(|node| match &node.config {
-            ModGridConfig::Target { target, .. } if wired(node.id) => match target {
-                ModGridTarget::Relative(RelativeTarget::ThisTrackPerformanceMix(_)) => assigned(),
+        grid.data().nodes.iter().any(|node| {
+            let ModGridConfig::Target { target, .. } = &node.config else {
+                return false;
+            };
+            let moves = match target {
+                ModGridTarget::Relative(RelativeTarget::ThisTrackPerformanceMix(_)) => {
+                    invocations(grid).any(|run| run == Some(track))
+                }
                 ModGridTarget::Relative(_) => false,
                 ModGridTarget::Absolute(target) => target.owner == TargetOwner::Track(track),
-            },
-            _ => false,
+            };
+            moves && (grid.data().edges.iter()).any(|edge| edge.to.node == node.id)
         })
     })
 }

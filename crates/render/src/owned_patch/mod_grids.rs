@@ -38,10 +38,10 @@ use targets::{
     ResolvedTargetList, node_mod_spec, resolve_audio_tap, resolve_mod_target, unknown_parameter,
 };
 
-/// Whether a Mod Grid changes the master volume, which then needs a stage that adds it.
-pub(super) fn targets_master_volume_runtime(snapshot: &ProjectSnapshot) -> bool {
+/// The stage for the master volume. One that a Mod Grid changes has to add to it.
+pub(super) fn master_fader(snapshot: &ProjectSnapshot, level: Amplitude) -> IrNodeKind {
     let data = snapshot.document().data();
-    data.mod_grids.iter().any(|grid| {
+    let moved = data.mod_grids.iter().any(|grid| {
         grid.data().nodes.iter().any(|node| {
             matches!(
                 &node.config,
@@ -54,7 +54,12 @@ pub(super) fn targets_master_volume_runtime(snapshot: &ProjectSnapshot) -> bool 
                 } if *bus == data.master.id && key.as_str() == "volume"
             )
         })
-    })
+    });
+    if moved {
+        IrNodeKind::MasterGain { level }
+    } else {
+        IrNodeKind::Trim { level }
+    }
 }
 
 /// A grid module in the graph being built.
@@ -238,11 +243,11 @@ pub(super) fn emit(
         let candidate = grid.data();
         for (assigned_track, first) in signals::runs(grid) {
             let observed = first && matches!(plan, Plan::Song { watched: true });
-            let heard = match plan {
+            let kept = match plan {
                 Plan::Song { .. } => None,
                 Plan::Alone(alone) => Some(alone.heard(candidate, assigned_track)),
             };
-            let plays = |id| heard.as_ref().is_none_or(|heard| heard.contains(&id));
+            let plays = |id| kept.as_ref().is_none_or(|kept| kept.contains(&id));
             local_nodes.clear();
             delayed.clear();
             for node in candidate.nodes.iter().filter(|node| plays(node.id)) {

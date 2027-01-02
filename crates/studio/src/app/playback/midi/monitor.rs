@@ -12,7 +12,7 @@ pub(in crate::app::playback) struct Destination(Arc<Mutex<State>>);
 struct State {
     target: Option<Target>,
     pedals: BTreeSet<MidiChannel>,
-    controls: Vec<MidiExpression>,
+    controls: Controllers,
 }
 impl State {
     fn current(&self) -> Option<(Arc<Press>, MidiChannelSelection)> {
@@ -24,14 +24,8 @@ impl State {
     /// Follows the pedals and controllers, also while nothing plays. Returns a channel mode,
     /// with whether the pedal is down after it.
     fn track(&mut self, channel: MidiChannel, event: CaptureSourceEvent) -> Option<(Mode, bool)> {
-        if let Some(control) = expression(event)
-            && control.persistent()
-        {
-            if control.is_reset() {
-                self.controls.retain(|earlier| !control.replaces(*earlier));
-            } else {
-                sequence::merge(&mut self.controls, control);
-            }
+        if let Some(control) = expression(event) {
+            self.controls.take(control);
         }
         let mode = Mode::from_event(event)?;
         mode.apply(channel, &mut self.pedals);
@@ -39,7 +33,7 @@ impl State {
     }
 
     fn restore(&self, sequence: &Sequence, selection: MidiChannelSelection) {
-        for &message in &self.controls {
+        for message in self.controls.iter() {
             if selection.accepts(message.channel()) && !sequence.live_expression(message) {
                 // The worker has already queued an overflow warning or is still catching up.
                 break;
@@ -99,7 +93,7 @@ impl Destination {
     }
 
     pub(super) fn controls(&self) -> Vec<MidiExpression> {
-        self.state().controls.clone()
+        self.state().controls.iter().collect()
     }
     /// The channel mode of an event, with whether the pedal is down after it.
     pub(super) fn mode(
@@ -267,7 +261,7 @@ impl Monitor {
 
     pub(super) fn reset(&self, route: &Destination) {
         let mut state = route.state();
-        state.controls.clear();
+        state.controls = Controllers::default();
         state.pedals.clear();
         let current = state.current();
         drop(state);
