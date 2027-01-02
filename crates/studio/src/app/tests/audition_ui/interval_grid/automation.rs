@@ -821,3 +821,34 @@ fn automation_reverses_outside_the_plot_and_can_start_in_fine_mode() -> TestResu
     assert!((value - 0.55).abs() < 0.001, "{value}");
     Ok(())
 }
+
+#[test]
+fn shift_click_becomes_a_drag_with_mixed_precision() -> TestResult {
+    let mut lab = arranged()?;
+    add(&mut lab, SONG, ("instrument", "Instrument"), "Pan")?;
+    let start = at(&lab, SONG, arrangement::LEFT, 0.25, 0.5)?;
+    let top = at(&lab, SONG, arrangement::LEFT, 0.25, 1.)?;
+    Driver::new(&mut lab.ui).click_at(start)?;
+    Driver::new(&mut lab.ui).settle()?;
+    lab.ui.native_modifiers(pert_ui::Modifiers {
+        shift: true,
+        ..Default::default()
+    })?;
+    pointer(
+        &mut lab.ui,
+        start,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(&mut lab.ui, start.offset(0., -2.)?, PointerKind::Move)?;
+    lab.ui.native_modifiers(pert_ui::Modifiers::default())?;
+    pointer(
+        &mut lab.ui,
+        start.offset(0., -4.)?,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    Driver::new(&mut lab.ui).settle()?;
+    let value = values(&lanes(&lab, 0)?[0])[0].1;
+    let height = (start.y() - top.y()) * 2.;
+    assert!(((value - 0.5) * height - 2.2).abs() < 0.01, "{value}");
+    Ok(())
+}

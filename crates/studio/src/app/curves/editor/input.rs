@@ -23,9 +23,7 @@ impl Editor {
             if let Some(at) = local {
                 let (x, y) = (at.x() - drag.start.x(), at.y() - drag.start.y());
                 drag.away |= x.abs() >= SLIP || y.abs() >= SLIP;
-                if !drag.toggle || drag.away {
-                    drag.current = self.dragged(&mut drag, at, cx.modifiers().shift)?;
-                }
+                self.update_drag(&mut drag, at, cx.modifiers().shift)?;
             }
             if event.kind() == PointerKind::Release(PointerButton::Primary) {
                 self.tip.finish(cx);
@@ -162,9 +160,10 @@ impl Editor {
 
     /// The points as the drag leaves them, measured from the press so that a grab
     /// beside a handle does not move it.
-    fn dragged(&self, drag: &mut Drag, at: Point, fine: bool) -> Result<Vec<Knot>, RuntimeError> {
+    fn update_drag(&self, drag: &mut Drag, at: Point, fine: bool) -> Result<(), RuntimeError> {
         let Ok(plot) = &self.plot else {
-            return Ok(drag.origin.clone());
+            drag.current.clone_from(&drag.origin);
+            return Ok(());
         };
         let g = drag.grid;
         let height = Self::value_height(g);
@@ -172,7 +171,11 @@ impl Editor {
         let up = if stepped {
             0.
         } else {
-            let slip = if drag.group.len() > 1 { SLIP } else { 0. };
+            let slip = if drag.group.len() > 1 || (drag.toggle && !drag.away) {
+                SLIP
+            } else {
+                0.
+            };
             drag.motion
                 .value(drag.start.y(), at.y(), -height, fine, slip)
         };
@@ -183,11 +186,12 @@ impl Editor {
                 {
                     point.curve = shape::bent(point, to, up);
                 }
-                Ok(points)
+                drag.current = points;
             }
             Handle::Knot(index) => {
                 let Some(origin) = drag.origin.get(index) else {
-                    return Ok(drag.origin.clone());
+                    drag.current.clone_from(&drag.origin);
+                    return Ok(());
                 };
                 let mut time = origin.at;
                 // A new point follows the pointer from its unsnapped position.
@@ -203,6 +207,9 @@ impl Editor {
                     fine,
                     offset,
                 );
+                if drag.toggle && !drag.away {
+                    return Ok(());
+                }
                 if delta != 0. {
                     let wanted = snapped(origin.at.as_u64() as f64 + delta, self.snap);
                     time = between(
@@ -219,10 +226,11 @@ impl Editor {
                 } else {
                     (up != 0.).then(|| shape::level(origin) + up)
                 };
-                shifted(&drag.origin, &drag.group, index, time, level, plot.scale)
-                    .map_err(crate::document::app_error)
+                drag.current = shifted(&drag.origin, &drag.group, index, time, level, plot.scale)
+                    .map_err(crate::document::app_error)?;
             }
         }
+        Ok(())
     }
 
     fn readout(&self, drag: &Drag) -> Option<String> {

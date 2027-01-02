@@ -165,3 +165,22 @@ fn automation_drag_discards_excess_at_group_and_bend_limits() -> Result<(), Erro
     }
     Ok(())
 }
+
+#[test]
+fn shift_applies_to_each_move_before_the_drag_threshold() -> Result<(), Error> {
+    let mut points = knots(&[0, 480, 960]);
+    points[1].value = UnitValue::try_from(0.5)?;
+    let mut motion = Motion::new(
+        &points,
+        Handle::Knot(1),
+        &Group::from([1]),
+        TickSpan::new(1),
+        TickSpan::new(960),
+    );
+    assert_eq!(motion.time(0., 2., 10., false, 0.), 0.);
+    assert_eq!(motion.value(0., 2., 100., true, SLIP), 0.);
+    assert_eq!(motion.time(0., 3., 10., true, 0.), 21.);
+    assert_eq!(motion.value(0., 3., 100., false, SLIP), 0.012);
+    assert_eq!(motion.time(0., 2., 10., true, 0.), 20.);
+    Ok(())
+}
