@@ -514,9 +514,8 @@ fn an_instrument_can_go_after_its_script_was_undone() -> TestResult {
 fn an_instrument_stays_while_its_script_has_unapplied_text() -> TestResult {
     let (mut lab, _) = scripted()?;
     let palette = lab.session.projection.clone();
-    let path = ["editor", "script-scroll", "content", "source"];
     let text = (lab.ui.find_descendant(&lab.root, "session")?).ok_or("session")?;
-    let source = lab.ui.find(&text, &path)?.ok_or("source")?;
+    let source = lab.ui.find_descendant(&text, "source")?.ok_or("source")?;
     let applied = lab.session.owner.borrow().unapplied_scripts()?;
     assert_eq!(applied, []);
     let mut driver = Driver::new(&mut lab.ui);

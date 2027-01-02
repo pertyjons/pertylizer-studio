@@ -4,7 +4,7 @@
 //! Nothing is written until Apply. A reference with no binding is marked, and
 //! a name match is offered as a proposal the user confirms.
 mod references;
-use crate::components::toolbar;
+use crate::components::{panels, toolbar};
 use references::{Offer, Reference, Use, describe, offered, offers, references, summary};
 mod completion;
 
@@ -27,6 +27,9 @@ use perty_project::{
 };
 use std::{collections::BTreeMap, rc::Rc};
 
+/// The least height of the source, which takes what the bindings leave.
+const SOURCE_HEIGHT: f32 = 160.;
+
 /// A draft's bindings, by the reference they bind.
 pub(crate) type Bindings = BTreeMap<ScriptModuleSelector, ScriptBindingTarget>;
 
@@ -47,13 +50,15 @@ pub(crate) struct Draft {
     pub bindings: ReadSignal<Bindings>,
 }
 
-/// The editor for one Script of a graph, and what it holds.
+/// The editor for one Script of a graph, and what it holds. `outcome` says how the last
+/// Apply went.
 pub(crate) fn editor(
     cx: &DescribeContext<'_>,
     graph: &GraphDefinition,
     node: NodeId,
     names: &PatchNames,
     icons: &Rc<crate::icons::Icons>,
+    outcome: &ReadSignal<String>,
     actions: Actions,
 ) -> Result<(Element, Draft), Error> {
     let definition = graph.script(node).ok_or("The Script was removed")?;
@@ -106,11 +111,22 @@ pub(crate) fn editor(
             }
         })
     };
-    let status = Dynamic::new(status, |_, (text, role)| {
-        Label::new(text.clone())
+    let status = ReadSignal::combine((&status, outcome), |(status, outcome)| {
+        (status.clone(), outcome.clone())
+    })?;
+    let status = Dynamic::new(status, |_, ((text, role), outcome)| {
+        let status = Label::new(text.clone())
             .style(TextStyle::Caption)
             .color_role(*role)
-            .key("text")
+            .key("text");
+        let outcome = (!outcome.is_empty()).then(|| {
+            Label::new(outcome.clone())
+                .style(TextStyle::Caption)
+                .key("feedback")
+        });
+        Column::new([status].into_iter().chain(outcome))
+            .gap(2)
+            .key("lines")
     });
     let apply = {
         let (draft, bindings, apply) = (draft.clone(), bindings.clone(), actions.apply.clone());
@@ -128,10 +144,18 @@ pub(crate) fn editor(
             "Discard the changes and read the project's Script again",
         )
     };
+    let actions = Row::new([status.key("status").with_grow(1), revert, apply])
+        .gap(8)
+        .align(pert_ui::Align::Center)
+        .key("actions");
     // The check and the actions stay in view when the panel is lower than the rest.
     let content = Column::new([
         Label::new(heading).style(TextStyle::Caption).key("heading"),
-        field.with_grow(1),
+        pert_ui::Container::new(field)
+            .border_role(ColorRole::Outline)
+            .preferred_size(pert_ui::Size::new(320., SOURCE_HEIGHT)?)
+            .key("frame")
+            .with_grow(1),
         Tooltip::new(
             Label::new("Bindings").style(TextStyle::Caption).key("text"),
             "Each module reference in the source, such as flt-1.cutoff, reads the \
@@ -142,15 +166,19 @@ pub(crate) fn editor(
         table.key("bindings"),
     ])
     .gap(8)
+    .align(pert_ui::Align::Stretch)
     .key("content");
     let editor = Column::new([
-        pert_ui::ScrollArea::new(content)
+        pert_ui::ScrollArea::new(panels::inset(content))
             .key("script-scroll")
             .with_grow(1),
-        status.key("status"),
-        Row::new([revert, apply]).gap(8).key("actions"),
+        pert_ui::Container::new(actions)
+            .background_role(ColorRole::SurfaceContainer)
+            .padding(panels::INSET)
+            .key("footer"),
     ])
-    .gap(8)
+    .gap(0)
+    .align(pert_ui::Align::Stretch)
     .key("editor");
     Ok((editor, edited))
 }

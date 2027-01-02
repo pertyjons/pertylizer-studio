@@ -19,8 +19,7 @@ uses rustix for pipe handling and starts without mounting pert-ui.
 | Refresh, hidden files, typed paths and typing to find a row in `FileDialog` | Work without changes, apart from `~`, which needs `set_home`. |
 
 `ToolWindow::maximizable` is on for Script, Piano Roll in Arrangement, Automation, Scope, Spectrum and
-Console. Next, each on a branch of its own: a command that hides every panel around an editor, and a
-Module Editor panel that shows the graph of the selected card large.
+Console. Next is a Module Editor panel that shows the graph of the selected card large.
 
 Not used yet: `find_by_typing` on Studio's own lists, and `show_effective` on dials, which needs the
 moved values from the engine. `Runtime::paint_attributed` and `PaintPart`
