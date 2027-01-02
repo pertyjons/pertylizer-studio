@@ -35,7 +35,7 @@ pub(in crate::app) fn cells(bars: &SongBars, g: Geometry) -> Vec<RulerCell> {
         cells.push(RulerCell {
             start,
             end,
-            beats: bar.meter.numerator.as_u16(),
+            beat: 1. / f64::from(bar.meter.denominator.as_u16()),
             label: format!("Bar {}", bar.index + 1),
         });
         let next = bar.end.max(time(start + least));
@@ -70,9 +70,17 @@ pub(in crate::app) fn interval(bars: &SongBars, start: SongTick, length: u64) ->
     )
 }
 
-/// A number of bars as it is read and typed. Five decimals tell every tick of a bar apart.
+/// A time as far into the bar `to` as `at` is into its own. In a bar that is too short for
+/// that, it is the start.
+pub(super) fn carried(bars: &SongBars, at: SongTick, to: u64) -> SongTick {
+    let (within, to) = (at.as_u64() - bars.at(at).start.as_u64(), bars.bar(to));
+    let moved = SongTick::new(to.start.as_u64().saturating_add(within));
+    if moved < to.end { moved } else { to.start }
+}
+
+/// A number of bars as it is read and typed. Six decimals tell every tick of a bar apart.
 pub(in crate::app) fn number(bars: f64) -> String {
-    ((bars * 1e5).round() / 1e5).to_string()
+    ((bars * 1e6).round() / 1e6).to_string()
 }
 
 #[cfg(test)]

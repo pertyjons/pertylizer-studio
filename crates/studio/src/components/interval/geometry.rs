@@ -164,17 +164,13 @@ impl Geometry {
         self.divisions().map(move |column| RulerCell {
             start: f64::from(column),
             end: f64::from(column) + 1.,
-            beats: 4,
+            beat: 0.25,
             label: label(column),
         })
     }
 
     /// The fixed ruler shares the content axis. Show subdivisions as space permits.
-    pub fn ruler(
-        self,
-        p: &mut Painter,
-        cells: impl IntoIterator<Item = RulerCell>,
-    ) -> Result<(), DrawError> {
+    pub fn ruler(self, p: &mut Painter, cells: &[RulerCell]) -> Result<(), DrawError> {
         let area = Rect::new(
             self.body.x(),
             MAP_HEIGHT,
@@ -190,18 +186,20 @@ impl Geometry {
                 if end <= area.x() || x >= area.x() + area.width() {
                     continue;
                 }
-                let beat = (end - x) / f32::from(cell.beats);
-                let beats = u32::from(cell.beats);
-                let (divisions, in_beat) = if beat >= 56. {
-                    (4 * beats, 4)
+                let beat = cell.beat * f64::from(self.width());
+                let (part, in_beat) = if beat >= 56. {
+                    (cell.beat / 4., 4)
                 } else if beat >= 12. {
-                    (beats, 1)
+                    (cell.beat, 1)
                 } else {
-                    (1, 1)
+                    (cell.end - cell.start, 1)
                 };
-                let part = (cell.end - cell.start) / f64::from(divisions);
-                for i in 0..divisions {
-                    let pos = self.x(cell.start + f64::from(i) * part);
+                for i in 0_u32.. {
+                    let at = cell.start + f64::from(i) * part;
+                    if at >= cell.end {
+                        break;
+                    }
+                    let pos = self.x(at);
                     let h = if i == 0 {
                         area.height()
                     } else if in_beat > 1 && i % in_beat == 0 {
@@ -226,7 +224,8 @@ impl Geometry {
 pub(crate) struct RulerCell {
     pub start: f64,
     pub end: f64,
-    pub beats: u16,
+    /// How long a beat is. The last one can be cut short.
+    pub beat: f64,
     pub label: String,
 }
 

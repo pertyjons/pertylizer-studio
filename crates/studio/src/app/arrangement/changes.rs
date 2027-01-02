@@ -23,6 +23,8 @@ pub(in crate::app) trait Change: Copy + PartialEq + 'static {
     const REACH: (f32, f32);
     /// Whether a drag up or down changes it.
     const TUNED: bool;
+    /// Whether the one that is heard at the left edge stands there when it begins out of view.
+    const PINNED: bool;
 
     fn at(&self) -> SongTick;
     fn move_to(&mut self, at: SongTick);
@@ -61,6 +63,14 @@ impl Step {
         match self {
             Self::Beat => bars.next_beat(at),
             Self::Bar => bars.at(at).end,
+        }
+    }
+
+    /// Where a press at `at` puts a new one: at the nearest beat, or in the bar there.
+    pub fn pressed(self, bars: &SongBars, at: SongTick) -> SongTick {
+        match self {
+            Self::Beat => self.nearest(bars, at),
+            Self::Bar => self.start(bars, at),
         }
     }
 
@@ -119,9 +129,13 @@ fn removed<C: Change>(snapshot: &ProjectSnapshot, at: SongTick) -> Result<Op, Er
 pub(in crate::app) fn typed<C: Change>(
     snapshot: &ProjectSnapshot,
     at: SongTick,
-    read: impl FnOnce(&SongBars) -> Result<SongTick, Error>,
+    read: impl Fn(&SongBars) -> Result<SongTick, Error>,
 ) -> Result<SongTick, Error> {
     let transport = &snapshot.document().data().transport;
+    // The bar that it has now.
+    if read(&transport.bars())? == at {
+        return Ok(at);
+    }
     let points = C::all(transport);
     let bars = C::bars(&points, index(&points, at)?, &transport.bars());
     let to = read(&bars)?;
@@ -134,6 +148,14 @@ pub(in crate::app) fn typed<C: Change>(
 /// Where one lies across the timeline.
 pub(super) fn x(g: Geometry, point: &impl Change) -> f32 {
     g.x(column(point.at().as_u64()))
+}
+
+/// Where one can be taken.
+fn stands<C: Change>(g: Geometry, points: &[C], index: usize) -> f32 {
+    let at = |index| points.get(index).map(|point| x(g, point));
+    let (x, left) = (at(index).unwrap_or(f32::MIN), g.body.x());
+    let heard = C::PINNED && at(index + 1).is_none_or(|next| next > left);
+    if heard { x.max(left) } else { x }
 }
 
 /// What the row, its menu and its keys do with the chosen change.

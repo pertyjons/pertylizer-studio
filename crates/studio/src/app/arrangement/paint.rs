@@ -21,7 +21,8 @@ impl Timeline {
                 .paint(p, Point::new(70., 4.)?, ink)?;
         }
         let h = g.height;
-        g.ruler(p, cells(&self.bars, g))?;
+        let bars = cells(&self.bars, g);
+        g.ruler(p, &bars)?;
         let gutter = Rect::new(0., g.body.y(), LEFT, g.body.height())?;
         g.overview(
             p,
@@ -92,16 +93,14 @@ impl Timeline {
         self.paint_sections(p, g)?;
         self.paint_meter(p, g)?;
         self.paint_tempo(p, g)?;
-        let bars: Vec<_> = (cells(&self.bars, g).iter())
-            .map(|bar| (g.x(bar.start), g.x(bar.end)))
-            .collect();
         p.with_clip(g.body, |p| -> Result<(), DrawError> {
             for i in g.visible_rows() {
                 let Some(row) = self.rows.get(i as usize) else {
                     continue;
                 };
                 let y = g.y(i);
-                for &(x, end) in &bars {
+                for bar in &bars {
+                    let (x, end) = (g.x(bar.start), g.x(bar.end));
                     p.fill_rect(
                         Rect::new(x + 1., y + 1., (end - x - 2.).max(0.), h - 2.)?,
                         p.color(ColorRole::SurfaceContainer),

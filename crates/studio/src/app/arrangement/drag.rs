@@ -8,7 +8,10 @@ use perty_project::{
 };
 
 pub(super) struct Drag {
+    pub pressed: Point,
     pub pointer: Point,
+    /// Not a click.
+    pub moved: bool,
     pub preview: Vec<(usize, PatternPlacement, TickSpan)>,
     pub held: PlacementId,
     pub grid: Geometry,
@@ -80,22 +83,27 @@ pub(super) fn adjust(owner: &SongOwner, id: PlacementId, action: &str) -> Result
 }
 
 impl Timeline {
-    /// How far the held clip moves, in ticks. It lies as far into its new bar as before, and
-    /// the other clips go with it.
+    /// How far the held clip moves, in ticks. The other clips go with it.
     fn moved(&self, d: &Drag, to: u64) -> Result<i64, Error> {
         let mut clips = self.rows.iter().flat_map(|row| &row.cells);
         let held = clips.find(|clip| clip.placement.id == d.held);
         let start = held.ok_or("Dragged clip unavailable")?.placement.start;
-        let from = self.bars.at(start);
         let bars = i64::try_from(to)? - i64::try_from(d.anchor.0)?;
-        let bar = from.index.checked_add_signed(bars);
-        let to = self.bars.bar(bar.ok_or("Keep all clips inside the song")?);
-        Ok(i64::try_from(to.start.as_u64())? - i64::try_from(from.start.as_u64())?)
+        let bar = self.bars.at(start).index.checked_add_signed(bars);
+        let to = bars::carried(
+            &self.bars,
+            start,
+            bar.ok_or("Keep all clips inside the song")?,
+        );
+        Ok(i64::try_from(to.as_u64())? - i64::try_from(start.as_u64())?)
     }
 
     fn proposal(&self, d: &Drag) -> Result<Vec<(usize, PatternPlacement, TickSpan)>, Error> {
         let (x, y) = d.target.ok_or("Drop inside the timeline")?;
-        let delta = self.moved(d, x)?;
+        let delta = match d.resize {
+            Some(_) => 0,
+            None => self.moved(d, x)?,
+        };
         let mut edits = Vec::new();
         for (i, row) in self.rows.iter().enumerate() {
             for c in &row.cells {
@@ -104,13 +112,13 @@ impl Timeline {
                     if p.id != id {
                         continue;
                     }
-                    let end = self.bars.bar(x).end;
-                    let length = TickSpan::new(
-                        end.as_u64()
-                            .checked_sub(p.start.as_u64())
-                            .filter(|n| *n > 0)
-                            .ok_or("Drag past the clip start")?,
-                    );
+                    let length = if d.moved {
+                        let end = self.bars.bar(x).end.as_u64();
+                        let length = end.checked_sub(p.start.as_u64()).filter(|n| *n > 0);
+                        TickSpan::new(length.ok_or("Drag past the clip start")?)
+                    } else {
+                        c.length
+                    };
                     p.length_override = Some(length);
                     edits.push((i, p, length));
                 } else if self.marked.contains(&p.id) {
@@ -140,10 +148,17 @@ impl Timeline {
         {
             return Err("Timeline changed during drag".into());
         }
-        if d.target == Some(d.anchor) {
+        // An edge can lie inside a bar, and then moves to the end of it.
+        if d.resize.is_none() && d.target == Some(d.anchor) {
             return Ok(None);
         }
         let edits = self.proposal(d)?;
+        let mut clips = self.rows.iter().flat_map(|row| &row.cells);
+        if let (Some(id), [(_, _, length)]) = (d.resize, &edits[..])
+            && clips.any(|clip| clip.placement.id == id && clip.length == *length)
+        {
+            return Ok(None);
+        }
         let mut ops = Vec::new();
         let mut destination = None;
         let snapshot = self.owner.borrow().core.snapshot();

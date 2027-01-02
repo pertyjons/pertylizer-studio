@@ -31,6 +31,7 @@ impl Change for TempoChange {
     const STEP: Step = Step::Beat;
     const REACH: (f32, f32) = (7., 7.);
     const TUNED: bool = true;
+    const PINNED: bool = false;
 
     fn at(&self) -> SongTick {
         self.at

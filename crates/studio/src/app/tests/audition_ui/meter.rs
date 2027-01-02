@@ -1,6 +1,6 @@
 //! Changing the meter of the song in the row above the tracks.
 use super::{
-    sections::{BAR, Checked, arranged, below, click_at, drag_to, key, menu_open},
+    sections::{BAR, Checked, arranged, below, click_at, drag_to, key, menu_open, open},
     *,
 };
 use crate::app::arrangement;
@@ -60,6 +60,14 @@ fn a_meter_is_added_moved_and_removed() -> TestResult {
     // A new one begins the bar under the pointer, and changes nothing yet.
     click(&mut lab, 1.9, PointerButton::Primary)?;
     assert_eq!(meters(&lab), of([(0, "4/4"), (BAR, "4/4")]));
+    undo(&mut lab)?;
+    // It can be dragged in the same go, and stays in the bar under the pointer.
+    for (to, bar) in [(2.3, 2), (3.1, 3)] {
+        let (from, to) = (place(&lab, 2.9)?, place(&lab, to)?);
+        drag_to(&mut lab, from, to)?;
+        assert_eq!(meters(&lab)[1].0, bar * BAR);
+        undo(&mut lab)?;
+    }
 
     let mut lab = waltz()?;
     let waltz = meters(&lab);
@@ -81,6 +89,41 @@ fn a_meter_is_added_moved_and_removed() -> TestResult {
     assert_eq!(meters(&lab), of([(0, "4/4")]));
     undo(&mut lab)?;
     assert_eq!(meters(&lab), waltz);
+    Ok(())
+}
+
+/// Two bars of 4/4 where the second one is cut short by 3/4.
+#[test]
+fn a_meter_inside_a_bar_stays_until_it_is_moved() -> TestResult {
+    let mut data = (arrangement::lab()
+        .map_err(app_error)?
+        .core
+        .snapshot()
+        .document())
+    .candidate();
+    data.transport.meter_changes = vec![perty_project::transport::MeterChange {
+        at: perty_project::automation::SongTick::new(5760),
+        meter: arrangement::meter::parse("3/4").map_err(app_error)?,
+    }];
+    let mut lab = open(crate::song::Song::of(data).map_err(app_error)?)?;
+    let (before, revision) = (meters(&lab), lab.revision());
+    // Down, and a little to the side.
+    let from = place(&lab, 1.51)?;
+    for to in [(0., 30.), (12., 2.)] {
+        let to = Point::new(from.x() + to.0, from.y() + to.1)?;
+        drag_to(&mut lab, from, to)?;
+        assert_eq!(lab.revision(), revision);
+    }
+    // The bar that it has can be typed.
+    click(&mut lab, 1.51, PointerButton::Primary)?;
+    let bar = (lab.ui.find_descendant(&lab.root, "music-meter-bar")?).ok_or("bar")?;
+    Driver::new(&mut lab.ui).click(&bar)?;
+    type_over(&mut lab, "3")?;
+    assert_eq!(meters(&lab), before);
+    let to = place(&lab, 1.95)?;
+    let from = place(&lab, 1.51)?;
+    drag_to(&mut lab, from, to)?;
+    assert_eq!(meters(&lab)[1].0, 2 * BAR);
     Ok(())
 }
 
@@ -147,5 +190,41 @@ fn sections_and_clips_follow_the_bars() -> TestResult {
     let to = below(&lab, 2.6, row)?;
     drag_to(&mut lab, clip, to)?;
     assert_eq!(starts(&lab), [BAR + 2 * 2880]);
+
+    // Its pattern is one bar of 4/4, so the edge lies inside the next bar. A click there
+    // changes nothing, and a drag takes it to the end of the bar.
+    let length = |lab: &Lab| match &lab.snapshot().document().data().placements[0] {
+        perty_project::timeline::Placement::Pattern(clip) => clip.length_override,
+        _ => None,
+    };
+    let edge = below(&lab, 3.495, row)?;
+    let to = below(&lab, 3.6, row)?;
+    drag_to(&mut lab, edge, to)?;
+    assert_eq!(length(&lab).map(|length| length.as_u64()), Some(2 * 2880));
+    undo(&mut lab)?;
+    click_at(&mut lab, edge, PointerButton::Primary)?;
+    assert_eq!(length(&lab), None);
+    // Not a second click on the edge, which opens the pattern.
+    click(&mut lab, 0.02, PointerButton::Primary)?;
+    // To one bar of 3/4.
+    let to = below(&lab, 3., row)?;
+    drag_to(&mut lab, edge, to)?;
+    assert_eq!(length(&lab).map(|length| length.as_u64()), Some(2880));
+
+    // The first clip of a song in 3/4 is cut to its bar too.
+    let mut data = (arrangement::lab()
+        .map_err(app_error)?
+        .core
+        .snapshot()
+        .document())
+    .candidate();
+    data.transport.default_meter = arrangement::meter::parse("3/4").map_err(app_error)?;
+    let mut lab = open(crate::song::Song::of(data).map_err(app_error)?)?;
+    let clip = below(&lab, 0.1, arrangement::TOP + 12.)?;
+    click_at(&mut lab, clip, PointerButton::Primary)?;
+    let edge = below(&lab, 0.995, arrangement::TOP + 12.)?;
+    let to = below(&lab, 0.5, arrangement::TOP + 12.)?;
+    drag_to(&mut lab, edge, to)?;
+    assert_eq!(length(&lab).map(|length| length.as_u64()), Some(2880));
     Ok(())
 }

@@ -1185,7 +1185,7 @@ stops playback.
 **Next pattern** changes the source for subsequent clicks. Placing a copy
 keeps the original as source until you click the copy. **Remove clip**
 removes the selected visible clip and keeps its pattern. Double-click a clip
-or press Enter on the selected clip to open Patterns. **Earlier** and **Later** move four bars at a time.
+or press Enter on the selected clip to open Patterns. **Earlier** and **Later** move four whole notes at a time, which is four bars of 4/4.
 **More tracks** cycles through bound tracks. **Add track** uses the active
 instrument. Click **M** to mute a track or click its level strip to set
 the track volume. Click a track name to mark the track and select its clips. **Remove track** then
@@ -1266,7 +1266,7 @@ changes meter. Bars are as wide as they are long, so one of 3/4 is narrower than
 - Click a bar in the row to begin a new meter there. It is the same as before until you change it.
 - Right-click a meter to choose a common one, or press Enter or F2, or double-click it, to type
   another in Inspector, such as 7/8.
-- Drag it to another bar line, or type its bar in Inspector. It stays between its neighbours.
+- Drag it to another bar line between its neighbours, or type any other bar in Inspector.
   Escape cancels the drag.
 - Delete removes the chosen one. The first stays at the start of the song.
 

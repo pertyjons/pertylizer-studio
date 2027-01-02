@@ -22,11 +22,12 @@ impl Timeline {
         if let Some(mut drag) = self.drag.take() {
             if let Some(at) = local {
                 drag.pointer = at;
+                drag.moved |= at.distance(drag.pressed) >= pert_ui::DRAG_THRESHOLD;
             }
             drag.target = local
                 .filter(|_| !event.is_outside())
                 .and_then(|at| self.bar_cell(drag.grid, at));
-            if drag.target != Some(drag.anchor) {
+            if drag.moved {
                 self.clicks.reset();
             }
             if event.kind() == PointerKind::Release(PointerButton::Primary) {
@@ -204,7 +205,9 @@ impl Timeline {
                         cx,
                         drag::Drag {
                             preview: Vec::new(),
+                            pressed: at,
                             pointer: at,
+                            moved: false,
                             held: id,
                             anchor: (bar, index),
                             target: Some((bar, index)),

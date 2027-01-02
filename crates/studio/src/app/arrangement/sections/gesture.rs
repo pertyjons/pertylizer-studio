@@ -1,5 +1,5 @@
 //! Draws, moves and resizes sections by whole bars. Release makes one edit.
-use super::super::bars::time_at;
+use super::super::bars::{carried, time_at};
 use super::*;
 use crate::components::interval::{Geometry, HEADER, Zone};
 
@@ -73,10 +73,8 @@ pub(super) fn proposal(
             let (start, end) = (own.start.as_u64(), own.end().as_u64());
             match zone {
                 Zone::Body => {
-                    // As far into the new bar as it was into the old one.
-                    let old = bars.at(own.start);
-                    let new = (old.index + target).saturating_sub(anchor);
-                    let to = bar(new) + (start - old.start.as_u64());
+                    let new = (bars.at(own.start).index + target).saturating_sub(anchor);
+                    let to = carried(bars, own.start, new).as_u64();
                     let end = to.saturating_add(end - start);
                     check_space(sections, id, SongTick::new(to), SongTick::new(end))?;
                     (to, end)
@@ -199,8 +197,8 @@ impl Timeline {
         let at = cx.to_local(event.position());
         if let Some(at) = at {
             let target = bar_at(&self.bars, drag.grid, at.x());
-            // A new section can have a single bar.
-            let single = matches!(drag.gesture, Gesture::Create(_))
+            // A new section can have a single bar, and an edge can lie inside one.
+            let single = !matches!(drag.gesture, Gesture::Edit(_, Zone::Body))
                 && drag.span.is_err()
                 && at.distance(drag.pressed) >= pert_ui::DRAG_THRESHOLD;
             if target != drag.target || single {
@@ -251,8 +249,10 @@ impl Timeline {
             Gesture::Edit(id, _) => {
                 // Not at the press, since Inspector can open then and move the timeline.
                 self.inspector.section(id)?;
-                // A click only chooses.
-                if drag.target == drag.anchor {
+                // A click only chooses, and a drag back changes nothing.
+                let own = self.parts.iter().find(|section| section.id == id);
+                let same = own.is_some_and(|own| drag.span == Ok((own.start, own.end())));
+                if same || (drag.target == drag.anchor && drag.span.is_err()) {
                     return Ok(());
                 }
             }

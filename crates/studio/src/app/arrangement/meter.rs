@@ -48,6 +48,7 @@ impl Change for MeterChange {
     /// The meter stands to the right of its bar line.
     const REACH: (f32, f32) = (4., 32.);
     const TUNED: bool = false;
+    const PINNED: bool = true;
 
     fn at(&self) -> SongTick {
         self.at

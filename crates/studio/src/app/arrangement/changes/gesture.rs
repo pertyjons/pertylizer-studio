@@ -14,8 +14,9 @@ pub(super) struct Drag<C> {
     grid: Geometry,
     revision: ProjectRevision,
     bars: SongBars,
-    /// The change as it was at the press.
+    /// The change as it was at the press, and the place in the row that a drag moves.
     from: C,
+    x: f32,
     pub(super) index: usize,
     /// The changes that the song would get.
     pub(super) points: Vec<C>,
@@ -63,16 +64,31 @@ impl<C: Change> Drag<C> {
     fn follow(&mut self, at: Point) {
         let (right, up) = (at.x() - self.pressed.x(), self.pressed.y() - at.y());
         if self.along.is_none() && at.distance(self.pressed) >= pert_ui::DRAG_THRESHOLD {
-            let time = !C::TUNED || right.abs() > up.abs();
-            self.along = Some(if time { Along::Time } else { Along::Value });
+            self.along = if right.abs() > up.abs() {
+                Some(Along::Time)
+            } else {
+                C::TUNED.then_some(Along::Value)
+            };
         }
         match self.along {
             Some(Along::Time) => {
                 let g = self.grid;
-                let x = x(g, &self.from) + right;
-                let x = x.clamp(g.body.x(), g.body.x() + g.body.width() - 0.01);
-                let to = C::STEP.nearest(&self.bars, time_at(g, x));
-                place(&mut self.points, self.index, to, &self.bars);
+                let x = (self.x + right).clamp(g.body.x(), g.body.x() + g.body.width() - 0.01);
+                let (at, own) = (time_at(g, x), self.from.at());
+                let to = if self.new {
+                    C::STEP.pressed(&self.bars, at)
+                } else {
+                    C::STEP.nearest(&self.bars, at)
+                };
+                let away = |from: SongTick| from.as_u64().abs_diff(at.as_u64());
+                // Its own place need not be on a step that the others make.
+                if !self.new && away(own) <= away(to) {
+                    if let Some(point) = self.points.get_mut(self.index) {
+                        point.move_to(own);
+                    }
+                } else {
+                    place(&mut self.points, self.index, to, &self.bars);
+                }
             }
             Some(Along::Value) => {
                 if let Some(point) = self.points.get_mut(self.index) {
@@ -100,10 +116,12 @@ impl Timeline {
             return None;
         }
         let (before, after) = C::REACH;
-        let away = |point: &C| at.x() - x(g, point);
-        let near = (C::row(self).points.iter()).filter(|p| (-before..=after).contains(&away(p)));
-        let nearest = near.min_by(|a, b| away(a).abs().total_cmp(&away(b).abs()))?;
-        Some(nearest.at())
+        let points = &C::row(self).points;
+        let near = (0..points.len())
+            .map(|index| (index, at.x() - stands(g, points, index)))
+            .filter(|(_, away)| (-before..=after).contains(away));
+        let (nearest, _) = near.min_by(|(_, a), (_, b)| a.abs().total_cmp(&b.abs()))?;
+        points.get(nearest).map(C::at)
     }
 
     pub(in crate::app::arrangement) fn change_cursor<C: Change>(
@@ -180,14 +198,8 @@ impl Timeline {
                 cx.request_focus();
                 let twice = self.clicks.press_event(cx, event) == Some(2);
                 let mut points = C::row(self).points.clone();
-                let place = found.unwrap_or_else(|| {
-                    let at = time_at(g, at.x());
-                    match C::STEP {
-                        Step::Beat => Step::Beat.nearest(&self.bars, at),
-                        // The bar under the pointer, as for a clip.
-                        Step::Bar => Step::Bar.start(&self.bars, at),
-                    }
-                });
+                let place =
+                    found.unwrap_or_else(|| C::STEP.pressed(&self.bars, time_at(g, at.x())));
                 let (index, new) =
                     take(&mut points, place).map_err(pert_ui::ApplicationError::from)?;
                 if twice && !new {
@@ -198,6 +210,12 @@ impl Timeline {
                 }
                 cx.capture_pointer()?;
                 let bars = C::bars(&points, index, &self.bars);
+                // A new one follows the pointer itself.
+                let x = if new {
+                    at.x()
+                } else {
+                    stands(g, &points, index)
+                };
                 C::row_mut(self).drag = points.get(index).copied().map(|from| Drag {
                     pressed: at,
                     along: None,
@@ -205,6 +223,7 @@ impl Timeline {
                     revision,
                     bars,
                     from,
+                    x,
                     index,
                     points,
                     new,

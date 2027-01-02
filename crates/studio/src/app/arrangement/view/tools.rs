@@ -99,7 +99,7 @@ fn scroll(session: &Session, shared: &Shared) -> [Element; 2] {
         let at = shared.start.clone();
         let tracking = shared.follow.clone();
         let feedback = shared.message.clone();
-        let help = format!("Scroll one bar {}", name.to_lowercase());
+        let help = format!("Scroll four whole notes {}", name.to_lowercase());
         toolbar::action(key, icon, name, help, true, move |_| {
             tracking.set(false)?;
             let delta = if forward { 1 } else { -1 };
