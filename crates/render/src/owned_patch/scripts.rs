@@ -186,6 +186,53 @@ pub(super) struct ScriptGraph<'a> {
     pub inputs: &'a ScriptInputs<'a>,
     pub prepass_signals: &'a BTreeSet<NodeId>,
 }
+pub(super) fn parameter_history(
+    script_id: NodeId,
+    def: &ScriptDefinition,
+) -> Result<ScriptParameterHistory> {
+    let rows = def
+        .parameters()
+        .entries()
+        .iter()
+        .map(|entry| {
+            Ok((
+                ScriptParameterName::try_from(entry.name.as_str().to_owned())
+                    .map_err(|_| unsupported(script_id, "script parameter name"))?,
+                ParameterId::new(entry.id.as_u16()),
+            ))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let next = def
+        .parameters()
+        .next()
+        .map(|id| ParameterId::new(id.as_u16()));
+    ScriptParameterHistory::new(next, rows)
+        .map_err(|_| unsupported(script_id, "script parameter history"))
+}
+
+pub(super) fn apply_initial_values(
+    script_id: NodeId,
+    def: &ScriptDefinition,
+    program: ScriptProgram,
+) -> Result<ScriptProgram> {
+    let values = program
+        .parameters()
+        .iter()
+        .filter_map(|parameter| {
+            def.parameter_state()
+                .value(ScriptParameterId::new(parameter.id.as_raw()))
+                .map(|value| {
+                    ParameterValue::new(value.as_f32())
+                        .map(|value| (parameter.id, value))
+                        .map_err(|_| unsupported(script_id, "script initial value"))
+                })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    program
+        .with_initial_values(&values)
+        .map_err(|_| unsupported(script_id, "script initial value"))
+}
+
 pub(super) fn compile_script(
     context: ScriptGraph<'_>,
     script_id: NodeId,
@@ -208,24 +255,7 @@ pub(super) fn compile_script(
     let logical = checked(LogicalNodeIdentity::new(ns, script_id.as_u64()))?;
     let canonical = CanonicalScriptIdentity::new(logical, ScriptStateId::new(def.state().as_u64()))
         .map_err(|_| unsupported(script_id, "script canonical identity"))?;
-    let rows = def
-        .parameters()
-        .entries()
-        .iter()
-        .map(|entry| {
-            Ok((
-                ScriptParameterName::try_from(entry.name.as_str().to_owned())
-                    .map_err(|_| unsupported(script_id, "script parameter name"))?,
-                ParameterId::new(entry.id.as_u16()),
-            ))
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let next = def
-        .parameters()
-        .next()
-        .map(|id| ParameterId::new(id.as_u16()));
-    let history = ScriptParameterHistory::new(next, rows)
-        .map_err(|_| unsupported(script_id, "script parameter history"))?;
+    let history = parameter_history(script_id, def)?;
     let mut identity =
         ScriptIdentity::new_canonical_with_history(core_id, canonical, data.seed, history);
 
@@ -406,22 +436,7 @@ pub(super) fn compile_script(
             script: script_id,
             diagnostics,
         })?;
-    let values = program
-        .parameters()
-        .iter()
-        .filter_map(|parameter| {
-            def.parameter_state()
-                .value(ScriptParameterId::new(parameter.id.as_raw()))
-                .map(|value| {
-                    ParameterValue::new(value.as_f32())
-                        .map(|value| (parameter.id, value))
-                        .map_err(|_| unsupported(script_id, "script initial value"))
-                })
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let program = program
-        .with_initial_values(&values)
-        .map_err(|_| unsupported(script_id, "script initial value"))?;
+    let program = apply_initial_values(script_id, def, program)?;
     Ok((program, reads_only_prepass))
 }
 

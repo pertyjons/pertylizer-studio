@@ -10,6 +10,7 @@ fn references() -> BTreeSet<(&'static str, String)> {
         ("sampler", "/map".to_owned()),
         ("compressor", "/detector_source".to_owned()),
         ("noise_gate", "/detector_source".to_owned()),
+        ("vocoder", "/detector_source".to_owned()),
         ("convolver", "/source".to_owned()),
         ("granular_osc", "/source".to_owned()),
         ("wavetable_oscillator", "/source".to_owned()),

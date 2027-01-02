@@ -98,6 +98,7 @@ pub(super) fn target_slot_count(
 
 pub(in super::super) fn size(snapshot: &ProjectSnapshot) -> Result<ModGridSize> {
     let mut out = ModGridSize::default();
+    let mut has_script = false;
     for grid in &snapshot.document().data().mod_grids {
         let candidate = grid.data();
         for assigned_track in invocations(grid) {
@@ -107,6 +108,15 @@ pub(in super::super) fn size(snapshot: &ProjectSnapshot) -> Result<ModGridSize> 
                         // A mono downmix and an envelope follower, each with one cable in.
                         out.edges = out.edges.saturating_add(2);
                         2
+                    }
+                    ModGridConfig::Module { definition }
+                        if matches!(definition.as_ref(), NodeDefinition::Script(_)) =>
+                    {
+                        has_script = true;
+                        // Up to 6 global shared-source edges per script; the shared nodes
+                        // themselves are materialized at most once across all Mod Grids.
+                        out.edges = out.edges.saturating_add(6);
+                        1
                     }
                     ModGridConfig::Target { .. } => 0,
                     _ => 1,
@@ -125,6 +135,9 @@ pub(in super::super) fn size(snapshot: &ProjectSnapshot) -> Result<ModGridSize> 
                 out.edges = out.edges.saturating_add(edges);
             }
         }
+    }
+    if has_script {
+        out.nodes = out.nodes.saturating_add(6);
     }
     Ok(out)
 }

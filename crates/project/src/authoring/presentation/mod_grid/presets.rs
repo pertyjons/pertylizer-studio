@@ -5,12 +5,15 @@ use crate::{
     automation::{AbsoluteTarget, TargetOwner},
     document::{AudioTap, AudioTapOwner, MidiChannelSelection, TapPosition},
     graph::NodeDefinition,
-    identity::BusId,
+    identity::{BusId, ScriptStateId},
     mod_grid::{
         ModGridAudioTap, ModGridConfig as Mod, ModGridTarget, ModTransportSource,
         TargetRelativeDepth,
     },
     sampling::UnitValue,
+    script_bindings::ScriptBindingTable,
+    script_parameters::ScriptParameterState,
+    scripts::{ScriptDefinition, ScriptDomain},
     values::ParameterKey,
 };
 
@@ -74,8 +77,21 @@ fn registered(variant: &'static str) -> Result<Mod, PresetError> {
     Ok(module(serde_json::from_str(&encoded)?))
 }
 
+fn control_script() -> Result<Mod, PresetError> {
+    let state = ScriptStateId::try_from(1_u64).map_err(|_| PresetError::Default("script"))?;
+    Ok(module(NodeDefinition::Script(ScriptDefinition::new(
+        ScriptDomain::Control,
+        "# Control Script. Read in1..in4 and write out1..out4.\nout1 = in1\n"
+            .to_owned()
+            .into(),
+        state,
+        ScriptParameterState::empty(),
+        ScriptBindingTable::empty(),
+    ))))
+}
+
 /// The renderer plays every module here.
-pub fn creation_presets(master: BusId) -> Result<[Mod; 19], PresetError> {
+pub fn creation_presets(master: BusId) -> Result<[Mod; 22], PresetError> {
     Ok([
         module(NodeDefinition::Lfo(lfo::creation_preset()?)),
         registered("mseg")?,
@@ -91,6 +107,9 @@ pub fn creation_presets(master: BusId) -> Result<[Mod; 19], PresetError> {
         registered("turing_machine")?,
         registered("kinetic_modulator")?,
         registered("envelope_follower")?,
+        registered("beat_detector")?,
+        registered("pitch_tracker")?,
+        control_script()?,
         macro_node(),
         transport(),
         midi(),

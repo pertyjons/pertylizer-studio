@@ -1250,3 +1250,141 @@ fn cv_utilities_preserve_state_across_settings_update_and_refuse_seed_change() {
     ));
     let _ = clk_play.render(4);
 }
+
+#[test]
+fn mod_grid_control_script_resets_while_sibling_lfo_carries_over() {
+    use crate::logical::{
+        DerivedNodeIdentity, DerivedNodeRole, LogicalNodeIdentity, ProjectNamespace,
+    };
+    use crate::script::{
+        CanonicalScriptIdentity, PreparedScriptSource, ProjectSeed, ScriptIdentity, ScriptStateId,
+    };
+
+    let ns = ProjectNamespace::from_bytes([0x2D; 16]);
+    let lfo_id = NodeId::new(10);
+    let script_id = NodeId::new(11);
+    let out_id = NodeId::new(12);
+    let lfo_role = DerivedNodeIdentity::new(DerivedNodeRole::ModGridModule {
+        owner: LogicalNodeIdentity::new(ns, 100).unwrap(),
+        track: None,
+    })
+    .unwrap();
+    let script_canonical = CanonicalScriptIdentity::new(
+        LogicalNodeIdentity::new(ns, 101).unwrap(),
+        ScriptStateId::new(1),
+    )
+    .unwrap();
+
+    let build = |rate_hz: f32, source: &str| {
+        let prepared = PreparedScriptSource::control(source, SampleRate::DVD_QUALITY).unwrap();
+        let mut ident =
+            ScriptIdentity::new_canonical(script_id, script_canonical, ProjectSeed::new(1));
+        let program = prepared.bind(&mut ident, &[]).unwrap();
+        let mut lfo = wobble();
+        if let IrNodeKind::Lfo { rate, .. } = &mut lfo {
+            *rate = Hertz::new(rate_hz).unwrap();
+        }
+        let ir = GraphIr::builder()
+            .derived_node(lfo_id, lfo_role, lfo, ExecutionScope::Global)
+            .script(program, ExecutionScope::Global)
+            .node(out_id, IrNodeKind::Output, ExecutionScope::Global)
+            .build()
+            .unwrap();
+        compile(&ir, &config()).into_plan().unwrap()
+    };
+
+    let plan_a = build(2.0, "out1 = 0.25");
+    let plan_b = build(3.0, "out1 = 0.75");
+    let carried = super::lasting_states(&plan_a, &plan_b);
+    let lfo_slot_a = plan_a.step_of(lfo_id).unwrap().node();
+    let lfo_slot_b = plan_b.step_of(lfo_id).unwrap().node();
+    let script_slot_a = plan_a.step_of(script_id).unwrap().node();
+    let script_slot_b = plan_b.step_of(script_id).unwrap().node();
+
+    assert!(
+        carried.contains(&(lfo_slot_a, lfo_slot_b)),
+        "Mod Grid LFO must carry lasting state across replacement"
+    );
+    assert!(
+        !carried
+            .iter()
+            .any(|&(from, into)| from == script_slot_a || into == script_slot_b),
+        "Mod Grid Control Script must start fresh on replacement (ADR-0111 exception / SOUND-INV-028)"
+    );
+}
+
+#[test]
+fn beat_detector_live_sensitivity_increase_opens_gate_on_sustained_signal() {
+    use crate::quantities::Milliseconds;
+    use crate::voice::BeatDetectorSettings;
+
+    let build = |sensitivity: f32| {
+        let one = NodeId::new(10);
+        let amp_node = NodeId::new(11);
+        GraphIr::builder()
+            .node(
+                SOURCE,
+                IrNodeKind::Constant {
+                    level: Amplitude::new(0.20).unwrap(),
+                },
+                ExecutionScope::Global,
+            )
+            .node(
+                SUBJECT,
+                IrNodeKind::BeatDetector {
+                    settings: BeatDetectorSettings {
+                        sensitivity: NormalizedValue::new(sensitivity).unwrap(),
+                        filter_freq: Hertz::new(200.0).unwrap(),
+                        hold_time: Milliseconds::new(20.0).unwrap(),
+                    },
+                },
+                ExecutionScope::Global,
+            )
+            .node(
+                one,
+                IrNodeKind::Constant {
+                    level: Amplitude::UNITY,
+                },
+                ExecutionScope::Global,
+            )
+            .node(amp_node, IrNodeKind::Amplifier, ExecutionScope::Global)
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (SOURCE, PortId::FIRST),
+                (SUBJECT, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (one, PortId::FIRST),
+                (amp_node, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (SUBJECT, PortId::new(1)),
+                (amp_node, PortId::new(1)),
+                SignalDomain::Control,
+            )
+            .connect(
+                (amp_node, PortId::FIRST),
+                (OUTPUT, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .build()
+            .unwrap()
+    };
+
+    let mut playing = Playing::start(&build(0.0));
+    let before = playing.render(32);
+    assert_eq!(
+        before[before.len() - 2],
+        0.0,
+        "gate stays closed at sensitivity 0.0 (threshold 0.60 > 0.20)"
+    );
+    playing.change(&build(0.5));
+    let after = playing.render(4);
+    assert_eq!(
+        after[after.len() - 2],
+        1.0,
+        "raising sensitivity live to 0.5 (threshold 0.11 < 0.20) must open gate immediately"
+    );
+}

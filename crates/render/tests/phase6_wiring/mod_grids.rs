@@ -427,3 +427,671 @@ fn observation_never_refuses_a_project() {
         assert_eq!(signal.is_ok(), observed, "{macros} macros, {cables} cables");
     }
 }
+
+#[test]
+fn stage2d_mod_grid_audio_analysis_and_control_script_wiring() {
+    use perty_core::{modulation::SlewShape, units::Milliseconds};
+    use perty_project::{
+        document::InstrumentTrack,
+        native::{SlewLimiterDefinition, SlewTime},
+        script_bindings::ScriptBindingTable,
+        script_parameters::ScriptParameterState,
+        scripts::{ScriptDefinition, ScriptDomain},
+    };
+    use perty_render::owned_patch::jobs::ArrangementPlayback;
+
+    let (base_cand, assets) = decode_subtractive();
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(16));
+    let port = |name: &str| PortKey::try_from(name.to_owned()).unwrap();
+
+    let baseline_snap = registry
+        .open(base_cand.clone(), assets.clone())
+        .unwrap()
+        .snapshot();
+    let baseline =
+        ArrangementPreview::prepare(&baseline_snap, DeviceSampleRate::DVD_QUALITY, || false)
+            .unwrap()
+            .unwrap();
+
+    // 1. Hosted Control YAMS script reading `in1` and `in2`, transport `beat`,
+    //    and Track-scoped multi-track assignment (verifying canonical per-track identity).
+    let mut cand = base_cand.clone();
+    let auth = AllocationAuthority::open(cand.allocation.clone());
+    let mut batch = auth.begin();
+    let t1_id = cand.tracks[0].id();
+    let base_track = match &cand.tracks[0] {
+        Track::Instrument(t) => t.clone(),
+        _ => panic!("expected instrument track"),
+    };
+    let t2_id = batch.allocate().unwrap();
+    cand.tracks.push(Track::Instrument(InstrumentTrack {
+        id: t2_id,
+        metadata: TrackMetadata {
+            name: "Track 2".into(),
+            description: String::new(),
+            color: base_track.metadata.color,
+        },
+        instrument: base_track.instrument,
+        mix: base_track.mix,
+        sends: Vec::new(),
+        automation: Vec::new(),
+    }));
+    let base_pat = match &cand.placements[0] {
+        Placement::Pattern(pp) => pp.clone(),
+        _ => panic!("expected pattern placement"),
+    };
+    cand.placements.push(Placement::Pattern(
+        perty_project::timeline::PatternPlacement {
+            id: batch.allocate().unwrap(),
+            track: t2_id,
+            ..base_pat
+        },
+    ));
+
+    let gid = batch.allocate().unwrap();
+    let m1 = batch.allocate().unwrap();
+    let m2 = batch.allocate().unwrap();
+    let script_node = batch.allocate().unwrap();
+    let script_state = batch.allocate().unwrap();
+    let target_node = batch.allocate().unwrap();
+    let script_def = ScriptDefinition::new(
+        ScriptDomain::Control,
+        "out1 = (in1 + in2 + beat * 0.01) * 0.5".to_owned().into(),
+        script_state,
+        ScriptParameterState::empty(),
+        ScriptBindingTable::empty(),
+    );
+    cand.mod_grids.push(
+        ModGridDefinition::try_from(ModGridCandidate {
+            id: gid,
+            name: "Multi-track Script".into(),
+            description: String::new(),
+            color: None,
+            scope: ModGridScope::Track,
+            assigned_tracks: vec![t1_id, t2_id],
+            nodes: vec![
+                ModGridNode {
+                    id: m1,
+                    description: "A".into(),
+                    config: ModGridConfig::Macro {
+                        name: "A".into(),
+                        value: UnitValue::try_from(0.4).unwrap(),
+                    },
+                },
+                ModGridNode {
+                    id: m2,
+                    description: "B".into(),
+                    config: ModGridConfig::Macro {
+                        name: "B".into(),
+                        value: UnitValue::try_from(0.6).unwrap(),
+                    },
+                },
+                ModGridNode {
+                    id: script_node,
+                    description: "Control Script".into(),
+                    config: ModGridConfig::Module {
+                        definition: Box::new(NodeDefinition::Script(script_def)),
+                    },
+                },
+                ModGridNode {
+                    id: target_node,
+                    description: "Track vol".into(),
+                    config: ModGridConfig::Target {
+                        target: ModGridTarget::Relative(RelativeTarget::ThisTrackPerformanceMix(
+                            MixParameter::Volume,
+                        )),
+                        amount: TargetRelativeDepth::try_from(-0.5_f32).unwrap(),
+                    },
+                },
+            ],
+            edges: vec![
+                ModGridEdge {
+                    id: batch.allocate().unwrap(),
+                    from: GraphEndpoint {
+                        node: m1,
+                        port: port("out"),
+                    },
+                    to: GraphEndpoint {
+                        node: script_node,
+                        port: port("in1"),
+                    },
+                },
+                ModGridEdge {
+                    id: batch.allocate().unwrap(),
+                    from: GraphEndpoint {
+                        node: m2,
+                        port: port("out"),
+                    },
+                    to: GraphEndpoint {
+                        node: script_node,
+                        port: port("in2"),
+                    },
+                },
+                ModGridEdge {
+                    id: batch.allocate().unwrap(),
+                    from: GraphEndpoint {
+                        node: script_node,
+                        port: port("out1"),
+                    },
+                    to: GraphEndpoint {
+                        node: target_node,
+                        port: port("in"),
+                    },
+                },
+            ],
+        })
+        .unwrap(),
+    );
+    cand.allocation = batch.candidate_snapshot(&auth).unwrap();
+    let script_snap = registry.open(cand, assets.clone()).unwrap().snapshot();
+    let script_playback =
+        ArrangementPlayback::prepare(&script_snap, DeviceSampleRate::DVD_QUALITY).unwrap();
+    assert!(
+        script_playback.parameter_warnings().is_empty(),
+        "multi-track Mod Grid Control Script must compile cleanly: {:?}",
+        script_playback.parameter_warnings()
+    );
+    let script_audio =
+        ArrangementPreview::prepare(&script_snap, DeviceSampleRate::DVD_QUALITY, || false)
+            .unwrap()
+            .unwrap();
+    assert!(rms(script_audio.stereo()) > 1e-4);
+
+    // 2. Indirect cycle through a non-script module (`SlewLimiter -> Script -> SlewLimiter`)
+    //    is skipped cleanly with `Circle` rather than failing the arrangement compile.
+    let mut cyc = base_cand;
+    let auth = AllocationAuthority::open(cyc.allocation.clone());
+    let mut batch = auth.begin();
+    let gid = batch.allocate().unwrap();
+    let slew_id = batch.allocate().unwrap();
+    let scr_id = batch.allocate().unwrap();
+    let scr_state = batch.allocate().unwrap();
+    let tgt_id = batch.allocate().unwrap();
+    let slew_def = SlewLimiterDefinition {
+        rise: SlewTime::try_from(Milliseconds::new(10.0).unwrap()).unwrap(),
+        fall: SlewTime::try_from(Milliseconds::new(10.0).unwrap()).unwrap(),
+        link: true,
+        shape: SlewShape::Exponential,
+    };
+    let scr_def = ScriptDefinition::new(
+        ScriptDomain::Control,
+        "out1 = in1".to_owned().into(),
+        scr_state,
+        ScriptParameterState::empty(),
+        ScriptBindingTable::empty(),
+    );
+    cyc.mod_grids.push(
+        ModGridDefinition::try_from(ModGridCandidate {
+            id: gid,
+            name: "Script Cycle".into(),
+            description: String::new(),
+            color: None,
+            scope: ModGridScope::Global,
+            assigned_tracks: vec![],
+            nodes: vec![
+                ModGridNode {
+                    id: slew_id,
+                    description: "Slew".into(),
+                    config: ModGridConfig::Module {
+                        definition: Box::new(NodeDefinition::SlewLimiter(slew_def)),
+                    },
+                },
+                ModGridNode {
+                    id: scr_id,
+                    description: "Script".into(),
+                    config: ModGridConfig::Module {
+                        definition: Box::new(NodeDefinition::Script(scr_def)),
+                    },
+                },
+                ModGridNode {
+                    id: tgt_id,
+                    description: "Master vol".into(),
+                    config: ModGridConfig::Target {
+                        target: ModGridTarget::Absolute(AbsoluteTarget {
+                            owner: TargetOwner::Bus(cyc.master.id),
+                            parameter: ParameterSelector::Native(
+                                ParameterKey::try_from("volume".to_owned()).unwrap(),
+                            ),
+                        }),
+                        amount: TargetRelativeDepth::try_from(0.25_f32).unwrap(),
+                    },
+                },
+            ],
+            edges: vec![
+                ModGridEdge {
+                    id: batch.allocate().unwrap(),
+                    from: GraphEndpoint {
+                        node: slew_id,
+                        port: port("out"),
+                    },
+                    to: GraphEndpoint {
+                        node: scr_id,
+                        port: port("in1"),
+                    },
+                },
+                ModGridEdge {
+                    id: batch.allocate().unwrap(),
+                    from: GraphEndpoint {
+                        node: scr_id,
+                        port: port("out1"),
+                    },
+                    to: GraphEndpoint {
+                        node: slew_id,
+                        port: port("in"),
+                    },
+                },
+                ModGridEdge {
+                    id: batch.allocate().unwrap(),
+                    from: GraphEndpoint {
+                        node: scr_id,
+                        port: port("out1"),
+                    },
+                    to: GraphEndpoint {
+                        node: tgt_id,
+                        port: port("in"),
+                    },
+                },
+            ],
+        })
+        .unwrap(),
+    );
+    cyc.allocation = batch.candidate_snapshot(&auth).unwrap();
+    let cyc_snap = registry.open(cyc, assets.clone()).unwrap().snapshot();
+    plays_without(&cyc_snap, "leads back to itself");
+    assert!(rms(baseline.stereo()) > 1e-4);
+}
+
+#[test]
+fn stage2d_mod_grid_script_seed_invariance_dependencies_and_upstream_failure() {
+    use perty_core::{modulation::SlewShape, units::Milliseconds};
+    use perty_project::{
+        document::InstrumentTrack,
+        native::{SlewLimiterDefinition, SlewTime},
+        script_bindings::ScriptBindingTable,
+        script_parameters::ScriptParameterState,
+        scripts::{ScriptDefinition, ScriptDomain},
+    };
+
+    let (base_cand, assets) = decode_subtractive();
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(16));
+    let port = |name: &str| PortKey::try_from(name.to_owned()).unwrap();
+    let baseline_snap = registry
+        .open(base_cand.clone(), assets.clone())
+        .unwrap()
+        .snapshot();
+    let baseline =
+        ArrangementPreview::prepare(&baseline_snap, DeviceSampleRate::DVD_QUALITY, || false)
+            .unwrap()
+            .unwrap();
+
+    // 1. Track-scoped `rand()` Control Script: reversing `assigned_tracks` AND adding an
+    //    unrelated module before it must produce bit-identical audio (layout-independent seeds).
+    let mut build_rand_two_tracks = |reverse_tracks: bool, extra_macro: bool| {
+        let mut cand = base_cand.clone();
+        let auth = AllocationAuthority::open(cand.allocation.clone());
+        let mut batch = auth.begin();
+        let t1 = cand.tracks[0].id();
+        let base_track = match &cand.tracks[0] {
+            Track::Instrument(t) => t.clone(),
+            _ => panic!("expected instrument track"),
+        };
+        let t2 = batch.allocate().unwrap();
+        cand.tracks.push(Track::Instrument(InstrumentTrack {
+            id: t2,
+            metadata: TrackMetadata {
+                name: "Track 2".into(),
+                description: String::new(),
+                color: base_track.metadata.color,
+            },
+            instrument: base_track.instrument,
+            mix: base_track.mix,
+            sends: Vec::new(),
+            automation: Vec::new(),
+        }));
+        let base_pat = match &cand.placements[0] {
+            Placement::Pattern(pp) => pp.clone(),
+            _ => panic!("expected pattern placement"),
+        };
+        cand.placements.push(Placement::Pattern(
+            perty_project::timeline::PatternPlacement {
+                id: batch.allocate().unwrap(),
+                track: t2,
+                ..base_pat
+            },
+        ));
+        let gid = batch.allocate().unwrap();
+        let scr_id = batch.allocate().unwrap();
+        let scr_state = batch.allocate().unwrap();
+        let tgt_id = batch.allocate().unwrap();
+        let extra_id = batch.allocate().unwrap();
+        let scr = ScriptDefinition::new(
+            ScriptDomain::Control,
+            "out1 = rand()".to_owned().into(),
+            scr_state,
+            ScriptParameterState::empty(),
+            ScriptBindingTable::empty(),
+        );
+        let mut nodes = Vec::new();
+        if extra_macro {
+            nodes.push(ModGridNode {
+                id: extra_id,
+                description: "Extra".into(),
+                config: ModGridConfig::Macro {
+                    name: "Extra".into(),
+                    value: UnitValue::try_from(0.25).unwrap(),
+                },
+            });
+        }
+        nodes.extend([
+            ModGridNode {
+                id: scr_id,
+                description: "Rand".into(),
+                config: ModGridConfig::Module {
+                    definition: Box::new(NodeDefinition::Script(scr)),
+                },
+            },
+            ModGridNode {
+                id: tgt_id,
+                description: "Track vol".into(),
+                config: ModGridConfig::Target {
+                    target: ModGridTarget::Relative(RelativeTarget::ThisTrackPerformanceMix(
+                        MixParameter::Volume,
+                    )),
+                    amount: TargetRelativeDepth::try_from(-0.5_f32).unwrap(),
+                },
+            },
+        ]);
+        let assigned_tracks = if reverse_tracks {
+            vec![t2, t1]
+        } else {
+            vec![t1, t2]
+        };
+        cand.mod_grids.push(
+            ModGridDefinition::try_from(ModGridCandidate {
+                id: gid,
+                name: "Rand Track Grid".into(),
+                description: String::new(),
+                color: None,
+                scope: ModGridScope::Track,
+                assigned_tracks,
+                nodes,
+                edges: vec![ModGridEdge {
+                    id: batch.allocate().unwrap(),
+                    from: GraphEndpoint {
+                        node: scr_id,
+                        port: port("out1"),
+                    },
+                    to: GraphEndpoint {
+                        node: tgt_id,
+                        port: port("in"),
+                    },
+                }],
+            })
+            .unwrap(),
+        );
+        cand.allocation = batch.candidate_snapshot(&auth).unwrap();
+        let snap = registry.open(cand, assets.clone()).unwrap().snapshot();
+        ArrangementPreview::prepare(&snap, DeviceSampleRate::DVD_QUALITY, || false)
+            .unwrap()
+            .unwrap()
+    };
+    let rand_fwd = build_rand_two_tracks(false, false);
+    let rand_rev_shifted = build_rand_two_tracks(true, true);
+    assert_eq!(
+        rand_fwd.stereo(),
+        rand_rev_shifted.stereo(),
+        "Track-scoped script rand() seeds must be invariant to track order and IR node numbering"
+    );
+
+    // 2. Failed upstream script (reading forbidden `velocity`) must report the specific input
+    //    refusal AND omit the downstream `out1 = 1 - in1` script (no unintended modulation).
+    let mut bad_up = base_cand.clone();
+    let auth = AllocationAuthority::open(bad_up.allocation.clone());
+    let mut batch = auth.begin();
+    let gid = batch.allocate().unwrap();
+    let scr_a = batch.allocate().unwrap();
+    let st_a = batch.allocate().unwrap();
+    let scr_b = batch.allocate().unwrap();
+    let st_b = batch.allocate().unwrap();
+    let tgt = batch.allocate().unwrap();
+    let def_a = ScriptDefinition::new(
+        ScriptDomain::Control,
+        "out1 = velocity".to_owned().into(),
+        st_a,
+        ScriptParameterState::empty(),
+        ScriptBindingTable::empty(),
+    );
+    let def_b = ScriptDefinition::new(
+        ScriptDomain::Control,
+        "out1 = 1 - in1".to_owned().into(),
+        st_b,
+        ScriptParameterState::empty(),
+        ScriptBindingTable::empty(),
+    );
+    bad_up.mod_grids.push(
+        ModGridDefinition::try_from(ModGridCandidate {
+            id: gid,
+            name: "Bad Upstream".into(),
+            description: String::new(),
+            color: None,
+            scope: ModGridScope::Global,
+            assigned_tracks: vec![],
+            nodes: vec![
+                ModGridNode {
+                    id: scr_a,
+                    description: "A".into(),
+                    config: ModGridConfig::Module {
+                        definition: Box::new(NodeDefinition::Script(def_a)),
+                    },
+                },
+                ModGridNode {
+                    id: scr_b,
+                    description: "B".into(),
+                    config: ModGridConfig::Module {
+                        definition: Box::new(NodeDefinition::Script(def_b)),
+                    },
+                },
+                ModGridNode {
+                    id: tgt,
+                    description: "Master vol".into(),
+                    config: ModGridConfig::Target {
+                        target: ModGridTarget::Absolute(AbsoluteTarget {
+                            owner: TargetOwner::Bus(bad_up.master.id),
+                            parameter: ParameterSelector::Native(
+                                ParameterKey::try_from("volume".to_owned()).unwrap(),
+                            ),
+                        }),
+                        amount: TargetRelativeDepth::try_from(-0.5_f32).unwrap(),
+                    },
+                },
+            ],
+            edges: vec![
+                ModGridEdge {
+                    id: batch.allocate().unwrap(),
+                    from: GraphEndpoint {
+                        node: scr_a,
+                        port: port("out1"),
+                    },
+                    to: GraphEndpoint {
+                        node: scr_b,
+                        port: port("in1"),
+                    },
+                },
+                ModGridEdge {
+                    id: batch.allocate().unwrap(),
+                    from: GraphEndpoint {
+                        node: scr_b,
+                        port: port("out1"),
+                    },
+                    to: GraphEndpoint {
+                        node: tgt,
+                        port: port("in"),
+                    },
+                },
+            ],
+        })
+        .unwrap(),
+    );
+    bad_up.allocation = batch.candidate_snapshot(&auth).unwrap();
+    let bad_snap = registry.open(bad_up, assets.clone()).unwrap().snapshot();
+    plays_without(&bad_snap, "reads velocity");
+    let bad_audio = ArrangementPreview::prepare(&bad_snap, DeviceSampleRate::DVD_QUALITY, || false)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        bad_audio.stereo(),
+        baseline.stereo(),
+        "failed upstream script must leave downstream `1 - in1` script omitted instead of emitting modulation"
+    );
+
+    // 3. Reverse-authored script-to-script chain through an intermediate SlewLimiter
+    //    (`Script B` listed before `Script A`) + unread retained cable back from `Script B` to
+    //    `Script A.in1` (`Script A` only writes `out1 = 0.5`) must compile cleanly without a
+    //    false cycle!
+    let mut rev_chain = base_cand;
+    let auth = AllocationAuthority::open(rev_chain.allocation.clone());
+    let mut batch = auth.begin();
+    let gid = batch.allocate().unwrap();
+    let scr_b = batch.allocate().unwrap();
+    let st_b = batch.allocate().unwrap();
+    let slew = batch.allocate().unwrap();
+    let scr_a = batch.allocate().unwrap();
+    let st_a = batch.allocate().unwrap();
+    let tgt = batch.allocate().unwrap();
+    let slew_def = SlewLimiterDefinition {
+        rise: SlewTime::try_from(Milliseconds::new(5.0).unwrap()).unwrap(),
+        fall: SlewTime::try_from(Milliseconds::new(5.0).unwrap()).unwrap(),
+        link: true,
+        shape: SlewShape::Exponential,
+    };
+    let def_a = ScriptDefinition::new(
+        ScriptDomain::Control,
+        "out1 = 0.5".to_owned().into(),
+        st_a,
+        ScriptParameterState::empty(),
+        ScriptBindingTable::empty(),
+    );
+    let def_b = ScriptDefinition::new(
+        ScriptDomain::Control,
+        "out1 = in1".to_owned().into(),
+        st_b,
+        ScriptParameterState::empty(),
+        ScriptBindingTable::empty(),
+    );
+    rev_chain.mod_grids.push(
+        ModGridDefinition::try_from(ModGridCandidate {
+            id: gid,
+            name: "Reverse Chain".into(),
+            description: String::new(),
+            color: None,
+            scope: ModGridScope::Global,
+            assigned_tracks: vec![],
+            nodes: vec![
+                // Listed in reverse dependency order: B -> Slew -> A.
+                ModGridNode {
+                    id: scr_b,
+                    description: "B".into(),
+                    config: ModGridConfig::Module {
+                        definition: Box::new(NodeDefinition::Script(def_b)),
+                    },
+                },
+                ModGridNode {
+                    id: slew,
+                    description: "Slew".into(),
+                    config: ModGridConfig::Module {
+                        definition: Box::new(NodeDefinition::SlewLimiter(slew_def)),
+                    },
+                },
+                ModGridNode {
+                    id: scr_a,
+                    description: "A".into(),
+                    config: ModGridConfig::Module {
+                        definition: Box::new(NodeDefinition::Script(def_a)),
+                    },
+                },
+                ModGridNode {
+                    id: tgt,
+                    description: "Master vol".into(),
+                    config: ModGridConfig::Target {
+                        target: ModGridTarget::Absolute(AbsoluteTarget {
+                            owner: TargetOwner::Bus(rev_chain.master.id),
+                            parameter: ParameterSelector::Native(
+                                ParameterKey::try_from("volume".to_owned()).unwrap(),
+                            ),
+                        }),
+                        amount: TargetRelativeDepth::try_from(-0.5_f32).unwrap(),
+                    },
+                },
+            ],
+            edges: vec![
+                ModGridEdge {
+                    id: batch.allocate().unwrap(),
+                    from: GraphEndpoint {
+                        node: scr_a,
+                        port: port("out1"),
+                    },
+                    to: GraphEndpoint {
+                        node: slew,
+                        port: port("in"),
+                    },
+                },
+                ModGridEdge {
+                    id: batch.allocate().unwrap(),
+                    from: GraphEndpoint {
+                        node: slew,
+                        port: port("out"),
+                    },
+                    to: GraphEndpoint {
+                        node: scr_b,
+                        port: port("in1"),
+                    },
+                },
+                // Retained unread back-edge to `scr_a.in1` (scr_a doesn't read in1): must NOT
+                // trigger a false cycle!
+                ModGridEdge {
+                    id: batch.allocate().unwrap(),
+                    from: GraphEndpoint {
+                        node: scr_b,
+                        port: port("out1"),
+                    },
+                    to: GraphEndpoint {
+                        node: scr_a,
+                        port: port("in1"),
+                    },
+                },
+                ModGridEdge {
+                    id: batch.allocate().unwrap(),
+                    from: GraphEndpoint {
+                        node: scr_b,
+                        port: port("out1"),
+                    },
+                    to: GraphEndpoint {
+                        node: tgt,
+                        port: port("in"),
+                    },
+                },
+            ],
+        })
+        .unwrap(),
+    );
+    rev_chain.allocation = batch.candidate_snapshot(&auth).unwrap();
+    let rev_snap = registry.open(rev_chain, assets).unwrap().snapshot();
+    let rev_playback = perty_render::owned_patch::jobs::ArrangementPlayback::prepare(
+        &rev_snap,
+        DeviceSampleRate::DVD_QUALITY,
+    )
+    .unwrap();
+    assert!(
+        rev_playback.parameter_warnings().is_empty(),
+        "reverse chain with unread retained back-edge must compile with zero warnings: {:?}",
+        rev_playback.parameter_warnings()
+    );
+    let rev_audio = ArrangementPreview::prepare(&rev_snap, DeviceSampleRate::DVD_QUALITY, || false)
+        .unwrap()
+        .unwrap();
+    assert_ne!(
+        rev_audio.stereo(),
+        baseline.stereo(),
+        "reverse script chain must modulate master volume"
+    );
+}

@@ -107,17 +107,21 @@ pub(in crate::views) fn panel(
     for group in spec.groups {
         let root = group.slot.is_none();
         let path = group.prefix();
-        // A root Script's source and bindings are edited in the Script editor.
-        if root
-            && matches!(spec.extension, Extension::Script)
-            && let Some(edit) = scope.and_then(|s| s.edit.clone())
-        {
-            let id = group.node;
-            content.push(toolbar::explained(
-                "edit-script",
-                pert_ui::Button::new("Edit source", move |_| edit(id)),
-                "Open this Script in the Script editor",
-            ));
+        // A root Script's source and bindings are edited in the Script editor when in a patch,
+        // or inline when hosted in a Mod Grid.
+        if root && matches!(spec.extension, Extension::Script) {
+            if let Some(edit) = scope.and_then(|s| s.edit.clone()) {
+                let id = group.node;
+                content.push(toolbar::explained(
+                    "edit-script",
+                    pert_ui::Button::new("Edit source", move |_| edit(id)),
+                    "Open this Script in the Script editor",
+                ));
+            } else if let Some(inline) =
+                editor::grid::mod_script::editor(ui, owner, &status, group.node)?
+            {
+                content.push(inline);
+            }
         }
         let matrix = match (&spec.extension, scope) {
             (Extension::Matrix(matrix), Some(scope)) if root => {

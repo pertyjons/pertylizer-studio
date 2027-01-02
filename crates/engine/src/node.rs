@@ -4170,13 +4170,13 @@ static SPECTRAL_BLUR: NodeDeclaration = NodeDeclaration {
     prepared_bytes: size_of::<crate::inserts::SpectralBlurSettings>() as u64,
     state_bytes: size_of::<[crate::spectral::StreamState; 2]>() as u64,
 };
-/// The longest window, 50 ms.
+/// The longest window, 50 ms (at least 96 samples to hold 32 LPC taps + 2×32 stereo synthesis memory).
 fn vocoder_line(rate: SampleRate) -> usize {
     let sr = rate
         .as_f32()
         .max(1.0)
         .min(SampleRate::MAX_SUPPORTED.as_f32());
-    ((50.0 * 0.001 * sr).ceil() as usize).max(64)
+    ((50.0 * 0.001 * sr).ceil() as usize).max(96)
 }
 fn timing_vocoder(_: IrNodeKind, rate: SampleRate) -> NodeTiming {
     NodeTiming {
@@ -4209,7 +4209,7 @@ static VOCODER: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::Vocoder,
     name: "vocoder",
     kernel: kernels::VOCODER,
-    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    ports: SIDECHAIN_STEREO_PORTS,
     controls: driven::hot::controls(NodeKindId::Vocoder),
     in_place_safe: true,
     note_control: None,
@@ -7052,25 +7052,20 @@ const DYNAMICS_GR_TAP: &[TapSpec] = &[TapSpec {
     data: TapData::GainReduction,
 }];
 
+const SIDECHAIN_AUDIO_IN: PortSpec = PortSpec::new(
+    crate::ir::PortId::new(1),
+    PortDirection::Input,
+    SignalDomain::Audio,
+    ChannelLayout::Stereo,
+);
+
+const SIDECHAIN_STEREO_PORTS: &[PortSpec] =
+    &[STEREO_AUDIO_IN, SIDECHAIN_AUDIO_IN, STEREO_AUDIO_OUT];
+
 const DYNAMICS_PORTS: &[PortSpec] = &[
-    PortSpec::new(
-        crate::ir::PortId::FIRST,
-        PortDirection::Input,
-        SignalDomain::Audio,
-        ChannelLayout::Stereo,
-    ),
-    PortSpec::new(
-        crate::ir::PortId::new(1),
-        PortDirection::Input,
-        SignalDomain::Audio,
-        ChannelLayout::Stereo,
-    ),
-    PortSpec::new(
-        crate::ir::PortId::FIRST,
-        PortDirection::Output,
-        SignalDomain::Audio,
-        ChannelLayout::Stereo,
-    ),
+    STEREO_AUDIO_IN,
+    SIDECHAIN_AUDIO_IN,
+    STEREO_AUDIO_OUT,
     PortSpec::new(
         GAIN_REDUCTION_OUT,
         PortDirection::Output,

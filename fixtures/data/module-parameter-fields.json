@@ -4883,6 +4883,13 @@
       "decision": "0B-07",
       "v2_variant": "vocoder",
       "parameters": {
+        "detector_source": {
+          "role": "value",
+          "targets": [
+            "/detector_source"
+          ],
+          "note": "Authored Vocoder parameter."
+        },
         "mix": {
           "role": "value",
           "targets": [

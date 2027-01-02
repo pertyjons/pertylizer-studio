@@ -66,7 +66,9 @@ playback stops or repeats as it does at every end. A refused edit leaves the run
 **What is not in a voice goes on.** Effects on channels, returns and the master, and the modules of
 Mod Grids, keep their state and memory through the change, so echoes, reverb and LFOs run on. The
 new plan must have the same module, and its state must fit by the same test as for new settings. An
-effect of another kind, or with a memory of another size, starts afresh. So do voices and scripts.
+effect of another kind, or with a memory of another size, starts afresh. So do voices and all YAMS
+scripts (including Control Scripts hosted inside a Mod Grid, as an explicit exception to ADR-0111
+preserving SOUND-INV-028).
 
 **Meters and scopes.** `SessionAudio::render_observed` passes the rendered quanta on. Analyze
 follows to the new plan when the fade begins, and reads the new sound before the fade gain. The

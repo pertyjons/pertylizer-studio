@@ -27,6 +27,8 @@ pub(super) fn lower_module_kind(
             | NodeDefinition::ClockDivider(_)
             | NodeDefinition::Attenuverter(_)
             | NodeDefinition::EnvelopeFollower(_)
+            | NodeDefinition::BeatDetector(_)
+            | NodeDefinition::PitchTracker(_)
             | NodeDefinition::Euclidean(_)
             | NodeDefinition::RandomGates(_)
             | NodeDefinition::TuringMachine(_)
@@ -60,10 +62,18 @@ pub(super) fn lower_module_kind(
 /// The outputs of a grid module. Every one of them is a control signal.
 pub(super) fn module_outlets(config: &ModGridConfig) -> &'static [(&'static str, PortId)] {
     const OUT: &[(&str, PortId)] = &[("out", PortId::FIRST)];
+    const BEAT: &[(&str, PortId)] = &[("out", PortId::FIRST), ("gate", PortId::new(1))];
+    const PITCH: &[(&str, PortId)] = &[("pitch_cv", PortId::FIRST), ("gate", PortId::new(1))];
     const CHAOTIC: &[(&str, PortId)] = &[("out", PortId::FIRST), ("out_y", PortId::new(1))];
     const EUCLIDEAN: &[(&str, PortId)] = &[("gate", PortId::FIRST), ("accent", PortId::new(1))];
     const RANDOM: &[(&str, PortId)] = &[("gate", PortId::FIRST), ("cv", PortId::new(1))];
     const TURING: &[(&str, PortId)] = &[("pitch", PortId::FIRST), ("gate", PortId::new(1))];
+    const SCRIPT: &[(&str, PortId)] = &[
+        ("out1", PortId::FIRST),
+        ("out2", PortId::new(1)),
+        ("out3", PortId::new(2)),
+        ("out4", PortId::new(3)),
+    ];
     match config {
         ModGridConfig::Macro { .. }
         | ModGridConfig::Transport { .. }
@@ -80,10 +90,17 @@ pub(super) fn module_outlets(config: &ModGridConfig) -> &'static [(&'static str,
             | NodeDefinition::Attenuverter(_)
             | NodeDefinition::EnvelopeFollower(_)
             | NodeDefinition::KineticModulator(_) => OUT,
+            NodeDefinition::BeatDetector(_) => BEAT,
+            NodeDefinition::PitchTracker(_) => PITCH,
             NodeDefinition::ChaoticOsc(_) => CHAOTIC,
             NodeDefinition::Euclidean(_) => EUCLIDEAN,
             NodeDefinition::RandomGates(_) => RANDOM,
             NodeDefinition::TuringMachine(_) => TURING,
+            NodeDefinition::Script(script)
+                if script.domain() == perty_project::scripts::ScriptDomain::Control =>
+            {
+                SCRIPT
+            }
             _ => &[],
         },
         ModGridConfig::Target { .. } => &[],
@@ -91,6 +108,13 @@ pub(super) fn module_outlets(config: &ModGridConfig) -> &'static [(&'static str,
 }
 
 pub(super) fn module_outlet(config: &ModGridConfig, port: &str) -> Option<(PortId, SignalDomain)> {
+    if let ModGridConfig::Module { definition } = config
+        && let NodeDefinition::Script(script) = definition.as_ref()
+        && script.domain() == perty_project::scripts::ScriptDomain::Control
+        && port == "out"
+    {
+        return Some((PortId::FIRST, SignalDomain::Control));
+    }
     module_outlets(config)
         .iter()
         .find_map(|(name, id)| (*name == port).then_some((*id, SignalDomain::Control)))
@@ -132,9 +156,7 @@ pub(super) fn module_inlet(config: &ModGridConfig, port: &str) -> Option<(PortId
             (NodeDefinition::ClockDivider(_), "reset") => {
                 Some((PortId::new(1), SignalDomain::Control))
             }
-            (NodeDefinition::Attenuverter(_), "in") => {
-                Some((PortId::FIRST, SignalDomain::Control))
-            }
+            (NodeDefinition::Attenuverter(_), "in") => Some((PortId::FIRST, SignalDomain::Control)),
             (
                 NodeDefinition::Euclidean(_)
                 | NodeDefinition::RandomGates(_)
@@ -147,8 +169,19 @@ pub(super) fn module_inlet(config: &ModGridConfig, port: &str) -> Option<(PortId
             (NodeDefinition::KineticModulator(_), "duration_cv") => {
                 Some((PortId::new(1), SignalDomain::Control))
             }
-            (NodeDefinition::EnvelopeFollower(_), "in") => {
-                Some((PortId::FIRST, SignalDomain::Audio))
+            (
+                NodeDefinition::EnvelopeFollower(_)
+                | NodeDefinition::BeatDetector(_)
+                | NodeDefinition::PitchTracker(_),
+                "in",
+            ) => Some((PortId::FIRST, SignalDomain::Audio)),
+            (NodeDefinition::Script(script), port)
+                if script.domain() == perty_project::scripts::ScriptDomain::Control =>
+            {
+                ["in1", "in2", "in3", "in4"]
+                    .iter()
+                    .position(|name| *name == port)
+                    .map(|idx| (PortId::new(idx as u16), SignalDomain::Control))
             }
             _ => None,
         },

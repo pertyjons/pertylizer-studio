@@ -17,6 +17,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
         order: perty_engine::voice::StepCount::new(18),
         window_size: ms(50.0),
         mix: norm(1.0),
+        sidechain_enabled: false,
     };
     assert_eq!(
         timing_of(IrNodeKind::Vocoder { settings: voc }, rate_192)
@@ -1346,6 +1347,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                 order: perty_engine::voice::StepCount::new(18),
                 window_size: ms(50.0),
                 mix: norm(1.0),
+                sidechain_enabled: false,
             },
         };
         for kind in [conv_kind, shim_kind, voc_kind] {

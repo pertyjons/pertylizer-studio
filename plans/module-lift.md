@@ -168,15 +168,19 @@ Remove compatibility debt before adding new module schemas:
   budget, deduplicate, and relocate samples across voice, channel, return, and master graphs; Studio
   provides unified built-in + project-sample source pickers in both card and tree views.
 
-### 2D. Stereo Carrier/Modulator Vocoder & Audio-Dependent Mod Grid
-- **`vocoder`** (in place, after generalized sidechain): stereo carrier with linked mono analysis
-  from `DetectorSource` (self-modulate fallback when `Internal`), keeping bounded incremental
-  autocorrelation work. Formant shift and unvoiced/sibilance excitation as a follow-up step.
+### 2D. Stereo Carrier/Modulator Vocoder & Audio-Dependent Mod Grid *(Implemented)*
+- **`vocoder`** (in place, reusing generalized `DetectorSource`): stereo carrier synthesis (two
+  independent LPC synthesis filters on L/R) with linked mono LPC analysis from external sidechain
+  `DetectorSource` (self-modulate fallback when `Internal`), keeping bounded incremental
+  autocorrelation work and gating the carrier smoothly to zero when the external modulator is
+  silent. Formant shift and unvoiced/sibilance excitation remain a follow-up step.
 - **Mod Grid audio-dependent & scripted modules:**
-  - `beat_detector`, `pitch_tracker` — reuse existing Audio Tap raw-audio path and delayed
-    scheduling.
-  - `script` (Control YAMS) — resolve ADR-0111 vs SOUND-INV-028 explicitly (preserve
-    reset-on-new-renderer for scripts and document as an exception to Mod Grid carry-over).
+  - `beat_detector`, `pitch_tracker` — hosted in Mod Grid reusing the existing Audio Tap raw-audio
+    path and delayed scheduling.
+  - `script` (Control YAMS) — hosted in Mod Grid at `ExecutionScope::Global` with topological
+    dependency resolution, `in1..in4` inputs, global transport/controller shared sources,
+    multi-track identity safety, and explicit ADR-0111 vs SOUND-INV-028 documentation (scripts
+    start fresh on a new renderer while sibling Mod Grid modules carry lasting state).
 
 ## Stage 3 — New Creative Modules & Note Grid
 

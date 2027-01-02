@@ -554,3 +554,142 @@ fn effect_bypass_renders_bit_identical_to_removal_and_return_master_detectors_wo
     let ret_cycle_snap = registry.open(ret_cycle, assets).unwrap().snapshot();
     plays_without(&ret_cycle_snap, "it listens to something that listens to");
 }
+
+#[test]
+fn stage2d_vocoder_external_sidechain_wiring_and_recompile() {
+    use perty_project::native::{VocoderDefinition, VocoderOrder, VocoderWindow};
+    use perty_render::owned_patch::jobs::ArrangementPlayback;
+
+    let bytes = include_bytes!("../../../../fixtures/native-projects/sends-returns-master.ptz.zip");
+    let DecodedArchive::Native {
+        document, assets, ..
+    } = archive::decode(&mut Cursor::new(bytes), ArchiveLimits::DEFAULT).unwrap()
+    else {
+        panic!("expected native archive");
+    };
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(16));
+    let mut cand = document.candidate();
+    let channel_id = cand.instruments[0].channel.id;
+    let return_id = cand.returns[0].id;
+    // Mute the return bus so tapping it PostFader supplies a genuinely silent external modulator.
+    cand.returns[0].mix.mute = true;
+    let authority = AllocationAuthority::open(cand.allocation.clone());
+    let mut batch = authority.begin();
+    let voc_id: perty_project::identity::NodeId = batch.allocate().unwrap();
+    let make_voc = |detector_source: perty_project::document::DetectorSource| VocoderDefinition {
+        order: VocoderOrder::try_from(16_u8).unwrap(),
+        window_size: VocoderWindow::try_from(Milliseconds::new(20.0).unwrap()).unwrap(),
+        mix: UnitValue::try_from(1.0).unwrap(),
+        detector_source,
+    };
+    cand.master
+        .effects
+        .effects
+        .push(perty_project::graph::Effect {
+            node: GraphNode {
+                id: voc_id,
+                description: "Master vocoder".into(),
+                definition: NodeDefinition::Vocoder(make_voc(
+                    perty_project::document::DetectorSource::Internal,
+                )),
+            },
+            bypassed: false,
+        });
+    cand.allocation = batch.candidate_snapshot(&authority).unwrap();
+
+    // Open ONE instance and commit edits sequentially so `only_settings_differ` tests real
+    // same-instance revision transitions (Codex L3).
+    let mut open = registry.open(cand.clone(), assets.clone()).unwrap();
+    let int_snap = open.snapshot();
+    macro_rules! commit_voc {
+        ($edit:expr) => {{
+            let mut next = open.snapshot().document().candidate();
+            if let NodeDefinition::Vocoder(voc) = &mut next
+                .master
+                .effects
+                .effects
+                .last_mut()
+                .unwrap()
+                .node
+                .definition
+            {
+                let f: &dyn Fn(&mut VocoderDefinition) = &$edit;
+                f(voc);
+            }
+            let prepared = open
+                .prepare(open.snapshot().revision().expected(), next, assets.clone())
+                .unwrap();
+            let _ = open.commit(prepared).unwrap();
+            open.snapshot()
+        }};
+    }
+
+    // 1. Mix-only edit on the same instance qualifies as settings-only.
+    let mix_snap = commit_voc!(|voc: &mut VocoderDefinition| {
+        voc.mix = UnitValue::try_from(0.75).unwrap();
+    });
+    assert!(
+        perty_render::owned_patch::jobs::settings::only_settings_differ(&int_snap, &mix_snap),
+        "Vocoder mix-only edit must qualify for settings-only exchange"
+    );
+
+    // 2. Internal -> External (audible channel PreEffects) forces full recompile.
+    let ext_ch_snap = commit_voc!(|voc: &mut VocoderDefinition| {
+        voc.mix = UnitValue::try_from(1.0).unwrap();
+        voc.detector_source = perty_project::document::DetectorSource::External(AudioTap {
+            owner: AudioTapOwner::Channel(channel_id),
+            position: TapPosition::PreEffects,
+        });
+    });
+    assert!(
+        !perty_render::owned_patch::jobs::settings::only_settings_differ(&mix_snap, &ext_ch_snap),
+        "Internal -> External Vocoder detector_source must force full recompile"
+    );
+    let ext_playback =
+        ArrangementPlayback::prepare(&ext_ch_snap, DeviceSampleRate::DVD_QUALITY).unwrap();
+    assert!(
+        ext_playback.parameter_warnings().is_empty(),
+        "valid master vocoder external sidechain must compile cleanly: {:?}",
+        ext_playback.parameter_warnings()
+    );
+    let ext_ch_audio =
+        ArrangementPreview::prepare(&ext_ch_snap, DeviceSampleRate::DVD_QUALITY, || false)
+            .unwrap()
+            .unwrap();
+    assert!(rms(ext_ch_audio.stereo()) > 1e-3);
+
+    // 3. External tap A (audible channel) -> External tap B (muted return bus) forces recompile
+    //    AND actually gates the master vocoder carrier to near-silence!
+    let ext_ret_snap = commit_voc!(|voc: &mut VocoderDefinition| {
+        voc.detector_source = perty_project::document::DetectorSource::External(AudioTap {
+            owner: AudioTapOwner::Bus(return_id),
+            position: TapPosition::PostFader,
+        });
+    });
+    assert!(
+        !perty_render::owned_patch::jobs::settings::only_settings_differ(
+            &ext_ch_snap,
+            &ext_ret_snap
+        ),
+        "External tap A -> External tap B must force full recompile"
+    );
+    let ext_ret_audio =
+        ArrangementPreview::prepare(&ext_ret_snap, DeviceSampleRate::DVD_QUALITY, || false)
+            .unwrap()
+            .unwrap();
+    assert!(
+        rms(ext_ret_audio.stereo()) < 1e-4,
+        "silent external return-bus modulator must gate master vocoder carrier (rms={})",
+        rms(ext_ret_audio.stereo())
+    );
+
+    // 4. Master vocoder listening to Master itself must be left out (cycle prevented).
+    let master_id = ext_ret_snap.document().data().master.id;
+    let self_snap = commit_voc!(|voc: &mut VocoderDefinition| {
+        voc.detector_source = perty_project::document::DetectorSource::External(AudioTap {
+            owner: AudioTapOwner::Bus(master_id),
+            position: TapPosition::PreEffects,
+        });
+    });
+    plays_without(&self_snap, "master sidechain");
+}

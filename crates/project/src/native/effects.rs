@@ -148,7 +148,8 @@ definition!(ShimmerReverbDefinition {
 definition!(VocoderDefinition {
     order: VocoderOrder,
     window_size: VocoderWindow,
-    mix: UnitValue
+    mix: UnitValue,
+    detector_source: crate::document::DetectorSource
 });
 definition!(RingModDefinition {
     carrier_freq: RingFrequency,

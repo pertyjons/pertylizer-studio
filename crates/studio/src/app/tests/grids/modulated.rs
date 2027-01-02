@@ -330,6 +330,9 @@ fn offered_modules_move_the_sound() -> Checked {
             .ok_or("definition")?;
         let outputs: &[&str] = match name.as_str() {
             "chaotic_osc" => &["out", "out_y"],
+            "beat_detector" => &["out", "gate"],
+            "pitch_tracker" => &["pitch_cv", "gate"],
+            "script" => &["out1"],
             "euclidean" => &["gate", "accent"],
             "random_gates" => &["gate", "cv"],
             "turing_machine" => &["pitch", "gate"],
@@ -377,8 +380,38 @@ fn offered_modules_move_the_sound() -> Checked {
                     });
                     render(project(&[g])?)?
                 }
-                "envelope_follower" => {
+                "envelope_follower" | "beat_detector" => {
                     volume(&[tap("post_effects"), (config.clone(), "in", output)], -0.5)?
+                }
+                "pitch_tracker" => {
+                    // C4 (MIDI 60) is the 0 V/oct reference of PitchTracker; test with C5 (MIDI 72)
+                    // so `pitch_cv` settles at +1.0 V/oct.
+                    let g = grid(
+                        300,
+                        &[TRACK],
+                        &[tap("post_effects"), (config.clone(), "in", output)],
+                        relative("volume"),
+                        -0.5,
+                    );
+                    let mut p = project(&[g])?;
+                    p["patterns"][0]["notes"][0]["pitch"] = json!(72);
+                    let mut p_dry = project(&[])?;
+                    p_dry["patterns"][0]["notes"][0]["pitch"] = json!(72);
+                    let c5_dry = render(p_dry)?;
+                    let c5_wet = render(p)?;
+                    let most = (0..56)
+                        .map(|step| change(&c5_wet, &c5_dry, step * 1_500 + 750, 0).abs())
+                        .fold(0., f32::max);
+                    assert!(most > 0.5, "{name} {output} moves {most} dB");
+                    continue;
+                }
+                "script" => {
+                    let mut script_cfg = config.clone();
+                    // `creation_presets()` uses placeholder `ScriptStateId(1)` which `GridEdit::AddMod`
+                    // replaces with a freshly allocated ID; assign an unused ID in the raw fixture.
+                    script_cfg["module"]["definition"]["script"]["state"] = json!("700");
+                    let src = (serde_json::to_value(lfo_preset)?, "", "out");
+                    volume(&[src, (script_cfg, "in1", output)], -0.5)?
                 }
                 _ => volume(&[(config.clone(), "", output)], -0.5)?,
             };
@@ -405,7 +438,10 @@ fn offered_modules_move_the_sound() -> Checked {
             "random_gates",
             "turing_machine",
             "kinetic_modulator",
-            "envelope_follower"
+            "envelope_follower",
+            "beat_detector",
+            "pitch_tracker",
+            "script"
         ]
     );
     Ok(())

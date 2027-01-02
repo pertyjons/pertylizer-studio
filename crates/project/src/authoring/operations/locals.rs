@@ -115,7 +115,20 @@ pub(super) fn node(
     }
     Ok(node)
 }
-/// A Script that is a module, or that a row of a Mod Matrix has.
+pub(super) fn script_graph(
+    base: &ProjectDocument,
+    registry: &factories::FactoryState,
+    target: GraphTarget,
+) -> Result<GraphId, EditError> {
+    if let GraphTarget::Existing(id) = target
+        && base.data().mod_grids.iter().any(|g| g.data().id == id)
+    {
+        return Ok(id);
+    }
+    graph(base, registry, target)
+}
+
+/// A Script that is a module (patch, effect chain, or Mod Grid), or that a row of a Mod Matrix has.
 pub(super) fn script(
     base: &ProjectDocument,
     registry: &factories::FactoryState,
@@ -124,7 +137,22 @@ pub(super) fn script(
 ) -> Result<NodeId, EditError> {
     match target {
         NodeTarget::Existing(id)
-            if (base.dsp_container(graph)).is_some_and(|c| c.script(id).is_some()) =>
+            if (base.dsp_container(graph)).is_some_and(|c| c.script(id).is_some())
+                || base
+                    .data()
+                    .mod_grids
+                    .iter()
+                    .find(|g| g.data().id == graph)
+                    .is_some_and(|g| {
+                        g.data().nodes.iter().any(|n| {
+                            n.id == id
+                                && matches!(
+                                    &n.config,
+                                    crate::mod_grid::ModGridConfig::Module { definition }
+                                        if matches!(definition.as_ref(), NodeDefinition::Script(_))
+                                )
+                        })
+                    }) =>
         {
             Ok(id)
         }

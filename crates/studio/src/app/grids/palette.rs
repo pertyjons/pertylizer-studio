@@ -93,6 +93,13 @@ impl Editors {
                             NodeDefinition::EnvelopeFollower(_) => {
                                 "Envelope follower · Needs an Audio Tap"
                             }
+                            NodeDefinition::BeatDetector(_) => {
+                                "Beat detector · Needs an Audio Tap"
+                            }
+                            NodeDefinition::PitchTracker(_) => {
+                                "Pitch tracker · Needs an Audio Tap"
+                            }
+                            NodeDefinition::Script(_) => "Control Script",
                             // Everyone calls it by its short name.
                             NodeDefinition::Lfo(_) => "LFO",
                             _ => {

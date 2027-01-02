@@ -87,7 +87,9 @@ and its older decisions are in `pertylizer@3363410e`.
   over 64 frames and its notes end. A loop and a held key do the same, and start their notes again.
   Carrying voices over was built and removed: it was a lot of code for a small gain.
 - **ADR-0111 — Effects and Mod Grids run on** through such an edit, because a restart was clearly
-  heard. Their state is copied, since the old plan still plays while it fades out.
+  heard. Their state is copied, since the old plan still plays while it fades out. Hosted Mod Grid
+  Control Scripts are an explicit exception: like all YAMS scripts (SOUND-INV-028), their VM state
+  starts fresh on a new plan.
 - **ADR-0114 — Written notes or live notes.** One stream has one kind, never both.
 - **ADR-0061, ADR-0064 — Two halves.** A session has a half that prepares and a half that renders.
   Nothing is allocated, freed or locked on the audio thread.

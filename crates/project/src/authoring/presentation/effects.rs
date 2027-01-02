@@ -338,11 +338,12 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
         }
     }
     "vocoder" Effect "LPC vocoder" / "Vocoder"
-    "Filters the signal with its own analyzed spectrum, in mono."
-    ["vocoder", "lpc", "spectral"] {
+    "Filters the stereo carrier with an analyzed modulator spectrum."
+    ["vocoder", "lpc", "spectral", "sidechain"] {
         Primary "" {
             "order" "Order" / "Order" "Detail of the analyzed spectrum.";
             "window_size" "Window size" / "Window" "Length of the analysis.";
+            "detector_source" "Modulator source" / "Modulator" "Audio signal that drives the vocoder modulator analysis.";
             "mix" "Mix" / "Mix" "Balance between the input and the result.";
         }
     }

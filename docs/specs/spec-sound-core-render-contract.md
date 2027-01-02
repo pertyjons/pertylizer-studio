@@ -178,11 +178,14 @@ between rates.
 ## Scripts
 
 - **SOUND-INV-028 — Control scripts.** A control script runs once per quantum. It is compiled off
-  the audio thread and reads only what is bound to it, its note and the song. A module has four
-  control outputs, and an output that is not written is zero. In a Mod Matrix row it has one, which
-  the amount of the row scales. A binding reads a signal or a layer of a parameter: `Base`, `Automated` or `PreviousResolved`. The seed comes
-  from the project, the node and the script state. State starts afresh with a new renderer and
-  is not carried to a new plan.
+  the audio thread and reads only what is bound to it, its note and the song (or, when hosted in a
+  Mod Grid, its cabled `in1`–`in4` control inputs, declared parameters, and song globals). A module
+  has four control outputs, and an output that is not written is zero. In a Mod Matrix row it has
+  one, which the amount of the row scales. A binding reads a signal or a layer of a parameter:
+  `Base`, `Automated` or `PreviousResolved`. The seed comes from the project, the node and the
+  script state (plus the assigned track ordinal for Track-scoped Mod Grid runs, independent of
+  internal IR numbering). State starts afresh with a new renderer and is not carried to a new plan — this
+  applies to hosted Mod Grid control scripts as an explicit exception to ADR-0111 carry-over.
 - **SOUND-INV-029 — Audio scripts.** An audio script runs once per sample, also in idle voices.
   Its output is mono or stereo; a plain `out` goes to both channels. Audio inputs are read per
   sample and control inputs once per quantum. A reset restarts one voice at its exact sample.
@@ -209,10 +212,13 @@ between rates.
   latency.
 - **SOUND-INV-036 — Sidechains and circles.** In a voice graph, the detector of a compressor reads
   its cable in the same quantum, and the main input when nothing is connected. In an effect chain
-  (channel, return or master), each detector-capable effect carries its own `DetectorSource`
-  (`Internal`, or an external channel or return tap — never the master bus or the chain's own
-  post-effect output). When the cables in a voice form a circle, one of them gives what its source
-  gave in the quantum before. Cables are taken in the order of their IDs, and the one that closes
+  (channel, return or master), each detector-capable effect (compressor, noise gate, vocoder)
+  carries its own `DetectorSource` (`Internal`, or an external channel or return tap — never the
+  master bus or the chain's own post-effect output). For the vocoder, `DetectorSource` supplies the
+  linked mono modulator analysis while the main stereo input remains the carrier (tracking external
+  modulator loudness with bounded boost up to +18 dB and gating smoothly to zero on modulator
+  silence). When the cables in a voice form a circle, one of them gives what its source gave in the
+  quantum before. Cables are taken in the order of their IDs, and the one that closes
   the circle is late, so a new cable never moves an older one. What a script reads by name is never
   late. A late cable turns values that are not finite into zero, holds the rest within ±1,000,000,
   and gives a voice that is taken over silence, not the note before. Circles between buses and

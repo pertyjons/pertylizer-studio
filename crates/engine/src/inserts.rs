@@ -619,6 +619,8 @@ pub struct VocoderSettings {
     pub window_size: crate::quantities::Milliseconds,
     /// Mix control.
     pub mix: crate::quantities::NormalizedValue,
+    /// Whether the secondary stereo audio input drives the LPC modulator analysis.
+    pub sidechain_enabled: bool,
 }
 
 /// Authored PhaseVocoder settings.

@@ -5600,46 +5600,70 @@ pub fn granular_fx(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
         wet
     });
 }
-/// Levinson–Durbin recursion over incrementally accumulated autocorrelation lags `r[0..=order]`.
-fn vocoder_levinson(r: &[f32; 33], order: usize, out: &mut [f32]) -> f32 {
-    if order > 32 || out.len() < 32 {
-        return 1.0;
-    }
+/// Regularized double-precision Levinson–Durbin recursion producing lattice reflection
+/// coefficients `out[0..order]` (clamped strictly inside ±0.92 for unconditional stability).
+fn vocoder_levinson(r: &[f32; 33], order: usize, out: &mut [f32; 32]) -> f32 {
     out.fill(0.0);
-    let energy = r[0];
-    if energy.abs() < 1e-10 || !energy.is_finite() {
+    let raw_energy = f64::from(r[0]);
+    if order > 32 || raw_energy < 1e-10 || !raw_energy.is_finite() {
         return 1.0;
     }
-    let mut prev = [0.0_f32; 32];
+    // 0.5% diagonal loading bounds the Toeplitz condition number on pure tonal modulators.
+    let energy = raw_energy * 1.005 + 1e-6;
+    let mut a = [0.0_f64; 33];
+    let mut a_next = [0.0_f64; 33];
     let mut err = energy;
-    for i in 0..order {
-        let mut sum = 0.0;
-        for j in 0..i {
-            sum += prev[j] * r[i - j];
+    for m in 1..=order {
+        let mut acc = f64::from(r[m]);
+        for j in 1..m {
+            acc += a[j] * f64::from(r[m - j]);
         }
-        let raw = -(r[i + 1] + sum) / err;
+        let raw = -acc / err;
         if !raw.is_finite() {
             out.fill(0.0);
             return 1.0;
         }
-        let k = raw.clamp(-0.95, 0.95);
-        out[i] = k;
-        for j in 0..i {
-            out[j] = prev[j] + k * prev[i - 1 - j];
+        let k = raw.clamp(-0.92, 0.92);
+        out[m - 1] = k as f32;
+        for j in 1..m {
+            a_next[j] = a[j] + k * a[m - j];
         }
+        a_next[m] = k;
+        a[1..=m].copy_from_slice(&a_next[1..=m]);
         err *= 1.0 - k * k;
-        if err.abs() < 1e-10 || !err.is_finite() {
+        if err < 1e-12 || !err.is_finite() {
             break;
         }
-        prev[..=i].copy_from_slice(&out[..=i]);
     }
-    if energy > 1e-10 && err.is_finite() && err >= 0.0 {
-        (err / energy).sqrt().clamp(0.0, 1.0)
+    if err.is_finite() && err >= 0.0 {
+        ((err / energy).sqrt() as f32).clamp(0.0, 1.0)
     } else {
         1.0
     }
 }
-/// LPC analysis, all-pole synthesis and dry/wet loudness matching.
+/// Unconditionally stable all-pole lattice synthesis step sharing reflection coefficients
+/// `k_taps[0..32]` across stereo carrier channels.
+/// Returns `(sample, blew_up)` so the caller can clear both channels and taps on divergence.
+#[inline]
+fn vocoder_synthesize(x: f32, gain: f32, k_taps: &[f32; 32], state: &mut [f32; 32]) -> (f32, bool) {
+    let mut f = gain * x;
+    for m in (0..32).rev() {
+        let km = k_taps[m];
+        f -= km * state[m];
+        if m < 31 {
+            state[m + 1] = state[m] + km * f;
+        }
+    }
+    if is_nonfinite(f) || f.abs() > 16.0 {
+        state.fill(0.0);
+        (x, true)
+    } else {
+        state[0] = f;
+        (f, false)
+    }
+}
+
+/// Stereo carrier / linked-mono modulator LPC vocoder with incremental O(order) autocorrelation.
 pub fn vocoder(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let (
         PreparedNode::Vocoder {
@@ -5660,39 +5684,94 @@ pub fn vocoder(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
     else {
         return;
     };
-    if *line < 64 || *pos >= *line || io.history.len() != line.saturating_mul(2) {
+    if *line < 96 || *pos >= *line || io.history.len() != line.saturating_mul(2) {
         io.out.fill(0.0);
         return;
     }
+    let Some((samples, memory)) = io.history.split_at_mut_checked(*line) else {
+        io.out.fill(0.0);
+        return;
+    };
+    let Some((taps_slice, filters)) = memory.split_at_mut_checked(32) else {
+        io.out.fill(0.0);
+        return;
+    };
+    let Some((filter_l_slice, filter_r_full)) = filters.split_at_mut_checked(32) else {
+        io.out.fill(0.0);
+        return;
+    };
+    let Some((filter_r_slice, _)) = filter_r_full.split_at_mut_checked(32) else {
+        io.out.fill(0.0);
+        return;
+    };
+    let (Ok(taps), Ok(filter_l), Ok(filter_r)) = (
+        <&mut [f32; 32]>::try_from(taps_slice),
+        <&mut [f32; 32]>::try_from(filter_l_slice),
+        <&mut [f32; 32]>::try_from(filter_r_slice),
+    ) else {
+        io.out.fill(0.0);
+        return;
+    };
+    let carrier_in = io.inputs[0];
+    let mod_side = io.inputs[1];
+    let external = settings.sidechain_enabled && !matches!(mod_side, InputBuffer::Unpatched);
     let next_order = usize::from(settings.order.as_u8()).clamp(4, 32);
     let next_window = ((settings.window_size.as_f32() * 0.001 * rate.as_f32()) as usize)
         .max(64)
         .min(*line);
     let coeff = envelope_decay(0.010, rate.as_f32());
-    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, samples, memory| {
+    let fast_attack = envelope_decay(0.001, rate.as_f32());
+    let mix = settings.mix.as_f32();
+    let mut due = 0;
+    for frame in 0..io.out.len() / 2 {
+        let mut reset = false;
+        while let Some(event) = io.controls.get(due) {
+            if event.frame() != frame {
+                break;
+            }
+            due += 1;
+            if event
+                .scalar()
+                .is_some_and(|c| c.control == ControlIndex::RESET)
+            {
+                reset = true;
+            }
+        }
         if reset {
             samples.fill(0.0);
-            memory.fill(0.0);
+            taps.fill(0.0);
+            filter_l.fill(0.0);
+            filter_r.fill(0.0);
             *pos = 0;
             *gain = 1.0;
             *dry_env = 0.0;
             *wet_env = 0.0;
             corr.fill(0.0);
         }
-        let x = crate::spectral::spectral_input((dry[0] + dry[1]) * 0.5);
-        let Some((taps, filter)) = memory.split_at_mut_checked(32) else {
-            return dry;
+        let i = frame * 2;
+        let dry = [
+            stage_input(carrier_in, io.out, i),
+            stage_input(carrier_in, io.out, i + 1),
+        ];
+        let car_l = crate::spectral::spectral_input(dry[0]);
+        let car_r = crate::spectral::spectral_input(dry[1]);
+        let mod_x = if external {
+            crate::spectral::spectral_input(
+                (stage_input(mod_side, io.out, i) + stage_input(mod_side, io.out, i + 1)) * 0.5,
+            )
+        } else {
+            crate::spectral::spectral_input((dry[0] + dry[1]) * 0.5)
         };
         let idx = *pos;
         if idx == 0 {
             (*window, *order) = (next_window, next_order);
         }
-        samples[idx] = x;
+        samples[idx] = mod_x;
         // Accumulate autocorrelation lags incrementally in exact sample order so per-callback
         // cost stays bounded O(order) even for 50 ms windows at 192 kHz (9,600 frames).
         let max_lag = (*order).min(idx);
         for lag in 0..=max_lag {
-            corr[lag] += samples[idx - lag] * x;
+            corr[lag] += samples[idx - lag] * mod_x;
         }
         *pos = idx + 1;
         if *pos == *window {
@@ -5700,30 +5779,36 @@ pub fn vocoder(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             *gain = vocoder_levinson(corr, *order, taps);
             corr.fill(0.0);
         }
-        let mut y = *gain * x;
-        for i in 0..32 {
-            y -= taps[i] * filter[i];
-        }
-        if is_nonfinite(y) {
-            filter.fill(0.0);
+        let (mut y_l, bad_l) = vocoder_synthesize(car_l, *gain, taps, filter_l);
+        let (mut y_r, bad_r) = vocoder_synthesize(car_r, *gain, taps, filter_r);
+        if bad_l || bad_r {
+            filter_l.fill(0.0);
+            filter_r.fill(0.0);
             taps.fill(0.0);
             *gain = 1.0;
-            y = x;
-        } else {
-            for i in (1..32).rev() {
-                filter[i] = filter[i - 1];
-            }
-            filter[0] = y;
+            y_l = car_l;
+            y_r = car_r;
         }
-        *dry_env = finite_or_zero(*dry_env + (1.0 - coeff) * (x.abs() - *dry_env));
-        *wet_env = finite_or_zero(*wet_env + (1.0 - coeff) * (y.abs() - *wet_env));
-        let level = if *wet_env > 1e-4 {
+        *dry_env = finite_or_zero(*dry_env + (1.0 - coeff) * (mod_x.abs() - *dry_env));
+        let wet_mag = 0.5 * (y_l.abs() + y_r.abs());
+        let wet_coeff = if external && wet_mag > *wet_env {
+            fast_attack
+        } else {
+            coeff
+        };
+        *wet_env = finite_or_zero(*wet_env + (1.0 - wet_coeff) * (wet_mag - *wet_env));
+        // External mode tracks modulator loudness up to +18 dB (8x) so loud modulators over
+        // quiet carriers retain full dynamics while silent modulators smoothly gate to zero.
+        let level = if external {
+            (*dry_env / (*wet_env).max(1e-4)).min(8.0)
+        } else if *wet_env > 1e-4 {
             (*dry_env / *wet_env).min(1.0)
         } else {
             1.0
         };
-        [y * level; 2]
-    });
+        io.out[i] = finite_or_zero(dry[0] * (1.0 - mix) + finite_or_zero(y_l * level) * mix);
+        io.out[i + 1] = finite_or_zero(dry[1] * (1.0 - mix) + finite_or_zero(y_r * level) * mix);
+    }
 }
 /// FDN delay lengths and cursor wrap match the original eight delay lines.
 pub(crate) const SHIMMER_BASE: [usize; 8] = [2039, 2311, 2543, 2719, 2917, 3109, 3301, 3511];
@@ -9464,7 +9549,10 @@ pub fn beat_detector(prepared: &PreparedNode, state: &mut NodeState, io: &mut No
         return;
     };
     let coeff = dsp_math::to_exp_coeff(settings.filter_freq, *rate);
-    let high = 1.0 - settings.sensitivity.as_f32() * 0.9;
+    let inv_sens = 1.0 - settings.sensitivity.as_f32();
+    // Cubic threshold curve (0.04 at 1.0, 0.11 at 0.5, 0.60 at 0.0) so default sensitivity
+    // triggers cleanly on musical channel levels while preserving release below threshold.
+    let high = 0.04 + 0.56 * inv_sens * inv_sens * inv_sens;
     let hold = (settings.hold_time.as_f32() * rate.as_f32() / 1000.0) as u32;
     let mut next = 0;
     for i in 0..io.out.len() {
@@ -9473,11 +9561,10 @@ pub fn beat_detector(prepared: &PreparedNode, state: &mut NodeState, io: &mut No
                 *s = Default::default();
             }
         }
-        let previous = s.envelope;
         s.envelope = finite_or_zero(
             s.envelope + (1.0 - coeff) * (stage_input(io.inputs[0], io.out, i).abs() - s.envelope),
         );
-        if s.envelope > high && previous <= high {
+        if s.envelope > high && s.gate == 0.0 {
             s.gate = 1.0;
             s.remaining = hold;
         }

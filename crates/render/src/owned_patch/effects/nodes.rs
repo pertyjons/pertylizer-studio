@@ -322,6 +322,10 @@ pub(in super::super) fn kind(
                     order: perty_engine::voice::StepCount::new(fx.order.as_u8()),
                     window_size: fx.window_size.as_milliseconds(),
                     mix: fx.mix.as_normalized(),
+                    sidechain_enabled: matches!(
+                        fx.detector_source,
+                        perty_project::document::DetectorSource::External(_)
+                    ),
                 },
             },
             None,

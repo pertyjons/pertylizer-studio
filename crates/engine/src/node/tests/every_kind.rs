@@ -315,6 +315,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
                 order: crate::voice::StepCount::new(18),
                 window_size: crate::quantities::Milliseconds::new(20.0).unwrap(),
                 mix: crate::quantities::NormalizedValue::new(1.0).unwrap(),
+                sidechain_enabled: false,
             },
         },
         IrNodeKind::BodyResonance {

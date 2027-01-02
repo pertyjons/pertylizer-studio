@@ -3066,6 +3066,7 @@ impl GraphIr {
     fn effect_or_utility_cpu_ms_per_second(kind: IrNodeKind) -> f64 {
         match kind {
             IrNodeKind::Convolver { .. } => 6.0,
+            IrNodeKind::Vocoder { .. } => 3.5,
             IrNodeKind::Reverb { .. }
             | IrNodeKind::EnsembleChorus { .. }
             | IrNodeKind::Chorus { .. }
@@ -3073,8 +3074,7 @@ impl GraphIr {
             | IrNodeKind::ReverseGateReverb { .. }
             | IrNodeKind::GranularFx { .. }
             | IrNodeKind::PhaseVocoder { .. }
-            | IrNodeKind::SpectralBlur { .. }
-            | IrNodeKind::Vocoder { .. } => 2.5,
+            | IrNodeKind::SpectralBlur { .. } => 2.5,
             IrNodeKind::Distortion { .. }
             | IrNodeKind::Waveshaper { .. }
             | IrNodeKind::Phaser { .. }

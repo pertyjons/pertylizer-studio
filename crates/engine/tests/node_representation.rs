@@ -851,6 +851,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                     order: perty_engine::voice::StepCount::new(18),
                     window_size: perty_engine::quantities::Milliseconds::new(20.0).unwrap(),
                     mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
+                    sidechain_enabled: false,
                 },
             },
             NodeKindId::BodyResonance => IrNodeKind::BodyResonance {

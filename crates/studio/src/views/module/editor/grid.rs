@@ -83,6 +83,7 @@ pub(in crate::views::module) fn registered(
 }
 
 mod entry;
+pub(in crate::views::module) mod mod_script;
 pub(crate) mod reference;
 mod script;
 mod sequence;

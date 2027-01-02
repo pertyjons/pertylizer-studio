@@ -59,12 +59,21 @@ impl CanonicalScriptIdentity {
         }
         ScriptSeed(seed)
     }
+    fn seed_for_instance(self, project: ProjectSeed, instance: u64) -> ScriptSeed {
+        use crate::hash::splitmix64;
+        let base = self.seed(project).0;
+        ScriptSeed(splitmix64(base ^ instance ^ 0x5452_4143_4B00_0001))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SeedIdentity {
     Experimental(ScriptStateId),
     Canonical(CanonicalScriptIdentity),
+    CanonicalInstance {
+        identity: CanonicalScriptIdentity,
+        instance: u64,
+    },
 }
 
 /// One authored script node's parameter namespace. Removed keys retain their identity;
@@ -113,6 +122,25 @@ impl ScriptIdentity {
             ..Self::new_canonical(node, identity, project_seed)
         }
     }
+    /// Restore an already validated complete history on a per-instance canonical owner
+    /// (for example, each track invocation of a Track-scoped Mod Grid script).
+    ///
+    /// Retains canonical parameter-reservation enforcement and a layout-independent seed derived
+    /// from `(project_seed, identity, instance)` without claiming a duplicate `LogicalNodeIdentity`.
+    pub fn new_canonical_instance_with_history(
+        node: NodeId,
+        identity: CanonicalScriptIdentity,
+        instance: u64,
+        project_seed: ProjectSeed,
+        history: ScriptParameterHistory,
+    ) -> Self {
+        Self {
+            seed_identity: SeedIdentity::CanonicalInstance { identity, instance },
+            parameters: history.names,
+            next_parameter: history.next,
+            ..Self::new(node, identity.state(), project_seed)
+        }
+    }
     /// Off-thread owned export; removed keys remain reserved.
     pub fn parameter_history(&self) -> ScriptParameterHistory {
         ScriptParameterHistory {
@@ -129,7 +157,7 @@ impl ScriptIdentity {
     }
     pub const fn canonical_identity(&self) -> Option<CanonicalScriptIdentity> {
         match self.seed_identity {
-            SeedIdentity::Experimental(_) => None,
+            SeedIdentity::Experimental(_) | SeedIdentity::CanonicalInstance { .. } => None,
             SeedIdentity::Canonical(identity) => Some(identity),
         }
     }
@@ -139,7 +167,8 @@ impl ScriptIdentity {
     pub const fn state(&self) -> ScriptStateId {
         match self.seed_identity {
             SeedIdentity::Experimental(state) => state,
-            SeedIdentity::Canonical(identity) => identity.state(),
+            SeedIdentity::Canonical(identity)
+            | SeedIdentity::CanonicalInstance { identity, .. } => identity.state(),
         }
     }
     pub const fn project_seed(&self) -> ProjectSeed {
@@ -153,7 +182,10 @@ impl ScriptIdentity {
         }
         let name = ScriptParameterName::try_from(name.to_owned())
             .map_err(|_| ScriptIdentityError::InvalidParameterName { node: self.node })?;
-        if self.canonical_identity().is_some() {
+        if matches!(
+            self.seed_identity,
+            SeedIdentity::Canonical(_) | SeedIdentity::CanonicalInstance { .. }
+        ) {
             return Err(ScriptIdentityError::UnreservedCanonicalParameter {
                 node: self.node,
                 name,
@@ -1036,14 +1068,21 @@ pub enum ScriptFault {
 impl ScriptProgram {
     pub(crate) fn seed(&self) -> ScriptSeed {
         use crate::hash::splitmix64;
-        if let Some(identity) = self.canonical_identity() {
-            return identity.seed(self.identity.project_seed());
+        match self.identity.seed_identity {
+            SeedIdentity::Canonical(identity) => identity.seed(self.identity.project_seed()),
+            SeedIdentity::CanonicalInstance { identity, instance } => {
+                identity.seed_for_instance(self.identity.project_seed(), instance)
+            }
+            SeedIdentity::Experimental(_) => {
+                let project =
+                    splitmix64(self.identity.project_seed.as_u64() ^ 0x5052_4F4A_4543_5401);
+                let node =
+                    splitmix64(project ^ u64::from(self.node().as_raw()) ^ 0x4E4F_4445_0000_0001);
+                ScriptSeed(splitmix64(
+                    node ^ self.identity.state().as_u64() ^ 0x5354_4154_4500_0001,
+                ))
+            }
         }
-        let project = splitmix64(self.identity.project_seed.as_u64() ^ 0x5052_4F4A_4543_5401);
-        let node = splitmix64(project ^ u64::from(self.node().as_raw()) ^ 0x4E4F_4445_0000_0001);
-        ScriptSeed(splitmix64(
-            node ^ self.identity.state().as_u64() ^ 0x5354_4154_4500_0001,
-        ))
     }
     pub(crate) fn signals(
         &self,

@@ -14,6 +14,29 @@ pub(in super::super) fn script_source(
     reserve_names: Vec<ParameterKey>,
     touched: &mut BTreeSet<EditedEntity>,
 ) -> Result<(), EditError> {
+    if let Some(grid) = candidate
+        .mod_grids
+        .iter_mut()
+        .find(|g| g.data().id == graph)
+    {
+        let mut data = grid.data().clone();
+        let entry = data
+            .nodes
+            .iter_mut()
+            .find(|n| n.id == node)
+            .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
+        let crate::mod_grid::ModGridConfig::Module { definition } = &mut entry.config else {
+            return Err(EditError::ParameterKind);
+        };
+        let NodeDefinition::Script(script_def) = definition.as_mut() else {
+            return Err(EditError::ParameterKind);
+        };
+        *script_def = script_def.stage_source(source, reserve_names)?;
+        *grid = crate::mod_grid::ModGridDefinition::try_from(data)
+            .map_err(|_| EditError::Invalid("invalid Mod Grid after script source edit"))?;
+        touched.insert(EditedEntity::Node(node));
+        return Ok(());
+    }
     let (module, definition) =
         if let Some(patch) = candidate.dsp_patch_graphs_mut().find(|g| g.id == graph) {
             patch

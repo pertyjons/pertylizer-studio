@@ -711,7 +711,7 @@ pub(crate) fn prepare(
     builder = mod_grids::emit(
         builder,
         &mut next,
-        snapshot,
+        (snapshot, host.capabilities().sample_rate()),
         &authored,
         &mut derived,
         (&mut modulations, &mut dispositions),

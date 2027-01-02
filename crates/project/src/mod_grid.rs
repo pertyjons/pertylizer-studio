@@ -480,3 +480,46 @@ pub enum ModGridDataError {
     #[error("Mod Grid input {node}.{port:?} has more than one binding")]
     RepeatedInput { node: NodeId, port: PortKey },
 }
+
+/// Returns the user-facing name of a YAMS [`SourceInput`] if it cannot be read by a Control
+/// Script hosted inside a Mod Grid (which runs at global/track scope with no voice note context).
+///
+/// Single owner shared by Mod Grid lowering (`perty-render`) and the inline Mod Grid script
+/// editor (`pertylizer-studio`).
+#[must_use]
+pub fn unsupported_script_input(
+    input: &perty_script::compile::SourceInput,
+) -> Option<&'static str> {
+    use perty_script::{compile::SourceInput, symbols};
+    match input {
+        SourceInput::LocalParam(_) | SourceInput::ControlIn(_) => None,
+        SourceInput::Macro(mac) => match mac {
+            symbols::Macro::Velocity => Some("velocity (needs a voice note)"),
+            symbols::Macro::Note => Some("note (needs a voice note)"),
+            symbols::Macro::PolyAt => Some("poly_at (needs a voice note)"),
+            symbols::Macro::ModWheel | symbols::Macro::Aftertouch | symbols::Macro::PitchBend => {
+                None
+            }
+        },
+        SourceInput::Context(ctx) => match ctx {
+            symbols::Context::Gate => Some("gate (needs a voice note)"),
+            symbols::Context::GateOn => Some("gate_on (needs a voice note)"),
+            symbols::Context::Age => Some("age (needs a voice note)"),
+            symbols::Context::NoteHz => Some("note_hz (needs a voice note)"),
+            symbols::Context::Beat
+            | symbols::Context::BarPhase
+            | symbols::Context::Tempo
+            | symbols::Context::Cr
+            | symbols::Context::Sr
+            | symbols::Context::Playing
+            | symbols::Context::FirstSample => None,
+        },
+        SourceInput::AudioIn(_) => Some("audio inputs (Control Scripts only read in1..in4)"),
+        SourceInput::Module { .. } => {
+            Some("named module references (wire inputs via in1..in4 instead)")
+        }
+        SourceInput::NoteField(_) | SourceInput::NoteInput(_) => {
+            Some("note-grid fields (needs a Note Grid)")
+        }
+    }
+}

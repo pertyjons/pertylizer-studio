@@ -467,7 +467,7 @@ fn grid_workspaces_register_all_mod_presets_and_check_hosted_ports() -> TestResu
     let Some(Grid::Mod(grid)) = Grid::find(data, graph) else {
         return Err("Missing grid".into());
     };
-    assert_eq!(grid.nodes.len(), 19);
+    assert_eq!(grid.nodes.len(), 22);
     let source = grid
         .nodes
         .iter()
@@ -495,6 +495,31 @@ fn grid_workspaces_register_all_mod_presets_and_check_hosted_ports() -> TestResu
     assert_eq!(song.core.snapshot().revision(), snapshot.revision());
     song.apply(connect("out")?).map_err(app_error)?;
     assert!(song.apply(connect("out")?).is_err());
+
+    // Hosted Mod Grid Control Scripts accept source edits and parameter reservations.
+    let script_node = grid
+        .nodes
+        .iter()
+        .find(|n| {
+            matches!(
+                &n.config,
+                ModGridConfig::Module { definition }
+                    if matches!(definition.as_ref(), perty_project::graph::NodeDefinition::Script(_))
+            )
+        })
+        .ok_or("Control Script")?
+        .id;
+    let source = "param gain = 0.5 [0, 1]\nout1 = in1 * gain\n";
+    let checked =
+        crate::scripting::script::check(perty_script::completion::Dialect::Control, source);
+    assert!(checked.compiled);
+    song.apply(ProjectOperation::SetScriptSource {
+        graph: perty_project::authoring::operations::GraphTarget::Existing(graph),
+        node: perty_project::authoring::operations::NodeTarget::Existing(script_node),
+        source: source.to_owned().into(),
+        reserve_names: checked.parameters,
+    })
+    .map_err(app_error)?;
     Ok(())
 }
 

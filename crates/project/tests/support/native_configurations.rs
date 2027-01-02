@@ -169,7 +169,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "vocoder",
-            json!({"order": 16, "window_size": 20.0, "mix": 0.65}),
+            json!({"order": 16, "window_size": 20.0, "mix": 0.65, "detector_source": "internal"}),
         ),
         (
             "sub_oscillator",

@@ -1136,7 +1136,7 @@ fn lower_rows(
         Some(alone) => mod_grids::emit(
             builder,
             &mut next,
-            snapshot,
+            (snapshot, host.capabilities().sample_rate()),
             &authored,
             &mut derived,
             (&mut identities, &mut dispositions),

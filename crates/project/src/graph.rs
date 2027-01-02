@@ -422,6 +422,7 @@ impl NodeDefinition {
         match self {
             Self::Compressor(compressor) => Some(compressor.detector_source),
             Self::NoiseGate(gate) => Some(gate.detector_source),
+            Self::Vocoder(vocoder) => Some(vocoder.detector_source),
             _ => None,
         }
     }

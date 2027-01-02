@@ -279,7 +279,7 @@ pub(super) fn apply_operation(
             source,
             reserve_names,
         } => {
-            let graph = locals::graph(base, factories, graph)?;
+            let graph = locals::script_graph(base, factories, graph)?;
             let node = locals::script(base, factories, graph, node)?;
             factories::script_source(candidate, graph, node, source, reserve_names, touched)?;
             Ok(None)
