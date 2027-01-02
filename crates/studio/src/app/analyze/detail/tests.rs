@@ -4,7 +4,7 @@ use pert_ui::{KeyAction, KeyCode, Point, PointerButton, PointerKind, Viewport, t
 fn test_player(ui: &Runtime) -> timeline::Player {
     timeline::Player {
         controller: std::rc::Weak::new(),
-        notice: ui.signal(Message::info("Ready")),
+        notice: crate::console::EditorStatus::new(ui, None, crate::console::Source::Audio),
     }
 }
 

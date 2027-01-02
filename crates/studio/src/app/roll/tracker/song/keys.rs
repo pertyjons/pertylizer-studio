@@ -45,6 +45,7 @@ impl SongTracker {
         let voice = match plan.slots.get(self.slot(plan)) {
             Some(Slot::Voice(_, voice)) => *voice,
             // The column with the clips is before the first voice.
+            Some(Slot::Curve(..)) => return Ok(Err("Select a note column to enter notes")),
             Some(Slot::Clips(_)) | None => 0,
         };
         let target = clip.local(self.cursor).map(|start| Target {

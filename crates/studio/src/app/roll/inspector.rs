@@ -10,6 +10,7 @@ pub(in crate::app) use objects::modulators::grids;
 
 use super::*;
 use crate::components::status::Message;
+use crate::console::EditorStatus;
 use crate::{
     app::{curves::Subject, mixer::strips::StripId},
     components::toolbar,
@@ -83,6 +84,8 @@ impl Kind {
 #[derive(Clone)]
 pub(in crate::app) struct Inspector {
     pub(in crate::app) controller: ToolWindowController,
+    /// Whether one of the panels fills the editor.
+    pub(super) maximized: Signal<bool>,
     pub(super) ghosts: references::Ghosts,
     pub(super) selection: Signal<Selection>,
     pub(super) tracker: Signal<bool>,
@@ -103,8 +106,12 @@ pub(in crate::app) struct Inspector {
 }
 
 impl Inspector {
-    pub(in crate::app) fn new(ui: &Runtime, tracker: Signal<bool>) -> Result<Self, RuntimeError> {
-        Self::with(ui, tracker, ToolWindowController::new())
+    pub(in crate::app) fn new(
+        ui: &Runtime,
+        session: &Session,
+        tracker: Signal<bool>,
+    ) -> Result<Self, RuntimeError> {
+        Self::with(ui, session, tracker, ToolWindowController::new())
     }
 
     /// Changes one value of notes as the editor beside the panel would.
@@ -122,6 +129,7 @@ impl Inspector {
     /// With panels that another view can open.
     pub(super) fn with(
         ui: &Runtime,
+        session: &Session,
         tracker: Signal<bool>,
         controller: ToolWindowController,
     ) -> Result<Self, RuntimeError> {
@@ -130,12 +138,14 @@ impl Inspector {
             rows: ui.signal(None),
             transform: transform::Transform::new(
                 ui,
+                session.nav.status.sibling(ui),
                 controller.expanded_binding(ui, "transform")?,
                 selection.clone(),
             ),
             selection,
             ghosts: references::Ghosts::new(ui),
             controller,
+            maximized: ui.signal(false),
             tracker,
             poly: ui.signal(true),
             snap: ui.signal(STEP),
@@ -157,7 +167,7 @@ impl Inspector {
         }
         self.page.set(key);
         self.pages.set(self.pages.get()?.wrapping_add(1))?;
-        self.controller.expand("inspector")?;
+        crate::components::panels::show(&self.controller, "inspector")?;
         Ok(true)
     }
 
@@ -356,7 +366,7 @@ impl Inspector {
         &self,
         ui: &Runtime,
         session: &Session,
-        message: &Signal<Message>,
+        message: &EditorStatus,
     ) -> Result<ToolWindow, RuntimeError> {
         let objects = session.nav.objects.clone();
         let shown = ReadSignal::combine(
@@ -392,7 +402,7 @@ impl Inspector {
         &self,
         ui: &Runtime,
         session: &Session,
-        message: &Signal<Message>,
+        message: &EditorStatus,
     ) -> Result<ToolWindow, RuntimeError> {
         let shown = ReadSignal::combine(
             (
@@ -420,7 +430,7 @@ impl Inspector {
         &self,
         ui: &Runtime,
         session: &Session,
-        message: &Signal<Message>,
+        message: &EditorStatus,
         shown: ReadSignal<Option<Target>>,
         empty: &'static str,
         home: Workspace,
@@ -487,7 +497,7 @@ impl Inspector {
 struct Form {
     owner: SongOwner,
     revision: ProjectRevision,
-    message: Signal<Message>,
+    message: EditorStatus,
     inspector: Inspector,
     objects: crate::app::shell::objects::Browser,
 }

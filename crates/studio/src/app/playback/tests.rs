@@ -88,7 +88,7 @@ fn live_underruns_surface_during_arrangement_playback_and_reset_on_retrigger()
         event: Event::ArrangementPrepared(
             perty_core::units::DeviceSampleRate::DVD_QUALITY,
             BTreeSet::new(),
-            None,
+            vec![],
         ),
     })?;
     assert!(!controller.status().get()?.contains("Audio underrun"));

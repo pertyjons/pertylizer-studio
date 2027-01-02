@@ -11,7 +11,6 @@ use super::{
     bindings::{Control, Edit, Follow, Number, Setting},
     page, titled,
 };
-use crate::components::status::Message;
 use crate::{
     app::{SongOwner, keyboard::note_name},
     document::Error,
@@ -127,7 +126,7 @@ impl Settings {
     pub(in crate::app) fn new(
         ui: &mut Runtime,
         owner: &SongOwner,
-        status: &Signal<Message>,
+        status: &crate::console::EditorStatus,
         i: &InstrumentInstance,
     ) -> Result<Self, Error> {
         let edit = Rc::new(Edit {

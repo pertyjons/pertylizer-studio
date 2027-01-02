@@ -196,3 +196,14 @@ fn script_field_offers_resolve_to_the_expected_core_parameters() {
         }
     }
 }
+
+#[test]
+fn preparation_preserves_every_warning_in_order() {
+    let report = fault::playback_warnings(&[
+        Disposition::LeftOut("a filter".into()),
+        Disposition::UnqualifiedWholePerformance,
+        Disposition::LeftOut("a send".into()),
+    ]);
+    assert_eq!(report, ["Plays without a filter", "Plays without a send"]);
+    assert_eq!(missing(&[]), None);
+}

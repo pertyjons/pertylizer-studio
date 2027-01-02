@@ -62,16 +62,18 @@ pub(super) struct Mixer {
     send_revision: Signal<perty_project::authoring::revision::ProjectRevision>,
     strips: RefCell<BTreeMap<StripId, Strip>>,
     headers: Signal<Vec<Header>>,
-    status: Signal<Message>,
+    status: crate::console::EditorStatus,
     solo: RefCell<Option<Solo>>,
     refresh: Mailbox<()>,
     queued: Rc<Cell<bool>>,
 }
 
+const SOLO_WARNING: &str = "Solo changes project mutes. Click the lit S again to restore them before saving or exporting the full mix.";
+
 impl Mixer {
     pub fn new(ui: &mut Runtime, owner: &SongOwner) -> Result<Rc<Self>, Error> {
         let snapshot = owner.borrow().core.snapshot();
-        let status = ui.signal(Message::default());
+        let status = owner.borrow().editor_status(ui);
         let master = Binding::new(
             ui,
             owner,
@@ -238,6 +240,9 @@ impl Mixer {
             self.solo.replace(previous);
             return Err(error);
         }
+        if previous.is_none() {
+            self.status.record(&Message::warning(SOLO_WARNING));
+        }
         Ok(())
     }
 }
@@ -275,8 +280,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         (&bank.status.read_only(), &bank.headers.read_only()),
         |(error, headers)| {
             if error.is_empty() && headers.iter().any(|h| h.solo) {
-                "Solo changes project mutes. Click the lit S again to restore them before saving or exporting the full mix."
-                    .into()
+                SOLO_WARNING.into()
             } else {
                 error.clone()
             }

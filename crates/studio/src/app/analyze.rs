@@ -172,7 +172,7 @@ pub(super) struct Editor {
     actions: SyncSender<Action>,
     jobs: render::Jobs,
     pub(super) revision: Signal<Option<perty_project::authoring::revision::ProjectRevision>>,
-    message: Signal<Message>,
+    message: crate::console::EditorStatus,
     _updates: Mailbox<()>,
 }
 
@@ -205,7 +205,10 @@ struct Worker {
 }
 
 impl Editor {
-    pub(super) fn new(ui: &Runtime) -> Result<(Self, Input), RuntimeError> {
+    pub(super) fn new(
+        ui: &Runtime,
+        console: &crate::console::Console,
+    ) -> Result<(Self, Input), RuntimeError> {
         let frame = ui.signal(Frame(Arc::new(View {
             status: "Live · Play a key to inspect the instrument channel".into(),
             ..View::default()
@@ -232,7 +235,8 @@ impl Editor {
             enabled: Arc::default(),
             thread: Arc::default(),
         };
-        let message = ui.signal(Message::default());
+        let message =
+            crate::console::EditorStatus::new(ui, Some(console), crate::console::Source::Audio);
         let jobs = render::Jobs::new(ui, actions.clone(), message.clone())?;
         let worker = Worker {
             input: input.clone(),

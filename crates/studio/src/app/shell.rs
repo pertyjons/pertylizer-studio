@@ -192,9 +192,9 @@ pub(super) fn build(
     let status = ReadSignal::combine(
         (
             &file_status,
-            &nav.status,
+            &nav.status.read_only(),
             &history_warning,
-            &nav.window_status,
+            &nav.window_status.read_only(),
             &recovery_status,
         ),
         |(file, navigation, warning, window, recovery)| {
@@ -273,7 +273,7 @@ pub(super) fn build(
         MenuItem::new(key, label, move |_| {
             tools.set_mode(panel, pert_ui::ToolWindowMode::Docked)?;
             tools.set_overlay(panel, false)?;
-            tools.expand(panel).map(|_| ())
+            crate::components::panels::show(&tools, panel)
         })
     };
     let menus = MenuBar::new(

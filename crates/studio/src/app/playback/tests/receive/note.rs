@@ -17,14 +17,36 @@ fn release(rig: &Rig) {
 }
 
 #[test]
+fn preparation_logs_each_warning_and_keeps_one_footer() -> TestResult {
+    let (_, rig) = key(false)?;
+    let warnings = vec!["Missing send".into(), "Lane 1 · no target".into()];
+    rig.send(Event::Prepared(RATE, BTreeSet::new(), warnings))?;
+    assert_eq!(
+        rig.state().warning.get()?,
+        "Missing send · Lane 1 · no target"
+    );
+    let entries = rig.console.entries()?;
+    let warnings: Vec<_> = entries
+        .iter()
+        .filter(|entry| {
+            entry.source == crate::console::Source::Audio
+                && entry.level == crate::console::Level::Warning
+        })
+        .map(|entry| entry.message.as_str())
+        .collect();
+    assert_eq!(warnings, ["Lane 1 · no target", "Missing send"]);
+    Ok(())
+}
+
+#[test]
 fn a_held_key_shows_its_sound_until_release() -> TestResult {
     let (snapshot, rig) = key(false)?;
     let state = rig.state();
     let targets = BTreeSet::from([cutoff()?]);
     let rate = DeviceSampleRate::CD_QUALITY;
-    rig.send(Event::Prepared(rate, targets.clone(), None))?;
+    rig.send(Event::Prepared(rate, targets.clone(), vec![]))?;
     assert_eq!(state.rate.get(), rate);
-    let event = Event::Prepared(RATE, targets.clone(), Some("Late".into()));
+    let event = Event::Prepared(RATE, targets.clone(), vec!["Late".into()]);
     rig.send(event)?;
     assert_eq!(*state.available.borrow(), Some(targets));
     assert_eq!(state.warning.get()?, "Late");
@@ -45,8 +67,8 @@ fn a_held_key_shows_its_sound_until_release() -> TestResult {
         snapshot.revision(),
         "Other".into(),
     ))?;
-    rig.send(Event::ArrangementPrepared(RATE, BTreeSet::new(), None))?;
-    rig.send(Event::Bar(snapshot.revision(), Some("Bar".into())))?;
+    rig.send(Event::ArrangementPrepared(RATE, BTreeSet::new(), vec![]))?;
+    rig.send(Event::Bar(snapshot.revision(), vec!["Bar".into()]))?;
     assert_eq!(state.warning.get()?, "Late");
     release(&rig);
     rig.send(Event::Silent)?;
@@ -129,14 +151,14 @@ fn a_loop_reports_the_bar_that_plays_the_latest_notes() -> TestResult {
     let state = rig.state();
     state.live.set("Updating".into())?;
     // An older bar shows its warning and never clears one.
-    rig.send(Event::Bar(before.revision(), Some("Late note".into())))?;
+    rig.send(Event::Bar(before.revision(), vec!["Late note".into()]))?;
     assert_eq!(state.warning.get()?, "Late note");
-    rig.send(Event::Bar(before.revision(), None))?;
+    rig.send(Event::Bar(before.revision(), vec![]))?;
     assert_eq!(state.warning.get()?, "Late note");
     assert_eq!(state.live.get()?, "Updating");
-    rig.send(Event::Bar(latest, Some("Loud note".into())))?;
+    rig.send(Event::Bar(latest, vec!["Loud note".into()]))?;
     assert_eq!(state.warning.get()?, "Loud note");
-    rig.send(Event::Bar(latest, None))?;
+    rig.send(Event::Bar(latest, vec![]))?;
     assert_eq!(state.warning.get()?, "");
     let ordinal = latest.ordinal().as_u64();
     let id = pattern.as_u64();
@@ -145,12 +167,20 @@ fn a_loop_reports_the_bar_that_plays_the_latest_notes() -> TestResult {
         format!("Loop · Pattern {id} · revision {ordinal}")
     );
     // A refused bar keeps the earlier notes, unless a newer one is on its way.
-    rig.send(Event::BarRefused(before.revision(), "Old".into(), None))?;
+    rig.send(Event::BarRefused(
+        before.revision(),
+        vec!["Old".into()],
+        vec![],
+    ))?;
     assert_eq!(state.warning.get()?, "");
-    let lost = || Some("Lost".to_owned());
-    rig.send(Event::BarRefused(before.revision(), "Old".into(), lost()))?;
+    let lost = || vec!["Lost".to_owned()];
+    rig.send(Event::BarRefused(
+        before.revision(),
+        vec!["Old".into()],
+        lost(),
+    ))?;
     assert_eq!(state.warning.get()?, "Lost");
-    rig.send(Event::BarRefused(latest, "Too high".into(), lost()))?;
+    rig.send(Event::BarRefused(latest, vec!["Too high".into()], lost()))?;
     assert_eq!(state.warning.get()?, "Too high");
     assert!(state.live.get()?.contains("before the last change"));
     use perty_project::notes::{ClipTick, TickSpan};

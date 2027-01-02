@@ -142,7 +142,7 @@ pub(in crate::app) struct Timeline {
     browser: Browser,
     selected: ReadSignal<Option<PlacementId>>,
     source: ReadSignal<Option<PatternId>>,
-    message: Signal<Message>,
+    message: crate::console::EditorStatus,
     copy: ReadSignal<bool>,
     position: ReadSignal<Option<SongTick>>,
     playhead: Option<TickSpan>,
@@ -293,6 +293,7 @@ impl Component for Timeline {
         Ok(())
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        self.grid.notified(cx)?;
         if let Some(track) = self.reveal_track.get()? {
             // A link chose the track. The mini mixer only scrolls to it.
             if self.chosen == Some(track) {
@@ -317,6 +318,7 @@ impl Component for Timeline {
         self.share()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.grid.sync(cx)?;
         let clips = cx.read_paint(&self.inspector.clips.read_only())?;
         if clips != self.shared {
             self.marked.clone_from(&clips);

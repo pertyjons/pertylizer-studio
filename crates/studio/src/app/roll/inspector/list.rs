@@ -33,7 +33,7 @@ struct List {
     owner: SongOwner,
     objects: crate::app::shell::objects::Browser,
     inspector: Inspector,
-    message: Signal<Message>,
+    message: crate::console::EditorStatus,
 }
 
 impl List {
@@ -302,7 +302,7 @@ impl Inspector {
             owner: session.owner.clone(),
             objects: session.nav.objects.clone(),
             inspector: self.clone(),
-            message: ui.signal(Message::default()),
+            message: session.owner.borrow().editor_status(ui),
         };
         let (sorting, selecting, editing) = (controller.clone(), list.clone(), list.clone());
         let table = Table::new(&controller, pert_ui::MetricRole::ControlHeight)?

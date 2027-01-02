@@ -2,7 +2,29 @@ use super::*;
 use crate::{app::curves::SLIP, document::Error};
 
 impl Pull {
-    fn update(&mut self, lane: &RowLane, at: Point, fine: bool) -> Result<(), RuntimeError> {
+    pub(in crate::app::roll::tracker) fn begin(
+        slot: usize,
+        handle: Handle,
+        grid: Grid,
+        start: Point,
+        lane: &RowLane,
+    ) -> Self {
+        Self {
+            slot,
+            handle,
+            grid,
+            start,
+            motion: lane.motion(handle, grid.step),
+            preview: lane.clone(),
+        }
+    }
+
+    pub(in crate::app::roll::tracker) fn update(
+        &mut self,
+        lane: &RowLane,
+        at: Point,
+        fine: bool,
+    ) -> Result<(), RuntimeError> {
         let grid = self.grid;
         let ticks = self.motion.time(
             self.start.y(),
@@ -110,14 +132,7 @@ impl Roll {
         if let Some(handle) = hit {
             t.plot.clicks.reset();
             cx.capture_pointer()?;
-            t.plot.drag = Some(Pull {
-                slot,
-                handle,
-                grid,
-                start: at,
-                motion: lane.motion(handle, grid.step),
-                preview: lane.clone(),
-            });
+            t.plot.drag = Some(Pull::begin(slot, handle, grid, at, lane));
         } else if !cx.modifiers().shift && t.plot.clicks.press_event(cx, event) == Some(2) {
             t.plot.clicks.reset();
             let edit = lane.add_point(grid.tick(at.y()), grid.step, grid.level(at.x()));

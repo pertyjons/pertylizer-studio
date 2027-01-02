@@ -34,6 +34,7 @@ impl SongTracker {
         for (index, row) in shown.enumerate() {
             self.paint_row(p, plan, &window, row, TOP + index as f32 * ROW)?;
         }
+        self.paint_curves(p, plan)?;
         if let Some(bar) = self.scrollbar(plan)? {
             p.fill_rect(bar.track(), p.color(SurfaceContainer));
             bar.paint(p, self.grab.is_some());
@@ -45,7 +46,7 @@ impl SongTracker {
         let here = self.slot(plan);
         let mut named = None;
         for (index, slot, x) in self.slots(plan) {
-            let (Slot::Clips(group) | Slot::Voice(group, _)) = slot;
+            let (Slot::Clips(group) | Slot::Curve(group, _) | Slot::Voice(group, _)) = slot;
             let role = if index == here { Primary } else { Muted };
             if named != Some(group)
                 && let Some(entry) = plan.groups.get(group)
@@ -54,7 +55,7 @@ impl SongTracker {
                 // The name goes on over the voices of the track.
                 let end = (self.slots(plan))
                     .filter(|(_, slot, _)| {
-                        matches!(slot, Slot::Clips(g) | Slot::Voice(g, _) if *g == group)
+                        matches!(slot, Slot::Clips(g) | Slot::Curve(g,_) | Slot::Voice(g, _) if *g == group)
                     })
                     .map(|(_, slot, x)| x + self.width(slot))
                     .fold(x, f32::max);
@@ -66,6 +67,17 @@ impl SongTracker {
                 left(p, x + 1., 0., end - x - 1., &name, OnSurface)?;
             }
             let labels = match slot {
+                Slot::Curve(_, i) => {
+                    left(
+                        p,
+                        x + 5.,
+                        ROW,
+                        self.width(slot) - 5.,
+                        &plan.curves[i].title(),
+                        role,
+                    )?;
+                    continue;
+                }
                 Slot::Clips(_) => {
                     left(p, x + 5., ROW, self.width(slot) - 5., "Clip", role)?;
                     continue;
@@ -122,6 +134,7 @@ impl SongTracker {
             let cursor = index == here && plan.row(self.cursor) == row;
             p.fill_rect(Rect::new(x, y, 1., ROW)?, p.color(Outline));
             match slot {
+                Slot::Curve(..) => {}
                 Slot::Clips(group) => self.paint_clip(p, plan, window, (row, group), (x, y))?,
                 Slot::Voice(group, voice) => {
                     self.paint_note(p, plan, window, (row, group, voice), (x, y), cursor)?;
@@ -274,7 +287,7 @@ impl SongTracker {
 }
 
 /// Text from the left, cut off where the column ends.
-fn left(
+pub(super) fn left(
     p: &mut Painter,
     x: f32,
     y: f32,

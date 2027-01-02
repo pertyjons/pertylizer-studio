@@ -187,7 +187,7 @@ fn patch(
     nav: &crate::app::workspace::Navigation,
     projection: &Rc<crate::app::patch::canvas::Palette>,
     owner: &SongOwner,
-    status: &Signal<Message>,
+    status: &crate::console::EditorStatus,
     track_id: TrackId,
     instrument: InstrumentId,
 ) -> Element {

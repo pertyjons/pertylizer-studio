@@ -31,17 +31,22 @@ pub(in crate::app) struct Transform {
     /// The selected notes are of several patterns, which cannot be transformed together.
     pub(super) several: Signal<bool>,
     pub(super) draft: Signal<Option<Rc<Draft>>>,
-    status: Signal<Message>,
+    status: crate::console::EditorStatus,
 }
 
 impl Transform {
-    pub(super) fn new(ui: &Runtime, open: ReadSignal<bool>, selection: Signal<Selection>) -> Self {
+    pub(super) fn new(
+        ui: &Runtime,
+        status: crate::console::EditorStatus,
+        open: ReadSignal<bool>,
+        selection: Signal<Selection>,
+    ) -> Self {
         Self {
             open,
             selection,
             several: ui.signal(false),
             draft: ui.signal(None),
-            status: ui.signal(Message::default()),
+            status,
         }
     }
 

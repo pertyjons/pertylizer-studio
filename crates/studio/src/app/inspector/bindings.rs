@@ -23,7 +23,7 @@ pub(super) type Write<T> =
 pub(super) struct Edit {
     pub owner: SongOwner,
     pub id: InstrumentId,
-    pub status: Signal<Message>,
+    pub status: crate::console::EditorStatus,
 }
 
 impl Edit {

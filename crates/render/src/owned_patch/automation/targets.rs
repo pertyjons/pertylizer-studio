@@ -66,14 +66,37 @@ impl Targets<'_> {
     }
 
     fn track_mix(&self, track_id: TrackId, key: &str) -> Result<Slots> {
+        let owner = checked(LogicalTrackIdentity::new(
+            namespace(self.snapshot),
+            track_id.as_u64(),
+        ))?;
+        self.balance(owner, track_id, key)
+    }
+
+    pub(super) fn loop_mix(&self, id: InstrumentId, parameter: MixParameter) -> Result<Slots> {
+        let owner = self
+            .derived
+            .keys()
+            .find_map(|k| match k.role() {
+                DerivedNodeRole::TrackPerformanceMix { owner } => Some(owner),
+                _ => None,
+            })
+            .ok_or_else(|| unsupported(id, "loop mix"))?;
+        self.balance(owner, id, mix_param_key(parameter))
+    }
+
+    fn balance(
+        &self,
+        owner: LogicalTrackIdentity,
+        track_id: impl PersistentId,
+        key: &str,
+    ) -> Result<Slots> {
         let (param, map) = match key {
             "volume" => (parameters::BALANCE_LEVEL, ValueMap::Unit),
             "pan" => (parameters::BALANCE_PAN, ValueMap::Bipolar),
             "mute" => (parameters::BALANCE_MUTE, ValueMap::Bool),
             _ => return Err(unsupported(track_id, "automation track parameter")),
         };
-        let ns = namespace(self.snapshot);
-        let owner = checked(LogicalTrackIdentity::new(ns, track_id.as_u64()))?;
         let role = DerivedNodeRole::TrackPerformanceMix { owner };
         let field = "automation track mix outside compiled graph";
         Ok(vec![(

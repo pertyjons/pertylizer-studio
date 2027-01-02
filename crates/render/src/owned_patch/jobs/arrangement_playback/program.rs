@@ -14,7 +14,7 @@ pub struct PreparedArrangementProgram {
     pub(super) params: LiveParameterTable,
     pub(super) observation: ObservationMap,
     /// What the arrangement plays without.
-    pub(super) missing: Option<String>,
+    pub(super) missing: Vec<String>,
     pub(super) host: HostProfile,
     pub(super) rate: DeviceSampleRate,
 }
@@ -64,7 +64,7 @@ impl PreparedArrangementProgram {
             end_frame,
             params,
             observation,
-            missing: missing(program.dispositions()),
+            missing: playback_warnings(program.dispositions()),
             host,
             rate,
         }))

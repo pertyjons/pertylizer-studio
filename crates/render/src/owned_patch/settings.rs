@@ -17,7 +17,7 @@ pub(crate) enum Recipe {
     /// The only instrument that is placed.
     Placed(InstrumentId),
     /// One instrument for a key or a loop, placed or not.
-    Audition(InstrumentId),
+    Audition(InstrumentId, Option<perty_project::identity::PatternId>),
 }
 
 impl Recipe {
@@ -39,11 +39,15 @@ impl Recipe {
                 let binding = route::bind_instance(snapshot, *instrument)?;
                 lower(GraphRoute::from(&binding))?.ir
             }
-            Self::Audition(instrument) => {
+            Self::Audition(instrument, pattern) => {
                 let mut all = snapshot.document().data().instruments.iter();
                 let instance = all.find(|entry| entry.id == *instrument);
                 let instance = instance.ok_or_else(|| unsupported(*instrument, "instrument"))?;
-                lower(GraphRoute::Audition(instance))?.ir
+                let route = match pattern {
+                    Some(id) => GraphRoute::Loop(instance, *id),
+                    None => GraphRoute::Audition(instance),
+                };
+                lower(route)?.ir
             }
         };
         let config = RenderConfig::new(host);

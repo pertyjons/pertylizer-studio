@@ -20,7 +20,7 @@ use super::live_parameters::{Dial, LiveParameterTable, LiveParameterTarget, Para
 use super::observation::ObservationMap;
 use super::settings::{PreparedSettings, SettingsBase};
 use super::{JobError, JobStage, grid_refusal, offline_export, preparation, selected_sources};
-use crate::owned_patch::{MixPolicy, compile, missing, sources};
+use crate::owned_patch::{MixPolicy, compile, fault::playback_warnings, sources};
 use perty_core::units::DeviceSampleRate;
 use perty_engine::{
     host::{
@@ -102,7 +102,7 @@ pub struct ArrangementPlayback {
     observers: Option<ObservationSubscriptions>,
     /// Taps that armed telemetry may still subscribe. Meters leave them free.
     telemetry_taps: Option<TapCount>,
-    param_warning: Option<String>,
+    param_warnings: Vec<String>,
     version: Option<UpdateVersion>,
     /// Live overrides currently active on the playing session, republished after any
     /// `prepare_play_at` activation (seek or loop wrap) so `catch_up` cannot clobber them.
@@ -143,7 +143,7 @@ impl ArrangementPlayback {
             end_frame,
             mut params,
             observation,
-            missing: mut param_warning,
+            missing: mut param_warnings,
             host,
             rate,
         } = *PreparedArrangementProgram::compile(snapshot, rate)?;
@@ -162,7 +162,7 @@ impl ArrangementPlayback {
             && let Err(error) = audio.prepare_parameters(params.slots(), PARAM_BUDGET)
         {
             params.clear();
-            param_warning = Some(format!("Live arrangement parameters unavailable: {error}"));
+            param_warnings.push(format!("Live arrangement parameters unavailable: {error}"));
         }
 
         let play = control
@@ -188,7 +188,7 @@ impl ArrangementPlayback {
             meters: None,
             observers: None,
             telemetry_taps: None,
-            param_warning,
+            param_warnings,
             version: None,
             active_overrides: BTreeMap::new(),
             pending_replacement: None,

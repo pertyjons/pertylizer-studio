@@ -376,3 +376,36 @@ fn a_row_that_is_not_complete_silences_only_itself() -> Checked {
     agrees(&mut song)?;
     Ok(())
 }
+
+#[test]
+fn master_and_return_mix_choices_agree_with_the_renderer() -> Checked {
+    let mut tested = false;
+    for name in ["echoing", "Escape from Stockholm", "Neuro F#m 174-extended"] {
+        let mut song = open(name)?;
+        let snapshot = song.core.snapshot();
+        let data = snapshot.document().data();
+        let sections = sections(&snapshot, Owner::Project)?;
+        assert_eq!(sections.len(), 1 + data.returns.len());
+        for section in sections {
+            let master = section.key == "master";
+            tested |= !master;
+            assert_eq!(section.choices.len(), if master { 1 } else { 3 });
+            for choice in section.choices {
+                assert_eq!(
+                    told(&snapshot, Owner::Project, &choice.target)?,
+                    (choice.scale, choice.refusal)
+                );
+                let op = with_point(data, Owner::Project, &choice.target)?;
+                assert_eq!(
+                    refused(&mut song, vec![op])?.is_some(),
+                    choice.refusal.is_some(),
+                    "{} {}",
+                    section.label,
+                    choice.label
+                );
+            }
+        }
+    }
+    assert!(tested);
+    Ok(())
+}

@@ -20,6 +20,17 @@ impl Curves {
             let text = "This track plays no instrument";
             items.push(MenuItem::new("nothing", text, |_| Ok(())).disabled());
         }
+        if shown.lane().is_some() && !matches!(shown.owner, Owner::Pattern(_)) {
+            let project = shown.owner != Owner::Project;
+            let scope = self.project.clone();
+            let label = if project {
+                "Master & returns"
+            } else {
+                "Track lanes"
+            };
+            items.push(MenuItem::separator());
+            items.push(MenuItem::new("scope", label, move |_| scope.set(project)));
+        }
         Ok(toolbar::explained(
             "add-lane",
             Menu::new(ui, "Add lane", items)?,

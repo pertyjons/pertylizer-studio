@@ -404,7 +404,7 @@ fn separate_filters_confirm_their_own_latest_versions() -> Result<(), Error> {
         DeviceSampleRate::DVD_QUALITY,
         LiveControls::On,
     )?;
-    assert_eq!(plan.live_warning(), None);
+    assert!(plan.live_warnings().is_empty());
     let a = NodeId::try_from(43)?;
     let b = NodeId::try_from(55)?;
     plan.press()?;
@@ -449,7 +449,7 @@ pub(crate) fn spare_filters() -> Result<Value, Error> {
 fn an_unconnected_filter_has_no_live_dial() -> Result<(), Error> {
     let project = snapshot(spare_filters()?)?;
     let mut plan = prepare(&project)?;
-    assert_eq!(plan.live_warning(), None);
+    assert!(plan.live_warnings().is_empty());
     for (node, live) in [(43, true), (55, false), (56, false)] {
         let target = LiveParameterTarget::node_field(NodeId::try_from(node)?, "/cutoff");
         assert_eq!(plan.has_live_target(&target), live, "{node}");

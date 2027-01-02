@@ -62,7 +62,7 @@ pub(super) fn tools(
     ui: &Runtime,
     session: &Session,
     selected: &ReadSignal<Option<PatternId>>,
-    message: &Signal<Message>,
+    message: &crate::console::EditorStatus,
     prefix: &str,
     inspector: &inspector::Inspector,
     bar: toolbar::Tools,

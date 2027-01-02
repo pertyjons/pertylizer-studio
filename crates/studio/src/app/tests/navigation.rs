@@ -133,7 +133,11 @@ fn placement_round_trip() -> TestResult {
     ui.select_window(&window)?;
     assert_eq!(ui.focused(), origin);
     ui.select_window(&ui.primary_window())?;
+    // Console hides the tabs that the editor returns to.
+    nav.defaults.global.set_maximized("console", true)?;
+    Driver::new(&mut ui).settle()?;
     nav.recover_windows(&ui)?;
+    Driver::new(&mut ui).settle()?;
     let request = ui.take_presentation_requests()?.pop().ok_or("redock")?;
     assert!(matches!(request.action(),pert_ui::PresentationAction::Redock(id) if id==&window));
     ui.redock(&window)?;

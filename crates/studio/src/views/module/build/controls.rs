@@ -1,7 +1,6 @@
 //! Render one bound field on a card, in a table or in the inspector.
 use super::super::binding::Bound;
 use super::*;
-use crate::components::status::Message;
 // A typed value can replace the parameter scale. Recompute the preferred
 // arc and reset tick on the new scale, without rebuilding during previews.
 fn dial(parameter: Parameter<f32>, travel: Option<field::Travel>) -> Element {
@@ -46,7 +45,7 @@ impl Part {
         ui: &mut Runtime,
         owner: &Rc<RefCell<Song>>,
         node: perty_project::identity::NodeId,
-        status: &Signal<Message>,
+        status: &crate::console::EditorStatus,
         field: Field,
         live: &mut Live,
     ) -> Result<Self, Error> {

@@ -104,12 +104,12 @@ pub fn classify_pattern_update(
             reason: "the performance settings of the instrument changed",
         };
     }
-    // Compare every document field consumed by `GraphRoute::Audition` compilation, except
+    // Compare every document field consumed by `GraphRoute::Loop` compilation, except
     // the settings of the instrument, the master bus and the Mod Grids: the loop exchanges
     // those by itself.
     // Referenced `note_graphs` are checked below so live Note Grid edits hot-update mid-pass
-    // without resetting the loop clock. Tracks, return buses, placements, unrelated note
-    // graphs, and arrangement automation are outside single-instrument pattern audition.
+    // without resetting the loop clock. Tracks and placements matter only when they
+    // change the module that a pattern lane addresses.
     // Notes draw from the project seed for each pass, so a new one only needs a new
     // schedule. A Script has the seed in its compiled program.
     let seed_changed = old_doc.effective_seed() != new_doc.effective_seed();
@@ -140,6 +140,10 @@ pub fn classify_pattern_update(
     let length_changed = old_pat.length != new_pat.length;
     if length_changed
         || seed_changed
+        || !matches!(
+            preview::change(before, after, pattern_id, instrument_id),
+            preview::Change::Unchanged
+        )
         || old_pat.notes != new_pat.notes
         || old_pat.note_order != new_pat.note_order
         || old_pat.note_graph != new_pat.note_graph

@@ -2,13 +2,12 @@
 mod source;
 mod tools;
 use super::*;
-use crate::components::status::Message;
 use crate::{app::curves, components::status};
 use std::rc::Rc;
 
 /// What the tools and the timeline both change.
 struct Shared {
-    message: Signal<Message>,
+    message: crate::console::EditorStatus,
     copy: Signal<bool>,
     start: Signal<i32>,
     offset: Signal<usize>,
@@ -22,8 +21,8 @@ struct Shared {
 }
 
 pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
-    let inspector = roll::inspector::Inspector::new(ui, ui.signal(false))?;
-    let message = ui.signal(Message::default());
+    let inspector = roll::inspector::Inspector::new(ui, session, ui.signal(false))?;
+    let message = session.owner.borrow().editor_status(ui);
     let follow = ui.signal(false);
     let marks = marks::Marks {
         owner: session.owner.clone(),
@@ -52,7 +51,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         follow,
         patterns: inspector.follow_clips.clone(),
     };
-    let grid = IntervalGrid::default();
+    let (grid, curve_grid) = IntervalGrid::pair();
     let source = session.nav.objects.pattern()?;
     let header = tools::header(ui, session, &shared, grid.observer(), &source, &inspector)?;
     let menu = shared.sections.menu();
@@ -95,6 +94,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         lane: ui.signal(None),
         follow: shared.follow.clone(),
         sheet: curves::SONG,
+        grid: curve_grid,
     };
     let automation = curves::window(ui, session, controller, host)?;
     let panels = roll::panels::layout(
@@ -126,6 +126,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         .icon(session.nav.icons.piano_roll.clone())
         .expanded(true)
         .extent(Length::new(266.)?)
+        .maximizable(true)
         .movable(false),
     )
     .window(automation)
@@ -143,7 +144,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
             editor,
             "arrangement-viewport",
             inspector.details_open(ui)?,
-            inspector.transform.clone(),
+            &inspector,
         ))
         .bottom(status::line(
             "placement-status",

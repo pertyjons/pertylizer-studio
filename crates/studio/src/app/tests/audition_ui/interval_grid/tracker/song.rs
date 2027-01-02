@@ -115,3 +115,104 @@ fn every_track_is_shown_and_enter_selects_a_clip() -> TestResult {
     assert_eq!(cursor["row"], Value::Number(bar as f64));
     Ok(())
 }
+
+#[test]
+fn shared_automation_moves_once_in_song_time_and_can_be_cancelled() -> TestResult {
+    use perty_project::{
+        authoring::operations::{AutomationEdit, AutomationLaneDraft, ProjectOperation as Op},
+        automation::AutomationCurve,
+        notes::ClipTick,
+        sampling::UnitValue,
+        timeline::{ClipPoint, MixParameter, RelativeTarget},
+    };
+    let mut song = clips(&[(0, 0, 0), (0, 1, 0)])?;
+    let pattern = song.core.snapshot().document().data().patterns[0].id;
+    let draft = AutomationLaneDraft::Pattern {
+        pattern,
+        target: RelativeTarget::ThisTrackPerformanceMix(MixParameter::Pan),
+        points: vec![ClipPoint {
+            at: ClipTick::new(0),
+            value: UnitValue::try_from(0.5)?,
+            curve: AutomationCurve::Linear,
+        }],
+    };
+    song.apply(Op::Automation(AutomationEdit::Create(draft)))
+        .map_err(app_error)?;
+    let (mut lab, node) = mounted(song)?;
+    let bounds = lab.ui.bounds(&node)?.ok_or("song")?;
+    let start = Point::new(bounds.x() + 338., bounds.y() + 57.5)?;
+    let end = start.offset(23., 23.)?;
+    let before = lab.revision();
+    pointer(
+        &mut lab.ui,
+        start,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(&mut lab.ui, end, PointerKind::Move)?;
+    Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
+    pointer(
+        &mut lab.ui,
+        end,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    assert_eq!(lab.revision(), before);
+    Driver::new(&mut lab.ui).drag(start, end)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let read = |lab: &Lab| {
+        lab.snapshot().document().data().patterns[0].automation[0]
+            .points
+            .clone()
+    };
+    let points = read(&lab);
+    assert_eq!(points.len(), 1);
+    assert_eq!(points[0].value, UnitValue::try_from(0.75)?);
+    assert!(points[0].at.as_u64() > 0);
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    assert_eq!(read(&lab)[0].at.as_u64(), 0);
+    Ok(())
+}
+
+#[test]
+fn track_curve_uses_song_time_before_the_first_clip() -> TestResult {
+    use perty_project::{
+        authoring::operations::{
+            AutomationEdit, AutomationLaneDraft, ProjectOperation as Op, TrackTarget,
+        },
+        automation::{
+            AbsoluteTarget, AutomationCurve, AutomationPoint, TargetOwner, TrackLaneTarget,
+        },
+        sampling::UnitValue,
+        values::ParameterKey,
+    };
+    let mut song = clips(&[(0, 1, 0)])?;
+    let track = arrangement::tracks(&song.core.snapshot())
+        .next()
+        .ok_or("track")?
+        .id;
+    let draft = AutomationLaneDraft::Track {
+        track: TrackTarget::Existing(track),
+        target: TrackLaneTarget::Absolute(AbsoluteTarget {
+            owner: TargetOwner::Track(track),
+            parameter: ParameterKey::try_from("volume".to_owned())?.into(),
+        }),
+        points: vec![AutomationPoint {
+            at: SongTick::new(0),
+            value: UnitValue::try_from(0.5)?,
+            curve: AutomationCurve::Linear,
+        }],
+    };
+    song.apply(Op::Automation(AutomationEdit::Create(draft)))
+        .map_err(app_error)?;
+    let (mut lab, node) = mounted(song)?;
+    let bounds = lab.ui.bounds(&node)?.ok_or("song")?;
+    let start = Point::new(bounds.x() + 338., bounds.y() + 57.5)?;
+    Driver::new(&mut lab.ui).drag(start, start.offset(23., 23.)?)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let snapshot = lab.snapshot();
+    let track = arrangement::tracks(&snapshot).next().ok_or("track")?;
+    let point = &track.automation[0].points[0];
+    assert_eq!(point.value, UnitValue::try_from(0.75)?);
+    assert!((1..phrase::BAR.as_u64()).contains(&point.at.as_u64()));
+    assert!(snapshot.document().data().patterns[0].automation.is_empty());
+    Ok(())
+}

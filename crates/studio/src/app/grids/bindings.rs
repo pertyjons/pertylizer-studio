@@ -12,7 +12,7 @@ impl Editors {
         self: &Rc<Self>,
         ui: &impl pert_ui::StateOwner,
         graph: GraphId,
-        status: &Signal<Message>,
+        status: &crate::console::EditorStatus,
     ) -> Result<Option<Element>, Error> {
         let snapshot = self.owner.borrow().core.snapshot();
         let mut items = Vec::new();

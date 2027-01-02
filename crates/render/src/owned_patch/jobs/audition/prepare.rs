@@ -121,19 +121,14 @@ impl Audition {
             LiveControls::On => LiveParameterTable::for_audition(snapshot, instance, &graph, host),
         };
         let samplers = samplers::resolve(snapshot, instance, &graph, host)?;
-        let mut unavailable = missing(&graph.dispositions);
+        let mut unavailable = playback_warnings(&graph.dispositions);
         let observation = ObservationMap::for_audition(snapshot, instance, &graph);
         let mut stream =
             LiveInputStream::prepare(graph.plan, host, graph.target, &[source], KEYS, HOST_BYTES)
                 .map_err(preparation)?;
-        let settings = SettingsBase::for_instrument(snapshot, instrument, &stream, host, limits);
-        if !params.is_empty() {
-            // This atomic admission also checks the strict session share and total host bytes.
-            if let Err(error) = stream.prepare_parameters(params.slots(), control_budget) {
-                params.clear();
-                unavailable = Some(format!("Live controls unavailable: {error}"));
-            }
-        }
+        let settings =
+            SettingsBase::for_instrument(snapshot, instrument, None, &stream, host, limits);
+        params.prepare_stream_controls(&mut stream, control_budget, &mut unavailable);
         Ok(Self {
             stream,
             settings,

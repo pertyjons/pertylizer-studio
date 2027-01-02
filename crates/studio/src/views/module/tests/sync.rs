@@ -164,7 +164,9 @@ fn a_refused_proposal_keeps_the_value_and_reports_why() -> Result<(), Error> {
     let (song, node) = document("filter", &configuration("filter")?)?;
     let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(200., 60., 1.)?)?;
-    let status = ui.signal(crate::components::status::Message::default());
+    let console = crate::console::Console::new(&ui);
+    song.borrow_mut().core.status = Some(console.status(&ui, crate::console::Source::Project));
+    let status = song.borrow().editor_status(&ui);
     let target = Target {
         owner: song.clone(),
         node: node.id,
@@ -194,6 +196,12 @@ fn a_refused_proposal_keeps_the_value_and_reports_why() -> Result<(), Error> {
             Some(f64::from(expected))
         );
         assert_eq!(!status.get()?.is_empty(), refused);
+        if refused {
+            let message = status.get()?;
+            assert!(console.entries()?.iter().any(
+                |entry| entry.message == message.to_string() && entry.level == message.level()
+            ));
+        }
     }
     Ok(())
 }

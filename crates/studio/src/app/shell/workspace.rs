@@ -119,8 +119,8 @@ pub(in crate::app) struct Navigation {
     pub(in crate::app) objects: Browser,
     pub(in crate::app) grids: Rc<crate::app::grids::Editors>,
     pub(in crate::app) root: Rc<RefCell<Option<WidgetId>>>,
-    pub(in crate::app) status: Signal<Message>,
-    pub(in crate::app) window_status: Signal<Message>,
+    pub(in crate::app) status: crate::console::EditorStatus,
+    pub(in crate::app) window_status: crate::console::EditorStatus,
     pub(in crate::app) history: NavigationHistory<Editor>,
     shown: Rc<std::cell::Cell<Option<pert_ui::HistoryEntryId>>>,
     /// Runs each time Start is opened, also with Back and Forward.
@@ -148,8 +148,8 @@ impl Navigation {
         );
         let defaults = crate::app::shell::layout::Defaults::new();
         let requests = ui.signal(Vec::new());
-        let status = ui.signal(Message::default());
-        let window_status = ui.signal(Message::default());
+        let status = owner.borrow().editor_status(ui);
+        let window_status = owner.borrow().editor_status(ui);
         let history = NavigationHistory::new(ui)?;
         let shown = Rc::default();
         let on_start = Rc::default();

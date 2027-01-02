@@ -6,7 +6,7 @@ use super::{
     workspace::Navigation,
 };
 use crate::{
-    components::status::{Follow, Message},
+    components::status::Follow,
     document::{Error, app_error},
     views::{
         graph::{CanvasAction, CanvasMemory, Origin},
@@ -77,7 +77,7 @@ impl Editors {
         let snapshot = self.owner.borrow().core.snapshot();
         let data = snapshot.document().data();
         let grid = self.selected(view)?.and_then(|id| Grid::find(data, id));
-        let status = ui.signal(Message::default());
+        let status = self.owner.borrow().editor_status(ui);
         let state = if let Some(g) = grid {
             use std::collections::btree_map::Entry;
             match self.states.borrow_mut().entry(g.id()) {

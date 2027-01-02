@@ -1033,3 +1033,60 @@ fn narrow_browser_keeps_names_and_keyboard_activation() -> TestResult {
 mod inspector;
 mod note_list;
 mod transform;
+
+#[test]
+fn a_maximized_panel_fits_the_editor_and_returns() -> TestResult {
+    for (view, layout, key) in [
+        (Workspace::Arrangement, "arrangement", "piano-roll-panel"),
+        (Workspace::Arrangement, "arrangement", "automation-panel"),
+        (Workspace::Patterns, "patterns", "automation-panel"),
+    ] {
+        let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+        let (panels, viewport) = (format!("{layout}-panels"), format!("{layout}-viewport"));
+        open(&mut lab, view, &panels)?;
+        let tools = lab
+            .ui
+            .find_descendant(&lab.root, &panels)?
+            .ok_or("panels")?;
+        if key != "piano-roll-panel" {
+            automation::panel(&mut lab, &panels, "Automation")?;
+        }
+        let space = |lab: &Lab| panel_bounds(lab, &viewport, "editor-minimum");
+        let (panel, all) = (panel_bounds(&lab, &panels, key)?, space(&lab)?);
+        let press = |lab: &mut Lab| -> TestResult {
+            let id = lab.ui.find_descendant(&tools, key)?.ok_or("panel")?;
+            let id = lab.ui.find_descendant(&id, "maximize")?.ok_or("maximize")?;
+            lab.ui.reveal(&id)?;
+            Driver::new(&mut lab.ui).click(&id)?;
+            Driver::new(&mut lab.ui).settle()?;
+            Ok(())
+        };
+        press(&mut lab)?;
+        let filled = panel_bounds(&lab, &panels, key)?;
+        assert!(space(&lab)?.height() < all.height(), "{view:?} {key}");
+        assert!(filled.width() > panel.width() && filled.height() > panel.height());
+        press(&mut lab)?;
+        assert_eq!(panel_bounds(&lab, &panels, key)?, panel);
+        assert_eq!(space(&lab)?, all);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_command_shows_its_panel_from_behind_a_maximized_one() -> TestResult {
+    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    let global = lab.session.nav.defaults.global.clone();
+    global.expand("keyboard")?;
+    global.set_maximized("console", true)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let shown = |lab: &Lab, key: &str| -> Result<bool, Box<dyn std::error::Error>> {
+        let id = lab.ui.find_descendant(&lab.root, key)?.ok_or("panel")?;
+        Ok(ui_pilot::inspect(&lab.ui, &id)?.visible)
+    };
+    assert!(!shown(&lab, "piano-keys")?);
+    crate::app::keyboard::show(&global, pert_ui::ToolWindowMode::Docked)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert!(shown(&lab, "piano-keys")?);
+    assert!(!global.is_maximized("console")?);
+    Ok(())
+}

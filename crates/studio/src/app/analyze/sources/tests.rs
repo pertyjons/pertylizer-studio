@@ -16,7 +16,7 @@ struct Fixture {
 /// An instrument with two voices, a return, a scope and the master.
 fn fixture() -> Result<(Fixture, Arc<[Source]>), Error> {
     let ui = crate::test_runtime();
-    let (editor, _input) = Editor::new(&ui)?;
+    let (editor, _input) = Editor::new(&ui, &crate::console::Console::new(&ui))?;
     let song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
     let snapshot = song.core.snapshot();
     editor.changed(&snapshot)?;

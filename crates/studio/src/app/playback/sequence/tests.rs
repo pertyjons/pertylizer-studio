@@ -59,7 +59,7 @@ fn loop_monitor_resets_and_consumed_time_tracks_queue_depth() -> Result<(), Erro
     assert_eq!(plan.active_monitored_notes(), 0);
     source.monitor(MidiNote::C4, None, None);
     cursor.block(&source, &mut plan, &mut pcm)?;
-    let warning = cursor.warnings.summary().ok_or("lost warning")?;
+    let warning = cursor.warnings.messages().next().ok_or("lost warning")?;
     assert_eq!(warning, "Monitor input full · released all keys");
     Ok(())
 }
@@ -459,7 +459,7 @@ fn a_loss_of_warnings_or_shown_keys_is_told() -> Result<(), Error> {
     warnings.insert("Another");
     warnings.insert("And another");
     assert_eq!(warnings.0.len(), WARNING_CAPACITY + 1);
-    assert!(warnings.summary().ok_or("summary")?.contains(MORE));
+    assert!(warnings.messages().any(|message| message == MORE));
 
     let song = crate::app::tracker_lab()?;
     let snapshot = song.core.snapshot();
@@ -482,10 +482,10 @@ fn a_loss_of_warnings_or_shown_keys_is_told() -> Result<(), Error> {
         cursor.keys.place(plan.clock(), &input);
         assert_eq!(cursor.has_news(), count > MONITOR_CAPACITY);
     }
-    let super::super::press::Event::Bar(_, Some(text)) = cursor.event(&cursor.standing(&plan))
-    else {
+    let super::super::press::Event::Bar(_, text) = cursor.event(&cursor.standing(&plan)) else {
         return Err("applied".into());
     };
+    let text = text.join(" · ");
     assert!(text.contains("Some played keys are not shown"), "{text}");
     cursor.told();
     assert!(!cursor.has_news());

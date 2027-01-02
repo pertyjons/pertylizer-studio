@@ -7,7 +7,7 @@ use perty_engine::{
 };
 use perty_project::{
     authoring::revision::{ProjectRevision, ProjectSnapshot},
-    identity::InstrumentId,
+    identity::{InstrumentId, PatternId},
 };
 use std::sync::Arc;
 
@@ -33,6 +33,7 @@ impl SettingsBase {
     pub(super) fn for_instrument(
         snapshot: &ProjectSnapshot,
         instrument: InstrumentId,
+        pattern: Option<PatternId>,
         stream: &LiveInputStream,
         host: HostProfile,
         limits: NativeLimits,
@@ -40,7 +41,7 @@ impl SettingsBase {
         Self {
             snapshot: snapshot.clone(),
             plan: Arc::clone(stream.shared_plan()),
-            recipe: Arc::new(Recipe::Audition(instrument)),
+            recipe: Arc::new(Recipe::Audition(instrument, pattern)),
             host,
             limits: Arc::new(limits),
         }

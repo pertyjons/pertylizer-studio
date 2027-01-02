@@ -43,7 +43,7 @@ impl SendControl {
         owner: &SongOwner,
         route: Route,
         level: UnitValue,
-        status: &Signal<Message>,
+        status: &crate::console::EditorStatus,
     ) -> Result<Self, Error> {
         let song = owner.borrow();
         let initial = song.core.snapshot().revision();

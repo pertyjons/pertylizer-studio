@@ -76,6 +76,13 @@ pub(crate) struct Song {
 use perty_project::authoring::save::{SaveError, SaveIntent, SavePath};
 
 impl Song {
+    pub(crate) fn editor_status(&self, ui: &pert_ui::Runtime) -> crate::console::EditorStatus {
+        match &self.core.status {
+            Some(status) => status.editor(ui),
+            None => crate::console::EditorStatus::new(ui, None, crate::console::Source::Project),
+        }
+    }
+
     pub(crate) fn can_redo(&self) -> Result<bool, Error> {
         Ok(self
             .core

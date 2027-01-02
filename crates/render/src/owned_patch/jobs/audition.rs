@@ -14,7 +14,7 @@ use super::{
     offline_export, preparation,
     settings::SettingsBase,
 };
-use crate::owned_patch::{GraphRoute, MixPolicy, compile_route, missing, sources};
+use crate::owned_patch::{GraphRoute, MixPolicy, compile_route, fault::playback_warnings, sources};
 pub use controls::LiveControls;
 use perty_core::{
     midi::{MidiChannel, MidiNote},
@@ -64,7 +64,7 @@ pub struct Audition {
     rate: DeviceSampleRate,
     voices: VoiceCount,
     params: LiveParameterTable,
-    unavailable: Option<String>,
+    unavailable: Vec<String>,
     version: Option<UpdateVersion>,
     last: Option<AuditionId>,
     edges: Vec<Option<AuditionId>>,

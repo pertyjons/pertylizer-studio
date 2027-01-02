@@ -72,7 +72,7 @@ pub(super) fn offers(
         }
         match &node.definition {
             NodeDefinition::Script(other) => {
-                offers.extend(parameters(node.id, other, group)?);
+                offers.extend(parameters(node.id, other, group));
                 continue;
             }
             NodeDefinition::ModMatrix(matrix) => {
@@ -82,7 +82,7 @@ pub(super) fn offers(
                     .filter_map(|slot| slot.script.as_ref());
                 for other in rows.filter(|other| other.id() != script) {
                     let group = names.module(other.id())?;
-                    offers.extend(parameters(other.id(), other.definition(), group)?);
+                    offers.extend(parameters(other.id(), other.definition(), group));
                 }
             }
             _ => {}
@@ -106,7 +106,7 @@ pub(super) fn offers(
 }
 
 /// The parameters of another Script.
-fn parameters(node: NodeId, script: &ScriptDefinition, group: &str) -> Result<Vec<Offer>, Error> {
+fn parameters(node: NodeId, script: &ScriptDefinition, group: &str) -> Vec<Offer> {
     let names = script.parameters().entries();
     let offer = |(id, label)| {
         let name = &names.iter().find(|entry| entry.id == id)?.name;
@@ -124,10 +124,7 @@ fn parameters(node: NodeId, script: &ScriptDefinition, group: &str) -> Result<Ve
             },
         })
     };
-    Ok(script_parameters(script)?
-        .into_iter()
-        .filter_map(offer)
-        .collect())
+    script_parameters(script).filter_map(offer).collect()
 }
 
 /// A target as a reader sees it: its module and its name there, as a closed

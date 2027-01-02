@@ -63,7 +63,7 @@ pub(in crate::app) const ADD_INSTRUMENT: &str =
 /// What Add instrument does in each toolbar that has it. `reveal` shows the new track.
 pub(in crate::app) fn add_instrument(
     palette: &Rc<canvas::Palette>,
-    status: &Signal<Message>,
+    status: &crate::console::EditorStatus,
     reveal: impl Fn() -> Result<(), RuntimeError> + Clone + 'static,
 ) -> impl FnMut(&mut EventContext) -> Result<(), RuntimeError> + 'static {
     let (palette, status) = (palette.clone(), status.clone());
@@ -92,7 +92,7 @@ pub(in crate::app) fn add_instrument(
 /// Patch Editor shows, which the lists in the other views mark too.
 pub(in crate::app) fn remove_instrument(
     palette: &Rc<canvas::Palette>,
-    status: &Signal<Message>,
+    status: &crate::console::EditorStatus,
     key: &str,
 ) -> Result<Element, RuntimeError> {
     let shown = palette.active.map(Option::is_some)?;

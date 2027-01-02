@@ -11,10 +11,26 @@ impl PatternLoopPlayback {
     /// last step that can refuse, so a refused edit leaves the sound alone. Settings that are
     /// the same are exchanged too, which ends a value that a dial left behind.
     fn take_sound(&mut self, after: &ProjectSnapshot) -> Result<(), JobError> {
+        let edited = match preview::change(&self.snapshot, after, self.pattern, self.instrument) {
+            preview::Change::Unchanged => None,
+            preview::Change::Destinations => return self.rebuild(after),
+            preview::Change::Points => Some(
+                self.automation
+                    .edited(after, self.pattern, self.clock.tempo())
+                    .map_err(preparation)?,
+            ),
+        };
         let prepared = self.settings.prepare_graph(after);
-        prepared
+        if prepared
             .and_then(|next| self.settings.play(&mut self.stream, next))
-            .or_else(|_| self.rebuild(after))?;
+            .is_err()
+        {
+            return self.rebuild(after);
+        }
+        if let Some(next) = edited {
+            self.automation = next;
+        }
+        self.automation.release();
         self.snapshot = after.clone();
         Ok(())
     }

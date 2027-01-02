@@ -9,7 +9,7 @@ pub(super) struct Marks {
     pub owner: SongOwner,
     /// Knows which mark is chosen.
     pub inspector: Inspector,
-    pub message: Signal<Message>,
+    pub message: crate::console::EditorStatus,
     /// Where a field of Inspector is looked up.
     pub root: Rc<RefCell<Option<WidgetId>>>,
 }
@@ -34,7 +34,7 @@ impl Marks {
         page: String,
         field: &'static str,
     ) -> Result<(), RuntimeError> {
-        self.inspector.controller.expand("inspector")?;
+        crate::components::panels::show(&self.inspector.controller, "inspector")?;
         let (root, message) = (self.root.borrow().clone(), self.message.clone());
         // A menu takes the keyboard back when it closes, so this waits until then.
         cx.defer(move |ui| {

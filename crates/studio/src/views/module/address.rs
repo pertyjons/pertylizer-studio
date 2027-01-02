@@ -25,6 +25,7 @@ pub(crate) struct Addressable {
     pub path: String,
     pub selector: ParameterSelector,
     pub shape: Shape,
+    pub script_range: Option<(f64, f64, &'static str)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -58,9 +59,20 @@ pub(crate) fn in_group(group: Option<&str>, label: &str) -> String {
 /// follow each other.
 pub(crate) fn addressable(definition: &NodeDefinition) -> Result<Vec<Addressable>, Error> {
     if let NodeDefinition::Script(script) = definition {
-        return Ok(spec::script_parameters(script)?
-            .into_iter()
-            .map(|(id, label)| Addressable {
+        return Ok(spec::script_fields(script)
+            .map(|(id, label, param)| Addressable {
+                script_range: (param.min < param.max).then(|| {
+                    let factor = if param.unit == perty_script::ParameterUnit::Percent {
+                        100.
+                    } else {
+                        1.
+                    };
+                    (
+                        f64::from(param.min) * factor,
+                        f64::from(param.max) * factor,
+                        param.unit.suffix().trim(),
+                    )
+                }),
                 key: format!("parameter-{}", id.as_u16()),
                 group: None,
                 label,
@@ -97,6 +109,7 @@ pub(crate) fn addressable(definition: &NodeDefinition) -> Result<Vec<Addressable
                 ),
             };
             Ok(Addressable {
+                script_range: None,
                 group,
                 label,
                 help: text.map(|placed| placed.text.description),

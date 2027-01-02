@@ -73,6 +73,11 @@ impl PatternLoopPlayback {
             let mut chunk = remaining.min(max_block);
             if self.playing {
                 chunk = chunk.min(until_wrap);
+                if !self.automation.is_empty() {
+                    let quantum = u64::from(perty_engine::time::QUANTUM_FRAMES);
+                    let left = quantum - self.stream.clock().as_u64() % quantum;
+                    chunk = chunk.min(usize::try_from(left).map_err(|_| JobError::State)?);
+                }
             }
 
             // Always flush any previously deferred releases before scheduling new note-ons so
@@ -228,7 +233,20 @@ impl PatternLoopPlayback {
             let block =
                 AudioBlockMut::new(slice, chunk, ChannelLayout::Stereo).map_err(rendering)?;
             let before_pass = self.clock.producer_position()?.pass;
-            if let Some(observers) = self.observers.as_mut() {
+            if self.playing && !self.automation.is_empty() {
+                let writes = self
+                    .automation
+                    .writes(
+                        &self.settings.plan,
+                        frame_in_pass.as_u64(),
+                        loop_len.as_u64(),
+                        before_pass != LoopPassIndex::ZERO,
+                    )
+                    .map_err(rendering)?;
+                self.stream
+                    .render_automated(block, self.observers.as_mut(), writes)
+                    .map_err(rendering)?;
+            } else if let Some(observers) = self.observers.as_mut() {
                 self.stream
                     .render_observed(block, observers)
                     .map_err(rendering)?;

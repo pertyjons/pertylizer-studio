@@ -219,15 +219,17 @@ pub(super) fn note(dispositions: &mut Vec<Disposition>, item: Disposition) {
     }
 }
 
-/// One line about everything that a plan leaves out.
+pub(super) fn playback_warnings(dispositions: &[Disposition]) -> Vec<String> {
+    let mut warnings = Vec::new();
+    for item in dispositions {
+        if let Disposition::LeftOut(text) = item {
+            warnings.push(format!("Plays without {text}"));
+        }
+    }
+    warnings
+}
+
 pub(super) fn missing(dispositions: &[Disposition]) -> Option<String> {
-    let mut parts = dispositions.iter().filter_map(|item| match item {
-        Disposition::LeftOut(text) => Some(text.as_str()),
-        _ => None,
-    });
-    let first = parts.next()?;
-    Some(match parts.count() {
-        0 => format!("Plays without {first}"),
-        more => format!("Plays without {first} · and {more} more"),
-    })
+    let warnings = playback_warnings(dispositions);
+    (!warnings.is_empty()).then(|| warnings.join(" · "))
 }

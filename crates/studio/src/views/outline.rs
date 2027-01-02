@@ -119,7 +119,7 @@ pub(super) enum OutlineContent {
     },
     Control {
         label: String,
-        status: Signal<Message>,
+        status: crate::console::EditorStatus,
         build: std::rc::Rc<dyn Fn(RowStyle) -> Element>,
     },
 }
@@ -238,7 +238,9 @@ impl Modules {
     }
 }
 
-pub(super) fn field_diagnostic(status: &Signal<Message>) -> Result<Element, RuntimeError> {
+pub(super) fn field_diagnostic(
+    status: &crate::console::EditorStatus,
+) -> Result<Element, RuntimeError> {
     let refused = status.map(|text| !text.is_empty())?;
     Ok(
         pert_ui::View::new(Label::new(status.map(Message::to_string)?).key("text"))

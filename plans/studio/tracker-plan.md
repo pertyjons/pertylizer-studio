@@ -369,8 +369,7 @@ did not change: slots, bindings and lanes are already in it.
      clip, and into its shared pattern, which the view says. Elsewhere it only sounds. Pattern,
      placement and revision are held until release. Loop recording stays in the pattern view.
 
-Not included: playing lanes in a pattern loop, pitch automation in the renderer, and lanes of
-the project, automation tracks and automation clips. Those need their own decisions, see
+Pitch automation in the renderer, automation tracks and automation clips remain open. Those need their own decisions, see
 [Automation](NEXT.md#automation).
 
 Route any new Core decisions through PROCESS (`pertylizer@3363410e:plans/v2/PROCESS.md`).
@@ -392,4 +391,16 @@ sit on the pattern boundary outside the editable rows.
 T11 adds direct editing with the [Tracker gestures](../../crates/studio/README.md#tracker).
 The gesture previews the curve locally and submits one operation on release. The
 `tracker_curve_click_drag_bend_and_cancel` test exercises both editors.
-All tracks continues to show notes only.
+
+### T12–T16. Automation across editors and playback
+
+- T12 shows track lanes on song time and pattern lanes on each visible pass in **All tracks**.
+  An edit changes the shared source once, including in overlapping clips.
+- T13 plays pattern lanes in Loop using the instrument being auditioned. The loop reads
+  point times from the tempo map and samples curves at the engine quantum. Placement
+  bindings on that instrument must agree for a module lane to play.
+- T14 shares horizontal zoom and scroll between the timeline and its automation and
+  between the Patterns piano roll and its automation. Vertical Tracker scrolling stays separate.
+- T15 uses the renderer's native parameter scales for readout and entry. A pattern
+  with incompatible bindings keeps a percentage scale.
+- T16 edits master volume and return volume, pan and mute under **Master & returns**.

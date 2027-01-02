@@ -50,9 +50,7 @@ impl Console {
 
     pub(crate) fn status(&self, ui: &Runtime, source: Source) -> Status {
         Status {
-            value: ui.signal(Message::default()),
-            console: self.clone(),
-            source,
+            line: EditorStatus::new(ui, Some(self), source),
             level: Level::Info,
         }
     }
@@ -112,23 +110,92 @@ impl Console {
                 .group(StripeGroup::End)
                 .movable(false)
                 .expanded(false)
-                .extent(Length::new(141.)?),
+                .extent(Length::new(141.)?)
+                .maximizable(true),
         )
     }
 }
 
-/// A footer message that also leaves a copy in the console.
+/// Record at the write site, before another action can replace the visible text.
+/// Editors built without a mounted document have no session history.
+#[derive(Clone)]
+pub(crate) struct EditorStatus {
+    value: Signal<Message>,
+    console: Option<Console>,
+    source: Source,
+}
+
+impl EditorStatus {
+    pub(crate) fn new(ui: &Runtime, console: Option<&Console>, source: Source) -> Self {
+        Self {
+            value: ui.signal(Message::default()),
+            console: console.cloned(),
+            source,
+        }
+    }
+
+    pub(crate) fn sibling(&self, ui: &Runtime) -> Self {
+        Self::new(ui, self.console.as_ref(), self.source)
+    }
+
+    pub(crate) fn set(&self, message: Message) -> Result<(), RuntimeError> {
+        if self.value.set_changed(message.clone())? {
+            self.record(&message);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn record(&self, message: &Message) {
+        if let Some(console) = &self.console
+            && !message.is_empty()
+        {
+            console.record(self.source, message.level(), &message.to_string());
+        }
+    }
+
+    pub(crate) fn read_only(&self) -> ReadSignal<Message> {
+        self.value.read_only()
+    }
+
+    /// The caller already logged the individual messages.
+    pub(crate) fn show(&self, message: Message) -> Result<(), RuntimeError> {
+        self.value.set(message)
+    }
+}
+
+impl std::ops::Deref for EditorStatus {
+    type Target = ReadSignal<Message>;
+    fn deref(&self) -> &Self::Target {
+        &self.value
+    }
+}
+
+/// A plain-text status with a default severity.
 #[derive(Clone)]
 pub(crate) struct Status {
-    value: Signal<Message>,
-    console: Console,
-    source: Source,
+    line: EditorStatus,
     level: Level,
 }
 
 impl Status {
     pub(crate) fn set(&self, message: String) -> Result<(), RuntimeError> {
         self.at(self.level, message)
+    }
+
+    /// Keep a single footer line while giving each diagnostic its own history entry.
+    pub(crate) fn set_messages(&self, messages: &[String]) -> Result<(), RuntimeError> {
+        // Preserve boundaries for equality even when a message contains the separator.
+        let parts: Vec<_> = messages
+            .iter()
+            .map(|text| Message::at(self.level, text.clone()))
+            .collect();
+        let shown = Message::joined(&parts);
+        if self.line.value.set_changed(shown)?
+            && let Some(console) = &self.line.console
+        {
+            console.record_messages(self.line.source, self.level, messages);
+        }
+        Ok(())
     }
 
     #[must_use]
@@ -142,40 +209,46 @@ impl Status {
     }
 
     pub(crate) fn at(&self, level: Level, message: String) -> Result<(), RuntimeError> {
-        if self
-            .value
-            .set_changed(Message::at(level, message.clone()))?
-        {
-            self.console.record(self.source, level, &message);
-        }
-        Ok(())
+        self.line.set(Message::at(level, message))
+    }
+
+    pub(crate) fn editor(&self, ui: &Runtime) -> EditorStatus {
+        self.line.sibling(ui)
     }
 
     /// Explicit actions still produce output when the footer already shows the result.
     pub(crate) fn announce(&self, level: Level, message: String) -> Result<(), RuntimeError> {
-        self.value.set(Message::at(level, message.clone()))?;
-        self.console.record(self.source, level, &message);
+        let message = Message::at(level, message);
+        self.line.show(message.clone())?;
+        self.line.record(&message);
         Ok(())
+    }
+
+    /// Update the display between rate-limited log entries.
+    pub(crate) fn refresh(&self, text: String) -> Result<(), RuntimeError> {
+        self.line.show(Message::at(self.level, text))
     }
 
     /// Moves a running message on without another console line. A message that has
     /// come since stays.
     pub(crate) fn advance(&self, shown: &str, next: String) -> Result<bool, RuntimeError> {
-        let now = self.value.get()?;
+        let now = self.line.get()?;
         let text = now.to_string();
         if text != shown {
             return Ok(false);
         }
-        self.value.set_changed(Message::at(now.level(), next))?;
+        self.line
+            .value
+            .set_changed(Message::at(now.level(), next))?;
         Ok(true)
     }
 
     pub(crate) fn binding(&self) -> ReadSignal<Message> {
-        self.value.read_only()
+        self.line.read_only()
     }
 
     pub(crate) fn get(&self) -> Result<String, RuntimeError> {
-        Ok(self.value.get()?.to_string())
+        Ok(self.line.get()?.to_string())
     }
 }
 

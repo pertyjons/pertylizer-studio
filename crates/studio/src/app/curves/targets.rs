@@ -25,10 +25,18 @@ use perty_render::owned_patch::{
 };
 pub(super) use standing::{plain, reached, standing, supports};
 
-/// How a lane's values read. A module's own units stay with the renderer, so its
-/// parameters show how far they are through their range.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+use perty_render::owned_patch::AutomationScale;
+
+/// Display and numeric entry share the renderer's travel. Points stay normalized.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Scale {
+    Native {
+        map: AutomationScale,
+        factor: f64,
+        unit: &'static str,
+    },
+    Script(f64, f64, &'static str),
+    Trim,
     Percent,
     Pan,
     Mute,
@@ -40,6 +48,7 @@ pub(super) enum Scale {
 impl Scale {
     pub fn text(self, value: f32) -> String {
         match self {
+            Self::Native { .. } | Self::Script(..) | Self::Trim => self.number(value),
             Self::Percent => format!("{:.0}%", value * 100.),
             Self::Pan => match ((value * 2. - 1.) * 100.).round() {
                 0. => "Center".to_owned(),
@@ -57,6 +66,13 @@ impl Scale {
     /// The numbers that a value is typed as, with their unit. A switch has names.
     pub fn range(self) -> Option<(f64, f64, &'static str)> {
         match self {
+            Self::Native { map, factor, unit } => Some((
+                f64::from(map.native(UnitValue::MIN)) / factor,
+                f64::from(map.native(UnitValue::MAX)) / factor,
+                unit,
+            )),
+            Self::Script(lo, hi, unit) => Some((lo, hi, unit)),
+            Self::Trim => Some((0., 200., "%")),
             Self::Percent => Some((0., 100., "%")),
             Self::Pan => Some((-100., 100., "")),
             Self::Pitch => Some((-48., 48., "st")),
@@ -66,6 +82,8 @@ impl Scale {
 
     pub fn help(self) -> &'static str {
         match self {
+            Self::Native { .. } | Self::Script(..) => "Value in the module's units",
+            Self::Trim => "Gain as a percentage of unity",
             Self::Percent => "Value of the point, as a share of the parameter's range",
             Self::Pan => "Value of the point. −100 is left and 100 is right",
             Self::Pitch => "Value of the point, in semitones",
@@ -73,9 +91,68 @@ impl Scale {
         }
     }
 
+    fn module(node: &GraphNode, parameter: &Addressable) -> Self {
+        if let ParameterSelector::Native(key) = &parameter.selector
+            && let Some((map, domain)) =
+                AutomationScale::for_parameter(&node.definition, key.as_str())
+        {
+            let (factor, unit) = crate::views::module::automation_units(domain);
+            return Self::Native { map, factor, unit };
+        }
+        Self::of(parameter)
+    }
+
+    pub fn display(self, level: f32, (low, high): (f64, f64)) -> f64 {
+        if let Self::Native { map, factor, .. } = self
+            && let Ok(value) = UnitValue::try_from(level)
+        {
+            return f64::from(map.native(value)) / factor;
+        }
+        low + f64::from(level) * (high - low)
+    }
+
+    pub fn normalized(self, value: f64, range: (f64, f64)) -> Result<f32, Error> {
+        if let Self::Native { map, factor, .. } = self {
+            if value == range.0 {
+                return Ok(0.);
+            }
+            if value == range.1 {
+                return Ok(1.);
+            }
+            return map
+                .normalized(value * factor)
+                .map(|v| v.as_normalized().as_f32())
+                .ok_or_else(|| "Outside the parameter range".into());
+        }
+        Ok(through(value, range))
+    }
+
+    pub fn uses_module_units(self) -> bool {
+        matches!(self, Self::Native { .. } | Self::Script(..))
+    }
+
+    pub fn decimal(self, value: f64) -> String {
+        let precision = if self.uses_module_units() { 4 } else { 1 };
+        let text = format!("{value:.precision$}");
+        digits(text.trim_end_matches('0').trim_end_matches('.').to_owned())
+    }
+
+    pub fn number(self, level: f32) -> String {
+        let Some((low, high, unit)) = self.range() else {
+            return self.text(level);
+        };
+        let mut text = self.decimal(self.display(level, (low, high)));
+        if unit == "%" || self.uses_module_units() {
+            text.push_str(unit);
+        }
+        text
+    }
+
     /// How a module's parameter reads.
     fn of(parameter: &Addressable) -> Self {
-        if parameter.shape == Shape::Switch {
+        if let Some((lo, hi, unit)) = parameter.script_range {
+            Self::Script(lo, hi, unit)
+        } else if parameter.shape == Shape::Switch {
             Self::Switch
         } else {
             Self::Percent
@@ -271,7 +348,7 @@ impl<'a> Reach<'a> {
             .into_iter()
             .filter(|parameter| is_live_candidate(&node.definition, &parameter.path))
             .map(|parameter| {
-                let scale = Scale::of(&parameter);
+                let scale = Scale::module(node, &parameter);
                 let Addressable {
                     key,
                     group,
@@ -304,6 +381,7 @@ impl<'a> Reach<'a> {
 pub(super) fn sections(snapshot: &ProjectSnapshot, owner: Owner) -> Result<Vec<Section>, Error> {
     let data = snapshot.document().data();
     let id = match owner {
+        Owner::Project => return project_sections(snapshot),
         Owner::Track(id) => id,
         Owner::Pattern(id) => return pattern::sections(snapshot, id),
     };
@@ -327,6 +405,31 @@ pub(super) fn sections(snapshot: &ProjectSnapshot, owner: Owner) -> Result<Vec<S
     Ok(sections)
 }
 
+fn project_sections(snapshot: &ProjectSnapshot) -> Result<Vec<Section>, Error> {
+    let data = snapshot.document().data();
+    let reach = Reach::new(snapshot)?;
+    let mut sections = vec![Section {
+        key: "master".into(),
+        label: "Master".into(),
+        note: None,
+        choices: vec![reach.native(
+            &TargetOwner::Bus(data.master.id),
+            "volume",
+            "Volume",
+            Scale::Trim,
+        )?],
+    }];
+    for bus in &data.returns {
+        sections.push(Section {
+            key: format!("return-{}", bus.id.as_u64()),
+            label: format!("Return · {}", bus.metadata.name),
+            note: None,
+            choices: reach.mix(&TargetOwner::Bus(bus.id))?,
+        });
+    }
+    Ok(sections)
+}
+
 fn instrument_sections(
     reach: &Reach<'_>,
     instrument: &InstrumentInstance,
@@ -341,7 +444,7 @@ fn instrument_sections(
             TargetOwner::Patch(instrument.patch.id),
         ),
     ] {
-        let mut choice = reach.native(&owner, "trim", label, Scale::Percent)?;
+        let mut choice = reach.native(&owner, "trim", label, Scale::Trim)?;
         choice.key = key.to_owned();
         whole.push(choice);
     }
@@ -417,6 +520,12 @@ pub(super) fn scale(
     sections: &[Section],
     lane: &Lane,
 ) -> Result<Scale, Error> {
+    if matches!(
+        lane.target,
+        Target::Pattern(perty_project::timeline::RelativeTarget::Node { .. })
+    ) {
+        return Ok(standing(snapshot, owner, lane)?.scale);
+    }
     match find(sections, &lane.target) {
         Some((_, choice)) => Ok(choice.scale),
         None => Ok(standing(snapshot, owner, lane)?.scale),

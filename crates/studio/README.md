@@ -722,6 +722,10 @@ to the workspace and resets panels and splits through separate actions.
 Panel preferences carry across document changes within the running app.
 Window positions and project selections do not carry across.
 
+Script, Piano Roll in Arrangement, Automation, Scope, Spectrum and Console have a
+button in their header that lets the panel fill its editor. Console fills everything
+between the transport and the status bar. Click the button again to return the panel to its place.
+
 ## Console
 
 You can also select and copy messages directly in the bottom status bar.
@@ -734,9 +738,12 @@ With several messages at once, the icon is that of the most serious one.
 
 Click the terminal icon beside Note history or choose **View → Dock console**.
 Console shares the right bottom panel with Note history. Keyboard can stay open.
-Project and file status, recovery notices, undo/redo outcomes and playback
-messages appear newest first, even if the console was hidden. The session
+Editor and file status, recovery notices, undo/redo outcomes and playback
+messages appear newest first, even if the console was hidden. An editor records
+each message with its own severity before a later message replaces it on screen.
+Hints and empty lines stay out of the log. The session
 keeps up to 100 lines or 8 KiB across projects.
+Playback warnings appear separately in Console and together in the status bar.
 Individual entries are shortened at 4 KiB. Repeated background warnings are
 shown once until they change or clear.
 
@@ -750,9 +757,9 @@ empties the history and resumes updates.
 
 Console marks each message with an information icon, warning icon or
 error icon. The marker stays beside the first line when text wraps and is
-excluded from copied text. Click the magnifying glass to show timestamps,
-severity labels and filters.
-Time is measured from the start of the session. Press Play with an empty
+excluded from copied text. Each entry starts with the UTC time of day.
+Click the magnifying glass to also show elapsed time since the session started,
+severity labels and filters. Press Play with an empty
 arrangement, then choose **Audio** and **Error** to see why playback could
 not start.
 
@@ -880,8 +887,11 @@ with automation, node slots or Note Grids, its own or those of its notes, cannot
 copied independently. With node slots it
 cannot be placed from the list either, only as a linked copy of a clip that is
 already in the song.
-Loop plays note expression, ornaments, automatic lengths and Note Grids as the
-arrangement does. It needs a pattern without automation or node slots.
+Loop plays note expression, ornaments, automatic lengths, Note Grids and the
+pattern's automation. Track mix starts at unity with pan centered. A module lane
+needs the clips on the active instrument to agree on a module. The loop reports
+missing or conflicting bindings and skips those lanes. A held dial takes precedence
+until released.
 A note with an automatic length lasts to the end of the loop.
 If a change cannot be played, the loop goes on as before it, and
 the status bar tells why. Velocity zero is silent. Notes may overlap at one
@@ -1065,8 +1075,10 @@ Go between columns with Left and Right, and to the next column with clips with T
 the clip at the cursor, as a click in the timeline does. A cell such as `2×` has several notes
 in one row, and `17+` is a very short pattern that repeats many times in it. Choose shorter
 **Rows** to see them. `?` marks a pattern that is too long to show. **Follow** scrolls with the arrangement.
-Turn off **All tracks** to go back to the selected clip's pattern. There is no **Map** here, and
-automation lanes are shown only for one pattern.
+In **All tracks**, track curves use song time. Pattern curves appear inside each
+clip and repeat with it. Dragging a point changes the source pattern in every
+linked clip in one undo step. **Compact** hides the curves. Turn off **All tracks**
+to return to the selected pattern. **Map** is available in the single-pattern view.
 
 Notes are changed with the same keys as in one pattern: type in a column, `+`/`-`, Delete,
 `[`/`]` for the voice, and Ctrl+C and Ctrl+V for a column. Hold Shift with the arrows or a click
@@ -1362,12 +1374,20 @@ its curve comes back wherever the pattern is placed.
    it. It is one undo step, and Escape cancels it. **Snap** applies to time only.
    Shift-click a point or Shift-drag from empty space to [select several points](#several-points).
 3. **Time (ticks)** and **Value** show a single selected point, and take an exact number.
+   Module lanes use the dial's units and curve, including logarithmic frequency.
+   Trims run from 0 to 200% of unity. Scripts use their declared ranges. Bindings with different scales
+   show the normalized percentage. Copying points keeps their normalized values.
    A quarter note is 960 ticks. A typed time can pass other points, but two points
    cannot share a time. Pan goes from -100 to 100. A switch, such as Mute, has a
    list of its two states instead. **Shape** chooses Hold, Line, Bend or Smooth
    until the next point. New points on a switch hold. A lane from elsewhere
    keeps its shapes, and a switch can then change between two points.
-4. Play the arrangement to hear the lane. It ends with the last clip, also when
+   Zooming and scrolling time in the curve also moves its timeline or Piano Roll.
+   The embedded Piano Roll in Arrangement keeps its own pattern view.
+4. In Arrangement, choose **Master & returns** under **Scope** to draw project lanes.
+   Master volume goes from silence to twice unity. Each return has Volume, Pan and Mute.
+   Once a lane exists, change scope in **Add lane** with **Track lanes** or **Master & returns**.
+5. Play the arrangement to hear the lane. It ends with the last clip, also when
    there are points after that.
 
 **Points** copies all points of the lane, and replaces those of another lane with them,
@@ -1420,13 +1440,12 @@ Not available yet:
 - Track pitch cannot be automated. The menu says so.
 - Patterns, their automation, the metronome and recording count in 4/4 also in a song with
   [another meter](#change-the-meter-in-the-song).
-- Lanes of the project, such as for returns and the master, automation tracks and
-  automation clips play but cannot be edited.
+- Automation tracks and automation clips play but cannot be edited.
 
 A song plays even if a part of it cannot. The instrument, clip, automation lane, sidechain,
 Mod Matrix row or Mod Grid module is left out, and the status bar says **Plays without** it and
 why. The same goes for WAV export. **Loop pattern** and single keys play one instrument alone:
-without automation, sidechains from other channels and what Mod Grids do elsewhere.
+they omit song lanes, sidechains from other channels and what Mod Grids do elsewhere.
 
 ## Mix and export
 

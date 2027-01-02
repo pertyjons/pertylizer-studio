@@ -15,7 +15,7 @@ fn part(lab: &Lab, tab: &str, key: &str) -> Result<WidgetId, Failure> {
 }
 
 /// Opens or closes a panel in the bottom stripe by its name.
-fn panel(lab: &mut Lab, tab: &str, name: &str) -> TestResult {
+pub(super) fn panel(lab: &mut Lab, tab: &str, name: &str) -> TestResult {
     panel_in(lab, tab, "stripe-bottom", name)
 }
 
@@ -389,6 +389,15 @@ fn each_track_has_its_own_lanes() -> TestResult {
     Driver::new(&mut lab.ui).settle()?;
     let note = note(&mut lab)?.ok_or("warning")?;
     assert!(note.contains("does not play in the arrangement"), "{note}");
+    let log = lab.commands.console.entries()?;
+    assert_eq!(
+        log.iter()
+            .filter(|entry| entry.message == note
+                && entry.level == crate::console::Level::Warning
+                && entry.source == crate::console::Source::Project)
+            .count(),
+        1
+    );
     Ok(())
 }
 
@@ -446,7 +455,7 @@ fn a_pattern_lane_is_drawn_and_heard() -> TestResult {
     let length = pattern(&lab).length.as_u64();
     add(&mut lab, NOTES, ("track", "Track"), "Volume")?;
     let line = status(&mut lab, NOTES)?;
-    assert!(line.contains("Loop plays without automation"), "{line}");
+    assert!(line.contains("Listen with Loop pattern"), "{line}");
     assert!(lanes(&lab, 0)?.is_empty());
     for (across, value) in [(0.002, 0.), (0.5, 0.25)] {
         let place = at(&lab, NOTES, crate::app::roll::LEFT, across, value)?;
@@ -488,6 +497,22 @@ fn a_pattern_says_what_it_cannot_change() -> TestResult {
 #[test]
 fn a_pattern_lane_changes_a_module() -> TestResult {
     let mut lab = patterned()?;
+    let preview = |lab: &Lab| -> Result<_, Failure> {
+        let snapshot = lab.snapshot();
+        let data = snapshot.document().data();
+        let mut player =
+            perty_render::owned_patch::jobs::pattern_loop::PatternLoopPlayback::prepare_pattern(
+                &snapshot,
+                data.patterns[0].id,
+                data.instruments[0].id,
+                perty_core::units::DeviceSampleRate::new(48000)?,
+            )?;
+        let mut audio = vec![0.; 48000];
+        assert!(player.render(&mut audio)?.event_diagnostics.is_empty());
+        Ok((audio, player.parameter_warnings().to_vec()))
+    };
+    let (dry, warning) = preview(&lab)?;
+    assert!(warning.is_empty());
     let plain = arranged_audio(&lab).map_err(app_error)?;
     let pattern = |lab: &Lab| lab.snapshot().document().data().patterns[0].clone();
     let before = pattern(&lab);
@@ -508,12 +533,18 @@ fn a_pattern_lane_changes_a_module() -> TestResult {
     let place = at(&lab, NOTES, crate::app::roll::LEFT, 0.002, 0.1)?;
     Driver::new(&mut lab.ui).click_at(place)?;
     Driver::new(&mut lab.ui).settle()?;
+    enter(&mut lab, NOTES, "point-value", "200")?;
     let after = pattern(&lab);
+    let cutoff = after.automation[0].points[0].value.as_normalized().as_f32();
+    assert!((cutoff - 1. / 3.).abs() < 0.00001);
     assert_eq!(
         (after.node_slots.len(), after.automation[0].points.len()),
         (1, 1)
     );
     assert_eq!(after.notes, before.notes);
+    let (filtered, warning) = preview(&lab)?;
+    assert!(warning.is_empty());
+    assert!(filtered != dry, "the loop must play the filter lane");
     assert_ne!(arranged_audio(&lab).map_err(app_error)?, plain);
 
     points(&mut lab, NOTES, "Remove all points")?;
@@ -539,6 +570,9 @@ fn a_pattern_lane_changes_a_module() -> TestResult {
     let slot = format!("music-slot-{}", after.node_slots[0].id.as_u64());
     choose(&mut lab, SONG, &slot, "Unbound")?;
     assert_eq!(bound(&lab), None);
+    let (unbound, warning) = preview(&lab)?;
+    assert!(warning.iter().any(|s| s.contains("Loop skips lane")));
+    assert!(unbound == dry, "an unbound filter lane should be skipped");
     let line = status_of(&mut lab, SONG, "placement-status")?;
     assert!(line.contains("has no module for Filter 1"), "{line}");
     choose(&mut lab, SONG, &slot, "Filter 1")?;
@@ -854,5 +888,71 @@ fn shift_click_becomes_a_drag_with_mixed_precision() -> TestResult {
     let value = values(&lanes(&lab, 0)?[0])[0].1;
     let height = (start.y() - top.y()) * 2.;
     assert!(((value - 0.5) * height - 2.2).abs() < 0.01, "{value}");
+    Ok(())
+}
+
+#[test]
+fn master_lane_changes_export_and_undo_preserves_the_track() -> TestResult {
+    let mut lab = arranged()?;
+    let plain = arranged_audio(&lab).map_err(app_error)?;
+    choose(&mut lab, SONG, "automation-scope", "Master & returns")?;
+    add(&mut lab, SONG, ("master", "Master"), "Volume")?;
+    let first = at(&lab, SONG, arrangement::LEFT, 0.001, 0.)?;
+    Driver::new(&mut lab.ui).click_at(first)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert_eq!(
+        lab.snapshot().document().data().automation[0].points.len(),
+        1
+    );
+    assert_ne!(plain, arranged_audio(&lab).map_err(app_error)?);
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    assert!(
+        lab.snapshot().document().data().automation[0]
+            .points
+            .is_empty()
+    );
+    assert_eq!(plain, arranged_audio(&lab).map_err(app_error)?);
+    let menu = part(&lab, SONG, "add-lane")?;
+    let mut driver = Driver::new(&mut lab.ui);
+    let trigger = driver.exposed_part(&menu, "trigger")?;
+    driver.click(&trigger)?;
+    driver.settle()?;
+    let items = driver.exposed_part(&menu, "items")?;
+    let index = driver
+        .semantics(&items)?
+        .items
+        .iter()
+        .position(|item| item.name.as_deref() == Some("Track lanes"))
+        .ok_or("scope")?;
+    driver.click_item(&items, index)?;
+    driver.settle()?;
+    assert!(lanes(&lab, 0)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn timeline_zoom_moves_the_automation_ruler() -> TestResult {
+    let mut lab = arranged()?;
+    add(&mut lab, SONG, ("track", "Track"), "Volume")?;
+    let timeline = part(&lab, SONG, "timeline")?;
+    let rect = lab.ui.bounds(&timeline)?.ok_or("timeline")?;
+    let anchor = Point::new(
+        rect.x() + arrangement::LEFT + (rect.width() - arrangement::LEFT) * 0.5,
+        rect.y() + arrangement::TOP + 12.,
+    )?;
+    lab.ui
+        .key_input(KeyCode::primary(), pert_ui::KeyAction::Press)?;
+    pointer(
+        &mut lab.ui,
+        anchor,
+        PointerKind::Scroll(Point::new(0., -200.)?),
+    )?;
+    lab.ui
+        .key_input(KeyCode::primary(), pert_ui::KeyAction::Release)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let first = at(&lab, SONG, arrangement::LEFT, 0.001, 0.5)?;
+    Driver::new(&mut lab.ui).click_at(first)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert_eq!(values(&lanes(&lab, 0)?[0])[0].0, BAR.as_u64());
     Ok(())
 }

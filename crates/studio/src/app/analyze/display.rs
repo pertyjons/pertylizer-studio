@@ -314,7 +314,8 @@ impl Editor {
                 ToolWindow::new("scope-tool", "Scope", monitor("scope-graph", Some(0)))
                     .icon(icons.module("oscilloscope"))
                     .edge(pert_ui::ToolEdge::Right)
-                    .extent(Length::new(350.)?),
+                    .extent(Length::new(350.)?)
+                    .maximizable(true),
             )
             .window(
                 ToolWindow::new(
@@ -324,7 +325,8 @@ impl Editor {
                 )
                 .icon(icons.module("spectrum_analyzer"))
                 .edge(pert_ui::ToolEdge::Right)
-                .extent(Length::new(350.)?),
+                .extent(Length::new(350.)?)
+                .maximizable(true),
             )
             .window(
                 ToolWindow::new(

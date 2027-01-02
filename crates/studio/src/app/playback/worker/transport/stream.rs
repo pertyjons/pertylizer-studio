@@ -301,7 +301,7 @@ impl Stream<'_> {
         self.notifications.set_updated(Event::ArrangementUpdated(
             snapshot,
             self.playback.live_targets().cloned().collect(),
-            self.playback.parameter_warning().map(str::to_owned),
+            self.playback.parameter_warnings().to_vec(),
         ));
         Ok(())
     }

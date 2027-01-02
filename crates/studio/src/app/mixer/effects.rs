@@ -33,7 +33,7 @@ struct State {
     chain: ChainId,
     views: Views,
     icons: Rc<crate::icons::Icons>,
-    message: Signal<Message>,
+    message: crate::console::EditorStatus,
     /// One for the whole life of the page, because the mounted picker keeps its first.
     picker: QuickPickController,
     selected: Cell<Selected>,
@@ -61,7 +61,7 @@ pub(in crate::app) fn page(
     views: &Views,
     icons: &Rc<crate::icons::Icons>,
     revision: ReadSignal<ProjectRevision>,
-    message: &Signal<Message>,
+    message: &crate::console::EditorStatus,
     chain: ChainId,
 ) -> Element {
     let state = Rc::new(State {

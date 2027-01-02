@@ -18,10 +18,10 @@ pub(super) enum Scale {
 }
 
 impl Readout {
-    pub(super) fn of(domain: &'static ParameterDomain) -> Self {
+    fn units(domain: &'static ParameterDomain) -> (Scale, &'static str) {
         // Units that only exist to make travel ends whole numbers read better
         // as the native quantity they subdivide.
-        let (scale, unit) = match domain.display_unit {
+        match domain.display_unit {
             _ if domain.authored_type == "MsegSegmentSlot" => (Scale::Entry, ""),
             "hundredths of native value" => (Scale::Native, "×"),
             "tenths of Q" => (Scale::Native, "Q"),
@@ -35,7 +35,11 @@ impl Readout {
             "ratio" => (Scale::Register(domain), ":1"),
             "1/64 beat" => (Scale::Register(domain), "/64"),
             unit => (Scale::Register(domain), unit),
-        };
+        }
+    }
+
+    pub(super) fn of(domain: &'static ParameterDomain) -> Self {
+        let (scale, unit) = Self::units(domain);
         Self {
             scale,
             unit: unit.into(),
@@ -150,4 +154,14 @@ impl Readout {
             Scale::Register(domain) => domain.display_token_to_native(text).ok(),
         }
     }
+}
+
+/// Native quantity per displayed unit, shared with automation entry.
+pub(crate) fn automation_units(domain: &'static ParameterDomain) -> (f64, &'static str) {
+    let (scale, unit) = Readout::units(domain);
+    let factor = match scale {
+        Scale::Register(domain) => domain.to_native(1.),
+        _ => 1.,
+    };
+    (factor, unit)
 }

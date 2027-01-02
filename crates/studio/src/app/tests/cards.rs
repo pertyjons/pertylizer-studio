@@ -54,7 +54,19 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
         let found = ui.find(&session, path)?.ok_or(path.join("/"))?;
         Ok(Driver::new(ui).semantics(&found)?.name.unwrap_or_default())
     };
-    let status = |ui: &mut Runtime| named(ui, &["editor", "status", "text"]);
+    let status = |ui: &mut Runtime| {
+        named(
+            ui,
+            &["editor", "footer", "actions", "status", "lines", "text"],
+        )
+    };
+    // What the last Apply came to, which shows only when there is something to say.
+    let outcome = |ui: &mut Runtime| -> Result<Option<String>, Box<dyn std::error::Error>> {
+        let Some(found) = ui.find_descendant(&root, "feedback")? else {
+            return Ok(None);
+        };
+        Ok(Driver::new(ui).semantics(&found)?.name)
+    };
     let chosen = |ui: &mut Runtime, path: &[&str]| -> Result<String, Box<dyn std::error::Error>> {
         let session = ui.find_descendant(&root, "session")?.ok_or("session")?;
         let select = ui.find(&session, path)?.ok_or(path.join("/"))?;
@@ -74,9 +86,7 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     assert!(status(&mut ui)?.starts_with("Compiles · 1 parameter · 0 references"));
     // Typing checks the draft; a reference names a module lexically.
     let session = ui.find_descendant(&root, "session")?.ok_or("session")?;
-    let source = ui
-        .find(&session, &["editor", "script-scroll", "content", "source"])?
-        .ok_or("source")?;
+    let source = ui.find_descendant(&session, "source")?.ok_or("source")?;
     let mut d = Driver::new(&mut ui);
     d.click(&source)?;
     d.chord(pert_ui::KeyChord::primary('a'), KeyCode::KeyA)?;
@@ -102,6 +112,7 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     let reference = [
         "editor",
         "script-scroll",
+        "inset",
         "content",
         "bindings",
         "rows",
@@ -143,16 +154,10 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     Driver::new(&mut ui).settle()?;
     assert_eq!(unapplied()?, 1);
     assert_eq!(status(&mut ui)?, "Compiles · 1 parameter · 1 reference");
-    let apply = ui
-        .find(&session, &["editor", "actions", "apply-help", "apply"])?
-        .ok_or("apply")?;
+    let apply = ui.find_descendant(&session, "apply")?.ok_or("apply")?;
     Driver::new(&mut ui).click(&apply)?;
     Driver::new(&mut ui).settle()?;
-    let feedback = ui.find_descendant(&root, "feedback")?.ok_or("feedback")?;
-    assert_eq!(
-        Driver::new(&mut ui).semantics(&feedback)?.name.as_deref(),
-        Some("Applied.")
-    );
+    assert_eq!(outcome(&mut ui)?.as_deref(), Some("Applied."));
     assert_eq!(unapplied()?, 0);
     // The editor reads the Script again: the document holds the source
     // and the binding, and the card the new parameter.
@@ -179,39 +184,27 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     // A source that does not compile may be applied, with a warning, and
     // Revert reads the document again.
     let session = ui.find_descendant(&root, "session")?.ok_or("session")?;
-    let source = ui
-        .find(&session, &["editor", "script-scroll", "content", "source"])?
-        .ok_or("source")?;
+    let source = ui.find_descendant(&session, "source")?.ok_or("source")?;
     let mut d = Driver::new(&mut ui);
     d.click(&source)?;
     d.chord(pert_ui::KeyChord::primary('a'), KeyCode::KeyA)?;
     d.type_text("out1 = ")?;
     d.settle()?;
-    let revert = ui
-        .find(&session, &["editor", "actions", "revert-help", "revert"])?
-        .ok_or("revert")?;
+    let revert = ui.find_descendant(&session, "revert")?.ok_or("revert")?;
     Driver::new(&mut ui).click(&revert)?;
     Driver::new(&mut ui).settle()?;
     assert_eq!(status(&mut ui)?, "Compiles · 1 parameter · 1 reference");
     let session = ui.find_descendant(&root, "session")?.ok_or("session")?;
-    let source = ui
-        .find(&session, &["editor", "script-scroll", "content", "source"])?
-        .ok_or("source")?;
+    let source = ui.find_descendant(&session, "source")?.ok_or("source")?;
     let mut d = Driver::new(&mut ui);
     d.click(&source)?;
     d.chord(pert_ui::KeyChord::primary('a'), KeyCode::KeyA)?;
     d.type_text("out1 = ")?;
     d.settle()?;
-    let apply = ui
-        .find(&session, &["editor", "actions", "apply-help", "apply"])?
-        .ok_or("apply")?;
+    let apply = ui.find_descendant(&session, "apply")?.ok_or("apply")?;
     Driver::new(&mut ui).click(&apply)?;
     Driver::new(&mut ui).settle()?;
-    let feedback = ui.find_descendant(&root, "feedback")?.ok_or("feedback")?;
-    let said = Driver::new(&mut ui)
-        .semantics(&feedback)?
-        .name
-        .unwrap_or_default();
+    let said = outcome(&mut ui)?.ok_or("outcome")?;
     assert!(
         said.starts_with("Applied. The source does not compile"),
         "{said}"
@@ -227,20 +220,14 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     let mut driver = Driver::new(&mut ui);
     driver.chord(pert_ui::KeyChord::primary('z'), KeyCode::KeyZ)?;
     driver.settle()?;
-    assert_eq!(
-        driver.semantics(&feedback)?.name.as_deref(),
-        Some(said.as_str())
-    );
+    assert_eq!(outcome(&mut ui)?.as_ref(), Some(&said));
+    let mut driver = Driver::new(&mut ui);
     // Undoing Apply leaves the private draft intact and warns about it.
     driver.chord(pert_ui::KeyChord::primary('z'), KeyCode::KeyZ)?;
     driver.settle()?;
-    assert!(
-        driver
-            .semantics(&feedback)?
-            .name
-            .unwrap_or_default()
-            .starts_with("Script changed.")
-    );
+    let changed = outcome(&mut ui)?.ok_or("outcome")?;
+    assert!(changed.starts_with("Script changed."), "{changed}");
+    let mut driver = Driver::new(&mut ui);
     assert_eq!(unapplied()?, 1, "the project no longer holds the text");
     // The first Apply and the Script itself can be undone too.
     for _ in 0..2 {
@@ -266,26 +253,19 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     let edit = ui.find_descendant(&card, "edit-script")?.ok_or("edit")?;
     Driver::new(&mut ui).click(&edit)?;
     Driver::new(&mut ui).settle()?;
-    let heading = ["editor", "script-scroll", "content", "heading"];
+    let heading = ["editor", "script-scroll", "inset", "content", "heading"];
     assert!(named(&mut ui, &heading)?.starts_with("Source of Script 1 "));
     let session = ui.find_descendant(&root, "session")?.ok_or("session")?;
-    let revert = ui
-        .find(&session, &["editor", "actions", "revert-help", "revert"])?
-        .ok_or("revert")?;
+    let revert = ui.find_descendant(&session, "revert")?.ok_or("revert")?;
     Driver::new(&mut ui).click(&revert)?;
     Driver::new(&mut ui).settle()?;
     Driver::new(&mut ui).click(&edit)?;
     Driver::new(&mut ui).settle()?;
-    let feedback = ui.find_descendant(&root, "feedback")?.ok_or("feedback")?;
-    let said = Driver::new(&mut ui)
-        .semantics(&feedback)?
-        .name
-        .unwrap_or_default();
     assert_eq!(
         named(&mut ui, &heading)?,
         "Source of Script 2 · Ctrl+Space for suggestions"
     );
-    assert_eq!(said, "");
+    assert_eq!(outcome(&mut ui)?, None);
     Ok(())
 }
 

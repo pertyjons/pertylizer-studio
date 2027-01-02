@@ -299,15 +299,17 @@ fn the_loop_goes_on_when_a_change_cannot_be_played() -> Result<(), Error> {
     let Event::BarRefused(revision, reason, _) = cursor.event(&standing) else {
         return Err("not refused".into());
     };
+    let reason = reason.join(" · ");
     assert_eq!(revision, refused.revision());
     assert!(reason.contains("MIDI range"), "{reason}");
     // A silent pass is told once, so it must outlive the refusal it came with.
     cursor.failed.insert("Too many notes".into());
     let mut silent = standing.clone();
     silent.silent = Some("Too many notes".into());
-    let Event::BarRefused(_, _, Some(news)) = cursor.event(&silent) else {
+    let Event::BarRefused(_, _, news) = cursor.event(&silent) else {
         return Err("not refused with news".into());
     };
+    let news = news.join(" · ");
     assert!(news.contains("Too many notes"), "{news}");
     cursor.told();
 
@@ -419,12 +421,13 @@ fn a_pass_that_failed_and_ended_within_one_block_is_told() -> Result<(), Error> 
     let mut standing = cursor.standing(&plan);
     // While the notes are still silent, the state of the loop tells it.
     standing.silent = Some("too many notes".into());
-    assert!(matches!(cursor.event(&standing), Event::Bar(_, None)));
+    assert!(matches!(cursor.event(&standing), Event::Bar(_, messages) if messages.is_empty()));
     // It was not delivered, and the next pass sounds. The failure is told all the same.
     standing.silent = None;
-    let Event::Bar(_, Some(text)) = cursor.event(&standing) else {
+    let Event::Bar(_, text) = cursor.event(&standing) else {
         return Err("nothing told".into());
     };
+    let text = text.join(" · ");
     assert_eq!(text, "The notes were silent in one pass · too many notes");
     cursor.told();
     assert!(!cursor.has_news());

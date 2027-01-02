@@ -45,7 +45,8 @@ pub(super) fn editor(
                 ToolWindow::new("script", "Script", projection.clone().script_editor())
                     .edge(ToolEdge::Right)
                     .icon(icons.module("script"))
-                    .extent(Length::new(420.0)?),
+                    .extent(Length::new(420.0)?)
+                    .maximizable(true),
             ),
     )
 }
