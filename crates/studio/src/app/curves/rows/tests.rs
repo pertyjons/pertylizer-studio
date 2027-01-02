@@ -76,18 +76,40 @@ fn rows_show_points_and_what_the_line_passes() -> Checked {
         read,
         [
             Cell::Blank,
-            point("0%", 0),
-            between("25%"),
-            between("50%"),
-            between("75%"),
+            point("0", 0),
+            between("25"),
+            between("50"),
+            between("75"),
             Cell::Points(2),
-            point("25.5%", 60),
-            between("25.5%"),
-            between("25.5%"),
+            point("25.5", 60),
+            between("25.5"),
+            between("25.5"),
         ]
     );
     // Wider rows gather more points.
     assert_eq!(lane.cell(1, TickSpan::new(960)), Cell::Points(3));
+    Ok(())
+}
+
+#[test]
+fn tracker_units_stay_in_the_heading_and_precision_stays_in_the_panel() -> Checked {
+    let hz = Scale::Script(0., 10000., "Hz");
+    let value = 0.38109214;
+    let cutoff = lane(hz, vec![knot(0, value, AutomationCurve::Linear)?])?;
+    assert_eq!(hz.tracker_heading("Cutoff".into()), "Cutoff (Hz)");
+    assert_eq!(
+        cutoff.cell(0, STEP),
+        Cell::Point("3810.92".into(), TickSpan::new(0))
+    );
+    assert_eq!(cutoff.readout(120.).as_deref(), Some("3810.92"));
+    assert_eq!(hz.number(value), "3810.9213Hz");
+    assert_eq!(
+        Scale::Percent.tracker_heading("Volume".into()),
+        "Volume (%)"
+    );
+    assert_eq!(Scale::Pan.tracker_heading("Pan".into()), "Pan (%)");
+    assert_eq!(Scale::Pan.tracker_value(0.499999), "0");
+    assert_eq!(Scale::Mute.tracker_heading("Mute".into()), "Mute");
     Ok(())
 }
 
@@ -217,7 +239,7 @@ fn a_short_last_row_stops_at_the_end() -> Checked {
         range: row..=row,
         step: TickSpan::new(1000),
     };
-    let point = Cell::Point("10%".into(), TickSpan::new(700));
+    let point = Cell::Point("10".into(), TickSpan::new(700));
     assert_eq!(lane.cell(3, TickSpan::new(1000)), point);
     let times = |op| -> Checked<Vec<u64>> { Ok(after(op)?.iter().map(|p| p.0).collect()) };
     assert_eq!(times(lane.clear(&rows(3))?)?, [3840, 3900]);
@@ -264,7 +286,7 @@ fn vertical_plot_keeps_off_row_points_and_the_pattern_end() -> Checked {
         ],
     )?;
     assert_eq!(lane.readout(90.), None);
-    assert_eq!(lane.readout(360.).as_deref(), Some("50%"));
+    assert_eq!(lane.readout(360.).as_deref(), Some("50"));
     assert_eq!(
         lane.handles(240., 3840., 400.).collect::<Vec<_>>(),
         [

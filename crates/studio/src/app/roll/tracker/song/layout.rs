@@ -3,7 +3,9 @@ use super::*;
 
 impl SongTracker {
     pub(super) fn compact(&self) -> bool {
-        self.seen.as_ref().is_some_and(|seen| seen.compact)
+        self.seen
+            .as_ref()
+            .is_some_and(|seen| seen.column_mode == ColumnMode::Compact)
     }
 
     pub(super) fn hex(&self) -> bool {

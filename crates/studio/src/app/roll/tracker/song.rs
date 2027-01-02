@@ -46,7 +46,7 @@ struct Place {
 struct Seen {
     revision: ProjectRevision,
     spacing: Option<TickSpan>,
-    compact: bool,
+    column_mode: ColumnMode,
     hex: bool,
     /// The clip that keys write in. There is none with several selected.
     armed: Option<PlacementId>,
@@ -166,7 +166,7 @@ impl Component for SongTracker {
         let seen = Seen {
             revision: cx.read(&self.revision)?,
             spacing: cx.read(&self.settings.spacing.read_only())?,
-            compact: cx.read(&self.settings.compact.read_only())?,
+            column_mode: self.settings.column_mode(cx)?,
             hex: cx.read(&self.settings.hex.read_only())?,
             armed: armed.filter(|armed| clips.len() == 1 && clips.contains(armed)),
             pattern: cx.read(&self.pattern)?,
@@ -192,7 +192,7 @@ impl Component for SongTracker {
                 || !self
                     .seen
                     .as_ref()
-                    .is_some_and(|old| same(old) && old.compact == seen.compact)
+                    .is_some_and(|old| same(old) && old.column_mode == seen.column_mode)
             {
                 if self.curves.drag.take().is_some() {
                     cx.cancel_input();
@@ -201,7 +201,7 @@ impl Component for SongTracker {
                 let before = self.plan.as_ref().map(|plan| self.slot(plan));
                 let mut plan = Plan::of(&snapshot, spacing, seen.draft.as_deref());
                 self.curve_error = None;
-                if !seen.compact
+                if seen.column_mode == ColumnMode::Full
                     && let Err(error) = plan.add_curves()
                 {
                     plan.curves.clear();
@@ -220,10 +220,9 @@ impl Component for SongTracker {
             let pattern = seen.pattern.filter(|pattern| {
                 (self.seen.as_ref()).is_some_and(|old| old.pattern != Some(*pattern))
             });
-            let moved = self
-                .seen
-                .as_ref()
-                .is_some_and(|old| (old.spacing, old.compact) != (seen.spacing, seen.compact));
+            let moved = self.seen.as_ref().is_some_and(|old| {
+                (old.spacing, old.column_mode) != (seen.spacing, seen.column_mode)
+            });
             self.seen = Some(seen);
             // A value that was typed for the old notes is not for the new ones.
             self.digits.clear();

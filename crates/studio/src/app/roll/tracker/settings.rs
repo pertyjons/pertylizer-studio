@@ -2,6 +2,13 @@
 use super::*;
 use crate::{app::curves, components::toolbar};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::app::roll) enum ColumnMode {
+    Full,
+    Notes,
+    Compact,
+}
+
 #[derive(Clone)]
 pub(in crate::app::roll) struct Settings {
     pub enabled: Signal<bool>,
@@ -11,7 +18,8 @@ pub(in crate::app::roll) struct Settings {
     pub(super) length: Signal<TickSpan>,
     pub(super) advance: Signal<TickSpan>,
     pub spacing: Signal<Option<TickSpan>>,
-    pub compact: Signal<bool>,
+    compact: Signal<bool>,
+    automation: Signal<bool>,
     pub hex: Signal<bool>,
     pub map: Signal<bool>,
     /// Every track of the arrangement instead of one pattern.
@@ -45,6 +53,7 @@ impl Settings {
             advance: ui.signal(STEP),
             spacing,
             compact: ui.signal(false),
+            automation: ui.signal(true),
             hex: ui.signal(true),
             map: ui.signal(true),
             song: ui.signal(false),
@@ -53,6 +62,16 @@ impl Settings {
             copied_rows: Default::default(),
         }
     }
+    pub fn column_mode(&self, cx: &mut UpdateContext) -> Result<ColumnMode, RuntimeError> {
+        if cx.read(&self.compact.read_only())? {
+            Ok(ColumnMode::Compact)
+        } else if cx.read(&self.automation.read_only())? {
+            Ok(ColumnMode::Full)
+        } else {
+            Ok(ColumnMode::Notes)
+        }
+    }
+
     /// Whether keys are written into the pattern at the cursor.
     pub fn step_entry(&self) -> ReadSignal<bool> {
         self.record.read_only()
@@ -159,6 +178,12 @@ impl Settings {
                     &format!("{prefix}-hex"),
                     Toggle::new(self.hex.clone(), "Hex"),
                     "Show row numbers and velocities in hexadecimal",
+                ),
+                toolbar::explained(
+                    &format!("{prefix}-automation"),
+                    Toggle::new(self.automation.clone(), "Automation")
+                        .enabled(self.compact.map(|compact| !compact)?),
+                    "Show automation columns alongside notes. Compact hides them.",
                 ),
                 toolbar::explained(
                     "compact",

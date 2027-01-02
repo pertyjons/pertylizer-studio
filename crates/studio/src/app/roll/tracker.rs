@@ -9,7 +9,7 @@ mod song;
 mod voices;
 use super::*;
 use perty_project::editor::VoiceLaneIndex;
-pub(super) use settings::{Settings, rows};
+pub(super) use settings::{ColumnMode, Settings, rows};
 pub(super) use song::{SongTracker, Switch};
 use std::collections::BTreeMap;
 use voices::Voices;
@@ -56,7 +56,7 @@ pub(super) struct Tracker {
     rows: std::cell::Cell<usize>,
     columns: std::cell::Cell<usize>,
     width: std::cell::Cell<f32>,
-    pub compact: bool,
+    column_mode: ColumnMode,
     pub hex: bool,
     pub show_map: bool,
     nav: navigation::Navigation,
@@ -83,7 +83,7 @@ impl Default for Tracker {
             rows: std::cell::Cell::new(1),
             columns: std::cell::Cell::new(1),
             width: std::cell::Cell::new(VOICE),
-            compact: false,
+            column_mode: ColumnMode::Full,
             hex: true,
             show_map: true,
             nav: navigation::Navigation::default(),
@@ -146,7 +146,7 @@ impl Tracker {
         self.left.min(self.max_left())
     }
     fn compact_voice(&self, voice: usize) -> bool {
-        self.compact || self.folded.contains(&voice)
+        self.column_mode == ColumnMode::Compact || self.folded.contains(&voice)
     }
     fn voice_width(&self, voice: usize) -> f32 {
         if self.compact_voice(voice) {
@@ -183,7 +183,7 @@ impl Tracker {
                 .max(1),
         );
         let width = (size.width() - GUTTER - metrics.lane()).max(1.);
-        self.width.set(if self.compact {
+        self.width.set(if self.column_mode == ColumnMode::Compact {
             62_f32.min(width)
         } else {
             VOICE.min(width)
@@ -265,11 +265,15 @@ impl Tracker {
         &mut self,
         bar: &Bar,
         spacing: Option<TickSpan>,
+        column_mode: ColumnMode,
         changed: bool,
         switched: bool,
         marked: &BTreeSet<NoteId>,
     ) {
         self.digits.clear();
+        let previous_mode = self.column_mode;
+        let previous_lanes = self.lane_count();
+        self.column_mode = column_mode;
         let focused = self.current();
         let grid = bar.source.document().data().editor.row_grid;
         let spacing = spacing.unwrap_or(TickSpan::new(grid.ticks_per_row.as_u64()));
@@ -312,9 +316,7 @@ impl Tracker {
         {
             self.origin = None;
         }
-        let lanes = self.lane_count();
-        if std::mem::replace(&mut self.automation.placed, lanes) != lanes {
-            // Other columns are left of the cursor now, and Compact has another width.
+        if previous_mode != column_mode || previous_lanes != self.lane_count() {
             if let Some(size) = self.nav.size.get() {
                 self.resize(size, self.nav.metrics.get());
             }

@@ -52,7 +52,7 @@ pub(super) const TOP: f32 = crate::components::interval::HEADER;
 struct Inputs {
     tracker: bool,
     spacing: Option<TickSpan>,
-    compact: bool,
+    column_mode: tracker::ColumnMode,
     hex: bool,
     draft: Option<std::rc::Rc<transform::Draft>>,
     revision: ProjectRevision,

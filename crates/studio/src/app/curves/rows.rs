@@ -116,7 +116,7 @@ impl RowLane {
         }
         let names: Vec<_> = read.iter().map(|lane| lane.name.clone()).collect();
         for lane in &mut read {
-            lane.short = short(&lane.name, &names);
+            lane.short = lane.scale.tracker_heading(short(&lane.name, &names));
         }
         Ok(read)
     }
@@ -141,7 +141,7 @@ impl RowLane {
         match points.get(within.clone()) {
             Some([point]) => {
                 let after = TickSpan::new(point.at.as_u64() - at.as_u64());
-                return Cell::Point(self.scale.number(shape::level(point)), after);
+                return Cell::Point(self.scale.tracker_value(shape::level(point)), after);
             }
             Some([]) | None => {}
             Some(several) => return Cell::Points(several.len()),

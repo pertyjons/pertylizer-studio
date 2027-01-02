@@ -133,8 +133,26 @@ impl Scale {
 
     pub fn decimal(self, value: f64) -> String {
         let precision = if self.uses_module_units() { 4 } else { 1 };
-        let text = format!("{value:.precision$}");
-        digits(text.trim_end_matches('0').trim_end_matches('.').to_owned())
+        decimal(value, precision)
+    }
+
+    pub(super) fn tracker_value(self, level: f32) -> String {
+        match self.range() {
+            Some((low, high, _)) => decimal(self.display(level, (low, high)), 2),
+            None => self.text(level),
+        }
+    }
+
+    pub(super) fn tracker_heading(self, name: String) -> String {
+        let unit = match self {
+            Self::Pan => "%",
+            _ => self.range().map_or("", |(_, _, unit)| unit.trim()),
+        };
+        if unit.is_empty() {
+            name
+        } else {
+            format!("{name} ({unit})")
+        }
     }
 
     pub fn number(self, level: f32) -> String {
@@ -177,6 +195,11 @@ impl Scale {
 /// How far a value is through its range, in the precision that points hold.
 pub(super) fn through(value: f64, (low, high): (f64, f64)) -> f32 {
     ((value - low) / (high - low)) as f32
+}
+
+fn decimal(value: f64, precision: usize) -> String {
+    let text = format!("{value:.precision$}");
+    digits(text.trim_end_matches('0').trim_end_matches('.').to_owned())
 }
 
 /// The digits of a number, without the sign of a zero.

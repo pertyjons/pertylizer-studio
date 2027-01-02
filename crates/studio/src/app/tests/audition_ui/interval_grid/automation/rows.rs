@@ -217,6 +217,51 @@ fn enter_opens_the_lane_as_a_curve() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn hiding_automation_keeps_notes_and_survives_compact() -> TestResult {
+    for editor in EDITORS {
+        let (mut lab, node) = in_lane(editor)?;
+        let revision = lab.revision();
+        let toggle = format!("{}-automation", editor.1);
+        let hidden = Value::List(Vec::new());
+        assert_ne!(told(&lab, &node, "lanes")?, hidden);
+        lab.click(&toggle)?;
+        assert_eq!(told(&lab, &node, "lanes")?, hidden);
+        let Value::Object(cursor) = told(&lab, &node, "cursor")? else {
+            return Err("cursor".into());
+        };
+        assert_eq!(cursor["field"], Value::Text("note".into()));
+        lab.click("compact")?;
+        lab.click("compact")?;
+        assert_eq!(told(&lab, &node, "lanes")?, hidden);
+        lab.click(&toggle)?;
+        assert_ne!(told(&lab, &node, "lanes")?, hidden);
+        assert_eq!(lab.revision(), revision);
+    }
+    Ok(())
+}
+
+#[test]
+fn leaving_compact_keeps_the_active_voice_visible_without_automation() -> TestResult {
+    for editor in EDITORS {
+        let (mut lab, node) = in_lane(editor)?;
+        lab.click(&format!("{}-automation", editor.1))?;
+        lab.click("compact")?;
+        lab.ui.focus(&node)?;
+        keys(&mut lab, &[KeyCode::ArrowRight; 7])?;
+        lab.click("compact")?;
+        let Value::List(voices) = told(&lab, &node, "voices")? else {
+            return Err("voices".into());
+        };
+        assert!(
+            voices.iter().any(
+                |v| matches!(v, Value::Object(fields) if fields["voice"] == Value::Number(8.))
+            )
+        );
+    }
+    Ok(())
+}
+
 /// The cursor goes between lanes and voices, and Compact leaves only the voices.
 #[test]
 fn lanes_and_voices_share_the_row() -> TestResult {

@@ -18,7 +18,7 @@ impl Roll {
         let reference = cx.read(&self.options.reference)?;
         let tracker = cx.read(&self.options.tracker.enabled.read_only())?;
         let spacing = cx.read(&self.options.tracker.spacing.read_only())?;
-        let compact = cx.read(&self.options.tracker.compact.read_only())?;
+        let column_mode = self.options.tracker.column_mode(cx)?;
         let hex = cx.read(&self.options.tracker.hex.read_only())?;
         self.tracker.hex = hex;
         let show_map = cx.read_paint(&self.options.tracker.map.read_only())?;
@@ -28,7 +28,6 @@ impl Roll {
         self.grid.corner_map = show_map;
         let switched = self.tracker.enabled != tracker;
         self.tracker.enabled = tracker;
-        self.tracker.compact = compact;
         self.playback(cx, selected, reference)?;
         let selection = cx.read(&self.inspector.selection.read_only())?;
         if self.drag.is_none()
@@ -65,7 +64,7 @@ impl Roll {
         let inputs = Inputs {
             tracker,
             spacing,
-            compact,
+            column_mode,
             hex,
             draft: draft.clone(),
             revision,
@@ -148,8 +147,14 @@ impl Roll {
                 }
             }
             if tracker {
-                self.tracker
-                    .refresh(bar, spacing, changed_pattern, switched, &self.marked);
+                self.tracker.refresh(
+                    bar,
+                    spacing,
+                    column_mode,
+                    changed_pattern,
+                    switched,
+                    &self.marked,
+                );
             }
             let full = wide
                 || bar
