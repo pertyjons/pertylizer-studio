@@ -27,8 +27,8 @@ Keep offline renders independent of live input.
   All Sound Off releases the channel's keys with normal envelope tails.
   MIDI and UI keys can overlap in a loop. A separate active preview blocks
   starting another one.
-- Engine tests exercise controller nodes including CC74. General CC routes
-  through arrangement Mod Grids are unavailable in instrument previews.
+- Engine tests exercise controller nodes including CC74. A MIDI CC module in a Mod Grid
+  hears the keyboard in previews and pattern loops, but not for a key held on the screen.
   Test a real keyboard and measure latency on hardware before closing
   ADR-0022. A virtual ALSA port covers subscription, input and loss.
   The checklist below describes the intended behaviour and remaining
