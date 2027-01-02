@@ -278,9 +278,9 @@ D starts with the [audible patch demonstration](audition-plan.md).
 
 ## Workspace integration — 2026-12-21
 
-Studio uses the root workspace and pert-ui, extras and test-only Noto 0.3.232 at `b067e18a`. Run the checks
+Studio uses the root workspace and pert-ui, extras and test-only Noto from `../pert-ui`. Run the checks
 below from this crate's directory. Check the [integration inventory](pert-ui-integration.md)
-and the pinned public API before introducing any generic widget.
+and the public API before introducing any generic widget.
 
 Sharing the lockfile with pert-ui updates dependencies used by V1, including
 Unicode segmentation 1.14, ICU 2.4 and yoke 0.8.4. The standalone sample map

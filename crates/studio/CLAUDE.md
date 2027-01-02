@@ -16,7 +16,7 @@ Follow [plans/studio-code-structure.md](../../plans/studio-code-structure.md).
 
 ## Check pert-ui first
 
-Before building a general UI component, inspect the pinned `pert-ui` facade,
+Before building a general UI component, inspect the `pert-ui` facade in `../pert-ui`,
 extras, examples, and gallery. Prefer an existing control or composition.
 If custom work remains necessary, document the gap, local responsibility, and
 an observable check in

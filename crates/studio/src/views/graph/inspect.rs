@@ -54,7 +54,8 @@ impl<A: Adapter> GraphCanvas<A> {
             semantics: Some(
                 Semantics::new(SemanticRole::Group)
                     .name(A::NAME)
-                    .description("Drag modules; middle-drag to pan; Ctrl/Cmd+wheel to zoom."),
+                    .description("Drag modules; middle-drag to pan; Ctrl/Cmd+wheel to zoom.")
+                    .enabled_actions([pert_ui::SemanticAction::Scroll]),
             ),
             ..ComponentDetails::default()
         }

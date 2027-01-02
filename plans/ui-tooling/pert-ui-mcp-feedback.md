@@ -328,7 +328,7 @@ builds a specification for its travel and asks that. It reaches the same values 
 
 ### A dial loses the focus after one arrow key
 
-2026-12-30, at `b067e18a`. Open.
+2026-12-30, at `b067e18a`. Solved in 0.4.1, see the end.
 
 - **Did (tried):** clicked the Frequency dial in Patch Editor with `ui_input`, then sent `ArrowUp`.
 - **Happened:** the value changed, and the focus moved to the canvas around the card. The next
@@ -345,5 +345,7 @@ builds a specification for its travel and asks that. It reaches the same values 
 - **Check:** focus a `Knob` on a `remote_parameter`, press an arrow key, flush, and answer the proposal.
   The focus is on the knob before and after the answer, and a second arrow key changes the value again.
 
-Studio's own progressive dial had the same fault and now keeps the focus (tested). Until pert-ui's
-controls do, click the dial again before each key, or use `set_value`.
+Studio's own progressive dial had the same fault and now keeps the focus (tested).
+
+2027-01-02, at `56c28d4d` (0.4.9): four `ArrowUp` in a row took Frequency from 440 to 655 with the focus
+on the dial all the time (tried).

@@ -43,11 +43,11 @@ tempfile = "3.27.0"
 same-file = "1.0.6"
 rustix = { version = "=1.1.7", default-features = false, features = ["std", "time"] }
 
-# UI & fonts
-pert-ui = { git = "https://github.com/pertyjons/pert-ui.git", rev = "b067e18aa63af99c8a55ff9329794023433b9fa2", features = ["cpu"] }
-pert-ui-extras = { git = "https://github.com/pertyjons/pert-ui.git", rev = "b067e18aa63af99c8a55ff9329794023433b9fa2", features = ["document", "plot"] }
-pert-ui-mcp = { git = "https://github.com/pertyjons/pert-ui.git", rev = "b067e18aa63af99c8a55ff9329794023433b9fa2", default-features = false }
-pert-ui-noto = { git = "https://github.com/pertyjons/pert-ui.git", rev = "b067e18aa63af99c8a55ff9329794023433b9fa2" }
+# UI & fonts. pert-ui is read from the checkout beside this one while both are developed.
+pert-ui = { path = "../pert-ui/crates/ui", features = ["cpu"] }
+pert-ui-extras = { path = "../pert-ui/crates/extras", features = ["document", "plot"] }
+pert-ui-mcp = { path = "../pert-ui/crates/mcp", default-features = false }
+pert-ui-noto = { path = "../pert-ui/crates/noto" }
 fontdb = { version = "0.24", default-features = false, features = ["fs", "fontconfig"] }
 
 # MCP & async
