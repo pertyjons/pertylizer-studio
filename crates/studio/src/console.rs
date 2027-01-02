@@ -110,7 +110,8 @@ impl Console {
                 .group(StripeGroup::End)
                 .movable(false)
                 .expanded(false)
-                .extent(Length::new(141.)?),
+                .extent(Length::new(141.)?)
+                .maximizable(true),
         )
     }
 }

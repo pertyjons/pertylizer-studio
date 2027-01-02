@@ -14,6 +14,12 @@ Follow [plans/studio-code-structure.md](../../plans/studio-code-structure.md).
 - Aim for 100–300 lines in a file and question one above 400. A coherent file
   may be longer.
 
+## Window size
+
+Design for windows from 1280 × 720 logical pixels at 100% zoom. A user can make a
+window smaller, but nothing has to fit or look good there. Do not add code, tests or
+review fixes for smaller windows, and remove such code when it is in the way.
+
 ## Check pert-ui first
 
 Before building a general UI component, inspect the `pert-ui` facade in `../pert-ui`,

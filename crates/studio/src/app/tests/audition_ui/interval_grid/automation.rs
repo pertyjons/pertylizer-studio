@@ -15,7 +15,7 @@ fn part(lab: &Lab, tab: &str, key: &str) -> Result<WidgetId, Failure> {
 }
 
 /// Opens or closes a panel in the bottom stripe by its name.
-fn panel(lab: &mut Lab, tab: &str, name: &str) -> TestResult {
+pub(super) fn panel(lab: &mut Lab, tab: &str, name: &str) -> TestResult {
     panel_in(lab, tab, "stripe-bottom", name)
 }
 

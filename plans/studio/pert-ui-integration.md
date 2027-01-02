@@ -18,8 +18,11 @@ uses rustix for pipe handling and starts without mounting pert-ui.
 | Controls keep the focus while a proposal is pending | Works without changes. See the [feedback](../ui-tooling/pert-ui-mcp-feedback.md#a-dial-loses-the-focus-after-one-arrow-key). |
 | Refresh, hidden files, typed paths and typing to find a row in `FileDialog` | Work without changes, apart from `~`, which needs `set_home`. |
 
-Not used yet: `ToolWindow::maximizable`, `find_by_typing` on Studio's own lists, and `show_effective`
-on dials, which needs the moved values from the engine. `Runtime::paint_attributed` and `PaintPart`
+`ToolWindow::maximizable` is on for Script, Piano Roll in Arrangement, Automation, Scope, Spectrum and
+Console. Next is a Module Editor panel that shows the graph of the selected card large.
+
+Not used yet: `find_by_typing` on Studio's own lists, and `show_effective` on dials, which needs the
+moved values from the engine. `Runtime::paint_attributed` and `PaintPart`
 serve 3D hosts.
 
 ## Upgrade from 1dab19b2 to b067e18a · 2026-12-29
@@ -132,8 +135,8 @@ A VirtualList keeps its first source when it is described again under the same
 key. Samples now updates one `ListSource` signal per list, which
 `an_imported_sample_is_listed_with_its_map` checks.
 
-Studio is designed for windows from 900 × 600. The layout checks and
-references cover 900 × 600, 1280 × 820 and 1920 × 1080 at 100% and 125% zoom.
+The [window size](../../crates/studio/CLAUDE.md#window-size) that Studio is designed for
+has its own rule. The layout checks and references then covered 900 × 600, 1280 × 820 and 1920 × 1080 at 100% and 125% zoom.
 
 ## Upgrade from 8e03fd1c to 1aa24762 · 2026-12-22
 

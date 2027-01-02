@@ -117,6 +117,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         .icon(session.nav.icons.piano_roll.clone())
         .expanded(true)
         .extent(Length::new(266.)?)
+        .maximizable(true)
         .movable(false),
     )
     .window(automation)
@@ -134,7 +135,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
             editor,
             "arrangement-viewport",
             inspector.details_open(ui)?,
-            inspector.transform.clone(),
+            &inspector,
         ))
         .bottom(status::line(
             "placement-status",

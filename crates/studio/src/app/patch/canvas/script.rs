@@ -54,13 +54,24 @@ impl Palette {
     }
 
     /// The Script editor's content: the Script the canvas last opened, or how
-    /// to open one. Apply's outcome stays below it.
+    /// to open one.
     pub fn script_editor(self: Rc<Self>) -> Element {
         let editing = &self.editing;
         let feedback = self.feedback.clone();
         let palette = Rc::downgrade(&self);
-        let (shown, said) = (editing.clone(), feedback.clone());
-        let content = Dynamic::new(editing.read_only(), move |cx, target| {
+        // An outcome is shown only beside the Script it was for.
+        let outcome = match ReadSignal::combine(
+            (&editing.read_only(), &feedback.read_only()),
+            |(shown, feedback)| match (shown, feedback) {
+                (Some(shown), Some((target, text))) if shown.same_script(target) => text.clone(),
+                _ => String::new(),
+            },
+        ) {
+            Ok(outcome) => outcome,
+            Err(error) => return Label::new(error.to_string()).key("session"),
+        };
+        let shown = editing.clone();
+        Dynamic::new(editing.read_only(), move |cx, target| {
             let Some(target) = target.clone() else {
                 return crate::components::panels::inspector::empty(
                     "Choose Edit source on a Script card or a Mod Matrix route.",
@@ -69,30 +80,12 @@ impl Palette {
             let Some(palette) = palette.upgrade() else {
                 return Label::new("Studio is closed").key("error");
             };
-            match palette.open_script(cx, &target, &shown, &said) {
+            match palette.open_script(cx, &target, &shown, &feedback, &outcome) {
                 Ok(element) => element,
                 Err(error) => Label::new(error.to_string()).key("error"),
             }
-        });
-        // An outcome is shown only beside the Script it was for.
-        let said = match ReadSignal::combine(
-            (&editing.read_only(), &feedback.read_only()),
-            |(shown, feedback)| match (shown, feedback) {
-                (Some(shown), Some((target, text))) if shown.same_script(target) => text.clone(),
-                _ => String::new(),
-            },
-        ) {
-            Ok(said) => said,
-            Err(error) => return Label::new(error.to_string()).key("script"),
-        };
-        Column::new([
-            content.key("session").with_grow(1),
-            Label::new(said)
-                .style(pert_ui::TextStyle::Caption)
-                .key("feedback"),
-        ])
-        .gap(8)
-        .key("script")
+        })
+        .key("session")
     }
 
     fn open_script(
@@ -101,6 +94,7 @@ impl Palette {
         target: &Editing,
         editing: &Signal<Option<Editing>>,
         feedback: &Signal<Feedback>,
+        outcome: &pert_ui::ReadSignal<String>,
     ) -> Result<Element, Error> {
         let editor = self
             .editor(&target.instrument)
@@ -183,6 +177,7 @@ impl Palette {
             target.node,
             &names,
             &self.icons,
+            outcome,
             script_editor::Actions { apply, revert },
         )?;
         (editor.song.borrow().script_draft).replace(Some(crate::song::drafts::ScriptDraft {

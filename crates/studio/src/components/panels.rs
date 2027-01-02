@@ -18,6 +18,17 @@ pub(crate) fn editor(
         .edge(ToolEdge::Right, EdgeMode::Stripe)
 }
 
+/// Shows a panel that a command asked for, also when another one fills the editor over it.
+pub(crate) fn show(tools: &ToolWindowController, key: &str) -> Result<(), pert_ui::RuntimeError> {
+    if !tools.expand(key)? && !tools.is_maximized(key)? {
+        // Nothing expands when it is open but hidden. Only one panel can fill the editor,
+        // so this returns the other one to its place.
+        tools.set_maximized(key, true)?;
+        tools.set_maximized(key, false)?;
+    }
+    Ok(())
+}
+
 /// The controls of a tool panel in one inset column.
 pub(crate) fn form(rows: Vec<Element>) -> Element {
     let rows = Column::new(rows)

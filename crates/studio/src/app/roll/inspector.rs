@@ -84,6 +84,8 @@ impl Kind {
 #[derive(Clone)]
 pub(in crate::app) struct Inspector {
     pub(in crate::app) controller: ToolWindowController,
+    /// Whether one of the panels fills the editor.
+    pub(super) maximized: Signal<bool>,
     pub(super) ghosts: references::Ghosts,
     pub(super) selection: Signal<Selection>,
     pub(super) tracker: Signal<bool>,
@@ -143,6 +145,7 @@ impl Inspector {
             selection,
             ghosts: references::Ghosts::new(ui),
             controller,
+            maximized: ui.signal(false),
             tracker,
             poly: ui.signal(true),
             snap: ui.signal(STEP),
@@ -164,7 +167,7 @@ impl Inspector {
         }
         self.page.set(key);
         self.pages.set(self.pages.get()?.wrapping_add(1))?;
-        self.controller.expand("inspector")?;
+        crate::components::panels::show(&self.controller, "inspector")?;
         Ok(true)
     }
 

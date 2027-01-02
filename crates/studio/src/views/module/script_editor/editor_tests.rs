@@ -34,6 +34,7 @@ fn exercise_editor(original: String, edit: bool) -> TestResult {
         let text = text.borrow();
         text.as_ref().map(ReadSignal::get).unwrap().unwrap() != original
     };
+    let outcome = ui.signal(String::new()).read_only();
     let session = Dynamic::new(generation.read_only(), move |cx, _| {
         let received = received.clone();
         let generation = generation.clone();
@@ -44,7 +45,7 @@ fn exercise_editor(original: String, edit: bool) -> TestResult {
             }),
             revert: Rc::new(move |_| generation.update(|value| *value += 1)),
         };
-        let (element, draft) = editor(cx, &graph, node, &names, &icons, actions).unwrap();
+        let (element, draft) = editor(cx, &graph, node, &names, &icons, &outcome, actions).unwrap();
         reported.replace(Some(draft.text));
         element
     });
@@ -55,6 +56,12 @@ fn exercise_editor(original: String, edit: bool) -> TestResult {
     let apply = find(&ui, "apply");
     let revert = find(&ui, "revert");
     assert!(!unapplied());
+    // The source takes the room that a taller panel gives.
+    let height = ui.bounds(&source)?.ok_or("bounds")?.height();
+    ui.set_viewport(Viewport::new(420., 1060., 1.)?)?;
+    Driver::new(&mut ui).settle()?;
+    let taller = ui.bounds(&source)?.ok_or("bounds")?.height();
+    assert!((taller - height - 300.).abs() < 1., "{height} {taller}");
     if !edit {
         Driver::new(&mut ui).click(&apply)?;
         assert_eq!(saved.borrow()[0].0, original);
@@ -116,6 +123,7 @@ fn a_reference_can_read_a_constant_that_is_typed() -> TestResult {
     let saved = Rc::new(RefCell::new(None));
     let received = saved.clone();
     let shown = ui.signal(());
+    let outcome = ui.signal(String::new()).read_only();
     let session = Dynamic::new(shown.read_only(), move |cx, _| {
         let received = received.clone();
         let actions = Actions {
@@ -125,7 +133,9 @@ fn a_reference_can_read_a_constant_that_is_typed() -> TestResult {
             }),
             revert: Rc::new(|_| Ok(())),
         };
-        editor(cx, &graph, node, &names, &icons, actions).unwrap().0
+        editor(cx, &graph, node, &names, &icons, &outcome, actions)
+            .unwrap()
+            .0
     });
     let root = ui.mount_tree(session.key("session"))?;
     Driver::new(&mut ui).settle()?;

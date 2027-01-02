@@ -26,8 +26,7 @@ IO-INV-001 through 004 and 006. This draft grants no exception to them.
   keyboard note. Both pages share one dialog inside Studio.
 - Use pert-ui tabs for Appearance and Audio below the shared search. Keep
   playback controls on Audio. Group labelled fields, explanations and inline errors
-  within each tab. Keep the footer reachable at 900 × 600 and 125% zoom
-  through scrolling.
+  within each tab. Keep the footer reachable through scrolling.
   Search matches page and field names case-insensitively across pages.
   Selecting a result opens its page and focuses the field. Clearing the
   query restores navigation. Show an empty result explicitly.

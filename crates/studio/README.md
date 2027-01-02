@@ -722,6 +722,10 @@ to the workspace and resets panels and splits through separate actions.
 Panel preferences carry across document changes within the running app.
 Window positions and project selections do not carry across.
 
+Script, Piano Roll in Arrangement, Automation, Scope, Spectrum and Console have a
+button in their header that lets the panel fill its editor. Console fills everything
+between the transport and the status bar. Click the button again to return the panel to its place.
+
 ## Console
 
 You can also select and copy messages directly in the bottom status bar.
