@@ -216,23 +216,25 @@ pub(super) fn without(points: &[Knot], group: &Group) -> Vec<Knot> {
         .collect()
 }
 
-/// The steps that points fall on. They start over in each bar.
+/// The steps that points fall on.
 pub(super) struct Snap<'a> {
     pub step: TickSpan,
-    pub bars: &'a SongBars,
+    /// Steps start over in each of these bars. Without them they go on from the start, as
+    /// the rows of a pattern do.
+    pub bars: Option<&'a SongBars>,
 }
 
 impl Snap<'_> {
     /// The last step that is not after `at`.
     pub fn back(&self, at: u64) -> u64 {
-        let start = self.bars.at(SongTick::new(at)).start.as_u64();
+        let start = (self.bars).map_or(0, |bars| bars.at(SongTick::new(at)).start.as_u64());
         let step = self.step.as_u64().max(1);
         start + (at - start) / step * step
     }
 
     /// The first step after `at`.
     pub fn on(&self, at: u64) -> u64 {
-        let end = self.bars.at(SongTick::new(at)).end.as_u64();
+        let end = (self.bars).map_or(u64::MAX, |bars| bars.at(SongTick::new(at)).end.as_u64());
         let next = self.back(at).saturating_add(self.step.as_u64().max(1));
         next.min(end)
     }

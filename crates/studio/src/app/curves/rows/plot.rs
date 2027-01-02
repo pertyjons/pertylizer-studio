@@ -69,8 +69,7 @@ impl RowLane {
     }
 
     pub fn add_point(&self, tick: f64, step: TickSpan, level: f32) -> Edit {
-        let bars = &SongBars::default();
-        let at = Snap { step, bars }.nearest(tick).min(self.end);
+        let at = Snap { step, bars: None }.nearest(tick).min(self.end);
         let mut points = self.lane.points.clone();
         let Err(index) = points.binary_search_by_key(&at, |p| p.at) else {
             return Err("There is already a point at this time".into());
@@ -92,12 +91,11 @@ impl RowLane {
 
     pub fn motion(&self, handle: Handle, step: TickSpan) -> Motion {
         let (Handle::Knot(index) | Handle::Bend(index)) = handle;
-        let bars = &SongBars::default();
         Motion::new(
             &self.lane.points,
             handle,
             &Group::from([index]),
-            &Snap { step, bars },
+            &Snap { step, bars: None },
             self.end,
         )
     }
@@ -119,8 +117,7 @@ impl RowLane {
                 let time = if ticks == 0. {
                     origin.at
                 } else {
-                    let bars = &SongBars::default();
-                    let snap = Snap { step, bars };
+                    let snap = Snap { step, bars: None };
                     let wanted = snap.nearest(origin.at.as_u64() as f64 + ticks);
                     lane::between(points, &group, i, wanted, &snap, self.end)
                 };

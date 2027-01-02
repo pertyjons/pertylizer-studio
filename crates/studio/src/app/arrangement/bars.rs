@@ -57,10 +57,10 @@ pub(in crate::app) fn label(bars: &SongBars, at: SongTick) -> String {
 /// Where something starts and ends, and how long it is.
 pub(in crate::app) fn interval(bars: &SongBars, start: SongTick, length: u64) -> String {
     let end = SongTick::new(start.as_u64().saturating_add(length));
-    let (from, to) = (bars.place(start), bars.place(end));
-    let duration = if (from.beat, from.ticks) == (to.beat, to.ticks) {
-        let bars = to.bar - from.bar;
-        format!("{bars} bar{}", if bars == 1 { "" } else { "s" })
+    let count = bars.position(end) - bars.position(start);
+    let duration = if (count - count.round()).abs() < 1e-9 {
+        let count = count.round();
+        format!("{count} bar{}", if count == 1. { "" } else { "s" })
     } else {
         format!("{length} ticks")
     };

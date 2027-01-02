@@ -148,7 +148,8 @@ pub(in crate::app) fn typed<C: Change>(
 fn stands<C: Change>(g: Geometry, points: &[C], index: usize) -> f32 {
     let at = |index| points.get(index).map(|point: &C| bars::x(g, point.at()));
     let (x, left) = (at(index).unwrap_or(f32::MIN), g.body.x());
-    let heard = C::PINNED && at(index + 1).is_none_or(|next| next > left);
+    // With room for it before the next one.
+    let heard = C::PINNED && at(index + 1).is_none_or(|next| next > left + C::REACH.1);
     if heard { x.max(left) } else { x }
 }
 

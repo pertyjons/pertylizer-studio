@@ -73,7 +73,8 @@ impl<C: Change> Drag<C> {
         if self.along.is_none() && at.distance(self.pressed) >= pert_ui::DRAG_THRESHOLD {
             let (right, up) = (at.x() - self.pressed.x(), self.pressed.y() - at.y());
             self.along = if right.abs() > up.abs() {
-                Some(Along::Time(DragAxis::new(self.pressed.x(), self.x)))
+                let free = limits(&self.points, self.index, &self.bars);
+                free.map(|_| Along::Time(DragAxis::new(self.pressed.x(), self.x)))
             } else {
                 let tuning = self.from.tuning();
                 tuning.map(|(value, _)| Along::Value(DragAxis::new(self.pressed.y(), value)))
@@ -95,23 +96,22 @@ impl<C: Change> Drag<C> {
                     };
                     (x(g, first), end)
                 } else {
-                    (x(g, first.min(own)), x(g, last.max(own)))
+                    (x(g, first).min(self.x), x(g, last).max(self.x))
                 };
                 let left = left.max(g.body.x());
                 let right = right.min(g.body.x() + g.body.width() - 0.01);
                 if left > right {
                     return;
                 }
-                let x = axis.advance(at.x(), 1., fine, (left.into(), right.into())) as f32;
-                let at = time_at(g, x);
+                let at = axis.advance(at.x(), 1., fine, (left.into(), right.into())) as f32;
+                let time = time_at(g, at);
                 let to = if self.new {
-                    C::STEP.pressed(&self.bars, at)
+                    C::STEP.pressed(&self.bars, time)
                 } else {
-                    C::STEP.nearest(&self.bars, at)
+                    C::STEP.nearest(&self.bars, time)
                 };
-                let away = |from: SongTick| from.as_u64().abs_diff(at.as_u64());
-                // Its own place need not be on a step that the others make.
-                if !self.new && away(own) <= away(to) {
+                // Its own place need not be on a step that the others make, or in view.
+                if !self.new && (at - self.x).abs() <= (at - x(g, to)).abs() {
                     if let Some(point) = self.points.get_mut(self.index) {
                         point.move_to(own);
                     }
@@ -242,8 +242,8 @@ impl Timeline {
                 }
                 cx.capture_pointer()?;
                 let bars = C::bars(&points, index, &self.bars);
-                // A new one follows the pointer itself.
-                let x = if new {
+                // A new meter is in the bar under the pointer, and not at a line beside it.
+                let x = if new && matches!(C::STEP, Step::Bar) {
                     at.x()
                 } else {
                     stands(g, &points, index)
@@ -279,6 +279,10 @@ impl Timeline {
         let at = cx.to_local(event.position());
         if let Some(at) = at {
             drag.follow(at, cx.modifiers().shift);
+            // Not a click, also where nothing can move.
+            if at.distance(drag.pressed) >= pert_ui::DRAG_THRESHOLD {
+                self.clicks.reset();
+            }
         }
         if event.kind() == PointerKind::Release(PointerButton::Primary) {
             self.tip.finish(cx);
@@ -288,9 +292,13 @@ impl Timeline {
             if let Some(at) = at
                 && drag.along.is_some()
             {
-                self.clicks.reset();
                 let point = drag.point();
-                let place = bars::label(&drag.bars, point.at());
+                let place = match C::STEP {
+                    Step::Beat => point.at(),
+                    // The bar that it begins, also when it cuts the one before it short.
+                    Step::Bar => drag.bars.first_from(point.at()).start,
+                };
+                let place = bars::label(&drag.bars, place);
                 self.tip
                     .show(cx, at, format!("{}\n{place}", point.label()))?;
             }

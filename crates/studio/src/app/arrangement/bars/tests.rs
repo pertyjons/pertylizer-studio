@@ -19,6 +19,8 @@ fn a_time_is_named_by_its_bar() -> Result<(), Error> {
     assert_eq!(between(0, 7680), "1.1.000 → 3.1.000  ·  2 bars");
     assert_eq!(between(7680, 2880), "3.1.000 → 4.1.000  ·  1 bar");
     assert_eq!(between(7680, 3840), "3.1.000 → 4.2.000  ·  3840 ticks");
+    // From the second beat of four to the second of three.
+    assert_eq!(between(4800, 3840), "2.2.000 → 3.2.000  ·  3840 ticks");
     Ok(())
 }
 

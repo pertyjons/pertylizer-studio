@@ -92,6 +92,36 @@ fn a_meter_is_added_moved_and_removed() -> TestResult {
     Ok(())
 }
 
+/// It began before the bars in view, and its meter stands at the left edge.
+#[test]
+fn a_meter_out_of_view_moves_only_past_half_a_bar() -> TestResult {
+    let mut lab = waltz()?;
+    let before = meters(&lab);
+    lab.click("later")?;
+    let edge = place(&lab, 0.02)?;
+    let revision = lab.revision();
+    for right in [-6., 6.] {
+        drag_to(&mut lab, edge, edge.offset(right, 0.)?)?;
+        assert_eq!(lab.revision(), revision, "{right}");
+    }
+    // To and fro.
+    let far = place(&lab, 1.5)?;
+    pointer(
+        &mut lab.ui,
+        edge,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(&mut lab.ui, far, PointerKind::Move)?;
+    pointer(&mut lab.ui, edge, PointerKind::Move)?;
+    let release = PointerKind::Release(PointerButton::Primary);
+    pointer(&mut lab.ui, edge, release)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert_eq!(meters(&lab), before);
+    drag_to(&mut lab, edge, far)?;
+    assert!(meters(&lab)[1].0 >= 4 * BAR);
+    Ok(())
+}
+
 /// Travel past the last free bar is not kept.
 #[test]
 fn a_drag_turns_at_the_bar_before_the_next_meter() -> TestResult {
@@ -141,6 +171,7 @@ fn a_meter_inside_a_bar_stays_until_it_is_moved() -> TestResult {
     }
     // The bar that it has can be typed.
     click(&mut lab, 1.51, PointerButton::Primary)?;
+    key(&mut lab, KeyCode::F2)?;
     let bar = (lab.ui.find_descendant(&lab.root, "music-meter-bar")?).ok_or("bar")?;
     Driver::new(&mut lab.ui).click(&bar)?;
     type_over(&mut lab, "3")?;

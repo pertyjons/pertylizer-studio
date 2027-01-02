@@ -158,7 +158,7 @@ impl Editor {
     const fn steps(&self) -> lane::Snap<'_> {
         lane::Snap {
             step: self.snap,
-            bars: &self.bars,
+            bars: Some(&self.bars),
         }
     }
 

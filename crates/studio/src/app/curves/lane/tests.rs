@@ -20,23 +20,25 @@ fn between(
     step: TickSpan,
     end: TickSpan,
 ) -> TickSpan {
-    let bars = &SongBars::default();
-    super::between(points, group, index, at, &Snap { step, bars }, end)
+    super::between(points, group, index, at, &Snap { step, bars: None }, end)
 }
 
 #[test]
 fn a_time_snaps_to_the_nearest_step() {
     let near = |step, at| {
-        let (step, bars) = (TickSpan::new(step), &SongBars::default());
-        Snap { step, bars }.nearest(at).as_u64()
+        let step = TickSpan::new(step);
+        Snap { step, bars: None }.nearest(at).as_u64()
     };
     assert_eq!([119., 121., -50.].map(|at| near(240, at)), [0, 240, 0]);
     assert_eq!(near(1, 121.4), 121);
+    // Rows of a pattern do not start over at 3840.
+    assert_eq!(near(300, 3900.), 3900);
 }
 
 #[test]
 fn steps_start_over_in_each_bar() -> Result<(), Error> {
-    let bars = &SongBars::new(crate::app::arrangement::meter::parse("7/8")?, &[]);
+    let bars = SongBars::new(crate::app::arrangement::meter::parse("7/8")?, &[]);
+    let bars = Some(&bars);
     let step = TickSpan::new(960);
     let snap = Snap { step, bars };
     // The last quarter of a bar is half as long.
@@ -174,7 +176,7 @@ fn automation_drag_discards_excess_at_group_and_bend_limits() -> Result<(), Erro
     points[1].value = UnitValue::try_from(0.25)?;
     points[2].value = UnitValue::try_from(0.75)?;
     let group = Group::from([1, 2]);
-    let (step, bars) = (TickSpan::new(240), &SongBars::default());
+    let (step, bars) = (TickSpan::new(240), None);
     let snap = &Snap { step, bars };
     let end = TickSpan::new(3840);
     let mut drag = Motion::new(&points, Handle::Knot(1), &group, snap, end);
@@ -200,7 +202,7 @@ fn automation_drag_discards_excess_at_group_and_bend_limits() -> Result<(), Erro
 fn shift_applies_to_each_move_before_the_drag_threshold() -> Result<(), Error> {
     let mut points = knots(&[0, 480, 960]);
     points[1].value = UnitValue::try_from(0.5)?;
-    let (step, bars) = (TickSpan::new(1), &SongBars::default());
+    let (step, bars) = (TickSpan::new(1), None);
     let mut motion = Motion::new(
         &points,
         Handle::Knot(1),
