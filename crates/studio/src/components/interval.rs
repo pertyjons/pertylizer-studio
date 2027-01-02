@@ -15,10 +15,20 @@ pub(crate) enum FollowAnchor {
     Pattern,
 }
 
+/// View changes can originate during layout or Follow updates. Notify only
+/// the sibling and let it repaint after the current update.
+#[derive(Default)]
+struct Horizontal {
+    position: Cell<Option<(f64, f64)>>,
+    panes: [std::cell::RefCell<Option<Notifier>>; 2],
+}
+
 /// Each mounted editor retains its own view through layout and document updates.
 pub(crate) struct IntervalGrid {
     geometry: std::rc::Rc<Cell<Option<Geometry>>>,
     view: Cell<View>,
+    /// Scale and first column only. Each pane owns its vertical scroll.
+    horizontal: Option<(std::rc::Rc<Horizontal>, usize)>,
     scrubbing: bool,
     overview: Option<overview::Grab>,
     pub corner_map: bool,
@@ -30,6 +40,7 @@ impl Default for IntervalGrid {
         Self {
             geometry: Default::default(),
             view: Cell::new(View::FIT),
+            horizontal: None,
             scrubbing: false,
             overview: None,
             corner_map: false,
@@ -39,6 +50,48 @@ impl Default for IntervalGrid {
 }
 
 impl IntervalGrid {
+    pub fn pair() -> (Self, Self) {
+        let link = std::rc::Rc::new(Horizontal::default());
+        let pane = |index| Self {
+            horizontal: Some((link.clone(), index)),
+            ..Self::default()
+        };
+        (pane(0), pane(1))
+    }
+
+    pub fn sync(&self, cx: &mut UpdateContext) -> Result<(), GeometryError> {
+        if let Some((link, index)) = &self.horizontal {
+            link.panes[*index].replace(Some(cx.notifier()));
+        }
+        self.receive()
+    }
+
+    pub fn notified(&self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        let before = self.view.get();
+        self.receive()?;
+        if self.view.get() != before {
+            cx.invalidate(Invalidation::Paint);
+        }
+        Ok(())
+    }
+
+    /// The receiving pane may be shorter. Clamp locally without moving its peer.
+    fn receive(&self) -> Result<(), GeometryError> {
+        if let Some((link, _)) = &self.horizontal
+            && let Some((scale, first)) = link.position.get()
+        {
+            let view = self.view.get();
+            if (scale, first) != (view.scale, view.first) {
+                self.apply(View {
+                    scale,
+                    first,
+                    ..view
+                })?;
+            }
+        }
+        Ok(())
+    }
+
     pub fn observer(&self) -> std::rc::Rc<Cell<Option<Geometry>>> {
         self.geometry.clone()
     }
@@ -82,6 +135,21 @@ impl IntervalGrid {
     }
 
     fn show(&self, view: View) -> Result<(), GeometryError> {
+        let old = self.view.get();
+        self.apply(view)?;
+        let new = self.view.get();
+        if let Some((link, index)) = &self.horizontal
+            && (old.scale, old.first) != (new.scale, new.first)
+        {
+            link.position.set(Some((new.scale, new.first)));
+            if let Some(peer) = link.panes[1 - index].borrow().as_ref() {
+                peer.request();
+            }
+        }
+        Ok(())
+    }
+
+    fn apply(&self, view: View) -> Result<(), GeometryError> {
         self.view.set(view);
         if let Some(g) = self.get() {
             self.sheet(Some(g.body), g.columns, g.rows, g.height, g.window)?;

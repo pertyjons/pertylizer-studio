@@ -21,6 +21,16 @@ fn a_lane_covers_the_dial() {
             let Some((_, map)) = automation(&node, key) else {
                 continue;
             };
+            let (scale, _) = super::AutomationScale::for_parameter(&node, key).unwrap();
+            for level in [0., 0.1, 0.5, 0.9, 1.] {
+                let value = perty_project::sampling::UnitValue::try_from(level).unwrap();
+                let native = scale.native(value);
+                assert_eq!(native, map.map(level));
+                let back = scale.normalized(f64::from(native)).unwrap();
+                assert!((back.as_normalized().as_f32() - level).abs() < 0.00001);
+            }
+            assert!(scale.normalized(f64::NAN).is_none());
+            assert!(scale.normalized(f64::from(ends.1) + 1.).is_none());
             covered += 1;
             assert_eq!((map.map(0.0), map.map(1.0)), ends, "{key}");
             assert_eq!(matches!(map, ValueMap::LogRange { .. }), key == "cutoff");

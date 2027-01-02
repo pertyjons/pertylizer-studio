@@ -2,6 +2,7 @@
 //!
 //! A pattern's notes are shown wherever a clip plays them. The plan holds the clips and
 //! their columns, and only the passes in view are read.
+mod curves;
 mod edit;
 mod input;
 mod inspect;
@@ -37,6 +38,7 @@ struct Place {
     track: TrackId,
     lane: usize,
     voice: Option<usize>,
+    curve: Option<perty_project::identity::AutomationLaneId>,
 }
 
 #[derive(PartialEq)]
@@ -67,6 +69,7 @@ pub(in crate::app::roll) struct SongTracker {
     visits: u32,
     seen: Option<Seen>,
     plan: Option<Plan>,
+    curves: curves::Interaction,
     playing: Option<usize>,
     following: bool,
     /// Bars and beats can be counted, since the whole song is in 4/4.
@@ -89,6 +92,7 @@ pub(in crate::app::roll) struct SongTracker {
     several: bool,
     /// The marks have changed, and the panels do not know it yet.
     unsent: bool,
+    curve_error: Option<Message>,
     /// The note that the cursor is on, which it follows to another voice.
     focus: Option<(PatternId, NoteId)>,
     digits: String,
@@ -122,6 +126,7 @@ impl SongTracker {
             visits: 0,
             seen: None,
             plan: None,
+            curves: Default::default(),
             playing: None,
             following: false,
             meter: true,
@@ -137,6 +142,7 @@ impl SongTracker {
             foreign: false,
             several: false,
             unsent: false,
+            curve_error: None,
             focus: None,
             digits: String::new(),
             chosen: None,
@@ -182,9 +188,28 @@ impl Component for SongTracker {
                 (old.revision, old.spacing, &old.draft)
                     == (seen.revision, seen.spacing, &seen.draft)
             };
-            if self.plan.is_none() || !self.seen.as_ref().is_some_and(same) {
+            if self.plan.is_none()
+                || !self
+                    .seen
+                    .as_ref()
+                    .is_some_and(|old| same(old) && old.compact == seen.compact)
+            {
+                if self.curves.drag.take().is_some() {
+                    cx.cancel_input();
+                }
+                self.curves = Default::default();
                 let before = self.plan.as_ref().map(|plan| self.slot(plan));
-                let plan = Plan::of(&snapshot, spacing, seen.draft.as_deref());
+                let mut plan = Plan::of(&snapshot, spacing, seen.draft.as_deref());
+                self.curve_error = None;
+                if !seen.compact
+                    && let Err(error) = plan.add_curves()
+                {
+                    plan.curves.clear();
+                    self.curve_error = Some(Message::error(format!(
+                        "Automation cannot be shown. {error}"
+                    )));
+                    cx.notifier().request();
+                }
                 self.meter = crate::app::arrangement::regular_meter(&snapshot);
                 kept = self.keep(&plan, before.unwrap_or(0));
                 if plan.slots.is_empty() {
@@ -235,7 +260,9 @@ impl Component for SongTracker {
         let started = !std::mem::replace(&mut self.following, follow) && follow;
         if playing != self.playing || started {
             self.playing = playing;
-            if let Some(row) = playing.filter(|_| follow && self.grab.is_none()) {
+            if let Some(row) =
+                playing.filter(|_| follow && self.grab.is_none() && self.curves.drag.is_none())
+            {
                 self.first = row.saturating_sub(self.rows() / 2);
             }
         }
@@ -257,6 +284,7 @@ impl Component for SongTracker {
     }
 
     fn input_reset(&mut self) {
+        self.curves = Default::default();
         self.release_keys();
         self.digits.clear();
         if let Some((_, first)) = self.grab.take() {
@@ -280,6 +308,9 @@ impl Component for SongTracker {
     }
 
     fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+        if let Some(message) = self.curve_error.take() {
+            self.message.set(message)?;
+        }
         if self.unsent {
             self.publish()?;
         }

@@ -1,5 +1,6 @@
 //! Lower project, track, and clip automation lanes into sorted exact Core parameter events.
 mod lanes;
+pub(super) mod preview;
 mod segments;
 mod targets;
 mod values;

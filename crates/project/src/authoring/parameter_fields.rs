@@ -187,7 +187,8 @@ impl FieldChange {
     }
 }
 
-fn declarations(
+/// Checked scalar ranges and labels indexed by persistent script parameter ID.
+pub fn declarations(
     script: &ScriptDefinition,
 ) -> Result<Vec<(ScriptParameterId, perty_script::ScriptParamDecl)>, FieldError> {
     let control = script.domain() == ScriptDomain::Control;

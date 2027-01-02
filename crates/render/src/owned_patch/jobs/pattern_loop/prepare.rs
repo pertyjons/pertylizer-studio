@@ -21,7 +21,7 @@ impl PatternLoopPlayback {
             .find(|i| i.id == instrument)
             .ok_or_else(|| preparation(format!("Unknown instrument {}", instrument.as_u64())))?;
         let performance = &instance.performance;
-        let route = GraphRoute::Audition(instance);
+        let route = GraphRoute::Loop(instance, pattern);
         let voices = route.voices();
         let range = performance.key_range;
         let transpose = performance.transpose.as_semitones();
@@ -47,6 +47,15 @@ impl PatternLoopPlayback {
 
         let mut params = LiveParameterTable::for_audition(snapshot, instance, &graph, host);
         let mut param_warning = crate::owned_patch::missing(&graph.dispositions);
+        let automation = preview::Preview::prepare(
+            snapshot,
+            pattern,
+            instance,
+            &graph,
+            clock.tempo(),
+            &mut param_warning,
+        )
+        .map_err(preparation)?;
         let observation = ObservationMap::for_audition(snapshot, instance, &graph);
 
         let seq_source = ConnectionGeneration::issue().map_err(preparation)?;
@@ -61,7 +70,11 @@ impl PatternLoopPlayback {
             HOST_BYTES,
         )
         .map_err(preparation)?;
-        let settings = SettingsBase::for_instrument(snapshot, instrument, &stream, host, limits);
+        let mut settings =
+            SettingsBase::for_instrument(snapshot, instrument, &stream, host, limits);
+        settings.recipe = std::sync::Arc::new(crate::owned_patch::settings::Recipe::Loop(
+            instrument, pattern,
+        ));
         if !params.is_empty()
             && let Err(error) = stream.prepare_parameters(params.slots(), HOST_BYTES)
         {
@@ -91,6 +104,7 @@ impl PatternLoopPlayback {
             voices,
             params,
             param_warning,
+            automation,
             version: None,
             active_recording: None,
             sealed_recording: None,

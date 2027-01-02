@@ -18,6 +18,7 @@ pub(crate) enum Recipe {
     Placed(InstrumentId),
     /// One instrument for a key or a loop, placed or not.
     Audition(InstrumentId),
+    Loop(InstrumentId, perty_project::identity::PatternId),
 }
 
 impl Recipe {
@@ -39,11 +40,16 @@ impl Recipe {
                 let binding = route::bind_instance(snapshot, *instrument)?;
                 lower(GraphRoute::from(&binding))?.ir
             }
-            Self::Audition(instrument) => {
+            Self::Audition(instrument) | Self::Loop(instrument, _) => {
                 let mut all = snapshot.document().data().instruments.iter();
                 let instance = all.find(|entry| entry.id == *instrument);
                 let instance = instance.ok_or_else(|| unsupported(*instrument, "instrument"))?;
-                lower(GraphRoute::Audition(instance))?.ir
+                lower(if let Self::Loop(_, pattern) = self {
+                    GraphRoute::Loop(instance, *pattern)
+                } else {
+                    GraphRoute::Audition(instance)
+                })?
+                .ir
             }
         };
         let config = RenderConfig::new(host);

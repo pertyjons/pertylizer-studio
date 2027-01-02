@@ -94,6 +94,7 @@ pub(super) fn track_lane(snapshot: &ProjectSnapshot, track: &InstrumentTrack) ->
 pub(super) enum GraphRoute<'a> {
     Arrangement(&'a Binding<'a>),
     Audition(&'a InstrumentInstance),
+    Loop(&'a InstrumentInstance, perty_project::identity::PatternId),
 }
 
 impl<'a> From<&'a Binding<'a>> for GraphRoute<'a> {
@@ -106,7 +107,7 @@ impl<'a> GraphRoute<'a> {
     pub(super) fn instance(self) -> &'a InstrumentInstance {
         match self {
             Self::Arrangement(binding) => binding.instance,
-            Self::Audition(instance) => instance,
+            Self::Audition(instance) | Self::Loop(instance, _) => instance,
         }
     }
 

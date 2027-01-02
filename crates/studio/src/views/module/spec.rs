@@ -90,21 +90,25 @@ impl ModuleType {
 pub(super) fn script_parameters(
     script: &ScriptDefinition,
 ) -> Result<Vec<(ScriptParameterId, String)>, Error> {
-    let owner = ParameterOwner::Script {
-        definition: script,
-        hosted: false,
-    };
-    let mut parameters = Vec::new();
-    for descriptor in owner.descriptors().unwrap_or_default() {
-        let label = (descriptor["label"].as_str())
-            .filter(|label| !label.trim().is_empty())
-            .or_else(|| descriptor["name"].as_str());
-        let id = (descriptor["path"].as_str()).and_then(|path| path.strip_prefix("/parameters/"));
-        if let (Some(id), Some(label)) = (id, label) {
-            parameters.push((id.to_owned().try_into()?, label.to_owned()));
-        }
-    }
-    Ok(parameters)
+    Ok(script_fields(script)
+        .map(|(id, label, _)| (id, label))
+        .collect())
+}
+
+pub(super) fn script_fields(
+    script: &ScriptDefinition,
+) -> impl Iterator<Item = (ScriptParameterId, String, perty_script::ScriptParamDecl)> {
+    perty_project::authoring::parameter_fields::declarations(script)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(id, param)| {
+            let label = param
+                .label
+                .clone()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| param.name().to_owned());
+            (id, label, param)
+        })
 }
 
 fn owner(definition: &NodeDefinition) -> ParameterOwner<'_> {

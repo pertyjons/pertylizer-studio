@@ -11,7 +11,7 @@ use std::ops::Bound;
 
 /// How many passes of one clip are read in one row. Only a pattern that is much shorter
 /// than a row has more of them, and the row says so.
-const PASSES: usize = 16;
+pub(super) const PASSES: usize = 16;
 
 pub(super) struct Clip {
     pub id: PlacementId,
@@ -21,8 +21,8 @@ pub(super) struct Clip {
     pub start: SongTick,
     /// Where the last pass ends.
     pub end: SongTick,
-    placed: PatternPlacement,
-    length: ClipLength,
+    pub placed: PatternPlacement,
+    pub length: ClipLength,
 }
 
 impl Clip {
@@ -55,6 +55,7 @@ pub(super) enum Slot {
     /// The names of the clips.
     Clips(usize),
     Voice(usize, usize),
+    Curve(usize, usize),
 }
 
 /// A note as one pass of one clip plays it.
@@ -97,7 +98,8 @@ pub(super) struct Plan {
     pub slots: Vec<Slot>,
     /// The patterns that are placed, or why their notes cannot be shown.
     pub sources: BTreeMap<PatternId, Result<Source, &'static str>>,
-    end: SongTick,
+    pub end: SongTick,
+    pub curves: Vec<curves::Column>,
 }
 
 impl Plan {
@@ -190,6 +192,7 @@ impl Plan {
             snapshot: snapshot.clone(),
             spacing,
             slots: slots.collect(),
+            curves: Vec::new(),
             end: last.map(|clip| clip.end).max().unwrap_or(SongTick::new(0)),
             groups,
             sources,
@@ -249,6 +252,7 @@ impl Plan {
         let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
         for slot in columns {
             match slot {
+                Slot::Curve(..) => {}
                 Slot::Clips(group) => {
                     groups.entry(group).or_default();
                 }

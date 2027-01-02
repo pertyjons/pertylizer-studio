@@ -97,6 +97,7 @@ impl Editor {
         curves: Curves,
         sheet: Sheet,
         follow: Signal<bool>,
+        grid: IntervalGrid,
     ) -> Result<Self, RuntimeError> {
         Ok(Self {
             sheet,
@@ -117,7 +118,7 @@ impl Editor {
             drag: None,
             band: None,
             pointer: None,
-            grid: IntervalGrid::default(),
+            grid,
             tip: pert_ui::DragTooltip::new(ui),
             curves,
         })
@@ -232,10 +233,17 @@ impl Editor {
         }
         // The selected pattern decides where the song is on this sheet.
         let reference = cx.read_paint(&self.reference)?;
-        self.playhead = cx
-            .read_paint(&self.position)?
-            .and_then(|at| self.heard(at, reference));
-        if cx.read_paint(&self.follow.read_only())?
+        let song = cx.read_paint(&self.position)?;
+        self.playhead = match self.inputs.as_ref().map(|inputs| inputs.subject) {
+            Some(Subject::Pattern(Some(id))) => cx
+                .read_paint(&self.audition.loop_position())?
+                .filter(|(pattern, ..)| *pattern == id)
+                .map(|(.., tick)| TickSpan::new(tick.as_u64()))
+                .or_else(|| song.and_then(|at| self.heard(at, reference))),
+            _ => song.and_then(|at| self.heard(at, reference)),
+        };
+        if matches!(self.sheet.anchor, FollowAnchor::Pattern)
+            && cx.read_paint(&self.follow.read_only())?
             && cx.motion() != pert_ui::MotionPreference::Reduced
             && let Some(at) = self.playhead
             && self.drag.is_none()
@@ -272,7 +280,11 @@ impl Component for Editor {
         }
         Ok(())
     }
+    fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        self.grid.notified(cx)
+    }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.grid.sync(cx)?;
         self.follow_inputs(cx)
     }
     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {

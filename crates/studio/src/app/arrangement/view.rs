@@ -50,7 +50,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         follow,
         patterns: inspector.follow_clips.clone(),
     };
-    let grid = IntervalGrid::default();
+    let (grid, curve_grid) = IntervalGrid::pair();
     let source = session.nav.objects.pattern()?;
     let header = tools::header(ui, session, &shared, grid.observer(), &source, &inspector)?;
     let menu = shared.sections.menu();
@@ -78,6 +78,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         lane: ui.signal(None),
         follow: shared.follow.clone(),
         sheet: curves::SONG,
+        grid: curve_grid,
     };
     let automation = curves::window(ui, session, controller, host)?;
     let panels = roll::panels::layout(

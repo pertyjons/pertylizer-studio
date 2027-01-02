@@ -33,14 +33,12 @@ impl Editor {
             return Ok(Err(reason.to_owned()));
         }
         let (nothing, empty) = match inputs.subject {
+            Subject::Project => ("Project", "Add a lane for the master or a return"),
             Subject::Arrangement { .. } => (
                 "Select a track or a clip",
                 "Add a lane to automate this track",
             ),
-            Subject::Pattern(_) => (
-                "Select a pattern",
-                "Add a lane to automate this pattern. Loop plays without lanes",
-            ),
+            Subject::Pattern(_) => ("Select a pattern", "Add a lane to automate this pattern"),
         };
         let Some(shown) = Curves::shown(&snapshot, inputs.subject, inputs.lane) else {
             return Ok(Err(nothing.to_owned()));
@@ -53,8 +51,12 @@ impl Editor {
             .unwrap_or_default();
         let unit = self.sheet.unit.as_u64();
         match shown.owner {
-            Owner::Track(id) => {
-                let end = self.read_clips(data, id);
+            Owner::Track(_) | Owner::Project => {
+                let track = match shown.owner {
+                    Owner::Track(id) => Some(id),
+                    _ => None,
+                };
+                let end = self.read_clips(data, track);
                 // As long as the timeline above, which leaves room after the last clip.
                 self.columns = u32::try_from(end.max(last).div_ceil(unit))
                     .unwrap_or(u32::MAX)
@@ -89,7 +91,7 @@ impl Editor {
     }
 
     /// Marks the track's clips, and gives the end of the last clip in the song.
-    fn read_clips(&mut self, data: &ProjectCandidate, id: TrackId) -> u64 {
+    fn read_clips(&mut self, data: &ProjectCandidate, id: Option<TrackId>) -> u64 {
         let mut end = 0;
         for placement in &data.placements {
             let Placement::Pattern(clip) = placement else {
@@ -105,14 +107,16 @@ impl Editor {
             };
             let stop = clip.start.as_u64().saturating_add(length);
             end = end.max(stop);
-            if clip.track == id {
+            if Some(clip.track) == id {
                 self.clips.push((
                     self.sheet.column(TickSpan::new(clip.start.as_u64())),
                     self.sheet.column(TickSpan::new(stop)),
                 ));
             }
         }
-        if let Some(Track::Instrument(track)) = data.tracks.iter().find(|track| track.id() == id) {
+        if let Some(Track::Instrument(track)) =
+            data.tracks.iter().find(|track| Some(track.id()) == id)
+        {
             let [r, g, b, _] = track.metadata.color.as_rgba();
             self.color = Some(Color::from_srgb8(r, g, b, 255));
         }

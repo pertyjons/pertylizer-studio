@@ -2,6 +2,7 @@
 mod cables;
 mod convert;
 mod driven;
+pub use driven::AutomationScale;
 mod fault;
 mod limits;
 mod lower;

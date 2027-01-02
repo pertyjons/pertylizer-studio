@@ -24,6 +24,7 @@ mod report;
 mod schedule;
 mod transport;
 mod update;
+use crate::owned_patch::automation::preview;
 use classify::pattern_is_pass_varying;
 pub use classify::{
     PatternUpdateClassification, classify_pattern_update, instrument_compiles_seed,
@@ -143,6 +144,7 @@ pub struct PatternLoopPlayback {
     voices: VoiceCount,
     params: LiveParameterTable,
     param_warning: Option<String>,
+    automation: preview::Preview,
     version: Option<UpdateVersion>,
     active_recording: Option<ActiveLoopRecorder>,
     sealed_recording: Option<SealedLoopTake>,

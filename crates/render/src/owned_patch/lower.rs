@@ -805,7 +805,9 @@ fn lower_rows(
     let master_owner = checked(LogicalBusIdentity::new(ns, data.master.id.as_u64()))?;
     let alone = match route {
         GraphRoute::Arrangement(_) => None,
-        GraphRoute::Audition(_) => Some(mod_grids::Alone::new(data, instance)),
+        GraphRoute::Audition(_) | GraphRoute::Loop(_, _) => {
+            Some(mod_grids::Alone::new(data, instance))
+        }
     };
     for stage in performance_stages(policy) {
         if let (PerformanceStage::TrackMix, GraphRoute::Arrangement(binding)) = (stage, route)
@@ -882,11 +884,18 @@ fn lower_rows(
                     (identity.role(), kind, ExecutionScope::Voice)
                 }
                 // Only what moves the mix is heard, and not where the track has it.
-                GraphRoute::Audition(_) => {
-                    let Some(track) = alone.as_ref().and_then(|alone| alone.track) else {
+                GraphRoute::Audition(_) | GraphRoute::Loop(_, _) => {
+                    let key = if let Some(track) = alone.as_ref().and_then(|alone| alone.track) {
+                        track.as_u64()
+                    } else if let GraphRoute::Loop(_, id) = route
+                        && automation::preview::needs_mix(snapshot, id)
+                    {
+                        // A loop has one isolated performance path, even before placement.
+                        1
+                    } else {
                         continue;
                     };
-                    let owner = checked(LogicalTrackIdentity::new(ns, track.as_u64()))?;
+                    let owner = checked(LogicalTrackIdentity::new(ns, key))?;
                     (
                         DerivedNodeRole::TrackPerformanceMix { owner },
                         IrNodeKind::Balance {
@@ -998,7 +1007,7 @@ fn lower_rows(
             &mut dispositions,
         )?;
     }
-    // Keys and loops play no lanes, and a song with Mod Grids is compiled whole.
+
     builder = match &alone {
         None => automation::declare(builder, snapshot, &authored, &derived)?,
         Some(alone) => mod_grids::emit(
@@ -1011,10 +1020,14 @@ fn lower_rows(
             mod_grids::Plan::Alone(alone),
         )?,
     };
+    if let GraphRoute::Loop(_, id) = route {
+        builder =
+            automation::preview::declare(builder, snapshot, id, instance, &authored, &derived);
+    }
     let voices = route.voices();
     let mut declarations = match route {
         GraphRoute::Arrangement(_) => declarations(voices, stealing_policy(instance)?),
-        GraphRoute::Audition(_) => {
+        GraphRoute::Audition(_) | GraphRoute::Loop(_, _) => {
             let capacity = HeldNoteCount::measured(voices.get());
             let producers = vec![NoteProducerDeclaration {
                 compiled: false,

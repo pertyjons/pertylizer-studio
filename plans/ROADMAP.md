@@ -32,7 +32,7 @@ in existing editors.
 | 4, first version | Samples | Browse project samples, view the waveform, audition a sample and edit its loop. |
 | 5, first version | Sample Map Editor | Assign samples to key and velocity ranges and audition the mapping. |
 | 6, first version | [Analyze](studio-analyze.md) | Inspect a real render in an oscilloscope and spectrum view and compare A/B references. |
-| 7, first version | [Automation](studio/NEXT.md#automation) | Edit an automation curve in Arrangement and hear the result during playback. |
+| 7, first version | [Automation](studio/NEXT.md#automation) | Edit track, pattern, master and return curves. Hear pattern lanes in Loop and song automation in Arrangement. |
 | 8, first version | Settings | Inspect and change audio device, MIDI and application settings. [MIDI input](studio/midi-plan.md) monitors notes on Linux. |
 | 9, first version | Activity Log | Inspect and filter actual events, warnings and errors. |
 

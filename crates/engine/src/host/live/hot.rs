@@ -15,6 +15,11 @@ use crate::{
     time::{FrameCount, QUANTUM_FRAMES, SampleTime},
 };
 
+type AutomationWrite = (
+    crate::plan::ParameterSlot,
+    crate::quantities::ParameterValue,
+);
+
 impl LiveInputStream {
     pub fn holds(&self) -> crate::quantities::EventCount {
         self.ingress.holds_outstanding()
@@ -914,7 +919,7 @@ impl LiveInputStream {
             output.silence();
             return Err(LiveInputError::Configuration);
         }
-        self.render_deferred_observed(output, Some(observers))?;
+        self.render_deferred_observed(output, Some(observers), &[])?;
         self.commit_outcomes();
         Ok(())
     }
@@ -924,13 +929,46 @@ impl LiveInputStream {
         &mut self,
         output: AudioBlockMut<'_>,
     ) -> Result<(), LiveInputError> {
-        self.render_deferred_observed(output, None)
+        self.render_deferred_observed(output, None, &[])
+    }
+
+    /// Render a live loop with the prepared lane values for the next quantum.
+    /// The caller splits at quantum boundaries. Carried audio is already rendered.
+    pub fn render_automated(
+        &mut self,
+        mut output: AudioBlockMut<'_>,
+        observers: Option<&mut crate::observe::ObservationSubscriptions>,
+        writes: &[AutomationWrite],
+    ) -> Result<(), LiveInputError> {
+        let plan = self.control.plan();
+        let invalid = |&(slot, value): &AutomationWrite| {
+            slot.plan() != plan.id()
+                || plan
+                    .parameter_targets()
+                    .get(slot.index())
+                    .is_none_or(|target| {
+                        target.write_policy == crate::plan::ParameterWritePolicy::NoteContext
+                            || !target.unit.admits(value)
+                    })
+        };
+        if observers.as_ref().is_some_and(|o| o.plan() != plan.id())
+            || output.frames() > QUANTUM_FRAMES as usize
+            || writes.len() > plan.compiled_event_share().get() as usize
+            || writes.iter().any(invalid)
+        {
+            output.silence();
+            return Err(LiveInputError::Configuration);
+        }
+        self.render_deferred_observed(output, observers, writes)?;
+        self.commit_outcomes();
+        Ok(())
     }
 
     fn render_deferred_observed(
         &mut self,
         mut output: AudioBlockMut<'_>,
         observers: Option<&mut crate::observe::ObservationSubscriptions>,
+        writes: &[AutomationWrite],
     ) -> Result<(), LiveInputError> {
         if self.failed {
             output.silence();
@@ -945,7 +983,7 @@ impl LiveInputStream {
             output.silence();
             return Err(LiveInputError::Shape);
         }
-        let result = self.render_inner(output.reborrow(), observers);
+        let result = self.render_inner(output.reborrow(), observers, writes);
         if result.is_err() {
             output.silence();
             self.interrupt();
@@ -970,6 +1008,7 @@ impl LiveInputStream {
         &mut self,
         mut output: AudioBlockMut<'_>,
         mut observers: Option<&mut crate::observe::ObservationSubscriptions>,
+        writes: &[AutomationWrite],
     ) -> Result<(), LiveInputError> {
         while output.frames() > 0 {
             let carry = self.renderer.carry_frames();
@@ -991,6 +1030,21 @@ impl LiveInputStream {
                 .open(clock, usize::from(carry == 0))
                 .map_err(ScheduledRenderError::Publication)?;
             if carry == 0 && !self.closed {
+                for &(slot, value) in writes {
+                    publication
+                        .charge(
+                            ProducerClass::Compiled,
+                            TimedEvent::new(
+                                crate::ingress::PerformanceIngress::envelope_for(
+                                    self.renderer.epoch(),
+                                    clock,
+                                    crate::time::TimeSource::Arrival,
+                                ),
+                                EventPayload::SetParameter { slot, value },
+                            ),
+                        )
+                        .map_err(ScheduledRenderError::Publication)?;
+                }
                 for cell in &mut self.parameters {
                     if let Some((version, value)) = cell.pending {
                         publication

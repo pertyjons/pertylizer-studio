@@ -9,6 +9,7 @@
 //! reporting, live monitoring while looping, stop/panic cleanup, and atomic overlay handoff.
 
 mod articulation;
+mod automation;
 mod clock;
 mod edits;
 mod notes;

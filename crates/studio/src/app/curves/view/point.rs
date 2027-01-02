@@ -193,18 +193,44 @@ impl Curves {
                 });
             return Ok(toolbar::explained("point-switch", field, scale.help()));
         };
-        let initial = low + f64::from(level) * (high - low);
+        let initial = scale.display(level, (low, high));
         let value = ui.signal(initial);
         let (edit, reset) = (self.edit(point), value.clone());
+        let format = if matches!(scale, Scale::Native { .. } | Scale::Script(..)) {
+            NumberFormat::new(
+                "-000.0000",
+                |value: f64| {
+                    digits(
+                        format!("{value:.4}")
+                            .trim_end_matches('0')
+                            .trim_end_matches('.')
+                            .to_owned(),
+                    )
+                },
+                |text| {
+                    text.trim()
+                        .parse()
+                        .map_err(|_| NumberInputError::InvalidNumber)
+                },
+            )
+            .edit_text(|value| digits(value.to_string()))
+        } else {
+            tenths((low, high))
+        };
         let mut field = InlineDecimal::new(value)
             .label("Value")
             .range(low, high)?
-            .format(tenths((low, high)));
+            .format(format);
         if !unit.is_empty() {
             field = field.unit(unit);
         }
         let field = field.on_save(move |_, value| {
-            let level = through(value, (low, high));
+            if value == initial {
+                return Ok(());
+            }
+            let level = scale
+                .normalized(value, (low, high))
+                .map_err(crate::document::app_error)?;
             // The field was opened and left as it was.
             if scale.value(level).is_ok_and(|value| value == current.value) {
                 return Ok(());

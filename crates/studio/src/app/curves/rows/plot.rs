@@ -2,6 +2,12 @@
 use super::*;
 
 impl RowLane {
+    pub fn with_end(&self, end: TickSpan) -> Self {
+        Self {
+            end: end.min(self.end),
+            ..self.clone()
+        }
+    }
     pub fn readout(&self, tick: f64) -> Option<String> {
         let points = &self.lane.points;
         let next = points.partition_point(|p| p.at.as_u64() as f64 <= tick);
@@ -14,7 +20,10 @@ impl RowLane {
             }
             None => shape::level(before),
         };
-        Some(self.number(if self.stepped() { level.round() } else { level }))
+        Some(
+            self.scale
+                .number(if self.stepped() { level.round() } else { level }),
+        )
     }
 
     /// Include the preceding point when the first segment enters from above.

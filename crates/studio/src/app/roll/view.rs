@@ -150,6 +150,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         lane: session.pattern_lane.clone(),
         follow: surface.follow,
         sheet: curves::PATTERN,
+        grid: surface.curve_grid,
     };
     let automation = curves::window(ui, session, controller, host)?;
     let layout = panels::layout(ui, session, &inspector, &message, surface.grid, &editor, [])?
@@ -204,6 +205,7 @@ pub(in crate::app) fn editor(
 
 /// The note grid and everything above it, so a tab can put both where it wants.
 struct Surface {
+    curve_grid: IntervalGrid,
     header: Element,
     grid: Element,
     follow: Signal<bool>,
@@ -266,6 +268,11 @@ fn surface(
     };
     let panels = inspector.clone();
     let visits = options.tracker.visits.clone();
+    let (note_grid, curve_grid) = if arranging {
+        (IntervalGrid::default(), IntervalGrid::default())
+    } else {
+        IntervalGrid::pair()
+    };
     let grid = ScrollArea::new(Element::new(
         key,
         Roll {
@@ -294,7 +301,7 @@ fn surface(
             selected,
             revision: session.nav.objects.revision(),
             message,
-            grid: IntervalGrid::default(),
+            grid: note_grid,
             bar: Err("Choose a pattern or use Patterns → New bar"),
             drag: None,
             marked: BTreeSet::new(),
@@ -323,6 +330,7 @@ fn surface(
         ),
     };
     Ok(Surface {
+        curve_grid,
         header,
         grid,
         follow,

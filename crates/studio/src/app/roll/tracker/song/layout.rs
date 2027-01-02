@@ -26,6 +26,7 @@ impl SongTracker {
     pub(super) fn width(&self, slot: Slot) -> f32 {
         let width = match slot {
             Slot::Clips(_) => CLIPS,
+            Slot::Curve(..) => automation::WIDTH,
             Slot::Voice(..) if self.compact() => 62.,
             Slot::Voice(..) => VOICE,
         };
@@ -94,7 +95,7 @@ impl SongTracker {
 
     pub(super) fn place_of(plan: &Plan, slot: Slot) -> Option<Place> {
         let (group, voice) = match slot {
-            Slot::Clips(group) => (group, None),
+            Slot::Clips(group) | Slot::Curve(group, _) => (group, None),
             Slot::Voice(group, voice) => (group, Some(voice)),
         };
         let group = plan.groups.get(group)?;
@@ -102,6 +103,10 @@ impl SongTracker {
             track: group.track,
             lane: group.lane,
             voice,
+            curve: match slot {
+                Slot::Curve(_, index) => Some(plan.curves.get(index)?.lane.id),
+                _ => None,
+            },
         })
     }
 
@@ -148,7 +153,8 @@ impl SongTracker {
 
     /// The clip that is heard where the cursor is.
     pub(super) fn clip<'a>(&self, plan: &'a Plan) -> Option<&'a Clip> {
-        let (Slot::Clips(group) | Slot::Voice(group, _)) = *plan.slots.get(self.slot(plan))?;
+        let (Slot::Clips(group) | Slot::Curve(group, _) | Slot::Voice(group, _)) =
+            *plan.slots.get(self.slot(plan))?;
         plan.clip(group, plan.row(self.cursor))
     }
 

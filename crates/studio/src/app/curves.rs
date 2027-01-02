@@ -43,6 +43,7 @@ pub(super) const HEIGHT: f32 = crate::components::interval::HEADER + 72.;
 /// What an editor has selected, before the document says whose lanes that means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Subject {
+    Project,
     Arrangement {
         /// The track that was chosen by itself. It comes first while it exists.
         track: Option<TrackId>,
@@ -55,6 +56,7 @@ impl Subject {
     fn owner(self, data: &ProjectCandidate) -> Option<Owner> {
         let (track, placement) = match self {
             Self::Arrangement { track, placement } => (track, placement),
+            Self::Project => return Some(Owner::Project),
             Self::Pattern(id) => return id.map(Owner::Pattern),
         };
         track
@@ -73,8 +75,9 @@ impl Subject {
 
     /// Why time cannot be shown. A pattern counts in quarters whatever the meter.
     fn unruled(self, snapshot: &ProjectSnapshot) -> Option<&'static str> {
-        (matches!(self, Self::Arrangement { .. }) && !super::arrangement::regular_meter(snapshot))
-            .then_some("Automation requires a constant 4/4 meter")
+        (matches!(self, Self::Arrangement { .. } | Self::Project)
+            && !super::arrangement::regular_meter(snapshot))
+        .then_some("Automation requires a constant 4/4 meter")
     }
 }
 
@@ -123,6 +126,7 @@ struct Curves {
     song: SongOwner,
     revision: ReadSignal<ProjectRevision>,
     subject: ReadSignal<Subject>,
+    project: Signal<bool>,
     /// The lane chosen last. Another owner shows its first lane instead.
     lane: Signal<Option<AutomationLaneId>>,
     picked: Signal<Picked>,
@@ -152,12 +156,13 @@ impl Shown {
 }
 
 impl Curves {
-    fn new(ui: &Runtime, session: &Session, host: Host) -> Self {
+    fn new(ui: &Runtime, session: &Session, host: Host, project: Signal<bool>) -> Self {
         let objects: &Browser = &session.nav.objects;
         Self {
             song: session.owner.clone(),
             revision: objects.revision(),
             subject: host.subject,
+            project,
             lane: host.lane,
             picked: ui.signal(Picked::default()),
             snap: ui.signal(super::phrase::STEP),

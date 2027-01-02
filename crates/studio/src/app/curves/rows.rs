@@ -1,8 +1,5 @@
 //! A pattern's lanes by rows of time, as the Tracker reads and types them.
-use super::{
-    targets::{Scale, digits, through},
-    *,
-};
+use super::{targets::Scale, *};
 use std::ops::{Range, RangeInclusive};
 
 const SEVERAL: &str =
@@ -74,16 +71,35 @@ type Edit = Result<Option<Op>, Error>;
 impl RowLane {
     /// The lanes of a pattern, in their order.
     pub fn of(snapshot: &ProjectSnapshot, pattern: PatternId) -> Result<Vec<Self>, Error> {
-        let owner = Owner::Pattern(pattern);
         let data = snapshot.document().data();
-        let lanes = owner.lanes(data).ok_or("Pattern removed")?;
+        let length = data
+            .patterns
+            .iter()
+            .find(|p| p.id == pattern)
+            .ok_or("Pattern removed")?
+            .length;
+        Self::read(
+            snapshot,
+            Owner::Pattern(pattern),
+            TickSpan::new(length.as_u64()),
+        )
+    }
+
+    pub fn track(
+        snapshot: &ProjectSnapshot,
+        track: TrackId,
+        end: TickSpan,
+    ) -> Result<Vec<Self>, Error> {
+        Self::read(snapshot, Owner::Track(track), end)
+    }
+
+    fn read(snapshot: &ProjectSnapshot, owner: Owner, end: TickSpan) -> Result<Vec<Self>, Error> {
+        let lanes = owner
+            .lanes(snapshot.document().data())
+            .ok_or("Lane owner removed")?;
         if lanes.is_empty() {
             return Ok(Vec::new());
         }
-        let length = (data.patterns.iter())
-            .find(|entry| entry.id == pattern)
-            .ok_or("Pattern removed")?
-            .length;
         let sections = targets::sections(snapshot, owner)?;
         let mut read = Vec::new();
         for lane in lanes {
@@ -95,7 +111,7 @@ impl RowLane {
                 scale: targets::scale(snapshot, owner, &sections, &lane)?,
                 owner,
                 lane,
-                end: TickSpan::new(length.as_u64()),
+                end,
             });
         }
         let names: Vec<_> = read.iter().map(|lane| lane.name.clone()).collect();
@@ -118,16 +134,6 @@ impl RowLane {
             ..points.partition_point(|point| point.at < to)
     }
 
-    fn number(&self, level: f32) -> String {
-        let Some((low, high, unit)) = self.scale.range() else {
-            return self.scale.text(level);
-        };
-        let value = format!("{:.1}", low + f64::from(level) * (high - low));
-        let short = value.strip_suffix(".0").unwrap_or(&value);
-        let unit = if unit == "%" { unit } else { "" };
-        format!("{}{unit}", digits(short.to_owned()))
-    }
-
     pub fn cell(&self, row: u64, step: TickSpan) -> Cell {
         let points = &self.lane.points;
         let at = TickSpan::new(row.saturating_mul(step.as_u64()));
@@ -135,7 +141,7 @@ impl RowLane {
         match points.get(within.clone()) {
             Some([point]) => {
                 let after = TickSpan::new(point.at.as_u64() - at.as_u64());
-                return Cell::Point(self.number(shape::level(point)), after);
+                return Cell::Point(self.scale.number(shape::level(point)), after);
             }
             Some([]) | None => {}
             Some(several) => return Cell::Points(several.len()),
@@ -186,7 +192,9 @@ impl RowLane {
         if !(low..=high).contains(&value) || self.stepped() && value.fract() != 0. {
             return Err(self.help().into());
         }
-        let value = self.scale.value(through(value, (low, high)))?;
+        let value = self
+            .scale
+            .value(self.scale.normalized(value, (low, high))?)?;
         let mut points = self.lane.points.clone();
         for row in rows.range.clone() {
             let at = rows.start(row);

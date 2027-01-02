@@ -92,7 +92,7 @@ fn rival(
         Ok(targets.contains(&plain(data, target)?))
     };
     for other in &data.automation {
-        if !other.points.is_empty() && same(other.target.clone())? {
+        if other.id != lane && !other.points.is_empty() && same(other.target.clone())? {
             return Ok(Some("A lane of the project".to_owned()));
         }
     }

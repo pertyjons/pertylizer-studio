@@ -9,6 +9,7 @@ mod build;
 mod cell;
 mod editor;
 mod field;
+pub(crate) use field::automation_units;
 mod inspector;
 pub(crate) use address::{Addressable, Shape, addressable, in_group, part_key};
 pub(crate) use editor::graph as curve_plot;
