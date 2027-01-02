@@ -132,7 +132,10 @@ impl Audition {
             // This atomic admission also checks the strict session share and total host bytes.
             if let Err(error) = stream.prepare_parameters(params.slots(), control_budget) {
                 params.clear();
-                unavailable = Some(format!("Live controls unavailable: {error}"));
+                crate::owned_patch::fault::append_warning(
+                    &mut unavailable,
+                    format!("Live controls unavailable: {error}"),
+                );
             }
         }
         Ok(Self {

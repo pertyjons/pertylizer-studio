@@ -736,8 +736,10 @@ With several messages at once, the icon is that of the most serious one.
 
 Click the terminal icon beside Note history or choose **View → Dock console**.
 Console shares the right bottom panel with Note history. Keyboard can stay open.
-Project and file status, recovery notices, undo/redo outcomes and playback
-messages appear newest first, even if the console was hidden. The session
+Editor and file status, recovery notices, undo/redo outcomes and playback
+messages appear newest first, even if the console was hidden. An editor records
+each message with its own severity before a later message replaces it on screen.
+Hints and empty lines stay out of the log. The session
 keeps up to 100 lines or 8 KiB across projects.
 Individual entries are shortened at 4 KiB. Repeated background warnings are
 shown once until they change or clear.

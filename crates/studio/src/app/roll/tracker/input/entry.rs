@@ -40,7 +40,7 @@ impl Entry for Roll {
             |id| (self.bar.as_ref()).is_ok_and(|bar| bar.note(id).is_ok_and(|note| code.on(note)));
         self.edited().into_iter().all(has)
     }
-    fn message(&self) -> &Signal<Message> {
+    fn message(&self) -> &crate::console::EditorStatus {
         &self.message
     }
     fn stop_following(&self) -> Result<(), RuntimeError> {

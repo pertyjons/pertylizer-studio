@@ -155,9 +155,10 @@ impl ArrangementPlayback {
             if let Err(error) = candidate.prepare_parameters(new_params.slots(), PARAM_BUDGET) {
                 new_params.clear();
                 next_active_overrides.clear();
-                param_warning = Some(format!(
-                    "Live arrangement parameters unavailable after edit: {error}"
-                ));
+                crate::owned_patch::fault::append_warning(
+                    &mut param_warning,
+                    format!("Live arrangement parameters unavailable after edit: {error}"),
+                );
             } else {
                 for (target, value) in validated_overrides {
                     let version = match next_version(planned_version) {

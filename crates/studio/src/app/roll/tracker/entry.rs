@@ -1,6 +1,5 @@
 //! Typing in the columns of notes, the same in a pattern and over the whole song.
 use super::{commands::Code, *};
-use crate::components::status::Message;
 use crate::document::Error;
 use articulation::{Percent, Shade};
 use perty_project::{authoring::revision::ProjectSnapshot, notes::Note};
@@ -67,7 +66,7 @@ pub(super) trait Entry {
     fn any(&self) -> bool;
     /// Whether all of them have the command.
     fn all_have(&self, code: Code) -> bool;
-    fn message(&self) -> &Signal<Message>;
+    fn message(&self) -> &crate::console::EditorStatus;
     fn stop_following(&self) -> Result<(), RuntimeError>;
     fn write_values(
         &self,

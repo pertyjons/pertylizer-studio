@@ -1,6 +1,5 @@
 //! Builds every instrument's canvas and settings.
 use super::*;
-use crate::components::status::Message;
 use perty_project::document::{InstrumentInstance, ProjectCandidate};
 
 /// What every canvas shares.
@@ -10,7 +9,7 @@ pub(super) struct Shared<'a> {
     pub(super) navigation: &'a outline::ModuleNavigation,
     pub(super) editing: &'a Signal<Option<canvas::Editing>>,
     pub(super) feedback: &'a Signal<canvas::Feedback>,
-    pub(super) action_status: &'a Signal<Message>,
+    pub(super) action_status: &'a crate::console::EditorStatus,
     pub(super) monitor: &'a patch::MonitorCard,
 }
 

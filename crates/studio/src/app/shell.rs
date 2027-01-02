@@ -214,9 +214,9 @@ pub(super) fn build(
     let status = ReadSignal::combine(
         (
             &file_status,
-            &nav.status,
+            &nav.status.read_only(),
             &history_warning,
-            &nav.window_status,
+            &nav.window_status.read_only(),
             &recovery_status,
         ),
         |(file, navigation, warning, window, recovery)| {

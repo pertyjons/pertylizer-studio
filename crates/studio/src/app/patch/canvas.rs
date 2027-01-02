@@ -4,7 +4,6 @@ mod follow;
 mod script;
 mod view;
 use crate::app::*;
-use crate::components::status::Message;
 use crate::views::patch;
 use crate::{
     document::Error,
@@ -63,7 +62,7 @@ pub(crate) struct Palette {
     pub(in crate::app) icons: Rc<crate::icons::Icons>,
     pub navigation: crate::views::outline::ModuleNavigation,
     pub(in crate::app) roster: Roster,
-    pub(in crate::app) action_status: Signal<Message>,
+    pub(in crate::app) action_status: crate::console::EditorStatus,
     pub(in crate::app) maps: Signal<MapChoices>,
     /// One for every instrument that the project has had since it was opened.
     pub(in crate::app) instruments: RefCell<BTreeMap<String, Rc<InstrumentEditor>>>,

@@ -176,7 +176,7 @@ fn identical_reference_and_opposite_channels() -> Result<(), Error> {
 #[test]
 fn freeze_keeps_the_view_while_another_note_arrives() -> Result<(), Error> {
     let mut ui = crate::test_runtime();
-    let (editor, input) = Editor::new(&ui)?;
+    let (editor, input) = Editor::new(&ui, &crate::console::Console::new(&ui))?;
     input.enabled.store(true, Ordering::Release);
     let mut song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
     let cable = song.case.take().ok_or("cable")?.cable;
@@ -456,7 +456,7 @@ fn transport_switches_physical_channels_without_alias_rows() -> Result<(), Error
 
 impl Editor {
     pub(in crate::app) fn monitoring(ui: &Runtime) -> Result<(Self, Input), RuntimeError> {
-        let (editor, input) = Self::new(ui)?;
+        let (editor, input) = Self::new(ui, &crate::console::Console::new(ui))?;
         input.enabled.store(true, Ordering::Release);
         Ok((editor, input))
     }
@@ -468,7 +468,7 @@ fn monitor_buttons_drive_the_shared_analyze_frame() -> Result<(), Error> {
     use perty_engine::plan::VoiceInstanceIndex;
     let mut ui = crate::test_runtime();
     ui.set_viewport(pert_ui::Viewport::new(500., 500., 1.)?)?;
-    let (editor, input) = Editor::new(&ui)?;
+    let (editor, input) = Editor::new(&ui, &crate::console::Console::new(&ui))?;
     let mut song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
     let cable = song.case.take().ok_or("cable")?.cable;
     song.connect(cable).map_err(crate::document::app_error)?;

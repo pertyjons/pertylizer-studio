@@ -219,15 +219,24 @@ pub(super) fn note(dispositions: &mut Vec<Disposition>, item: Disposition) {
     }
 }
 
-/// One line about everything that a plan leaves out.
+/// Keep earlier diagnostics when several stages contribute to one report.
+pub(super) fn append_warning(report: &mut Option<String>, warning: String) {
+    if let Some(text) = report {
+        if !text.is_empty() {
+            text.push_str(" · ");
+        }
+        text.push_str(&warning);
+    } else {
+        *report = Some(warning);
+    }
+}
+
 pub(super) fn missing(dispositions: &[Disposition]) -> Option<String> {
-    let mut parts = dispositions.iter().filter_map(|item| match item {
-        Disposition::LeftOut(text) => Some(text.as_str()),
-        _ => None,
-    });
-    let first = parts.next()?;
-    Some(match parts.count() {
-        0 => format!("Plays without {first}"),
-        more => format!("Plays without {first} · and {more} more"),
-    })
+    let mut report = None;
+    for item in dispositions {
+        if let Disposition::LeftOut(text) = item {
+            append_warning(&mut report, format!("Plays without {text}"));
+        }
+    }
+    report
 }

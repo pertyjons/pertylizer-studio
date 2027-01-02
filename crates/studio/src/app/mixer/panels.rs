@@ -14,10 +14,10 @@ use pert_ui::{ToolWindow, component::*};
 pub(super) fn around(
     ui: &Runtime,
     session: &Session,
-    status: &Signal<Message>,
+    status: &crate::console::EditorStatus,
     strips: Element,
 ) -> Result<Element, RuntimeError> {
-    let inspector = Inspector::new(ui, ui.signal(false))?;
+    let inspector = Inspector::new(ui, session, ui.signal(false))?;
     let objects = &session.nav.objects;
     let selected = objects.strip()?;
     let center = Element::new(
@@ -46,7 +46,7 @@ fn tracks_window(
     ui: &Runtime,
     session: &Session,
     inspector: &Inspector,
-    status: &Signal<Message>,
+    status: &crate::console::EditorStatus,
 ) -> Result<ToolWindow, RuntimeError> {
     const KEY: &str = "track-browser";
     let nav = session.nav.clone();
@@ -107,7 +107,11 @@ fn row(s: &ProjectSnapshot, id: StripId) -> Result<(StripId, String, String, boo
     Ok((id, id.metadata(s)?.name.clone(), source, id.mix(s)?.mute))
 }
 
-fn select(objects: &Browser, status: &Signal<Message>, id: StripId) -> Result<(), RuntimeError> {
+fn select(
+    objects: &Browser,
+    status: &crate::console::EditorStatus,
+    id: StripId,
+) -> Result<(), RuntimeError> {
     if objects.strip()?.get()? == Some(id) {
         return Ok(());
     }
@@ -192,7 +196,7 @@ impl Selecting {
     pub fn mini(
         child: Element,
         objects: &Browser,
-        status: &Signal<Message>,
+        status: &crate::console::EditorStatus,
         id: StripId,
         reveal: &Signal<Option<TrackId>>,
     ) -> Self {
@@ -218,7 +222,12 @@ impl Selecting {
             }),
         }
     }
-    pub fn new(child: Element, objects: &Browser, status: &Signal<Message>, id: StripId) -> Self {
+    pub fn new(
+        child: Element,
+        objects: &Browser,
+        status: &crate::console::EditorStatus,
+        id: StripId,
+    ) -> Self {
         let (objects, status) = (objects.clone(), status.clone());
         Self {
             child: Some(child),

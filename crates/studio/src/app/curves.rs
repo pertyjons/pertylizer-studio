@@ -133,7 +133,7 @@ struct Curves {
     snap: Signal<TickSpan>,
     /// The points copied last, in any of the panels.
     copied: Signal<Option<Copied>>,
-    message: Signal<Message>,
+    message: crate::console::EditorStatus,
     /// The curve on screen.
     editor: Rc<RefCell<Option<WidgetId>>>,
     /// The parameters offered last. The renderer looks through the whole song for them.

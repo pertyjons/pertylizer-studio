@@ -103,3 +103,29 @@ fn markers_follow_entry_starts_after_multiline_text_and_filtering() -> Result<()
     assert_eq!(errors.starts, [(0, Level::Error)]);
     Ok(())
 }
+
+#[test]
+fn editor_history_keeps_every_level_when_the_line_changes_before_paint() -> Result<(), RuntimeError>
+{
+    let ui = crate::test_runtime();
+    let console = Console::new(&ui);
+    let status = console.status(&ui, Source::Project).editor(&ui);
+    status.set(Message::info("Saved"))?;
+    status.set(Message::warning("Check the track"))?;
+    status.set(Message::error("Edit failed"))?;
+    status.set(Message::error("Edit failed"))?;
+    status.set(Message::default())?;
+    assert!(status.get()?.is_empty());
+    let history = console.history.get()?;
+    assert_eq!(history.output(false, None, None, "").starts.len(), 3);
+    for (level, expected) in [
+        (Level::Info, "Saved"),
+        (Level::Warning, "Check the track"),
+        (Level::Error, "Edit failed"),
+    ] {
+        let log = history.output(true, Some(Source::Project), Some(level), "");
+        assert_eq!(log.starts, [(0, level)]);
+        assert!(log.text.ends_with(expected));
+    }
+    Ok(())
+}

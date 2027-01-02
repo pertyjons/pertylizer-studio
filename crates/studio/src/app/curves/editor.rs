@@ -63,6 +63,8 @@ struct Plot {
 
 pub(super) struct Editor {
     curves: Curves,
+    warning: ReadSignal<Message>,
+    logged: Message,
     sheet: Sheet,
     audition: Rc<playback::Controller>,
     position: ReadSignal<Option<SongTick>>,
@@ -98,8 +100,11 @@ impl Editor {
         sheet: Sheet,
         follow: Signal<bool>,
         grid: IntervalGrid,
+        warning: ReadSignal<Message>,
     ) -> Result<Self, RuntimeError> {
         Ok(Self {
+            warning,
+            logged: Message::default(),
             sheet,
             audition: session.audition.clone(),
             position: session.audition.position(),
@@ -281,9 +286,18 @@ impl Component for Editor {
         Ok(())
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        let warning = self.warning.get()?;
+        if self.logged != warning {
+            self.curves.message.record(&warning);
+            self.logged = warning;
+        }
         self.grid.notified(cx)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        // Derived notices are read during update. Only events may write to Console.
+        if cx.read(&self.warning)? != self.logged {
+            cx.notifier().request();
+        }
         self.grid.sync(cx)?;
         self.follow_inputs(cx)
     }

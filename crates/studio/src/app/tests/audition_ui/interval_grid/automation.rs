@@ -385,6 +385,15 @@ fn each_track_has_its_own_lanes() -> TestResult {
     Driver::new(&mut lab.ui).settle()?;
     let note = note(&mut lab)?.ok_or("warning")?;
     assert!(note.contains("does not play in the arrangement"), "{note}");
+    let log = lab.commands.console.entries()?;
+    assert_eq!(
+        log.iter()
+            .filter(|entry| entry.message == note
+                && entry.level == crate::console::Level::Warning
+                && entry.source == crate::console::Source::Project)
+            .count(),
+        1
+    );
     Ok(())
 }
 

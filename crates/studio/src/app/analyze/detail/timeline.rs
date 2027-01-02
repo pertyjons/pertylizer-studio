@@ -353,5 +353,5 @@ impl Timeline {
 #[derive(Clone)]
 pub(super) struct Player {
     pub(super) controller: std::rc::Weak<crate::app::playback::Controller>,
-    pub(super) notice: Signal<Message>,
+    pub(super) notice: crate::console::EditorStatus,
 }

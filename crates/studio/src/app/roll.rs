@@ -90,7 +90,7 @@ struct Roll {
     owner: SongOwner,
     selected: ReadSignal<Option<PatternId>>,
     revision: ReadSignal<ProjectRevision>,
-    message: Signal<Message>,
+    message: crate::console::EditorStatus,
     grid: IntervalGrid,
     bar: Result<Bar, &'static str>,
     drag: Option<Drag>,

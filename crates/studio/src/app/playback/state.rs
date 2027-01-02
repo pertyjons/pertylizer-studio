@@ -18,9 +18,9 @@ pub(super) struct State {
     pub(super) meters: Signal<Option<Rc<MeterWindow>>>,
     pub(super) loop_at: Signal<Option<(PatternId, LoopPassIndex, ClipTick)>>,
     pub(super) status: crate::console::Status,
-    pub(super) live: Signal<String>,
+    pub(super) live: crate::console::Status,
     /// The latest key played over a loop and where it fell.
-    pub(super) heard: Signal<String>,
+    pub(super) heard: crate::console::Status,
     pub(super) recent: Signal<Vec<super::super::keyboard::Recent>>,
     pub(super) take: Signal<Take>,
     /// The take that is being recorded.
@@ -30,7 +30,7 @@ pub(super) struct State {
     pub(super) layer: RefCell<Option<(PatternId, sequence::Layer)>>,
     pub(super) metronome: Arc<AtomicBool>,
     pub(super) warning: crate::console::Status,
-    pub(super) underrun: Signal<String>,
+    pub(super) underrun: crate::console::Status,
     /// Render times of the latest playback.
     pub(super) load: Signal<String>,
     /// Kept after its end, for those times only.
@@ -38,7 +38,7 @@ pub(super) struct State {
     pub(super) underrun_missing: Cell<FrameCount>,
     pub(super) underrun_detailed: Cell<bool>,
     pub(super) last_underrun_log: Cell<Option<(std::time::Instant, FrameCount)>>,
-    pub(super) previous: Signal<String>,
+    pub(super) previous: crate::console::Status,
     pub(super) waiting: Cell<Option<(live_edit::PublicationId, live_edit::Phase)>>,
     /// The arrangement compiles an edit that is not heard yet.
     pub(super) updating: Cell<bool>,
@@ -179,7 +179,6 @@ impl State {
         detailed: bool,
     ) -> Result<(), RuntimeError> {
         let message = format_underrun(underrun);
-        self.underrun.set(message.clone())?;
         self.underrun_missing.set(underrun.missing);
         if detailed {
             self.underrun_detailed.set(true);
@@ -192,9 +191,12 @@ impl State {
             }
         };
         if should_log {
+            self.underrun.set(message.clone())?;
             eprintln!("[studio] {message}");
             self.last_underrun_log
                 .set(Some((std::time::Instant::now(), underrun.missing)));
+        } else {
+            self.underrun.refresh(message)?;
         }
         Ok(())
     }

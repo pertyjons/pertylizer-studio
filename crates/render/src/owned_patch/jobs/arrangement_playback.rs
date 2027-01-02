@@ -153,7 +153,10 @@ impl ArrangementPlayback {
             && let Err(error) = audio.prepare_parameters(params.slots(), PARAM_BUDGET)
         {
             params.clear();
-            param_warning = Some(format!("Live arrangement parameters unavailable: {error}"));
+            crate::owned_patch::fault::append_warning(
+                &mut param_warning,
+                format!("Live arrangement parameters unavailable: {error}"),
+            );
         }
 
         let play = control

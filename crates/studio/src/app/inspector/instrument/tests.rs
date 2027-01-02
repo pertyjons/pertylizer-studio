@@ -89,7 +89,7 @@ fn following_reaches_every_group_and_the_key_range() -> Result<(), Error> {
     let snapshot = song.core.snapshot();
     let mut instance = snapshot.document().data().instruments[0].clone();
     let owner: SongOwner = Rc::new(std::cell::RefCell::new(song));
-    let status = ui.signal(crate::components::status::Message::default());
+    let status = owner.borrow().editor_status(&ui);
     let settings = Settings::new(&mut ui, &owner, &status, &instance)?;
     assert_eq!(settings.controls().count(), 34);
     instance.name = "Followed".to_owned();

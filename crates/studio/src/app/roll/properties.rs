@@ -84,7 +84,7 @@ pub(super) fn panel(
     selected: &ReadSignal<Option<PatternId>>,
     options: &controls::Options,
     song: &ReadSignal<bool>,
-    message: &Signal<Message>,
+    message: &crate::console::EditorStatus,
     prefix: &str,
 ) -> Result<Element, RuntimeError> {
     let owner = session.owner.clone();

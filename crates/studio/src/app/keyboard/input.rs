@@ -65,7 +65,7 @@ impl Gesture {
         &mut self,
         player: &Controller,
         target: &ReadSignal<Option<InstrumentId>>,
-        message: &Signal<Message>,
+        message: &crate::console::EditorStatus,
         key: KeyCode,
         note: MidiNote,
         monitor: Option<NoteVelocity>,

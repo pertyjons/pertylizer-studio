@@ -82,7 +82,10 @@ impl PatternLoopPlayback {
             && let Err(error) = stream.prepare_parameters(params.slots(), HOST_BYTES)
         {
             params.clear();
-            param_warning = Some(format!("Live controls unavailable: {error}"));
+            crate::owned_patch::fault::append_warning(
+                &mut param_warning,
+                format!("Live controls unavailable: {error}"),
+            );
         }
 
         let quota_cap =

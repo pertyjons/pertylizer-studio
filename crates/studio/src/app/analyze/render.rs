@@ -405,7 +405,7 @@ impl Jobs {
     pub(super) fn new(
         ui: &Runtime,
         actions: SyncSender<Action>,
-        notice: Signal<Message>,
+        notice: crate::console::EditorStatus,
     ) -> Result<Self, RuntimeError> {
         let delivery = ui.mailbox(Capacity::new(4)?, move |_, result| match result {
             Done::Note(token, result) => {

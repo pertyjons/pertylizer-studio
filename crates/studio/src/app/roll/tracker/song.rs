@@ -59,7 +59,7 @@ pub(in crate::app::roll) struct SongTracker {
     revision: ReadSignal<ProjectRevision>,
     settings: Settings,
     follow: Signal<bool>,
-    message: Signal<Message>,
+    message: crate::console::EditorStatus,
     nav: Navigation,
     inspector: inspector::Inspector,
     position: ReadSignal<Option<SongTick>>,
@@ -110,7 +110,7 @@ impl SongTracker {
         inspector: inspector::Inspector,
         settings: Settings,
         follow: Signal<bool>,
-        message: Signal<Message>,
+        message: crate::console::EditorStatus,
     ) -> Result<Self, RuntimeError> {
         Ok(Self {
             owner: session.owner.clone(),

@@ -18,7 +18,7 @@ impl Editors {
         ui: &Runtime,
         view: Workspace,
         grid: Option<Grid<'_>>,
-        status: &Signal<Message>,
+        status: &crate::console::EditorStatus,
         state: &super::panels::State,
     ) -> Result<Element, Error> {
         let nav = self.nav.get().and_then(|nav| nav());
@@ -76,7 +76,7 @@ impl Editors {
         ui: &Runtime,
         view: Workspace,
         grid: Grid<'_>,
-        status: &Signal<Message>,
+        status: &crate::console::EditorStatus,
     ) -> Result<Vec<Element>, Error> {
         let graph = grid.id();
         let names = grid::Names::new(grid)?;
@@ -110,7 +110,7 @@ impl Editors {
         self: &Rc<Self>,
         ui: &Runtime,
         grid: &ModGridCandidate,
-        status: &Signal<Message>,
+        status: &crate::console::EditorStatus,
     ) -> Result<Element, Error> {
         let graph = grid.id;
         let snapshot = self.owner.borrow().core.snapshot();
@@ -182,7 +182,7 @@ impl Editors {
         ui: &Runtime,
         notes: &perty_project::note_grid::NoteGrid,
         grid: Grid<'_>,
-        status: &Signal<Message>,
+        status: &crate::console::EditorStatus,
         gate: &Signal<bool>,
     ) -> Result<Vec<Element>, Error> {
         let graph = notes.id;

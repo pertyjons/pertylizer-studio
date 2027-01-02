@@ -52,7 +52,7 @@ pub(super) fn build(
     // The Script the Script editor shows, by instrument and node.
     let editing = ui.signal(None::<canvas::Editing>);
     let feedback = ui.signal(None);
-    let action_status = ui.signal(status::Message::default());
+    let action_status = song.editor_status(ui);
 
     let default = data
         .instruments

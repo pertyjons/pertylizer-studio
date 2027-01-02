@@ -140,7 +140,7 @@ struct Timeline {
     browser: Browser,
     selected: ReadSignal<Option<PlacementId>>,
     source: ReadSignal<Option<PatternId>>,
-    message: Signal<Message>,
+    message: crate::console::EditorStatus,
     copy: ReadSignal<bool>,
     position: ReadSignal<Option<SongTick>>,
     playhead: Option<TickSpan>,

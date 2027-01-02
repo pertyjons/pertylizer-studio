@@ -359,7 +359,8 @@ fn place(data: &ProjectCandidate, id: EntityIdentity) -> (String, Option<Place>)
         )
     });
     let lanes = data.automation.iter().map(|entry| {
-        let name = "project lane in Arrangement → Automation → Master & returns".to_owned();
+        let name =
+            "automation of the whole song (Arrangement → Automation → Master & returns)".to_owned();
         (EntityIdentity::of(entry.id), name, None)
     });
     (tracks.chain(clips).chain(instruments))

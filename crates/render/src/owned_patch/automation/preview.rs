@@ -219,11 +219,10 @@ impl Preview {
             let outputs = match resolve(&targets, id, instance, &lane.target) {
                 Ok(outputs) => outputs,
                 Err(error) => {
-                    let message = warning.get_or_insert_with(String::new);
-                    if !message.is_empty() {
-                        message.push(' ');
-                    }
-                    message.push_str(&format!("Loop skips lane {}: {error}.", lane.id.as_u64()));
+                    fault::append_warning(
+                        warning,
+                        format!("Loop skips lane {}: {error}.", lane.id.as_u64()),
+                    );
                     continue;
                 }
             };

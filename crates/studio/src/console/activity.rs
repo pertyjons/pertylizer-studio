@@ -106,7 +106,7 @@ impl History {
 }
 
 impl Console {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(test, target_os = "linux"))]
     pub(crate) fn entries(&self) -> Result<Vec<Entry>, RuntimeError> {
         Ok(self.history.get()?.0)
     }

@@ -30,7 +30,7 @@ pub(crate) fn project_parameters(
         graphs.insert(grid.id, format!("{} · note grid", grid.name));
     }
     let mut tree = Outline::default();
-    let status = ui.signal(Message::default());
+    let status = owner.borrow().editor_status(ui);
     for (graph, name) in &graphs {
         tree.add("", &format!("graph-{}", graph.as_u64()), name.clone());
     }

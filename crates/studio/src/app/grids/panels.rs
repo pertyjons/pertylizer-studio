@@ -92,7 +92,7 @@ impl Editors {
         view: Workspace,
         graph: GraphId,
         state: &State,
-        status: &Signal<Message>,
+        status: &crate::console::EditorStatus,
     ) -> Result<Element, RuntimeError> {
         let active = state.selection.active();
         let selected = active.map(Option::is_some)?;
@@ -129,7 +129,7 @@ impl Editors {
         ui: &mut Runtime,
         view: Workspace,
         grid: Option<Grid<'_>>,
-        status: Signal<Message>,
+        status: crate::console::EditorStatus,
         state: &State,
     ) -> Result<Element, Error> {
         let navigation = ModuleNavigation {

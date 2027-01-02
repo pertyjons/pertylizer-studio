@@ -16,12 +16,13 @@ pub(super) const DOCKED_HEIGHT: f32 = TOP + 13. * 8.;
 pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
     let nav = &session.nav;
     let selected = nav.objects.pattern()?;
-    let message = ui.signal(Message::default());
+    let message = session.owner.borrow().editor_status(ui);
     let owner = session.owner.clone();
     let navigation = nav.clone();
     let feedback = message.clone();
     let inspector = inspector::Inspector::with(
         ui,
+        session,
         session.pattern_tracker.clone(),
         session.pattern_panels.clone(),
     )?;
@@ -183,7 +184,7 @@ pub(in crate::app) fn editor(
     ui: &Runtime,
     session: &Session,
     selected: ReadSignal<Option<PatternId>>,
-    message: Signal<Message>,
+    message: crate::console::EditorStatus,
     key: &str,
     inspector: inspector::Inspector,
 ) -> Result<Element, RuntimeError> {
@@ -216,7 +217,7 @@ fn surface(
     ui: &Runtime,
     session: &Session,
     selected: ReadSignal<Option<PatternId>>,
-    message: Signal<Message>,
+    message: crate::console::EditorStatus,
     key: &str,
     inspector: inspector::Inspector,
     bar: toolbar::Tools,

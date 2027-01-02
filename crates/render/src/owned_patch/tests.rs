@@ -196,3 +196,21 @@ fn script_field_offers_resolve_to_the_expected_core_parameters() {
         }
     }
 }
+
+#[test]
+fn preparation_preserves_every_warning_in_order() {
+    let mut report = missing(&[
+        Disposition::LeftOut("a filter".into()),
+        Disposition::UnqualifiedWholePerformance,
+        Disposition::LeftOut("a send".into()),
+    ]);
+    fault::append_warning(&mut report, "Loop skips lane 1".into());
+    fault::append_warning(&mut report, "Live controls unavailable".into());
+    assert_eq!(
+        report.as_deref(),
+        Some(
+            "Plays without a filter · Plays without a send · Loop skips lane 1 · Live controls unavailable"
+        )
+    );
+    assert_eq!(missing(&[]), None);
+}

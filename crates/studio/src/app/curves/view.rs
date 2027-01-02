@@ -25,7 +25,7 @@ const HINT: &str = "Click to add a point · Drag to move it · Drag a hollow han
 /// What the view around the panel shares with it.
 pub(in crate::app) struct Host {
     pub subject: ReadSignal<Subject>,
-    pub message: Signal<Message>,
+    pub message: crate::console::EditorStatus,
     /// The lane chosen last.
     pub lane: Signal<Option<AutomationLaneId>>,
     /// Scrolls along with the playhead, as the editor above.
@@ -51,7 +51,6 @@ pub(in crate::app) fn window(
         )?;
     }
     let curves = Curves::new(ui, session, host, project);
-    let editor = editor::Editor::new(ui, session, curves.clone(), sheet, follow, grid)?;
     let open = controller.expanded_binding(ui, KEY)?;
     let state = ReadSignal::combine(
         (
@@ -118,6 +117,7 @@ pub(in crate::app) fn window(
             }
         }
     })?;
+    let editor = editor::Editor::new(ui, session, curves, sheet, follow, grid, warning.clone())?;
     let body = RegionLayout::new()
         .fixed()
         .top(header.key("automation-tools"))

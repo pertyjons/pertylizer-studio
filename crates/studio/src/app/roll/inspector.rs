@@ -66,8 +66,12 @@ pub(in crate::app) struct Inspector {
 }
 
 impl Inspector {
-    pub(in crate::app) fn new(ui: &Runtime, tracker: Signal<bool>) -> Result<Self, RuntimeError> {
-        Self::with(ui, tracker, ToolWindowController::new())
+    pub(in crate::app) fn new(
+        ui: &Runtime,
+        session: &Session,
+        tracker: Signal<bool>,
+    ) -> Result<Self, RuntimeError> {
+        Self::with(ui, session, tracker, ToolWindowController::new())
     }
 
     /// Changes one value of notes as the editor beside the panel would.
@@ -85,6 +89,7 @@ impl Inspector {
     /// With panels that another view can open.
     pub(super) fn with(
         ui: &Runtime,
+        session: &Session,
         tracker: Signal<bool>,
         controller: ToolWindowController,
     ) -> Result<Self, RuntimeError> {
@@ -93,6 +98,7 @@ impl Inspector {
             rows: ui.signal(None),
             transform: transform::Transform::new(
                 ui,
+                session.nav.status.sibling(ui),
                 controller.expanded_binding(ui, "transform")?,
                 selection.clone(),
             ),
@@ -315,7 +321,7 @@ impl Inspector {
         &self,
         ui: &Runtime,
         session: &Session,
-        message: &Signal<Message>,
+        message: &crate::console::EditorStatus,
     ) -> Result<ToolWindow, RuntimeError> {
         let objects = session.nav.objects.clone();
         let shown = ReadSignal::combine(
@@ -351,7 +357,7 @@ impl Inspector {
         &self,
         ui: &Runtime,
         session: &Session,
-        message: &Signal<Message>,
+        message: &crate::console::EditorStatus,
     ) -> Result<ToolWindow, RuntimeError> {
         let shown = ReadSignal::combine(
             (
@@ -379,7 +385,7 @@ impl Inspector {
         &self,
         ui: &Runtime,
         session: &Session,
-        message: &Signal<Message>,
+        message: &crate::console::EditorStatus,
         shown: ReadSignal<Option<Target>>,
         empty: &'static str,
         home: Workspace,
@@ -445,7 +451,7 @@ impl Inspector {
 struct Form {
     owner: SongOwner,
     revision: ProjectRevision,
-    message: Signal<Message>,
+    message: crate::console::EditorStatus,
     inspector: Inspector,
     objects: crate::app::shell::objects::Browser,
 }

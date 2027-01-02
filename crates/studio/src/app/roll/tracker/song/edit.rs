@@ -340,7 +340,7 @@ impl Entry for SongTracker {
             })
         })
     }
-    fn message(&self) -> &Signal<Message> {
+    fn message(&self) -> &crate::console::EditorStatus {
         &self.message
     }
     fn stop_following(&self) -> Result<(), RuntimeError> {

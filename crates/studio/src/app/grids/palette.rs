@@ -10,7 +10,7 @@ impl Editors {
     pub(super) fn action(
         self: &Rc<Self>,
         view: Workspace,
-        status: &Signal<Message>,
+        status: &crate::console::EditorStatus,
         edit: GridEdit,
         context: Option<GraphId>,
     ) -> impl FnMut(&mut pert_ui::component::EventContext) -> Result<(), RuntimeError> + use<> {
@@ -50,7 +50,7 @@ impl Editors {
         self: &Rc<Self>,
         view: Workspace,
         grid: Grid<'_>,
-        status: &Signal<Message>,
+        status: &crate::console::EditorStatus,
         context: bool,
     ) -> Result<Vec<MenuItem>, Error> {
         let graph = grid.id();

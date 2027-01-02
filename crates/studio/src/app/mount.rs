@@ -120,6 +120,8 @@ pub(super) fn mount_with_commands(
     commands: commands::Commands,
     previous: Option<(&WidgetId, crate::document::CloseDocument)>,
 ) -> Result<WidgetId, RuntimeError> {
+    let file_status = commands.console.status(ui, crate::console::Source::Project);
+    owner.borrow_mut().core.status = Some(file_status.clone());
     let history_warning = commands
         .console
         .status(ui, crate::console::Source::History)
@@ -146,7 +148,6 @@ pub(super) fn mount_with_commands(
         nav.objects.pattern()?,
         patch.instruments.target(),
     )?;
-    let file_status = commands.console.status(ui, crate::console::Source::Project);
     let opener = files::Opener::new(
         ui,
         owner.clone(),
@@ -333,7 +334,6 @@ pub(super) fn mount_with_commands(
         .core
         .workspace
         .set_feedback(file_status.clone());
-    owner.borrow_mut().core.status = Some(file_status.clone());
     if let Some(warning) = warning
         && let Err(error) = file_status.at(Level::Warning, warning.clone())
     {
