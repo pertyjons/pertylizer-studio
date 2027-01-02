@@ -31,8 +31,6 @@ pub(super) struct Columns {
     pub stepping: bool,
     /// What the status line says about the cursor's lane.
     pub told: Option<Message>,
-    /// How many lanes the columns were last placed for.
-    pub placed: usize,
     problem: Option<Message>,
 }
 

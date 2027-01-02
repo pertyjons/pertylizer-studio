@@ -28,7 +28,6 @@ impl Roll {
         self.grid.corner_map = show_map;
         let switched = self.tracker.enabled != tracker;
         self.tracker.enabled = tracker;
-        self.tracker.column_mode = column_mode;
         self.playback(cx, selected, reference)?;
         let selection = cx.read(&self.inspector.selection.read_only())?;
         if self.drag.is_none()
@@ -148,8 +147,14 @@ impl Roll {
                 }
             }
             if tracker {
-                self.tracker
-                    .refresh(bar, spacing, changed_pattern, switched, &self.marked);
+                self.tracker.refresh(
+                    bar,
+                    spacing,
+                    column_mode,
+                    changed_pattern,
+                    switched,
+                    &self.marked,
+                );
             }
             let full = wide
                 || bar

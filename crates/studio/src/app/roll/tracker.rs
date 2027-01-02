@@ -56,7 +56,7 @@ pub(super) struct Tracker {
     rows: std::cell::Cell<usize>,
     columns: std::cell::Cell<usize>,
     width: std::cell::Cell<f32>,
-    pub column_mode: ColumnMode,
+    column_mode: ColumnMode,
     pub hex: bool,
     pub show_map: bool,
     nav: navigation::Navigation,
@@ -265,11 +265,15 @@ impl Tracker {
         &mut self,
         bar: &Bar,
         spacing: Option<TickSpan>,
+        column_mode: ColumnMode,
         changed: bool,
         switched: bool,
         marked: &BTreeSet<NoteId>,
     ) {
         self.digits.clear();
+        let previous_mode = self.column_mode;
+        let previous_lanes = self.lane_count();
+        self.column_mode = column_mode;
         let focused = self.current();
         let grid = bar.source.document().data().editor.row_grid;
         let spacing = spacing.unwrap_or(TickSpan::new(grid.ticks_per_row.as_u64()));
@@ -312,9 +316,7 @@ impl Tracker {
         {
             self.origin = None;
         }
-        let lanes = self.lane_count();
-        if std::mem::replace(&mut self.automation.placed, lanes) != lanes {
-            // Other columns are left of the cursor now, and Compact has another width.
+        if previous_mode != column_mode || previous_lanes != self.lane_count() {
             if let Some(size) = self.nav.size.get() {
                 self.resize(size, self.nav.metrics.get());
             }

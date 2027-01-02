@@ -241,6 +241,27 @@ fn hiding_automation_keeps_notes_and_survives_compact() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn leaving_compact_keeps_the_active_voice_visible_without_automation() -> TestResult {
+    for editor in EDITORS {
+        let (mut lab, node) = in_lane(editor)?;
+        lab.click(&format!("{}-automation", editor.1))?;
+        lab.click("compact")?;
+        lab.ui.focus(&node)?;
+        keys(&mut lab, &[KeyCode::ArrowRight; 7])?;
+        lab.click("compact")?;
+        let Value::List(voices) = told(&lab, &node, "voices")? else {
+            return Err("voices".into());
+        };
+        assert!(
+            voices.iter().any(
+                |v| matches!(v, Value::Object(fields) if fields["voice"] == Value::Number(8.))
+            )
+        );
+    }
+    Ok(())
+}
+
 /// The cursor goes between lanes and voices, and Compact leaves only the voices.
 #[test]
 fn lanes_and_voices_share_the_row() -> TestResult {
