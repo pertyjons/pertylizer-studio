@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Render the bundled projects with two Studio binaries and compare the audio.
 
-Usage: compare_renders.py BASE_BINARY NEW_BINARY
+Usage: compare_renders.py BASE_BINARY NEW_BINARY [--base-root DIR] [--new-root DIR]
 
 Reports per project: identical or the peak sample difference, and the process
 time and peak memory of both binaries. Exits 1 if any audio or refusal differs.
 """
 
+import argparse
 import array
 import json
 import os
@@ -52,7 +53,7 @@ def render(binary, project, output):
         process.returncode = os.waitstatus_to_exitcode(status)
         log.seek(0)
         message = log.read().decode(errors="replace").strip()
-    message = message.replace(str(output), "OUTPUT")
+    message = message.replace(str(output), "OUTPUT").replace(str(project), "PROJECT")
     message = re.sub(r"OpenInstanceId\(\[[^\]]*\]\)", "INSTANCE", message)
     audio = output if process.returncode == 0 else None
     return audio, message, usage.ru_utime + usage.ru_stime, usage.ru_maxrss / 1024
@@ -103,28 +104,53 @@ def compare(project, pair):
     return f"{cost}  {project.name}: {result}", "DIFFERENT" in result
 
 
+def collect_projects(root):
+    """Return sorted (relative_key, path) pairs under the bundled folders or directly inside root."""
+    found = [
+        (f"{folder}/{path.name}", path)
+        for folder in FOLDERS
+        for path in sorted((root / folder).glob("*.ptz.zip"))
+    ]
+    if found:
+        return found
+    return [
+        (str(path.relative_to(root)), path)
+        for path in sorted(root.rglob("*.ptz.zip"))
+    ]
+
+
 def main():
-    if len(sys.argv) != 3:
-        sys.exit(__doc__)
-    base, new = (str(pathlib.Path(arg).resolve()) for arg in sys.argv[1:])
-    projects = [p for f in FOLDERS for p in sorted((ROOT / f).glob("*.ptz.zip"))]
-    if not projects:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("base", help="Baseline Studio binary")
+    parser.add_argument("new", help="Candidate Studio binary")
+    parser.add_argument("--base-root", type=pathlib.Path, default=ROOT)
+    parser.add_argument("--new-root", type=pathlib.Path, default=ROOT)
+    args = parser.parse_args()
+    base = str(pathlib.Path(args.base).resolve())
+    new = str(pathlib.Path(args.new).resolve())
+    base_projects = dict(collect_projects(args.base_root.resolve()))
+    new_projects = dict(collect_projects(args.new_root.resolve()))
+    keys = sorted(set(base_projects) | set(new_projects))
+    if not keys:
         sys.exit("No bundled projects found")
+    missing = [k for k in keys if k not in base_projects or k not in new_projects]
+    if missing:
+        sys.exit(f"Project set mismatch between roots: {', '.join(missing)}")
     with tempfile.TemporaryDirectory() as scratch, ThreadPoolExecutor(WORKERS) as pool:
         jobs = []
-        for index, project in enumerate(projects):
+        for index, key in enumerate(keys):
             folder = pathlib.Path(scratch, str(index))
             folder.mkdir()
             jobs.append(
                 [
-                    pool.submit(render, binary, project, folder / name)
-                    for binary, name in ((base, "base.wav"), (new, "new.wav"))
+                    pool.submit(render, base, base_projects[key], folder / "base.wav"),
+                    pool.submit(render, new, new_projects[key], folder / "new.wav"),
                 ]
             )
         # A child inherits the peak memory of this process, so load no audio until
         # every render is done.
         pairs = [[job.result() for job in pair] for pair in jobs]
-        results = [compare(*item) for item in zip(projects, pairs)]
+        results = [compare(new_projects[key], pair) for key, pair in zip(keys, pairs)]
     for line, _ in results:
         print(line)
     changed = sum(differs for _, differs in results)

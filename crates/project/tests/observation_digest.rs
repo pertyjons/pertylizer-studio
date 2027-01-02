@@ -69,7 +69,7 @@ fn fixture() -> (ProjectCandidate, CanonicalAssets, NodeId, NodeId) {
         output: Some(endpoint(monitor, "out")),
     };
     data.master.effect_order = vec![source, monitor];
-    data.editor.layouts.push(serde_json::from_value(json!({"id":batch.allocate::<EditorLayoutId>().unwrap(),"version":2,"scope":{"kind":"graph","graph":graph},"nodes":[{"node":source,"position":{"x":0.0,"y":0.0}},{"node":monitor,"position":{"x":100.0,"y":0.0}}],"groups":[],"viewport":null})).unwrap());
+    data.editor.layouts.push(serde_json::from_value(json!({"id":batch.allocate::<EditorLayoutId>().unwrap(),"scope":{"kind":"graph","graph":graph},"nodes":[{"node":source,"position":{"x":0.0,"y":0.0}},{"node":monitor,"position":{"x":100.0,"y":0.0}}],"groups":[],"viewport":null})).unwrap());
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
     (data, assets, source, monitor)
 }

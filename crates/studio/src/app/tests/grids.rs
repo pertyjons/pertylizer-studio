@@ -10,7 +10,7 @@ use crate::{
 use perty_project::{
     authoring::{operations::GridEdit, presentation::note_grid::creation_presets},
     automation::{AbsoluteTarget, TargetOwner},
-    mod_grid::{ModCombine, ModGridConfig, ModGridTarget, ModTransportSource, TargetRelativeDepth},
+    mod_grid::{ModGridConfig, ModGridTarget, ModTransportSource, TargetRelativeDepth},
     note_grid::{NoteGridConfig, NoteGridOutput, NoteInput, NoteSignal},
     values::ParameterKey,
 };
@@ -139,7 +139,6 @@ fn grid_workspaces_create_move_connect_undo_and_save() -> TestResult {
                     graph,
                     config: Box::new(ModGridConfig::Target {
                         target: ModGridTarget::Absolute(target),
-                        combine: ModCombine::Add,
                         amount: TargetRelativeDepth::try_from(0.25)?,
                     }),
                 },
@@ -366,7 +365,7 @@ fn grid_workspaces_keep_pattern_properties_when_binding() -> TestResult {
         .snapshot()
         .document()
         .candidate();
-    seedless.seed = None;
+    seedless.seed = perty_project::values::ProjectSeed::DEFAULT;
     let GridLab {
         mut ui,
         root: _,

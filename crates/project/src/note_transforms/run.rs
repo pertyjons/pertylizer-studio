@@ -221,14 +221,13 @@ impl ProjectDocument {
                         delay,
                         repeats,
                         feedback,
-                        ..
                     } => {
                         ledger.emit(&mut out, source.clone(), Some(node))?;
-                        let Some(delay) = delay.effective_spacing() else {
+                        if delay.get() == 0 {
                             continue;
-                        };
+                        }
                         let mut factor = 1.0;
-                        for ordinal in 1..=repeats.effective().get() {
+                        for ordinal in 1..=repeats.get() {
                             factor *= feedback.as_normalized().as_f32();
                             let offset = delay
                                 .get()

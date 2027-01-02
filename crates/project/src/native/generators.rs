@@ -18,7 +18,7 @@ definition!(AdditiveOscDefinition {
 });
 definition!(AmFormantDefinition {
     vowel: UnitValue,
-    carrier_ratio: UnitValue,
+    carrier_ratio: CarrierRatio,
     depth: UnitValue,
     level: UnitValue
 });
@@ -43,7 +43,7 @@ definition!(FofDefinition {
     breathiness: UnitValue,
     vibrato_rate: VoiceFrequency,
     vibrato_depth: AuthoredCents,
-    unison_voices: UnitValue,
+    unison_voices: ChoirVoices,
     unison_detune: AuthoredCents,
     unison_spread: UnitValue,
     level: UnitValue,
@@ -77,7 +77,7 @@ definition!(GranularOscDefinition {
     glide_time: GlideTime,
 });
 definition!(LaSynthDefinition {
-    attack_type: UnitValue,
+    attack_type: LaAttackType,
     attack_time: AttackTransient,
     attack_level: UnitValue,
     x_fade_time: LaCrossfadeTime,
@@ -141,7 +141,7 @@ definition!(VoiceSynthDefinition {
     tilt: UnitValue,
     vibrato_rate: VoiceFrequency,
     vibrato_depth: AuthoredCents,
-    unison_voices: UnitValue,
+    unison_voices: ChoirVoices,
     unison_detune: AuthoredCents,
     unison_spread: UnitValue,
     level: UnitValue,

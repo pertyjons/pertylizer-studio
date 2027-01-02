@@ -8,8 +8,8 @@ use perty_project::{
     document::ProjectDocument,
     identity::{GraphId, NodeId, PlacementId},
     note_grid::{
-        DelayRepeatRequest, DelayTickRequest, NoteDelayVersion, NoteGrid, NoteGridAnalysisLimits,
-        NoteGridConfig, NoteGridNode, NoteGridOutput,
+        DelayRepeats, DelayTicks, NoteGrid, NoteGridAnalysisLimits, NoteGridConfig, NoteGridNode,
+        NoteGridOutput,
     },
     note_sources::NoteSourceCount,
     note_transforms::{NoteMaterialCount, NoteTransformLimits, NoteTransformWork},
@@ -137,7 +137,7 @@ fn sort(notes: &mut [Observed]) {
     });
 }
 fn native_json(case: &Case) -> Value {
-    json!({"delay":{"version":2,"delay":case.spacing,"repeats":case.repeats,"feedback":case.feedback}})
+    json!({"delay":{"delay":case.spacing,"repeats":case.repeats,"feedback":case.feedback}})
 }
 fn limits() -> NoteTransformLimits {
     NoteTransformLimits {
@@ -258,6 +258,11 @@ fn controlled_kernel_corpus_observes_retention_reach_gain_and_material_separatel
     for case in corpus().cases {
         let json_value = native_json(&case);
         let decoded = serde_json::from_str::<NoteGridConfig>(&json_value.to_string());
+        let out_of_range = case.spacing > 7680 || case.repeats > 16;
+        if out_of_range {
+            assert!(decoded.is_err(), "{}", case.name);
+            continue;
+        }
         match &case.native {
             NativeExpectation::Material { onsets: expected } => {
                 let config = decoded.unwrap();
@@ -270,8 +275,8 @@ fn controlled_kernel_corpus_observes_retention_reach_gain_and_material_separatel
                 else {
                     panic!()
                 };
-                assert_eq!(delay.requested(), case.spacing);
-                assert_eq!(repeats.requested(), case.repeats);
+                assert_eq!(delay.get(), u64::from(case.spacing));
+                assert_eq!(repeats.get(), u32::from(case.repeats));
                 assert_eq!(
                     feedback.as_normalized().as_f32().to_bits(),
                     case.feedback.to_bits()
@@ -286,17 +291,13 @@ fn controlled_kernel_corpus_observes_retention_reach_gain_and_material_separatel
             NativeExpectation::StoredOnly => {
                 let config = decoded.unwrap();
                 assert_eq!(serde_json::to_value(config).unwrap(), json_value);
-                println!(
-                    "DELAY_AUDIT {}",
-                    json!({"case":case.name,"native_retention":json_value})
-                );
             }
         }
     }
 }
 
 #[test]
-fn every_raw_repeat_request_is_retained_and_uses_the_same_bounded_material_entitlement() {
+fn bounded_repeats_round_trip_and_produce_exact_material_entitlement() {
     let mut case = corpus()
         .cases
         .into_iter()
@@ -308,14 +309,13 @@ fn every_raw_repeat_request_is_retained_and_uses_the_same_bounded_material_entit
     };
     *window_end = 7681;
     let mut distinct = std::collections::BTreeSet::new();
-    for raw in u8::MIN..=u8::MAX {
+    for raw in 0..=16_u8 {
         case.repeats = raw;
         let config: NoteGridConfig = serde_json::from_str(&native_json(&case).to_string()).unwrap();
         let NoteGridConfig::Delay { repeats, .. } = &config else {
             panic!()
         };
-        assert_eq!(repeats.requested(), raw);
-        assert_eq!(repeats.effective().get(), u32::from(raw.min(16)));
+        assert_eq!(repeats.get(), u32::from(raw));
         let saved = serde_json::to_vec(&config).unwrap();
         assert!(distinct.insert(saved.clone()));
         assert_eq!(
@@ -323,9 +323,13 @@ fn every_raw_repeat_request_is_retained_and_uses_the_same_bounded_material_entit
             config
         );
         let current = native(&case, config);
-        assert_eq!(current.len(), usize::from(raw.min(16)) + 1);
+        assert_eq!(current.len(), usize::from(raw) + 1);
     }
-    assert_eq!(distinct.len(), 256);
+    assert_eq!(distinct.len(), 17);
+    for raw in [17_u8, u8::MAX] {
+        case.repeats = raw;
+        assert!(serde_json::from_str::<NoteGridConfig>(&native_json(&case).to_string()).is_err());
+    }
 }
 
 #[test]
@@ -335,7 +339,7 @@ fn native_delay_rejects_out_of_range_missing_and_unknown_fields() {
             UnitValue::try_from(raw),
             Err(perty_project::sampling::SamplingError::InvalidUnitValue)
         ));
-        let raw_native = json!({"delay":{"version":2,"delay":480,"repeats":3,"feedback":raw}});
+        let raw_native = json!({"delay":{"delay":480,"repeats":3,"feedback":raw}});
         let error = serde_json::from_str::<NoteGridConfig>(&raw_native.to_string()).unwrap_err();
         assert!(
             error
@@ -351,7 +355,15 @@ fn native_delay_rejects_out_of_range_missing_and_unknown_fields() {
     );
     assert!(
         serde_json::from_str::<NoteGridConfig>(
-            r#"{"delay":{"version":2,"delay_ticks":7681,"repeats":2,"feedback":1.0}}"#
+            r#"{"delay":{"version":2,"delay":480,"repeats":2,"feedback":1.0}}"#
+        )
+        .unwrap_err()
+        .to_string()
+        .contains("unknown field")
+    );
+    assert!(
+        serde_json::from_str::<NoteGridConfig>(
+            r#"{"delay":{"delay_ticks":7681,"repeats":2,"feedback":1.0}}"#
         )
         .unwrap_err()
         .to_string()
@@ -787,10 +799,8 @@ fn full_pass_generator_retains_the_earlier_trigger_that_feeds_a_later_echo() {
     graph.nodes.push(NoteGridNode {
         id: delay,
         description: "History consumer".into(),
-        config: serde_json::from_value(
-            json!({"delay":{"version":2,"delay":20,"repeats":1,"feedback":1.0}}),
-        )
-        .unwrap(),
+        config: serde_json::from_value(json!({"delay":{"delay":20,"repeats":1,"feedback":1.0}}))
+            .unwrap(),
     });
     graph.edges.push(NoteGridEdge {
         id: batch.allocate().unwrap(),
@@ -858,55 +868,38 @@ fn full_pass_generator_retains_the_earlier_trigger_that_feeds_a_later_echo() {
 }
 
 #[test]
-fn request_spacing_keeps_full_u32_data_and_uses_only_proven_active_values() {
-    for raw in 0..=7681 {
-        let request = DelayTickRequest::new(raw);
-        let active = request.effective_spacing();
-        assert_eq!(active.is_some(), (1..=7680).contains(&raw));
-        if let Some(active) = active {
-            assert_eq!(active.get(), u64::from(raw));
-        }
-        assert_eq!(request.requested(), raw);
+fn delay_ticks_enforces_domain_bounds() {
+    for raw in 0..=7680_u64 {
+        let ticks = DelayTicks::try_from(raw).unwrap();
+        assert_eq!(ticks.get(), raw);
     }
-    for raw in [0, 1, 7680, 7681, 65_535, 1 << 31, u32::MAX - 1, u32::MAX] {
-        let request = DelayTickRequest::new(raw);
-        let encoded = serde_json::to_string(&request).unwrap();
-        assert_eq!(encoded, raw.to_string());
-        assert_eq!(
-            serde_json::from_str::<DelayTickRequest>(&encoded).unwrap(),
-            request
-        );
-        assert_eq!(request.requested(), raw);
-        if raw > 7680 {
-            assert_eq!(request.effective_spacing(), None);
-        }
+    for raw in [7681_u64, 65_535, 1 << 31, u64::from(u32::MAX)] {
+        assert!(DelayTicks::try_from(raw).is_err());
+        assert!(serde_json::from_str::<DelayTicks>(&raw.to_string()).is_err());
     }
 }
 
 #[test]
-fn versioned_request_shape_refuses_old_or_incomplete_or_invalid_input() {
-    let valid = json!({"delay":{"version":2,"delay":u32::MAX,"repeats":255,"feedback":0.5}});
+fn delay_shape_refuses_version_or_incomplete_or_invalid_input() {
+    let valid = json!({"delay":{"delay":7680,"repeats":16,"feedback":0.5}});
     let parsed: NoteGridConfig = serde_json::from_str(&valid.to_string()).unwrap();
     assert_eq!(serde_json::to_value(parsed).unwrap(), valid);
-    for field in ["version", "delay", "repeats", "feedback"] {
+    for field in ["delay", "repeats", "feedback"] {
         let mut missing = valid.clone();
         missing["delay"].as_object_mut().unwrap().remove(field);
         assert!(serde_json::from_str::<NoteGridConfig>(&missing.to_string()).is_err());
     }
     for (field, value) in [
-        ("version", json!(1)),
-        ("version", json!(3)),
-        ("version", json!(2.0)),
-        ("version", Value::Null),
-        ("delay", json!(u64::from(u32::MAX) + 1)),
+        ("version", json!(2)),
+        ("delay", json!(7681)),
         ("delay", json!(-1)),
         ("delay", json!(1.5)),
         ("delay", json!(1.0)),
         ("delay", Value::Null),
-        ("repeats", json!(256)),
+        ("repeats", json!(17)),
         ("repeats", json!(-1)),
         ("repeats", json!(1.5)),
-        ("repeats", json!("255")),
+        ("repeats", json!("16")),
         ("repeats", Value::Null),
         ("unknown", json!(0)),
     ] {
@@ -917,12 +910,6 @@ fn versioned_request_shape_refuses_old_or_incomplete_or_invalid_input() {
             "{field}"
         );
     }
-    assert!(
-        serde_json::from_str::<NoteGridConfig>(
-            r#"{"delay":{"delay":480,"repeats":3,"feedback":0.5}}"#
-        )
-        .is_err()
-    );
 }
 
 #[test]
@@ -938,26 +925,12 @@ fn derived_repeat_entitlement_keeps_exact_work_and_material_refusals_atomic() {
         panic!()
     };
     *window_end = 7681;
-    let build = |raw| {
-        let config = NoteGridConfig::Delay {
-            version: NoteDelayVersion,
-            delay: DelayTickRequest::new(100),
-            repeats: DelayRepeatRequest::new(raw),
-            feedback: UnitValue::try_from(1.0).unwrap(),
-        };
-        native_document(&case, config)
+    let config = NoteGridConfig::Delay {
+        delay: DelayTicks::try_from(100).unwrap(),
+        repeats: DelayRepeats::try_from(16).unwrap(),
+        feedback: UnitValue::try_from(1.0).unwrap(),
     };
-    let (baseline, placement) = build(16);
-    let expected = baseline
-        .prepare_note_transforms(
-            placement,
-            PlacementPass::new(0),
-            TransportPass::new(0),
-            limits(),
-        )
-        .unwrap();
-    assert_eq!(expected.notes().len(), 17);
-    let (document, placement) = build(255);
+    let (document, placement) = native_document(&case, config);
     let before = serde_json::to_vec(&document).unwrap();
     let prepared = document
         .prepare_note_transforms(
@@ -967,8 +940,7 @@ fn derived_repeat_entitlement_keeps_exact_work_and_material_refusals_atomic() {
             limits(),
         )
         .unwrap();
-    assert_eq!(prepared.notes(), expected.notes());
-    assert_eq!(prepared.work(), expected.work());
+    assert_eq!(prepared.notes().len(), 17);
     let exact = NoteTransformLimits {
         material: NoteMaterialCount::new(17),
         work: prepared.work(),

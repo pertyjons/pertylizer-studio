@@ -70,6 +70,16 @@ choice! {
 }
 
 choice! {
+    /// Frequency shifter sideband mode.
+    FrequencyShifterMode {
+        #[default]
+        Up = "Up", "Applies the signed frequency shift to both channels.";
+        Down = "Down", "Applies the inverted frequency shift to both channels.";
+        Stereo = "Stereo", "Applies opposite frequency shifts to left and right for stereo movement.";
+    }
+}
+
+choice! {
     /// FFT size of the spectral effects.
     FftSizeOption {
         Fft512 = "512", "512-sample FFT — low latency and CPU, coarser frequency resolution.";

@@ -27,16 +27,16 @@ It incorporates two independent read-only reviews (Claude and Codex) against `ma
 - [x] Record **ADR-0121** in [docs/decisions/README.md](../docs/decisions/README.md) and update
   [CLAUDE.md](../CLAUDE.md), [spec-project-format-envelope.md](../docs/specs/spec-project-format-envelope.md),
   and [crates/project/CLAUDE.md](../crates/project/CLAUDE.md).
-- [ ] Update `scripts/compare_renders.py` (if needed) to accept a project directory per binary so
+- [x] Update `scripts/compare_renders.py` (if needed) to accept a project directory per binary so
   render comparisons still work across archive version bumps.
-- [ ] Prepare a throwaway (non-shipped) converter script for the 18 bundled example songs, 10
+- [x] Prepare a throwaway (non-shipped) converter script for the 18 bundled example songs, 10
   fixture archives and `native-project-v3.json`, and rename `EnvelopeKind::NativeV3` to `Native`
   when bumping `format::VERSION` from `3` to `4` (updating `FORMAT-INV-002` and `FORMAT-INV-008` in
   the same commit).
-- [ ] Verify stale recovery autosaves from an older archive version are reported as unsupported and
+- [x] Verify stale recovery autosaves from an older archive version are reported as unsupported and
   can be discarded cleanly.
 
-### 0B. Legacy schema and domain cleanup
+### 0B. Legacy schema and domain cleanup *(completed)*
 Remove compatibility debt before adding new module schemas:
 
 - **Five redundant inner versions** (all accept only `2`; archive version owns compatibility):
@@ -136,8 +136,10 @@ Remove compatibility debt before adding new module schemas:
 ### 2B. Mod Grid Expansion & Core CV Utilities
 - **Mod Grid hosting** (in order):
   1. `mixer` (reuses engine `CONTROL_MIXER`), `drift_generator`, `chaotic_osc` — with per-kind seed
-     capability (removing meaningless `grid_seed` controls) and `runs_ahead` derived from actual
-     prepass eligibility (`validate.rs:699-723`).
+     capability (including an explicit `seed` field on `LfoDefinition` for random LFO shapes so
+     removing the generic `grid_seed` wrapper preserves deterministic seed control in both Patch
+     and Mod Grid) and `runs_ahead` derived from actual prepass eligibility
+     (`validate.rs:699-723`).
   2. `mseg` — generalize Mod Grid preset builder for list fields, mark trigger/gate requirement in
      palette.
   3. `beat_detector`, `pitch_tracker` — reuse existing Audio Tap raw-audio path and delayed

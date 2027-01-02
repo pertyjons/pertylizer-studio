@@ -41,7 +41,7 @@ fn envelope() -> Value {
 
 #[test]
 fn checked_in_native_fixture_validates_with_its_declared_asset_closure() {
-    let source = include_str!("../../../fixtures/data/native-project-v3.json");
+    let source = include_str!("../../../fixtures/data/native-project-v4.json");
     let assets = CanonicalAssets::default();
     let envelope = DecodedEnvelope::decode(source, FormatReadLimits::DEFAULT).unwrap();
     let publication = envelope.publication();
@@ -115,14 +115,14 @@ fn envelope_preserves_direct_typed_float_serialization() {
 
 #[test]
 fn unknown_versions_dispatch_before_document_or_asset_decode() {
-    for version in [0, 1, 2, 4, u64::MAX] {
+    for version in [0, 1, 2, 3, 5, u64::MAX] {
         let input = json!({"format":"pertylizer-project", "version":version, "document":false, "assets":false});
         assert!(matches!(
             DecodedEnvelope::decode(&input.to_string(), limits()),
             Err(FormatError::Unsupported { .. })
         ));
     }
-    let input = json!({"format":"other", "version":3, "document":false, "assets":false});
+    let input = json!({"format":"other", "version":4, "document":false, "assets":false});
     assert!(matches!(
         DecodedEnvelope::decode(&input.to_string(), limits()),
         Err(FormatError::Unsupported { .. })
@@ -132,10 +132,11 @@ fn unknown_versions_dispatch_before_document_or_asset_decode() {
 #[test]
 fn dispatch_precedes_version_specific_schema_and_distinguishes_v1() {
     for text in [
-        r#"{"format":"pertylizer-project","version":4,"future_document":true}"#,
+        r#"{"format":"pertylizer-project","version":3,"legacy_v3":true}"#,
+        r#"{"format":"pertylizer-project","version":5,"future_document":true}"#,
         r#"{"format":"future-project","version":10,"future_assets":true}"#,
         r#"{"format":"future-project","version":"10"}"#,
-        r#"{"format":"pertylizer-project","version":"3.0"}"#,
+        r#"{"format":"pertylizer-project","version":"4.0"}"#,
         r#"{"file_type":"project","version":10}"#,
     ] {
         assert!(matches!(
@@ -203,7 +204,7 @@ fn native_depth_profile_accepts_128_and_rejects_129_before_dispatch() {
     assert!(CanonicalJsonDepth::try_from(129_usize).is_err());
     assert_eq!(CanonicalJsonDepth::MAX.get(), 128);
     let text = format!(
-        "{{\"format\":\"pertylizer-project\",\"version\":4,\"future\":{}0{}}}",
+        "{{\"format\":\"pertylizer-project\",\"version\":5,\"future\":{}0{}}}",
         "[".repeat(127),
         "]".repeat(127)
     );
@@ -212,7 +213,7 @@ fn native_depth_profile_accepts_128_and_rejects_129_before_dispatch() {
         Err(FormatError::Unsupported { .. })
     ));
     let text = format!(
-        "{{\"format\":\"pertylizer-project\",\"version\":4,\"future\":{}0{}}}",
+        "{{\"format\":\"pertylizer-project\",\"version\":5,\"future\":{}0{}}}",
         "[".repeat(128),
         "]".repeat(128)
     );
@@ -251,7 +252,7 @@ fn strict_envelope_rejects_missing_unknown_null_and_wrong_version_types() {
             "null {field}"
         );
     }
-    for version in [json!(3.0), json!("3"), json!(-1)] {
+    for version in [json!(4.0), json!("4"), json!(-1)] {
         let mut input = envelope();
         input["version"] = version;
         assert!(DecodedEnvelope::decode(&input.to_string(), limits()).is_err());
@@ -267,9 +268,9 @@ fn strict_envelope_rejects_missing_unknown_null_and_wrong_version_types() {
 #[test]
 fn duplicate_keys_are_rejected_before_raw_values_can_erase_them() {
     for text in [
-        r#"{"format":"pertylizer-project","format":"pertylizer-project","version":3,"document":{},"assets":[]}"#,
-        r#"{"format":"pertylizer-project","version":3,"document":{"name":1,"name":2},"assets":[]}"#,
-        r#"{"format":"pertylizer-project","version":3,"document":{},"assets":[{"id":1,"id":2}]}"#,
+        r#"{"format":"pertylizer-project","format":"pertylizer-project","version":4,"document":{},"assets":[]}"#,
+        r#"{"format":"pertylizer-project","version":4,"document":{"name":1,"name":2},"assets":[]}"#,
+        r#"{"format":"pertylizer-project","version":4,"document":{},"assets":[{"id":1,"id":2}]}"#,
     ] {
         assert!(matches!(
             DecodedEnvelope::decode(text, limits()),
@@ -347,7 +348,7 @@ fn semantic_digest_ignores_json_key_order_and_whitespace() {
     let compact = value.to_string();
     let pretty = serde_json::to_string_pretty(&value).unwrap();
     let reversed = format!(
-        "{{\"version\":3,\"format\":\"pertylizer-project\",\"publication\":{},\"assets\":[],\"document\":{}}}",
+        "{{\"version\":4,\"format\":\"pertylizer-project\",\"publication\":{},\"assets\":[],\"document\":{}}}",
         value["publication"], value["document"]
     );
     let documents: Vec<_> = [&compact, &pretty, &reversed]

@@ -4438,10 +4438,10 @@ pub(crate) fn distortion_tone_coefficient(tone: f32, rate: f32) -> f32 {
     exp_coefficient(200.0 + tone * tone * 15_000.0, rate)
 }
 
-/// The delay's feedback high-cut coefficient at `tone`: V1's corner `200 + tone × 19800` Hz,
-/// spelled as V1 spells it, through [`exp_coefficient`].
-pub(crate) fn delay_high_cut_coefficient(tone: f32, rate: f32) -> f32 {
-    exp_coefficient(200.0 + tone * (20_000.0 - 200.0), rate)
+/// The delay's feedback high-cut coefficient at `hz` Hz (clamped to `200..=20_000` Hz),
+/// through [`exp_coefficient`].
+pub(crate) fn delay_high_cut_coefficient(hz: f32, rate: f32) -> f32 {
+    exp_coefficient(hz.clamp(200.0, 20_000.0), rate)
 }
 
 /// One input sample of a stereo stage, from whichever of the three input states the arena
@@ -4941,11 +4941,11 @@ pub fn frequency_shifter(prepared: &PreparedNode, state: &mut NodeState, io: &mu
             let quadrature = delayed_q;
             let a = in_phase * angle.cos();
             let b = quadrature * angle.sin();
-            let mode = settings.mode.as_f32();
-            wet[ch] = if mode < 0.33 || (mode >= 0.66 && ch == 0) {
-                a - b
-            } else {
-                a + b
+            wet[ch] = match settings.mode {
+                crate::inserts::FrequencyShifterMode::Up => a - b,
+                crate::inserts::FrequencyShifterMode::Down => a + b,
+                crate::inserts::FrequencyShifterMode::Stereo if ch == 0 => a - b,
+                crate::inserts::FrequencyShifterMode::Stereo => a + b,
             };
         }
         wet
@@ -5529,7 +5529,7 @@ pub fn vocoder(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         io.out.fill(0.0);
         return;
     }
-    let next_order = ((4.0 + settings.order.as_f32() * 28.0) as usize).min(32);
+    let next_order = usize::from(settings.order.as_u8()).clamp(4, 32);
     let next_window = ((settings.window_size.as_f32() * 0.001 * rate.as_f32()) as usize)
         .max(64)
         .min(*line);
@@ -6322,7 +6322,7 @@ pub fn delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
         return;
     }
     let (feedback, mix) = (settings.feedback.as_f32(), settings.mix.as_f32());
-    let coefficient = delay_high_cut_coefficient(settings.high_cut_position.as_f32(), *rate);
+    let coefficient = delay_high_cut_coefficient(settings.high_cut.as_f32(), *rate);
     let last = (len - 1) as f32;
     let [left_time, right_time] = times;
     let mut left_time = left_time.to(settings.time_left.as_f32(), frames);
@@ -8088,7 +8088,7 @@ pub fn ring_mod(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
     else {
         return;
     };
-    let ratio = crate::voice::carrier_ratio(settings.freq_ratio);
+    let ratio = settings.freq_ratio.as_f32();
     let mut next = 0;
     for i in 0..io.out.len() {
         while let Some(event) = voice_control(io.controls, &mut next, i) {
@@ -8184,7 +8184,7 @@ pub fn am_formant(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
     let inv = 1.0 / rate.as_f32();
     let vowel_patched = !matches!(io.inputs[1], InputBuffer::Unpatched);
     let mut bands = crate::voice::vowel_bands(settings.vowel.as_f32());
-    let ratio = crate::voice::carrier_ratio(settings.carrier_ratio);
+    let ratio = settings.carrier_ratio.as_f32();
     let initial_sum = bands[0][2] + bands[1][2] + bands[2][2];
     let mut norm = if initial_sum > 0.0 {
         1.0 / initial_sum
@@ -8623,18 +8623,24 @@ pub fn la_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
         let (attack, crossfade) = (memory.attack, memory.crossfade);
         let phase = elapsed as f32 / attack.max(1) as f32;
         let time = elapsed as f32 / rate.as_f32();
-        let kind = settings.attack_type.as_f32();
-        let raw = if kind < 0.25 {
-            (-phase * 10.0).exp()
-        } else if kind < 0.5 {
-            memory.noise.next_bipolar() * (-phase * 5.0).exp()
-        } else if kind < 0.75 {
-            let hz = (1200.0 + (800.0 + 400.0 * (1.0 - phase))) * 0.5;
-            (time * hz * std::f32::consts::TAU).sin() * (-phase * 6.0).exp()
-        } else if phase < 0.2 {
-            memory.noise.next_bipolar() * (1.0 - phase * 5.0)
-        } else {
-            (time * 300.0 * std::f32::consts::TAU).sin() * (-(phase - 0.2) * 8.0).exp() * 0.5
+        let raw = match settings.attack_type {
+            crate::voice::LaAttackType::Click => (-phase * 10.0).exp(),
+            crate::voice::LaAttackType::NoiseBurst => {
+                memory.noise.next_bipolar() * (-phase * 5.0).exp()
+            }
+            crate::voice::LaAttackType::Pluck => {
+                let hz = (1200.0 + (800.0 + 400.0 * (1.0 - phase))) * 0.5;
+                (time * hz * std::f32::consts::TAU).sin() * (-phase * 6.0).exp()
+            }
+            crate::voice::LaAttackType::Hammer => {
+                if phase < 0.2 {
+                    memory.noise.next_bipolar() * (1.0 - phase * 5.0)
+                } else {
+                    (time * 300.0 * std::f32::consts::TAU).sin()
+                        * (-(phase - 0.2) * 8.0).exp()
+                        * 0.5
+                }
+            }
         };
         memory.filter += coef * (raw - memory.filter);
         let wet = memory.filter * settings.attack_level.as_f32();

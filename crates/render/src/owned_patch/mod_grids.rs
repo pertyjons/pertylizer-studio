@@ -22,8 +22,8 @@ use perty_project::{
     graph::{GraphNode, NodeDefinition},
     identity::{BusId, ChannelId, NodeId, TrackId},
     mod_grid::{
-        ModCombine, ModGridAudioTap, ModGridCandidate, ModGridConfig, ModGridDefinition,
-        ModGridNode, ModGridScope, ModGridTarget, ModMidiChannelSelection, ModTransportSource,
+        ModGridAudioTap, ModGridCandidate, ModGridConfig, ModGridDefinition, ModGridNode,
+        ModGridScope, ModGridTarget, ModTransportSource,
     },
     parameter_reference::ParameterSelector,
     timeline::{MixParameter, RelativeTarget},
@@ -110,9 +110,9 @@ fn target_inlet(port: &PortKey) -> Lowered<()> {
     Err(ModGridRefusal::Input(port.clone()).into())
 }
 
-fn require_omni(channel: &ModMidiChannelSelection) -> Lowered<()> {
+fn require_omni(channel: &perty_project::document::MidiChannelSelection) -> Lowered<()> {
     if matches!(
-        channel.effective(),
+        channel,
         perty_project::document::MidiChannelSelection::Omni {}
     ) {
         return Ok(());
@@ -204,10 +204,9 @@ fn module(
             };
             (IrNodeKind::EnvelopeFollower { settings }, Some(tapped))
         }
-        ModGridConfig::Module { definition, seed } => (
-            lower_module_kind(snapshot, definition, *seed, node.id)?,
-            None,
-        ),
+        ModGridConfig::Module { definition } => {
+            (lower_module_kind(snapshot, definition, node.id)?, None)
+        }
         ModGridConfig::Target { .. } => return Ok(None),
     }))
 }
@@ -333,11 +332,7 @@ pub(super) fn emit(
                 };
                 let src_core = source.core;
                 match &dst.config {
-                    ModGridConfig::Target {
-                        target,
-                        amount,
-                        combine: ModCombine::Add,
-                    } => {
+                    ModGridConfig::Target { target, amount } => {
                         let resolved = target_inlet(&edge.to.port)
                             .and_then(|()| {
                                 size::target_slot_count(snapshot, target, assigned_track)

@@ -330,7 +330,6 @@ fn add_instrument_surface(data: &mut ProjectCandidate, batch: &mut AllocationBat
         }],
     });
     data.editor.layouts.push(GraphLayout {
-        version: EditorLayoutVersion,
         id: mint(batch),
         scope: EditorLayoutScope::Instrument {
             instrument: instance.id,

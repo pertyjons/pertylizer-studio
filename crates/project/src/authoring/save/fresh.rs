@@ -91,7 +91,7 @@ pub fn prepare_fresh_project_root(
     };
     let candidate = ProjectCandidate {
         allocation: allocation.candidate_snapshot(&authority)?,
-        seed: None,
+        seed: crate::values::ProjectSeed::DEFAULT,
         metadata: ProjectMetadata {
             name: String::new(),
             description: String::new(),

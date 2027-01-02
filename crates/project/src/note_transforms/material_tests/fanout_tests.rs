@@ -90,8 +90,7 @@ fn every_qualified_chord_delay_and_ratchet_fanout_has_exact_and_short_budget_ora
         check_boundaries(&doc, placement);
     }
     for repeats in 0..=16 {
-        let config =
-            format!(r#"{{"delay":{{"version":2,"delay":1,"repeats":{repeats},"feedback":0.5}}}}"#);
+        let config = format!(r#"{{"delay":{{"delay":1,"repeats":{repeats},"feedback":0.5}}}}"#);
         let (doc, placement) = setup(&[config], false);
         check_boundaries(&doc, placement);
     }
@@ -154,13 +153,13 @@ fn oversized_fanouts_refuse_and_stored_request_saturation_matches_frozen_executi
         ));
     }
     for repeats in [17, u8::MAX] {
-        let config =
-            format!(r#"{{"delay":{{"version":2,"delay":1,"repeats":{repeats},"feedback":0.5}}}}"#);
-        let (doc, placement) = setup(&[config], false);
-        check_boundaries(&doc, placement);
+        let config = format!(r#"{{"delay":{{"delay":1,"repeats":{repeats},"feedback":0.5}}}}"#);
+        assert!(serde_json::from_str::<crate::note_grid::NoteGridConfig>(&config).is_err());
     }
-    for octaves in [0, u8::MAX] {
-        let (doc, placement) = arp_doc("up_down", octaves, 0, 16);
-        check_boundaries(&doc, placement);
+    for octaves in [0, 5, u8::MAX] {
+        let config = format!(
+            r#"{{"arpeggiator":{{"mode":"up_down","rate":{{"ticks":1}},"octaves":{octaves},"gate":1.0,"swing":0.0,"velocity":"as_played","latch":false,"legato":false,"continuous_phase":false,"custom":[]}}}}"#
+        );
+        assert!(serde_json::from_str::<crate::note_grid::NoteGridConfig>(&config).is_err());
     }
 }

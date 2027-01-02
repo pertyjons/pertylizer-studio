@@ -362,11 +362,22 @@ fn a3_2_beat_detector_step_response_scales_monotonically_with_filter_freq() {
 fn a3_4_frequency_shifter_achieves_strong_ssb_image_rejection() {
     let rate = SampleRate::DVD_QUALITY;
     let sr = f64::from(rate.as_f32());
-    for (mode, wanted_hz, image_hz) in [(0.0_f32, 1100.0, 900.0), (0.5_f32, 900.0, 1100.0)] {
+    for (mode, wanted_hz, image_hz) in [
+        (
+            perty_engine::inserts::FrequencyShifterMode::Up,
+            1100.0,
+            900.0,
+        ),
+        (
+            perty_engine::inserts::FrequencyShifterMode::Down,
+            900.0,
+            1100.0,
+        ),
+    ] {
         let settings = FrequencyShifterSettings {
             shift: perty_engine::quantities::FrequencyOffset::new(100.0).unwrap(),
             mix: norm(1.0),
-            mode: norm(mode),
+            mode,
         };
         let (prepared, mut state, mut history) = prepare_node(
             IrNodeKind::FrequencyShifter { settings },
@@ -411,7 +422,7 @@ fn a3_4_frequency_shifter_achieves_strong_ssb_image_rejection() {
         let rejection_db = 20.0 * (wanted / image.max(1e-12)).log10();
         assert!(
             rejection_db > 30.0,
-            "FrequencyShifter mode={mode}: SSB rejection {rejection_db:.2} dB must exceed 30 dB (wanted={wanted}, image={image})"
+            "FrequencyShifter mode={mode:?}: SSB rejection {rejection_db:.2} dB must exceed 30 dB (wanted={wanted}, image={image})"
         );
     }
 }

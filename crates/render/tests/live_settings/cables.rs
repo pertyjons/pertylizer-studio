@@ -42,7 +42,7 @@ fn patch(modules: &[(&str, Value)], without: &[&str], cables: &[Cable]) -> Resul
 
 fn script(domain: &str, source: &str, state: u32) -> Value {
     json!({"script": {
-        "version": 2, "domain": domain, "source": source, "state": state.to_string(),
+        "domain": domain, "source": source, "state": state.to_string(),
         "parameter_state": {"history": {"next": "0", "entries": []}, "values": []},
         "bindings": {"rows": []},
     }})

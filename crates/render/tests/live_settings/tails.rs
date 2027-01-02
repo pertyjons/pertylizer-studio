@@ -52,7 +52,7 @@ fn song(effect: NodeDefinition) -> Result<ProjectCandidate, Box<dyn std::error::
 fn delay() -> Result<NodeDefinition, serde_json::Error> {
     serde_json::from_value(json!({ "delay": {
         "mode": "Mono", "time_left": 0.5, "time_right": 0.5, "feedback": 0.8, "mix": 0.5,
-        "high_cut_position": 0.4, "tempo_sync": false, "sync_division": 1.0
+        "high_cut": 8120.0, "tempo_sync": false, "sync_division": 1.0
     }}))
 }
 
@@ -186,7 +186,7 @@ fn the_clock_of_a_held_key_goes_on_through_a_cable_edit() -> Test {
                 "position": 0, "enabled": true, "amount": 1.0, "source": null,
                 "destination": {"node": amplifier, "parameter": {"native": "level"}},
                 "script": {"id": "91", "description": "", "definition": {
-                    "version": 2, "domain": "control", "state": "92",
+                    "domain": "control", "state": "92",
                     "source": "out = beat > 1 ? 0 : -1",
                     "parameter_state": {"history": {"next": "0", "entries": []}, "values": []},
                     "bindings": {"rows": []},

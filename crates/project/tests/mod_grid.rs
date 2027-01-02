@@ -10,20 +10,19 @@ use serde_json::{Value, json};
 fn fixture() -> Value {
     json!({
         "id": "1", "name": "Control garden", "description": "Authored routing",
-        "color": null, "version":2,"scope":"track", "assigned_tracks": ["200", "100"],
+        "color": null, "scope":"track", "assigned_tracks": ["200", "100"],
         "nodes": [
             {"id":"2", "description":"Hosted clock", "config":{"module":{
                 "definition":{"lfo":{"waveform":"Triangle", "rate":0.5, "depth":0.625,
-                    "phase":0.125, "tempo_sync":false, "sync_division":0.25, "retrigger":true}},
-                "seed":"18446744073709551615"}}},
+                    "phase":0.125, "tempo_sync":false, "sync_division":0.25, "retrigger":true}}}}},
             {"id":"3", "description":"Macro note", "config":{"macro":{"name":"Amount", "value":0.375}}},
             {"id":"4", "description":"Beat clock", "config":{"transport":{"source":"beat_phase"}}},
-            {"id":"5", "description":"External control", "config":{"midi_cc":{"version":2,"cc":127, "channel":{"channel_request":255}}}},
-            {"id":"6", "description":"Explicit source-channel tap", "config":{"audio_tap":{"source":{"track_source_channel":{"track":"300","position":"pre_fader"}}}}},
-            {"id":"7", "description":"Host pitch", "config":{"target":{"target":{"relative":"this_track_pitch"}, "amount":12.5, "combine":"add"}}},
-            {"id":"8", "description":"Another instrument", "config":{"target":{"target":{"absolute":{"owner":{"node":"900"}, "parameter":{"native":"cutoff"}}}, "amount":-24.0, "combine":"add"}}},
-            {"id":"9", "description":"Concrete bus point", "config":{"audio_tap":{"source":{"point":{"owner":{"bus":"400"},"position":"pre_fader"}}}}},
-            {"id":"10", "description":"Omni", "config":{"midi_cc":{"version":2,"cc":0, "channel":{"omni":{}}}}}
+            {"id":"5", "description":"External control", "config":{"midi_cc":{"cc":127, "channel":{"channel":16}}}},
+            {"id":"6", "description":"Explicit source-channel tap", "config":{"audio_tap":{"source":{"track_source_channel":{"track":"300","position":"post_effects"}}}}},
+            {"id":"7", "description":"Host pitch", "config":{"target":{"target":{"relative":"this_track_pitch"}, "amount":12.5}}},
+            {"id":"8", "description":"Another instrument", "config":{"target":{"target":{"absolute":{"owner":{"node":"900"}, "parameter":{"native":"cutoff"}}}, "amount":-24.0}}},
+            {"id":"9", "description":"Concrete bus point", "config":{"audio_tap":{"source":{"point":{"owner":{"bus":"400"},"position":"post_effects"}}}}},
+            {"id":"10", "description":"Omni", "config":{"midi_cc":{"cc":0, "channel":{"omni":{}}}}}
         ],
         "edges": [
             {"id":"20", "from":{"node":"2", "port":"out"}, "to":{"node":"7", "port":"in"}},
@@ -51,24 +50,21 @@ fn all_six_kinds_retain_typed_intent_full_seeds_references_and_separate_editor_p
     assert_eq!(saved["color"], Value::Null);
     assert_eq!(saved["assigned_tracks"], json!(["200", "100"]));
     assert_eq!(decode(&saved).unwrap(), definition);
-    let ModGridConfig::Module {
-        seed: Some(seed), ..
-    } = &definition.data().nodes[0].config
-    else {
-        panic!("hosted seed")
-    };
-    assert_eq!(seed.as_u64(), u64::MAX);
+    assert!(matches!(
+        &definition.data().nodes[0].config,
+        ModGridConfig::Module { .. }
+    ));
     assert_eq!(
         definition.data().nodes[4].config,
         ModGridConfig::AudioTap {
             source: ModGridAudioTap::TrackSourceChannel {
                 track: TrackId::try_from(300).unwrap(),
-                position: perty_project::document::TapPosition::PreFader
+                position: perty_project::document::TapPosition::PostEffects
             }
         }
     );
     let layout: GraphLayout = serde_json::from_value(json!({
-        "version":2, "id":"800", "scope":{"kind":"graph","graph":"1"}, "nodes":[{"node":"2", "position":{"x":-12.5,"y":37.25}}],
+        "id":"800", "scope":{"kind":"graph","graph":"1"}, "nodes":[{"node":"2", "position":{"x":-12.5,"y":37.25}}],
         "groups":[], "viewport":null
     }))
     .unwrap();
@@ -162,14 +158,10 @@ fn quantities_midi_choices_and_decimal_id_seed_boundaries_refuse_without_clamps(
         ("/nodes/3/config/midi_cc/cc", json!(128)),
         ("/nodes/3/config/midi_cc/cc", json!(-1)),
         ("/nodes/3/config/midi_cc/cc", json!(1.5)),
-        ("/nodes/3/config/midi_cc/channel/channel_request", json!(-1)),
-        (
-            "/nodes/3/config/midi_cc/channel/channel_request",
-            json!(256),
-        ),
+        ("/nodes/3/config/midi_cc/channel/channel", json!(0)),
+        ("/nodes/3/config/midi_cc/channel/channel", json!(17)),
         ("/nodes/2/config/transport/source", json!("unknown")),
         ("/nodes/5/config/target/target/relative", json!("unknown")),
-        ("/nodes/5/config/target/combine", json!("replace")),
         ("/nodes/5/config/target/amount", Value::Null),
         ("/id", json!("0")),
         ("/nodes/0/id", json!(2)),
@@ -177,19 +169,6 @@ fn quantities_midi_choices_and_decimal_id_seed_boundaries_refuse_without_clamps(
         let mut changed = base.clone();
         *changed.pointer_mut(path).unwrap() = invalid;
         assert!(decode(&changed).is_err(), "{path}");
-    }
-    for seed in [
-        json!(1),
-        json!("01"),
-        json!("+1"),
-        json!("1.0"),
-        json!("1e0"),
-        json!("-1"),
-        json!("18446744073709551616"),
-    ] {
-        let mut changed = base.clone();
-        changed["nodes"][0]["config"]["module"]["seed"] = seed;
-        assert!(decode(&changed).is_err());
     }
     for amount in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
         assert!(TargetRelativeDepth::try_from(amount).is_err());
@@ -209,7 +188,6 @@ fn quantities_midi_choices_and_decimal_id_seed_boundaries_refuse_without_clamps(
         );
         assert!(serde_json::from_str::<ModGridDefinition>(&raw).is_err());
     }
-    assert_eq!(ModModuleSeed::new(u64::MAX).as_u64(), u64::MAX);
 }
 
 #[test]
@@ -350,20 +328,15 @@ fn hosted_reference_free_configurations_round_trip_without_flat_f32_maps_or_defa
     for (tag, config) in native_configurations::cases() {
         let mut value = fixture();
         value["nodes"][0]["config"]["module"]["definition"] = json!({tag: config});
-        value["nodes"][0]["config"]["module"]["seed"] = Value::Null;
         let definition = decode(&value).unwrap();
         let independent: perty_project::graph::NodeDefinition =
             serde_json::from_str(&value["nodes"][0]["config"]["module"]["definition"].to_string())
                 .unwrap();
-        let ModGridConfig::Module {
-            definition: hosted,
-            seed,
-        } = &definition.data().nodes[0].config
+        let ModGridConfig::Module { definition: hosted } = &definition.data().nodes[0].config
         else {
             panic!("hosted configuration")
         };
         assert_eq!(hosted.as_ref(), &independent, "{tag}");
-        assert!(seed.is_none());
         assert_eq!(
             decode(&serde_json::to_value(&definition).unwrap()).unwrap(),
             definition
@@ -473,7 +446,6 @@ fn positioned_concrete_bus_and_channel_taps_retain_the_exact_typed_owner_without
         for position in [
             TapPosition::PreEffects,
             TapPosition::PostEffects,
-            TapPosition::PreFader,
             TapPosition::PostFader,
         ] {
             let expected = ModGridConfig::AudioTap {
@@ -490,11 +462,9 @@ fn positioned_concrete_bus_and_channel_taps_retain_the_exact_typed_owner_without
 
 #[test]
 fn hosted_control_references_round_trip_locally_and_audio_domains_remain_refused() {
-    let script = json!({"script":{"version":2,"domain":"control","source":"out = 0", "state":"80",
+    let script = json!({"script":{"domain":"control","source":"out = 0", "state":"80",
         "parameter_state":{"history":{"next":"0","entries":[]},"values":[]},"bindings":{"rows":[]}}});
-    let matrix = json!({"mod_matrix":{"grid_size":"Grid1x1", "slots":(0..16).map(|position| json!({
-        "position":position,"source":null,"destination":null,"amount":0.0,"enabled":false,"script":null
-    })).collect::<Vec<_>>()}});
+    let matrix = json!({"mod_matrix":{"slots":[],"next_slot":0}});
     for definition in [script.clone(), matrix] {
         let mut value = fixture();
         value["nodes"][0]["config"]["module"]["definition"] = definition;
@@ -519,19 +489,12 @@ fn hosted_control_references_round_trip_locally_and_audio_domains_remain_refused
 }
 
 #[test]
-fn required_version_two_rejects_unversioned_old_null_unknown_and_invalid_integer_contracts() {
-    let mut missing = fixture();
-    missing.as_object_mut().unwrap().remove("version");
-    assert!(
-        decode(&missing)
-            .unwrap_err()
-            .to_string()
-            .contains("missing field `version`")
-    );
+fn legacy_version_and_unknown_fields_are_refused() {
     for value in [
         json!(null),
         json!(0),
         json!(1),
+        json!(2),
         json!(3),
         json!(-1),
         json!(2.0),
@@ -551,8 +514,10 @@ fn required_version_two_rejects_unversioned_old_null_unknown_and_invalid_integer
             .to_string()
             .contains("unknown field")
     );
-    assert_eq!(
-        serde_json::to_value(decode(&fixture()).unwrap()).unwrap()["version"],
-        json!(2)
+    assert!(
+        serde_json::to_value(decode(&fixture()).unwrap())
+            .unwrap()
+            .get("version")
+            .is_none()
     );
 }

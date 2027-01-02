@@ -8,8 +8,7 @@ fn audition_omits_exactly_the_track_stage() {
     let instance = &snapshot.document().data().instruments[0];
     let track = bind_instance(&snapshot, instance.id).unwrap();
     let preview = GraphRoute::Audition(instance);
-    let policy = MixPolicy::FloatHeadroom;
-    let lower = |route| lower_graph_ir(&snapshot, route, profile(), &limits(), policy).unwrap();
+    let lower = |route| lower_graph_ir(&snapshot, route, profile(), &limits()).unwrap();
     let full = lower(GraphRoute::Arrangement(&track));
     let live = lower(preview);
     assert_eq!(live.ir.voice_instances(), preview.voices());
@@ -69,13 +68,7 @@ fn direct_cable_checks_agree_with_native_compilation() {
         }
         data.allocation = batch.candidate_snapshot(&authority).unwrap();
         let snapshot = capture(data, assets);
-        let result = compile(
-            &snapshot,
-            &requests(&snapshot),
-            profile(),
-            limits(),
-            MixPolicy::FloatHeadroom,
-        );
+        let result = compile(&snapshot, &requests(&snapshot), profile(), limits());
         if allowed {
             result.unwrap();
         } else {

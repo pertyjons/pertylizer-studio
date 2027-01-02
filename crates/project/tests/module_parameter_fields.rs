@@ -183,15 +183,16 @@ fn a_wrong_canonical_variant_is_a_real_failure() {
 #[test]
 fn segment_and_matrix_array_selectors_name_checked_fixed_roles() {
     let cases = serialized_cases();
-    for (kind, collection, role) in [
-        ("mseg", "segments", "slot"),
-        ("mod_matrix", "slots", "position"),
-    ] {
-        let entries = cases[kind][kind][collection].as_array().unwrap();
-        assert_eq!(entries.len(), 16);
-        for (position, entry) in entries.iter().enumerate() {
-            assert_eq!(entry[role], json!(position));
-        }
+    assert_eq!(
+        cases["mseg"]["mseg"]["segments"].as_array().unwrap().len(),
+        16
+    );
+    let entries = cases["mod_matrix"]["mod_matrix"]["slots"]
+        .as_array()
+        .unwrap();
+    assert_eq!(entries.len(), 16);
+    for (position, entry) in entries.iter().enumerate() {
+        assert_eq!(entry["position"], json!(position));
     }
 }
 
@@ -368,14 +369,10 @@ fn every_static_native_leaf_has_a_registered_editor_address() {
         let mut actual = BTreeSet::new();
         leaves(config, "", &mut actual);
         for slot in 0..16 {
-            match variant.as_str() {
-                "mod_matrix" => {
-                    actual.remove("/next_slot");
-                    assert!(actual.remove(&format!("/slots/{slot}/position")));
-                    assert!(actual.remove(&format!("/slots/{slot}/script")));
-                }
-                "mseg" => assert!(actual.remove(&format!("/segments/{slot}/slot"))),
-                _ => {}
+            if variant.as_str() == "mod_matrix" {
+                actual.remove("/next_slot");
+                assert!(actual.remove(&format!("/slots/{slot}/position")));
+                assert!(actual.remove(&format!("/slots/{slot}/script")));
             }
         }
         let registered = fields(variant)

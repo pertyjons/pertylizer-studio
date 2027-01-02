@@ -78,7 +78,7 @@ pub fn fixture() -> (ProjectCandidate, CanonicalAssets) {
         port: PortKey::try_from("out".to_owned()).unwrap(),
     });
     data.master.effect_order.push(node);
-    data.editor.layouts.push(serde_json::from_value(serde_json::json!({"id":mint::<perty_project::identity::EditorLayoutId>(&mut batch),"version":2,"scope":{"kind":"graph","graph":data.master.effects.id},"nodes":[{"node":node,"position":{"x":17.0,"y":29.0}}],"groups":[],"viewport":null})).unwrap());
+    data.editor.layouts.push(serde_json::from_value(serde_json::json!({"id":mint::<perty_project::identity::EditorLayoutId>(&mut batch),"scope":{"kind":"graph","graph":data.master.effects.id},"nodes":[{"node":node,"position":{"x":17.0,"y":29.0}}],"groups":[],"viewport":null})).unwrap());
     data.sampling = SamplingData::new(vec![sample], vec![map]).unwrap();
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
     let _validated = data.clone().validate(&assets).unwrap();

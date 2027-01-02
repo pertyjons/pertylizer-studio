@@ -169,7 +169,7 @@ fn a3_6_formant_filter_vowel_cv_is_stable_and_bandwidth_matches_spec() {
         tilt: norm(0.0),
         vibrato_rate: hz(0.0),
         vibrato_depth: perty_engine::quantities::PitchCents::new(0.0).unwrap(),
-        unison_voices: norm(0.0),
+        unison_voices: perty_engine::voice::StepCount::new(1),
         unison_detune: perty_engine::quantities::PitchCents::new(0.0).unwrap(),
         unison_spread: norm(0.0),
         level: norm(1.0),

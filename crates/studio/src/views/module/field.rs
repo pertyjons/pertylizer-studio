@@ -147,8 +147,8 @@ impl Field {
 }
 
 fn travel(domain: &ParameterDomain) -> Option<Travel> {
-    let minimum = domain.to_native(domain.minimum? as f64) as f32;
-    let maximum = domain.to_native(domain.maximum? as f64) as f32;
+    let minimum = domain.to_native(domain.minimum?) as f32;
+    let maximum = domain.to_native(domain.maximum?) as f32;
     let scale = PROGRESSIVE
         .iter()
         .find(|(variant, path, ..)| (*variant, *path) == (domain.variant, domain.path))
@@ -184,7 +184,11 @@ pub(super) fn kind(domain: &ParameterDomain) -> Result<Kind, Error> {
         });
     }
     Ok(match (domain.minimum, domain.maximum) {
-        (Some(minimum), Some(maximum)) if domain.is_integer() => Kind::Step { minimum, maximum },
+        #[allow(clippy::cast_possible_truncation)]
+        (Some(minimum), Some(maximum)) if domain.is_integer() => Kind::Step {
+            minimum: minimum as i64,
+            maximum: maximum as i64,
+        },
         _ => travel(domain).map_or(
             Kind::Reference(parameter_domains::grid::Exact::Reference),
             Kind::Dial,

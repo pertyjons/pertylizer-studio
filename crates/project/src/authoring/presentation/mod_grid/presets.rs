@@ -3,12 +3,12 @@ use super::super::{PresetError, lfo};
 use crate::{
     authoring::parameter_domains,
     automation::{AbsoluteTarget, TargetOwner},
-    document::{AudioTap, AudioTapOwner, TapPosition},
+    document::{AudioTap, AudioTapOwner, MidiChannelSelection, TapPosition},
     graph::NodeDefinition,
     identity::BusId,
     mod_grid::{
-        ModCombine, ModGridAudioTap, ModGridConfig as Mod, ModGridTarget, ModMidiCcVersion,
-        ModMidiChannelSelection, ModTransportSource, TargetRelativeDepth,
+        ModGridAudioTap, ModGridConfig as Mod, ModGridTarget, ModTransportSource,
+        TargetRelativeDepth,
     },
     sampling::UnitValue,
     values::ParameterKey,
@@ -27,23 +27,20 @@ fn transport() -> Mod {
 }
 fn midi() -> Mod {
     Mod::MidiCc {
-        version: ModMidiCcVersion,
         cc: perty_core::midi::MidiCcNumber::MOD_WHEEL,
-        channel: ModMidiChannelSelection::Omni {},
+        channel: MidiChannelSelection::Omni {},
     }
 }
 fn target(target: ModGridTarget) -> Result<Mod, PresetError> {
     Ok(Mod::Target {
         target,
         amount: TargetRelativeDepth::try_from(0.25)?,
-        combine: ModCombine::Add,
     })
 }
 
 fn module(definition: NodeDefinition) -> Mod {
     Mod::Module {
         definition: Box::new(definition),
-        seed: None,
     }
 }
 /// A module as a patch creates it, with the defaults of the parameter register.
@@ -95,9 +92,8 @@ pub(crate) fn reset(config: &Mod) -> Result<Mod, PresetError> {
             target: reference, ..
         } => target(reference.clone())?,
         Mod::AudioTap { .. } => config.clone(),
-        Mod::Module { definition, .. } => Mod::Module {
+        Mod::Module { definition } => Mod::Module {
             definition: definition.clone(),
-            seed: None,
         },
     })
 }

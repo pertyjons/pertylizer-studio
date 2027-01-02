@@ -243,7 +243,6 @@ fn hosted_script_updates_its_declared_field_without_losing_siblings() -> Result<
     let matrix = ModMatrixDefinition::new(slots)?;
     root.candidate.mod_grids.push(
         ModGridCandidate {
-            version: ModGridVersion,
             id: graph,
             name: "Hosted control".into(),
             description: String::new(),
@@ -256,7 +255,6 @@ fn hosted_script_updates_its_declared_field_without_losing_siblings() -> Result<
                 description: String::new(),
                 config: ModGridConfig::Module {
                     definition: Box::new(NodeDefinition::ModMatrix(Box::new(matrix))),
-                    seed: None,
                 },
             }],
         }

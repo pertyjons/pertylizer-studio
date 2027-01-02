@@ -1045,6 +1045,9 @@ fn prepare_delay(
     if !times.contains(&settings.time_right.as_f32()) {
         return Err(insert_range(node, "time_right"));
     }
+    if !(200.0..=20_000.0).contains(&settings.high_cut.as_f32()) {
+        return Err(insert_range(node, "high_cut"));
+    }
     // A loop near unity does not decay, and the tail would not exist.
     if settings.feedback.as_f32() > 0.95 {
         return Err(insert_range(node, "feedback"));
@@ -1165,7 +1168,7 @@ fn timing_delay(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
         )
     };
     let p = f64::from(kernels::delay_high_cut_coefficient(
-        settings.high_cut_position.as_f32(),
+        settings.high_cut.as_f32(),
         rate.as_f32(),
     ));
     let feedback = f64::from(settings.feedback.as_f32());
@@ -4114,6 +4117,9 @@ fn prepare_vocoder(
         return Err(declared_for_another_kind(node));
     };
     check_rate(node, 1.0, ctx)?;
+    if !(4..=32).contains(&settings.order.as_u8()) {
+        return Err(insert_range(node, "order"));
+    }
     checked(
         node,
         PreparedNode::Vocoder {
@@ -4457,6 +4463,9 @@ fn prepare_amformant(
         return Err(declared_for_another_kind(node));
     };
     check_rate(node, 1.0, ctx)?;
+    if !(0.25..=4.0).contains(&settings.carrier_ratio.as_f32()) {
+        return Err(insert_range(node, "carrier_ratio"));
+    }
     let glide = prepare_pitch_glide(node, scope_glide_for_node(node, ctx), ctx.rate)?;
     Ok(PreparedNode::AmFormant {
         settings,
@@ -4491,6 +4500,9 @@ fn prepare_ringmod(
         return Err(declared_for_another_kind(node));
     };
     check_rate(node, 1.0, ctx)?;
+    if !(0.25..=4.0).contains(&settings.freq_ratio.as_f32()) {
+        return Err(insert_range(node, "freq_ratio"));
+    }
     let glide = prepare_pitch_glide(node, scope_glide_for_node(node, ctx), ctx.rate)?;
     checked(
         node,
@@ -5417,6 +5429,9 @@ fn prepare_fof(
         return Err(declared_for_another_kind(node));
     };
     check_rate(node, 48.0, ctx)?;
+    if !(1..=16).contains(&settings.unison_voices.as_u8()) {
+        return Err(insert_range(node, "unison_voices"));
+    }
     if settings.vibrato_rate.as_f32() < 0.0 {
         return Err(insert_range(node, "vibrato_rate"));
     }
@@ -5470,6 +5485,9 @@ fn prepare_voicesynth(
         return Err(declared_for_another_kind(node));
     };
     check_rate(node, 48.0, ctx)?;
+    if !(1..=16).contains(&settings.unison_voices.as_u8()) {
+        return Err(insert_range(node, "unison_voices"));
+    }
     if settings.vibrato_rate.as_f32() < 0.0 {
         return Err(insert_range(node, "vibrato_rate"));
     }

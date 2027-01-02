@@ -311,9 +311,8 @@ fn known(
     parameter: &ParameterSelector,
 ) -> Option<Addressable> {
     let read = |node: &GraphNode| {
-        let parameter = standing::current(&node.definition, parameter).ok()?;
         let known = addressable(&node.definition).ok()?;
-        known.into_iter().find(|known| known.selector == parameter)
+        known.into_iter().find(|known| known.selector == *parameter)
     };
     let bound = clips(data, id).filter_map(|clip| {
         let bindings = &clip.node_bindings;

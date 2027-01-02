@@ -282,7 +282,7 @@ fn delay(feedback: f32, mix: f32) -> IrNodeKind {
             time_right: Seconds::new(0.05).unwrap(),
             feedback: NormalizedValue::new(feedback).unwrap(),
             mix: NormalizedValue::new(mix).unwrap(),
-            high_cut_position: NormalizedValue::FULL,
+            high_cut: crate::quantities::Hertz::AUDIBLE_MAX,
         },
     }
 }
@@ -611,11 +611,11 @@ fn audible(mut kind: IrNodeKind) -> IrNodeKind {
             settings.algorithm = crate::voice::MathAlgo::Vosim;
         }
         IrNodeKind::Fof { settings } => {
-            settings.unison_voices = full;
+            settings.unison_voices = crate::voice::StepCount::new(4);
             settings.vibrato_depth = crate::quantities::PitchCents::new(50.0).unwrap();
         }
         IrNodeKind::VoiceSynth { settings } => {
-            settings.unison_voices = full;
+            settings.unison_voices = crate::voice::StepCount::new(4);
             settings.vibrato_depth = crate::quantities::PitchCents::new(50.0).unwrap();
         }
         IrNodeKind::Oscillator { settings } => {
@@ -686,7 +686,7 @@ fn a_slot_reaches_both_ends_of_every_setting() {
             covered += 1;
         }
     }
-    assert_eq!(covered, 423);
+    assert_eq!(covered, 421);
 }
 
 /// A frequency can go above what a low sample rate holds.
@@ -812,7 +812,7 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(covered, 423);
+    assert_eq!(covered, 421);
 }
 
 #[test]
@@ -950,7 +950,7 @@ fn a_held_dial_sounds_as_if_its_value_were_the_setting_and_lets_go() {
             }
         }
     }
-    assert_eq!(covered, 423);
+    assert_eq!(covered, 421);
 
     let (before, after) = (chain(sine(), eq(440.0)), chain(sine(), eq(3000.0)));
     let mut held = Playing::start(&before);

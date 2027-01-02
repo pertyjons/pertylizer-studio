@@ -67,7 +67,8 @@ fn delay(time_left: f32, time_right: f32, feedback: f32, mix: f32, tone: f32) ->
             time_right: Seconds::new(time_right).expect("in range"),
             feedback: NormalizedValue::new(feedback).expect("in range"),
             mix: level(mix),
-            high_cut_position: level(tone),
+            high_cut: perty_engine::quantities::Hertz::new(200.0 + tone * 19_800.0)
+                .expect("in range"),
         },
     }
 }

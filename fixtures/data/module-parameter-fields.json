@@ -157,7 +157,6 @@
       "parameters": {},
       "generated_fields": [],
       "outside_static_keys": [
-        "/version",
         "/domain",
         "/source",
         "/state",
@@ -582,7 +581,7 @@
         "tone": {
           "role": "value",
           "targets": [
-            "/high_cut_position"
+            "/high_cut"
           ],
           "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
         }
@@ -2887,24 +2886,7 @@
           "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
         }
       },
-      "generated_fields": [
-        "/segments/0/slot",
-        "/segments/1/slot",
-        "/segments/2/slot",
-        "/segments/3/slot",
-        "/segments/4/slot",
-        "/segments/5/slot",
-        "/segments/6/slot",
-        "/segments/7/slot",
-        "/segments/8/slot",
-        "/segments/9/slot",
-        "/segments/10/slot",
-        "/segments/11/slot",
-        "/segments/12/slot",
-        "/segments/13/slot",
-        "/segments/14/slot",
-        "/segments/15/slot"
-      ],
+      "generated_fields": [],
       "outside_static_keys": []
     },
     "noise": {
@@ -3519,7 +3501,6 @@
       "parameters": {},
       "generated_fields": [],
       "outside_static_keys": [
-        "/version",
         "/domain",
         "/source",
         "/state",

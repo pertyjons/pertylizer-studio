@@ -29,11 +29,10 @@ impl Recipe {
         host: HostProfile,
         limits: &NativeLimits,
     ) -> std::result::Result<SettingsUpdate, SettingsFault> {
-        let policy = MixPolicy::FloatHeadroom;
-        let lower = |route| lower_graph_ir(snapshot, route, host, limits, policy);
+        let lower = |route| lower_graph_ir(snapshot, route, host, limits);
         let ir = match self {
             Self::Project { requests, extras } => {
-                project_graph::prepare(snapshot, requests, host, limits, policy, extras)?.ir
+                project_graph::prepare(snapshot, requests, host, limits, extras)?.ir
             }
             Self::Placed(instrument) => {
                 let binding = route::bind_instance(snapshot, *instrument)?;

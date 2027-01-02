@@ -9,19 +9,18 @@ use crate::{
 };
 use perty_core::{
     effects::{
-        DelayMode, DistortionMode, FftSizeOption, ImpulseResponse, ReverseGateMode,
-        ReverseGateTrigger, WaveshaperCurve,
+        DelayMode, DistortionMode, FftSizeOption, FrequencyShifterMode, ImpulseResponse,
+        ReverseGateMode, ReverseGateTrigger, WaveshaperCurve,
     },
     filter::{FilterMode, FilterModel},
     modulation::{EasingCurve, KineticLoopMode, LfoWaveform, Polarity, TuringScale},
     oscillator::{
-        ChaoticSystem, GrainSource, GrainWindow, MathAlgo, MechanicalNoiseType, NoiseType,
-        SubOscOctave, SubOscWaveform, Waveform, WavetableSelect,
+        ChaoticSystem, GrainSource, GrainWindow, LaAttackType, MathAlgo, MechanicalNoiseType,
+        NoiseType, SubOscOctave, SubOscWaveform, Waveform, WavetableSelect,
     },
     sid::{SidClock, SidModel, SidQuality},
 };
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
 
 pub use perty_core::sid::{
     SidFrequencyMask, SidFrequencyRegister, SidPulseWidthRegister, SidRegisterRange, SidSeed,
@@ -29,16 +28,17 @@ pub use perty_core::sid::{
 };
 pub use values::{
     AttackTransient, AuthoredBeatDivision, AuthoredDecibels, AuthoredMilliseconds, AuthoredSeconds,
-    AuthoredSemitones, BbdTime, ChaosRate, ChorusVoiceCount, CompressionRatio, ContinuousBitDepth,
-    ConvolverDecay, CrossoverFrequency, CurveShape, DetectorFilter, DetectorHold, DriftRate,
-    EnsembleDelay, EnsembleDepth, EnsembleRate, EnsembleVoices, EuclideanPulses, EuclideanRotation,
-    EuclideanSteps, FlangerDelay, FollowerAttack, FollowerRelease, FooglersFeedback, FooglersTap,
-    FormantCutoff, GateSeed, GateTime, GrainBufferTime, GrainSize, KeyboardCenter, KineticDuration,
-    LaCrossfadeTime, LadderCutoff, MidSideGain, ModalModes, ModalNote, MsegActiveCount,
-    MsegSegmentSlot, Octaves, PhaseCycle, PhaserCenter, QualityFactor, ReverseThreshold,
-    ReverseWindow, RingFrequency, ShiftFrequency, ShimmerPitch, ShimmerPreDelay, SignedAmplitude,
-    SweepFeedback, SweepRate, TiltCenterFrequency, TimeMultiplier, TrackerMaximum, TrackerMinimum,
-    TransientGain, TransientWindow, TuringLength, VibeFeedback, VibeRate, VocoderWindow,
+    AuthoredSemitones, BbdTime, CarrierRatio, ChaosRate, ChoirVoices, ChorusVoiceCount,
+    CompressionRatio, ContinuousBitDepth, ConvolverDecay, CrossoverFrequency, CurveShape,
+    DelayHighCut, DetectorFilter, DetectorHold, DriftRate, EnsembleDelay, EnsembleDepth,
+    EnsembleRate, EnsembleVoices, EuclideanPulses, EuclideanRotation, EuclideanSteps, FlangerDelay,
+    FollowerAttack, FollowerRelease, FooglersFeedback, FooglersTap, FormantCutoff, GateSeed,
+    GateTime, GrainBufferTime, GrainSize, KeyboardCenter, KineticDuration, LaCrossfadeTime,
+    LadderCutoff, MidSideGain, ModalModes, ModalNote, MsegActiveCount, MsegSegmentSlot, Octaves,
+    PhaseCycle, PhaserCenter, QualityFactor, ReverseThreshold, ReverseWindow, RingFrequency,
+    ShiftFrequency, ShimmerPitch, ShimmerPreDelay, SignedAmplitude, SweepFeedback, SweepRate,
+    TiltCenterFrequency, TimeMultiplier, TrackerMaximum, TrackerMinimum, TransientGain,
+    TransientWindow, TuringLength, VibeFeedback, VibeRate, VocoderOrder, VocoderWindow,
     VoiceFrequency, VoiceLevel,
 };
 pub use values::{BbdSecondsToken, DriftHertzToken, FooglersFractionToken};

@@ -39,7 +39,6 @@ pub(crate) fn prepare(
     requests: &[PlacementSourceRequest],
     host: HostProfile,
     limits: &NativeLimits,
-    policy: MixPolicy,
     extras: &Extras,
 ) -> Result<ProjectGraphIr> {
     check_pcm_profile(host, limits)?;
@@ -69,7 +68,7 @@ pub(crate) fn prepare(
     let mut payload_bytes = 0u64;
     for (ordinal, binding) in input.iter().enumerate() {
         let binding = binding?;
-        let part = lower_graph_ir(snapshot, &binding, host, limits, policy)
+        let part = lower_graph_ir(snapshot, &binding, host, limits)
             .map_err(|fault| fault.in_part(Part::Instrument(binding.instance.id)))?;
         let instrument =
             LogicalInstrumentIdentity::new(namespace(snapshot), binding.instance.id.as_u64())?;
@@ -89,7 +88,7 @@ pub(crate) fn prepare(
                 ProducerId::new(0),
                 HeldNoteCount::measured(group_voices.get()),
             )?
-            .with_stealing(stealing_policy(binding.instance)?),
+            .with_stealing(stealing_policy(binding.instance)),
         );
         let mut remap = BTreeMap::new();
         let mut sample_remap = BTreeMap::new();
@@ -398,32 +397,7 @@ pub(crate) fn prepare(
         if derived.insert(mix_identity, mix_node).is_some() {
             return Err(unsupported(bus.id, "duplicate return bus mix identity"));
         }
-        let terminal = if policy == MixPolicy::V1Saturation {
-            let limiter_identity =
-                DerivedNodeIdentity::new(DerivedNodeRole::ReturnLimiter { owner })?;
-            let limiter_node = CoreNode::new(next);
-            next = next
-                .checked_add(1)
-                .ok_or(Fault::Overflow("return bus limiter node address"))?;
-            builder = builder
-                .derived_node(
-                    limiter_node,
-                    limiter_identity,
-                    IrNodeKind::SoftClip,
-                    bus_scope,
-                )
-                .connect(
-                    (mix_node, PortId::FIRST),
-                    (limiter_node, PortId::FIRST),
-                    SignalDomain::Audio,
-                );
-            if derived.insert(limiter_identity, limiter_node).is_some() {
-                return Err(unsupported(bus.id, "duplicate return bus limiter identity"));
-            }
-            limiter_node
-        } else {
-            mix_node
-        };
+        let terminal = mix_node;
         outputs.push(terminal);
         for send in &bus.sends {
             let target_sum = *return_sums
@@ -610,7 +584,6 @@ pub(crate) fn prepare(
             sum_node,
             &mut next,
             snapshot,
-            policy,
             (&mut authored, &mut derived),
             &mut dispositions,
         )?;
@@ -682,7 +655,6 @@ fn empty_master(
     input: CoreNode,
     next: &mut u32,
     snapshot: &ProjectSnapshot,
-    policy: MixPolicy,
     bindings: (
         &mut BTreeMap<NodeId, CoreNode>,
         &mut BTreeMap<DerivedNodeIdentity, CoreNode>,
@@ -704,15 +676,11 @@ fn empty_master(
     for item in chain.dispositions() {
         dispositions.push(item.clone());
     }
-    for stage in performance_stages(policy) {
+    for stage in performance_stages() {
         let (role, kind) = match stage {
             PerformanceStage::MasterFader => (
                 DerivedNodeRole::MasterFader { owner },
                 mod_grids::master_fader(snapshot, gain),
-            ),
-            PerformanceStage::MasterLimiter => (
-                DerivedNodeRole::MasterLimiter { owner },
-                IrNodeKind::HardClamp,
             ),
             PerformanceStage::MasterMonitor => (
                 DerivedNodeRole::MasterMonitor { owner },

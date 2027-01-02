@@ -600,7 +600,7 @@ fn voice_synth_updates_block_norm_on_mid_quantum_vowel_cv() {
         breathiness: NormalizedValue::ZERO,
         vibrato_rate: crate::quantities::Hertz::new(5.0).unwrap(),
         vibrato_depth: crate::quantities::PitchCents::ZERO,
-        unison_voices: NormalizedValue::ZERO,
+        unison_voices: crate::voice::StepCount::new(1),
         unison_detune: crate::quantities::PitchCents::ZERO,
         unison_spread: NormalizedValue::ZERO,
         level: NormalizedValue::FULL,

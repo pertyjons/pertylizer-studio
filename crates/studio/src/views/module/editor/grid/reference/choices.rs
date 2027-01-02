@@ -273,7 +273,6 @@ pub(crate) fn taps(snapshot: &ProjectSnapshot) -> Result<Vec<Row>, Error> {
         [
             ("pre-effects", "Before effects", TapPosition::PreEffects),
             ("post-effects", "After effects", TapPosition::PostEffects),
-            ("pre-fader", "Before fader", TapPosition::PreFader),
             ("post-fader", "After fader", TapPosition::PostFader),
         ]
         .into_iter()

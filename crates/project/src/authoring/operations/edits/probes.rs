@@ -83,7 +83,6 @@ fn grid_changed(old: &ProjectCandidate, new: &ProjectCandidate, id: GraphId) -> 
                 || a.description != b.description
                 || a.color != b.color
                 || a.scope != b.scope
-                || a.version != b.version
                 || a.assigned_tracks != b.assigned_tracks
                 || !a
                     .nodes
@@ -180,8 +179,7 @@ pub(in crate::authoring::operations) fn changed(
             old.editor.layouts.iter().find(|l| l.id == id),
             new.editor.layouts.iter().find(|l| l.id == id),
             |a, b| {
-                a.version != b.version
-                    || a.scope != b.scope
+                a.scope != b.scope
                     || a.nodes != b.nodes
                     || a.viewport != b.viewport
                     || !a

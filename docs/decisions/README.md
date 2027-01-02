@@ -119,7 +119,8 @@ and its older decisions are in `pertylizer@3363410e`.
 - **ADR-0034 — Tracks share instruments.** Several tracks can play one instrument. Volume, pan and
   sends belong to each track.
 - **ADR-0035 — An edit is whole or nothing**, and names the revision it was made for.
-- **ADR-0112 — Seed 1.** A project without a seed plays as if it were 1. That value must not change.
+- **ADR-0112 — Seed 1.** Every project carries a mandatory seed; fresh projects default to 1. That
+  default value must not change.
 - **ADR-0113 — Node slots of patterns** are made with their first lane and with a binding for each
   placement, so that nothing is left unbound without notice.
 

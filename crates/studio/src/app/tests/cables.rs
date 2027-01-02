@@ -385,7 +385,7 @@ fn a_script_card_has_sockets_that_take_cables() -> TestResult {
         let nodes = graph["nodes"].as_array_mut().ok_or("nodes")?;
         nodes.push(
             json!({"id": "60", "description": "", "definition": {"script": {
-                "version": 2, "domain": "control", "source": "out = in1", "state": "61",
+                "domain": "control", "source": "out = in1", "state": "61",
                 "parameter_state": {"history": {"next": "0", "entries": []}, "values": []},
                 "bindings": {"rows": []},
             }}}),

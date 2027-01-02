@@ -9,7 +9,7 @@ driven! {
         5 tilt (tilt): NormalizedValue, 0.0 to 1.0;
     }
     AmFormant {
-        0 carrier_ratio (carrier_ratio): NormalizedValue, 0.0 to 1.0;
+        0 carrier_ratio (carrier_ratio): Ratio, 0.25 to 4.0;
         1 depth (depth): NormalizedValue, 0.0 to 1.0;
         2 level (level): NormalizedValue, 0.0 to 1.0;
         3 vowel (vowel): NormalizedValue, 0.0 to 1.0;
@@ -73,7 +73,7 @@ driven! {
     }
     Delay {
         0 feedback (feedback): NormalizedValue, 0.0 to 0.95;
-        1 high_cut_position (high_cut_position): NormalizedValue, 0.0 to 1.0;
+        1 high_cut (high_cut): Hertz, 200.0 to 20000.0;
         2 mix (mix): NormalizedValue, 0.0 to 1.0;
         3 time_left (time_left): Seconds, 0.001 to 2.0;
         4 time_right (time_right): Seconds, 0.001 to 2.0;
@@ -191,8 +191,7 @@ driven! {
     }
     FrequencyShifter {
         0 mix (mix): NormalizedValue, 0.0 to 1.0;
-        1 mode (mode): NormalizedValue, 0.0 to 1.0;
-        2 shift (shift): FrequencyOffset, -1000.0 to 1000.0;
+        1 shift (shift): FrequencyOffset, -1000.0 to 1000.0;
     }
     GranularFx {
         0 density (density): NormalizedValue, 0.0 to 1.0;
@@ -226,9 +225,8 @@ driven! {
     LaSynth {
         0 attack_level (attack_level): NormalizedValue, 0.0 to 1.0;
         1 attack_time (attack_time): Milliseconds, 1.0 to 200.0;
-        2 attack_type (attack_type): NormalizedValue, 0.0 to 1.0;
-        3 brightness (brightness): NormalizedValue, 0.0 to 1.0;
-        4 x_fade_time (x_fade_time): Milliseconds, 1.0 to 500.0;
+        2 brightness (brightness): NormalizedValue, 0.0 to 1.0;
+        3 x_fade_time (x_fade_time): Milliseconds, 1.0 to 500.0;
     }
     LadderFilter {
         0 cutoff (cutoff): Hertz, 20.0 to 20000.0;
@@ -407,7 +405,7 @@ driven! {
     }
     RingMod {
         0 carrier_freq (carrier_freq): Hertz, 0.1 to 20000.0;
-        1 freq_ratio (freq_ratio): NormalizedValue, 0.0 to 1.0;
+        1 freq_ratio (freq_ratio): Ratio, 0.25 to 4.0;
         2 key_track (key_track): NormalizedValue, 0.0 to 1.0;
         3 mix (mix): NormalizedValue, 0.0 to 1.0;
     }
@@ -540,7 +538,7 @@ driven! {
     }
     Vocoder {
         0 mix (mix): NormalizedValue, 0.0 to 1.0;
-        1 order (order): NormalizedValue, 0.0 to 1.0;
+        1 order (order): StepCount, 4.0 to 32.0;
         2 window_size (window_size): Milliseconds, 5.0 to 50.0;
     }
     VoiceSynth {

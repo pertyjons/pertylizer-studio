@@ -321,11 +321,7 @@ impl ProjectDocument {
                     (
                         NoteGridConfig::Delay { delay, repeats, .. },
                         EmissionRole::DelayEcho(index),
-                    ) => {
-                        delay.effective_spacing().is_some()
-                            && index.get() > 0
-                            && index.get() <= repeats.effective().get()
-                    }
+                    ) => delay.get() > 0 && index.get() > 0 && index.get() <= repeats.get(),
                     (
                         NoteGridConfig::Ratchet {
                             step_length, count, ..

@@ -115,7 +115,7 @@ pub(super) fn fixture() -> (ProjectDocument, CanonicalAssets) {
             "trim":1.0,"patch":{"id":mint::<perty_project::identity::PatchId>(&mut batch),"metadata":{"name":"Sampler patch","version":"1","description":null,"notes":null,"author":null,"color":null,"tags":[]},"graph":graph,"output_trim":1.0},
             "channel":{"id":mint::<perty_project::identity::ChannelId>(&mut batch),"mix":{"volume":1.0,"pan":0.0,"mute":false},"inserts":{"id":mint::<perty_project::identity::GraphId>(&mut batch),"nodes":[],"edges":[],"output":null},"insert_order":[]}
         })).unwrap();
-        let layout:GraphLayout=serde_json::from_value(json!({"id":mint::<perty_project::identity::EditorLayoutId>(&mut batch),"version":2,"scope":{"kind":"graph","graph":instrument.patch.graph.id},"nodes":[{"node":node_id,"position":{"x":17.0,"y":29.0}}],"groups":[],"viewport":null})).unwrap();
+        let layout:GraphLayout=serde_json::from_value(json!({"id":mint::<perty_project::identity::EditorLayoutId>(&mut batch),"scope":{"kind":"graph","graph":instrument.patch.graph.id},"nodes":[{"node":node_id,"position":{"x":17.0,"y":29.0}}],"groups":[],"viewport":null})).unwrap();
         data.editor.layouts.push(layout);
         data.instruments.push(instrument);
     }

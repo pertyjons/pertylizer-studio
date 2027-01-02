@@ -29,7 +29,7 @@ impl PatternLoopPlayback {
         let host = host
             .with_stealing_release_headroom(voices)
             .map_err(preparation)?;
-        let graph = compile_route(snapshot, route, host, &limits, MixPolicy::FloatHeadroom)
+        let graph = compile_route(snapshot, route, host, &limits)
             .map_err(|fault| grid_refusal::compilation(snapshot, &fault))?;
         let tuning = match graph.plan.prepared_tunings() {
             [tuning] => tuning.clone(),

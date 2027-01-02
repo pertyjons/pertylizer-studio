@@ -23,7 +23,7 @@ definition!(DelayDefinition {
     time_right: AuthoredSeconds,
     feedback: UnitValue,
     mix: UnitValue,
-    high_cut_position: UnitValue,
+    high_cut: DelayHighCut,
     tempo_sync: bool,
     sync_division: AuthoredBeatDivision
 });
@@ -80,7 +80,7 @@ definition!(CrossoverSplitterDefinition {
 definition!(FrequencyShifterDefinition {
     shift: ShiftFrequency,
     mix: UnitValue,
-    mode: UnitValue
+    mode: FrequencyShifterMode
 });
 definition!(ModalResonatorDefinition {
     base_note: ModalNote,
@@ -127,7 +127,7 @@ definition!(ShimmerReverbDefinition {
     mix: UnitValue
 });
 definition!(VocoderDefinition {
-    order: UnitValue,
+    order: VocoderOrder,
     window_size: VocoderWindow,
     mix: UnitValue
 });
@@ -135,7 +135,7 @@ definition!(RingModDefinition {
     carrier_freq: RingFrequency,
     carrier_wave: Waveform,
     mix: UnitValue,
-    freq_ratio: UnitValue,
+    freq_ratio: CarrierRatio,
     key_track: UnitValue
 });
 definition!(BodyResonanceDefinition {

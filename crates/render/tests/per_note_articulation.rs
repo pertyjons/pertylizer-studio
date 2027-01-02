@@ -193,7 +193,7 @@ fn build_snapshot(
     candidate.transport.default_tempo =
         perty_project::transport::TempoBpm::try_from(120.0).unwrap();
     candidate.transport.tempo_changes.clear();
-    candidate.seed = Some(ProjectSeed::new(42));
+    candidate.seed = ProjectSeed::new(42);
     candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
 
     let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(1));

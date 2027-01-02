@@ -24,7 +24,7 @@ fn canonical_root_round_trip_needs_no_engine_or_gui_and_preserves_both_mix_stage
     assert_eq!(data.instruments[0].channel.mix.volume, unit(0.9));
     assert_eq!(data.instruments[0].trim, gain(0.8));
     assert_eq!(data.instruments[0].patch.output_trim, gain(0.7));
-    assert_eq!(data.seed, Some(ProjectSeed::new(u64::MAX)));
+    assert_eq!(data.seed, ProjectSeed::new(u64::MAX));
     assert_eq!(
         data.metadata.author.as_ref().unwrap().name,
         "Project author"

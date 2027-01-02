@@ -23,7 +23,7 @@ pub(super) fn check_project(
     }
     for binding in input.iter() {
         let instance = binding?.instance;
-        let policy = stealing_policy(instance)?;
+        let policy = stealing_policy(instance);
         if policy.fade() > stealing.fade() {
             stealing = policy;
         }

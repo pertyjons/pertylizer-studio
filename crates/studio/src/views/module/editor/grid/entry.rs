@@ -1,8 +1,9 @@
 //! Exact editors compare the displayed field with the current document on every save.
 use super::*;
 use crate::components::status::Message;
+use perty_core::midi::MidiChannel;
 use perty_project::{
-    mod_grid::{ModMidiChannelRequest, ModMidiChannelSelection as Channel},
+    document::MidiChannelSelection as Channel,
     note_grid::{ChordPrefixCount, ChordSelection},
 };
 
@@ -92,11 +93,10 @@ pub(in crate::views::module) fn row(
                 },
                 Exact::Channel => match serde_json::from_value(value) {
                     Ok(Channel::Omni {}) => "Omni".into(),
-                    Ok(Channel::ChannelRequest(request)) => request.as_u8().to_string(),
+                    Ok(Channel::Channel(channel)) => channel.as_u8().to_string(),
                     Err(error) => return Label::new(error.to_string()).key("error"),
                 },
-                Exact::OptionalSeed if value.is_null() => "Auto".into(),
-                Exact::Seed | Exact::OptionalSeed => value.as_str().unwrap_or(token).to_owned(),
+                Exact::Seed => value.as_str().unwrap_or(token).to_owned(),
                 _ => token.clone(),
             },
             Err(error) => return Label::new(error.to_string()).key("error"),
@@ -122,22 +122,23 @@ pub(in crate::views::module) fn row(
                 Exact::Channel => {
                     let channel = if text.eq_ignore_ascii_case("omni") {
                         Channel::Omni {}
-                    } else if let Ok(request) = text.parse() {
-                        Channel::ChannelRequest(ModMidiChannelRequest::new(request))
+                    } else if let Ok(raw) = text.parse::<u8>()
+                        && let Ok(channel) = MidiChannel::new(raw)
+                    {
+                        Channel::Channel(channel)
                     } else {
                         return draft
                             .target
                             .status
-                            .set("Enter Omni or a channel request from 0 to 255.".into());
+                            .set("Enter Omni or a MIDI channel from 1 to 16.".into());
                     };
                     return draft.typed(channel);
                 }
-                Exact::OptionalSeed if text.eq_ignore_ascii_case("auto") => Ok(Value::Null),
                 Exact::Steps | Exact::Intervals | Exact::Offsets => {
                     return draft.token(format!("[{text}]"));
                 }
                 Exact::Ticks => number(),
-                Exact::Seed | Exact::OptionalSeed => text
+                Exact::Seed => text
                     .parse::<u64>()
                     .map(|seed| Value::String(seed.to_string())),
                 _ => return draft.token(text.to_owned()),

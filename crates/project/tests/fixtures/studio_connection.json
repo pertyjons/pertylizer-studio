@@ -505,7 +505,6 @@
       "focused_instrument": "23",
       "layouts": [
         {
-          "version": 2,
           "id": "52",
           "scope": {
             "kind": "graph",

@@ -31,16 +31,15 @@ use perty_project::{
         SongTick, TargetOwner, TrackAutomationLane, TrackLaneTarget,
     },
     document::{
-        AllocationMode, AudioTap, AudioTapOwner, AutomationTrack, ReturnBus, ReturnSend,
-        StealingStrategy, TapPosition, Track, TrackMetadata, TrackPerformanceMix,
+        AllocationMode, AudioTap, AudioTapOwner, AutomationTrack, MidiChannelSelection, ReturnBus,
+        ReturnSend, StealingStrategy, TapPosition, Track, TrackMetadata, TrackPerformanceMix,
     },
     graph::{
         GraphDefinition, GraphEdge, GraphEndpoint, GraphNode, NodeDefinition, SamplerDefinition,
     },
     mod_grid::{
-        ModCombine, ModGridAudioTap, ModGridCandidate, ModGridConfig, ModGridDefinition,
-        ModGridEdge, ModGridNode, ModGridScope, ModGridTarget, ModGridVersion, ModMidiCcVersion,
-        ModMidiChannelSelection, ModTransportSource, TargetRelativeDepth,
+        ModGridAudioTap, ModGridCandidate, ModGridConfig, ModGridDefinition, ModGridEdge,
+        ModGridNode, ModGridScope, ModGridTarget, ModTransportSource, TargetRelativeDepth,
     },
     native::{
         AuthoredBeatDivision, AuthoredDecibels, AuthoredMilliseconds, CompressionRatio,

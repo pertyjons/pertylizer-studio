@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,7 +20,7 @@ QUANTITIES = {
 }
 # The same by the type in the project, where the unit says too little.
 TYPES = {
-    "bool": "bool", "CompressionRatio": "Ratio",
+    "bool": "bool", "CarrierRatio": "Ratio", "CompressionRatio": "Ratio",
     "SidFrequencyRegister": "SidFrequencyRegister",
     "SidPulseWidthRegister": "SidPulseWidthRegister",
     "SidSequenceLength": "SidSequenceLength", "SidSequenceRate": "SidSequenceRate",
@@ -27,7 +28,7 @@ TYPES = {
     "KeyboardCenter": "MidiNote",
     "ShiftFrequency": "FrequencyOffset", "TimeMultiplier": "EnvelopeTimeScale",
     "EuclideanSteps": "StepCount", "EuclideanPulses": "StepCount",
-    "EuclideanRotation": "StepCount",
+    "EuclideanRotation": "StepCount", "VocoderOrder": "StepCount",
 }
 # The kinds of the engine that play a module, where there is more than the one named as it is.
 KINDS = {
@@ -169,9 +170,13 @@ def generate(rows):
             raise ValueError(key)
         keys.add(key)
         geometry = [row["proposed_min"], row["proposed_max"]]
-        if any(geometry) and (not all(geometry) or int(geometry[0]) >= int(geometry[1])):
-            raise ValueError(key)
-        bounds = [f"Some({int(value)})" if value else "None" for value in geometry]
+        if any(geometry):
+            if not all(geometry):
+                raise ValueError(key)
+            low, high = float(geometry[0]), float(geometry[1])
+            if not (math.isfinite(low) and math.isfinite(high)) or low >= high:
+                raise ValueError(key)
+        bounds = [f"Some({repr(float(value))})" if value else "None" for value in geometry]
         text = [row["node_variant"], row["field_path"], key_of(row)]
         text += [row[name] for name in (
             "authored_type", "authored_domain", "display_unit",
@@ -196,7 +201,7 @@ def generate(rows):
             args.append("None")
         args.append(json.dumps(row["native_unit"], ensure_ascii=False))
         factor = int(row["display_units_per_native_unit"])
-        if factor not in (1, 10, 64, 100, 360, 1000):
+        if factor not in (1, 64, 100, 360, 1000):
             raise ValueError(f"{key}: unsupported display conversion")
         upper_exclusive = (row["native_max_inclusive"] == "false"
                            and row["proposed_max"]

@@ -54,8 +54,8 @@ fn omitted_collapsed_and_effect_metadata_is_reported() {
         }
         let snapshot = capture(data, assets);
         let selected = requests(&snapshot);
-        for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-            let new = sources::compile(&snapshot, &selected, profile(), limits(), policy).unwrap();
+        {
+            let new = sources::compile(&snapshot, &selected, profile(), limits()).unwrap();
             let dispositions = new.notes().projection().dispositions();
             match case {
                 0 => assert!(dispositions.iter().any(|d| matches!(d, IntervalProjectionDisposition::Omitted(n) if n.voice_filter() == Some(VoiceFilter::KeyRange)))),

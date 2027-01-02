@@ -254,9 +254,8 @@ pub(super) fn lower_graph(
     binding: &Binding<'_>,
     host: HostProfile,
     limits: &NativeLimits,
-    policy: MixPolicy,
 ) -> Result<GraphProduct> {
-    compile_route(snapshot, binding.into(), host, limits, policy)
+    compile_route(snapshot, binding.into(), host, limits)
 }
 
 /// Canonical IR and metadata before any Core compiler or renderer is constructed.
@@ -278,13 +277,12 @@ pub(super) fn lower_graph_ir<'a>(
     route: impl Into<GraphRoute<'a>>,
     host: HostProfile,
     limits: &NativeLimits,
-    policy: MixPolicy,
 ) -> Result<GraphIrProduct> {
     check_pcm_profile(host, limits)?;
     let route = route.into();
     let mut broken = modulation::BrokenRows::default();
     loop {
-        match lower_rows(snapshot, route, host, limits, policy, &mut broken) {
+        match lower_rows(snapshot, route, host, limits, &mut broken) {
             Err(fault) => broken.take(&route.instance().patch.graph, fault)?,
             lowered => return lowered,
         }
@@ -296,7 +294,6 @@ fn lower_rows(
     route: GraphRoute<'_>,
     host: HostProfile,
     limits: &NativeLimits,
-    policy: MixPolicy,
     broken: &mut modulation::BrokenRows,
 ) -> Result<GraphIrProduct> {
     let data = snapshot.document().data();
@@ -809,7 +806,7 @@ fn lower_rows(
             Some(mod_grids::Alone::new(data, instance))
         }
     };
-    for stage in performance_stages(policy) {
+    for stage in performance_stages() {
         if let (PerformanceStage::TrackMix, GraphRoute::Arrangement(binding)) = (stage, route)
             && binding.shares_instrument()
         {
@@ -927,25 +924,11 @@ fn lower_rows(
                 },
                 ExecutionScope::Channel(ChannelTag::new(0)),
             ),
-            PerformanceStage::ChannelLimiter => (
-                DerivedNodeRole::ChannelLimiter {
-                    owner: channel_owner,
-                },
-                IrNodeKind::SoftClip,
-                ExecutionScope::Channel(ChannelTag::new(0)),
-            ),
             PerformanceStage::MasterFader => (
                 DerivedNodeRole::MasterFader {
                     owner: master_owner,
                 },
                 mod_grids::master_fader(snapshot, master_gain),
-                ExecutionScope::Global,
-            ),
-            PerformanceStage::MasterLimiter => (
-                DerivedNodeRole::MasterLimiter {
-                    owner: master_owner,
-                },
-                IrNodeKind::HardClamp,
                 ExecutionScope::Global,
             ),
             PerformanceStage::MasterMonitor => (
@@ -1026,7 +1009,7 @@ fn lower_rows(
     }
     let voices = route.voices();
     let mut declarations = match route {
-        GraphRoute::Arrangement(_) => declarations(voices, stealing_policy(instance)?),
+        GraphRoute::Arrangement(_) => declarations(voices, stealing_policy(instance)),
         GraphRoute::Audition(_) | GraphRoute::Loop(_, _) => {
             let capacity = HeldNoteCount::measured(voices.get());
             let producers = vec![NoteProducerDeclaration {
@@ -1038,7 +1021,7 @@ fn lower_rows(
                 note_producers: producers,
                 held_notes: capacity,
                 voices_per_instrument: voices,
-                stealing: stealing_policy(instance)?,
+                stealing: stealing_policy(instance),
                 ..PlanDeclarations::default()
             }
         }
@@ -1086,9 +1069,6 @@ fn lower_rows(
         matrices.insert(route.matrix);
     }
     dispositions.push(Disposition::UnqualifiedWholePerformance);
-    if let Some(disposition) = stealing_disposition(instance) {
-        dispositions.push(disposition);
-    }
     for disposition in channel_effects
         .dispositions()
         .iter()

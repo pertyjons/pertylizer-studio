@@ -122,7 +122,7 @@ fn note_then_pattern_paths_hold_every_step() {
 #[test]
 fn material_and_work_limits_refuse_the_preparation() {
     let (doc, placement) = setup(
-        &[r#"{"delay":{"version":2,"delay":5,"repeats":2,"feedback":0.5}}"#.to_owned()],
+        &[r#"{"delay":{"delay":5,"repeats":2,"feedback":0.5}}"#.to_owned()],
         true,
     );
     let window = GeneratorWindow::new(LocalNoteTick::new(0), LocalNoteTick::new(240)).unwrap();

@@ -12,7 +12,7 @@ fn batch() -> AllocationBatch {
 fn node(batch: &mut AllocationBatch, kind: usize) -> NoteGridNode {
     let config = match kind {
         0 => r#"{"script":{"source":"out.pitch = 60"}}"#,
-        1 => r#"{"delay":{"version":2,"delay":120,"repeats":3,"feedback":0.5}}"#,
+        1 => r#"{"delay":{"delay":120,"repeats":3,"feedback":0.5}}"#,
         2 => {
             r#"{"euclidean":{"steps":8,"pulses":3,"rotation":1,"step_length":240,"pitch":65,"velocity":0.6}}"#
         }

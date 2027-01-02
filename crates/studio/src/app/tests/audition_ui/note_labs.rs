@@ -178,7 +178,7 @@ fn show_inspector(lab: &mut Lab, tab: &WidgetId) -> TestResult {
 fn the_inspector_binds_note_grids_of_patterns_and_notes_as_the_loop_plays() -> TestResult {
     let song = Song::note_fx_lab().map_err(app_error)?;
     let mut data = song.core.snapshot().document().candidate();
-    data.seed = None;
+    data.seed = perty_project::values::ProjectSeed::DEFAULT;
     let at = (data.patterns.iter())
         .position(|p| p.note_graph.is_some() && p.automation.is_empty() && p.node_slots.is_empty())
         .ok_or("pattern")?;

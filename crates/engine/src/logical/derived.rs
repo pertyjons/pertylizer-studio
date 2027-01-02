@@ -110,16 +110,10 @@ pub enum DerivedNodeRole {
     ChannelMix {
         owner: LogicalChannelIdentity,
     },
-    ChannelLimiter {
-        owner: LogicalChannelIdentity,
-    },
     ReturnInputSum {
         owner: LogicalBusIdentity,
     },
     ReturnMix {
-        owner: LogicalBusIdentity,
-    },
-    ReturnLimiter {
         owner: LogicalBusIdentity,
     },
     ReturnSend {
@@ -130,9 +124,6 @@ pub enum DerivedNodeRole {
         owner: LogicalBusIdentity,
     },
     MasterFader {
-        owner: LogicalBusIdentity,
-    },
-    MasterLimiter {
         owner: LogicalBusIdentity,
     },
     MasterMonitor {
@@ -173,14 +164,12 @@ impl DerivedNodeRole {
             Self::ModGridSignal { owner, .. }
             | Self::ModGridModule { owner, .. }
             | Self::ModulationRow { owner, .. } => owner.namespace(),
-            Self::ChannelMix { owner } | Self::ChannelLimiter { owner } => owner.namespace(),
+            Self::ChannelMix { owner } => owner.namespace(),
             Self::ReturnInputSum { owner }
             | Self::ReturnMix { owner }
-            | Self::ReturnLimiter { owner }
             | Self::ReturnSend { owner, .. }
             | Self::MasterInputSum { owner }
             | Self::MasterFader { owner }
-            | Self::MasterLimiter { owner }
             | Self::MasterMonitor { owner } => owner.namespace(),
         }
     }

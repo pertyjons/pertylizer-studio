@@ -1,9 +1,10 @@
 //! Semantic field register shared by Note Grid and Mod Grid clients.
 use crate::{
     authoring::parameter_fields::grid::GridSource,
-    mod_grid::{ModCombine, ModGridConfig as Mod, ModTransportSource},
+    mod_grid::{ModGridConfig as Mod, ModTransportSource},
     note_grid::{
-        ArpMode, ArpVelocity, EnvelopeTrigger, LfoShape, NoteGridConfig as Note, StrumDirection,
+        ArpMode, ArpOctaves, ArpVelocity, DelayRepeats, DelayTicks, EnvelopeTrigger, LfoShape,
+        NoteGridConfig as Note, PitchClass, ScaleMask, StrumDirection,
     },
 };
 
@@ -30,7 +31,6 @@ pub enum Domain {
 pub enum Exact {
     Ticks,
     Seed,
-    OptionalSeed,
     Channel,
     ChordSelection,
     Reference,
@@ -57,8 +57,8 @@ pub fn domain(source: GridSource<'_>, key: &str) -> Result<Domain, FieldError> {
         unit: "",
     };
     Ok(match (source, key) {
-        (N(Note::ScaleQuantize { .. }), "root") => step(11),
-        (N(Note::ScaleQuantize { .. }), "mask") => step(4095),
+        (N(Note::ScaleQuantize { .. }), "root") => step(i64::from(PitchClass::MAX)),
+        (N(Note::ScaleQuantize { .. }), "mask") => step(i64::from(ScaleMask::MAX)),
         (N(Note::Chord { .. }), "direction") => {
             choices(&[StrumDirection::Up, StrumDirection::Down])?
         }
@@ -78,15 +78,18 @@ pub fn domain(source: GridSource<'_>, key: &str) -> Result<Domain, FieldError> {
             ArpVelocity::RampDown,
         ])?,
         (N(Note::Arpeggiator(_)), "latch" | "legato" | "continuous_phase") => Domain::Switch,
-        (N(Note::Arpeggiator(_)), "octaves") | (N(Note::Delay { .. }), "repeats") => {
-            step(u8::MAX.into())
-        }
+        (N(Note::Arpeggiator(_)), "octaves") => Domain::Step {
+            minimum: i64::from(ArpOctaves::MIN),
+            maximum: i64::from(ArpOctaves::MAX),
+            unit: "",
+        },
+        (N(Note::Delay { .. }), "repeats") => step(i64::from(DelayRepeats::MAX)),
         (N(Note::Euclidean { .. }), "pitch") | (M(Mod::MidiCc { .. }), "cc") => step(127),
         (N(Note::Euclidean { .. }), "steps" | "rotation" | "pulses")
         | (N(Note::Ratchet { .. }), "count") => step(u32::MAX.into()),
         (N(Note::Delay { .. }), "delay") => Domain::Step {
-            minimum: 0,
-            maximum: u32::MAX.into(),
+            minimum: i64::try_from(DelayTicks::MIN).unwrap_or(0),
+            maximum: i64::try_from(DelayTicks::MAX).unwrap_or(i64::MAX),
             unit: "ticks",
         },
         (N(Note::NoteLfo { .. }), "shape") => choices(&[
@@ -114,7 +117,6 @@ pub fn domain(source: GridSource<'_>, key: &str) -> Result<Domain, FieldError> {
         | (N(Note::Envelope { .. }), "peak")
         | (M(Mod::Macro { .. }), "value") => Domain::Normalized,
         (M(Mod::Target { .. }), "amount") => Domain::RelativeDepth,
-        (M(Mod::Target { .. }), "combine") => choices(&[ModCombine::Add])?,
         (N(Note::Chord { .. }), "selection") => Domain::Exact(Exact::ChordSelection),
         (N(Note::Arpeggiator(_)), "rate") => Domain::Exact(Exact::Rate),
         (N(Note::Chord { .. }), "intervals") => Domain::Exact(Exact::Intervals),
@@ -132,7 +134,6 @@ pub fn domain(source: GridSource<'_>, key: &str) -> Result<Domain, FieldError> {
         (N(Note::Humanize { .. } | Note::ProbabilityGate { .. }), "seed") => {
             Domain::Exact(Exact::Seed)
         }
-        (M(Mod::Module { .. }), "grid_seed") => Domain::Exact(Exact::OptionalSeed),
         (M(Mod::MidiCc { .. }), "channel") => Domain::Exact(Exact::Channel),
         (M(Mod::AudioTap { .. }), "source") | (M(Mod::Target { .. }), "target") => {
             Domain::Exact(Exact::Reference)

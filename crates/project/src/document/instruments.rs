@@ -60,8 +60,6 @@ pub enum AllocationMode {
 pub enum StealingStrategy {
     None,
     Oldest,
-    Quietest,
-    LowestPriority,
     SameNote,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,7 +74,6 @@ pub enum Oversampling {
 pub enum TapPosition {
     PreEffects,
     PostEffects,
-    PreFader,
     PostFader,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -169,7 +169,7 @@ fn follow(
             .map(|()| "Applying settings".into())
             .map_err(|error| error.to_string());
     };
-    let seed = |s: &ProjectSnapshot| s.document().data().effective_seed();
+    let seed = |s: &ProjectSnapshot| s.document().data().seed;
     if seed(before) != seed(after) && instrument_compiles_seed(after, instrument) {
         return Err("The project seed changed for a Script".into());
     }

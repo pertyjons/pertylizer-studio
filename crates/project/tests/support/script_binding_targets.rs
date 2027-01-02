@@ -440,14 +440,13 @@ fn persisted_root_and_hidden_child_bindings_are_required_closed_and_versioned() 
     definitions(&value, String::new(), &mut paths);
     assert_eq!(paths.len(), 2);
     for path in paths {
-        assert_eq!(value.pointer(&path).unwrap()["version"], json!(2));
+        assert!(value.pointer(&path).unwrap().get("version").is_none());
         for alteration in 0..5 {
             let mut bad = value.clone();
             let definition = bad.pointer_mut(&path).unwrap();
             match alteration {
                 0 => {
-                    definition["version"] = json!(1);
-                    definition.as_object_mut().unwrap().remove("bindings");
+                    definition["version"] = json!(2);
                 }
                 1 => {
                     definition.as_object_mut().unwrap().remove("bindings");

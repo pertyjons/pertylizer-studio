@@ -299,16 +299,13 @@ fn a_lane_for_an_instrument_that_no_longer_plays_is_refused() -> Checked {
     Ok(())
 }
 
-/// The renderer knows some parameters by two names, and Studio by one of them.
+/// Obsolete V1 parameter aliases are refused rather than silently remapped.
 #[test]
-fn an_older_parameter_name_is_not_called_unplayable() -> Checked {
-    let mut song = open("Expression & Note-Processor Demo")?;
+fn obsolete_v1_parameter_aliases_are_reported_unplayable() -> Checked {
+    let song = open("Expression & Note-Processor Demo")?;
     let snapshot = song.core.snapshot();
     let data = snapshot.document().data();
-    for (current, older) in [
-        ("high_cut_position", "tone"),
-        ("unison_detune", "uni_detune"),
-    ] {
+    for (current, older) in [("high_cut", "tone"), ("unison_detune", "uni_detune")] {
         let mut found = None;
         for track in instrument_tracks(data) {
             let owner = Owner::Track(track.id);
@@ -325,9 +322,7 @@ fn an_older_parameter_name_is_not_called_unplayable() -> Checked {
             owner: known.owner,
             parameter: ParameterKey::try_from(older.to_owned())?.into(),
         });
-        assert_eq!(told(&snapshot, owner, &older)?.1, None);
-        let op = with_point(data, owner, &older)?;
-        assert_eq!(refused(&mut song, vec![op])?, None);
+        assert_eq!(told(&snapshot, owner, &older)?.1, Some(Refusal::Unknown));
     }
     Ok(())
 }

@@ -367,7 +367,6 @@ pub(super) fn fixture_with_allocation(
         note_lanes: vec![],
         focused_instrument: Some(instrument_id),
         layouts: vec![GraphLayout {
-            version: perty_project::editor::EditorLayoutVersion,
             id: mint(&mut batch),
             scope: perty_project::editor::EditorLayoutScope::Graph {
                 graph: patch_graph_id,
@@ -484,7 +483,7 @@ pub(super) fn fixture_with_allocation(
     (
         ProjectCandidate {
             allocation: batch.candidate_snapshot(&authority).unwrap(),
-            seed: Some(ProjectSeed::new(u64::MAX)),
+            seed: ProjectSeed::new(u64::MAX),
             metadata: ProjectMetadata {
                 name: "Canonical root".into(),
                 description: "Plain authoring snapshot".into(),

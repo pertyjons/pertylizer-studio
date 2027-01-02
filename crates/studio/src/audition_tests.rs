@@ -227,8 +227,6 @@ fn rejects_unsupported_instrument_settings() -> Result<(), Error> {
         ("allocation_mode", json!("mono")),
         ("allocation_mode", json!("legato")),
         ("stealing_strategy", json!("oldest")),
-        ("stealing_strategy", json!("quietest")),
-        ("stealing_strategy", json!("lowest_priority")),
         ("stealing_strategy", json!("same_note")),
     ] {
         let mut p = project.clone();

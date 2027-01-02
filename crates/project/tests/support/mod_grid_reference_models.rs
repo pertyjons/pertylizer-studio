@@ -2,7 +2,7 @@ mod hosted_references {
     use super::*;
     use perty_project::{scripts::ScriptDefinition};
     fn script_value(state: ScriptStateId, target: NodeId) -> Value {
-        json!({"version":2,"domain":"control","source":"out = 0","state":state,
+        json!({"domain":"control","source":"out = 0","state":state,
             "parameter_state":{"history":{"next":"2","entries":[{"name":"first","id":"0"},{"name":"retired","id":"1"}]},"values":[{"id":"0","value":0.25}]},
             "bindings":{"rows":[{"selector":{"module":"unused","instance":1,"member":"out"},"target":{"signal":{"node":target,"port":"out"}}}]}})
     }
@@ -27,11 +27,11 @@ mod hosted_references {
             "selector":{"module":"nested","instance":1,"member":"knob"},
             "target":{"parameter":{"address":{"script":{"node":child,"parameter":"1"}},"layer":"base","representation":"physical"}}
         }));
-        let definition = json!({"mod_matrix":{"grid_size":"Grid2x2","slots":(0..16).map(|position|json!({
-            "position":position,"source":if position==0 {json!({"signal":{"node":target,"port":"out"}})} else {Value::Null},
-            "destination":if position==0 {json!({"node":script,"parameter":{"script":"0"}})} else {Value::Null},
-            "amount":0.25,"enabled":true,"script":if position==0 {json!({"id":child,"description":"nested state","definition":child_definition})} else {Value::Null}
-        })).collect::<Vec<_>>()}});
+        let definition = json!({"mod_matrix":{"next_slot":1,"slots":[{
+            "position":0,"source":{"signal":{"node":target,"port":"out"}},
+            "destination":{"node":script,"parameter":{"script":"0"}},
+            "amount":0.25,"enabled":true,"script":{"id":child,"description":"nested state","definition":child_definition}
+        }]}});
         change_grid(&mut candidate, |grid| {
             grid.nodes.push(ModGridNode {
                 id: script,
@@ -40,7 +40,6 @@ mod hosted_references {
                     definition: Box::new(
                         serde_json::from_value(json!({"script":root_definition})).unwrap(),
                     ),
-                    seed: None,
                 },
             });
             grid.nodes.push(ModGridNode {
@@ -48,13 +47,11 @@ mod hosted_references {
                 description: "matrix".into(),
                 config: ModGridConfig::Module {
                     definition: Box::new(serde_json::from_value(definition).unwrap()),
-                    seed: None,
                 },
             });
         });
         candidate.mod_grids.push(
             ModGridDefinition::try_from(ModGridCandidate {
-                version: perty_project::mod_grid::ModGridVersion,
                 id: other_graph,
                 name: "other local scope".into(),
                 description: String::new(),

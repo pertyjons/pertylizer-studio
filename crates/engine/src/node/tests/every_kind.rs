@@ -193,7 +193,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
             settings: crate::inserts::FrequencyShifterSettings {
                 shift: crate::quantities::FrequencyOffset::new(0.0).unwrap(),
                 mix: crate::quantities::NormalizedValue::new(1.0).unwrap(),
-                mode: crate::quantities::NormalizedValue::new(0.0).unwrap(),
+                mode: crate::inserts::FrequencyShifterMode::Up,
             },
         },
         IrNodeKind::ModalResonator {
@@ -319,7 +319,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         },
         IrNodeKind::Vocoder {
             settings: crate::inserts::VocoderSettings {
-                order: crate::quantities::NormalizedValue::new(0.5).unwrap(),
+                order: crate::voice::StepCount::new(18),
                 window_size: crate::quantities::Milliseconds::new(20.0).unwrap(),
                 mix: crate::quantities::NormalizedValue::new(1.0).unwrap(),
             },
@@ -384,7 +384,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         IrNodeKind::AmFormant {
             settings: crate::voice::AmFormantSettings {
                 vowel: crate::quantities::NormalizedValue::new(0.0).unwrap(),
-                carrier_ratio: crate::quantities::NormalizedValue::new(0.5).unwrap(),
+                carrier_ratio: crate::quantities::Ratio::new(1.0).unwrap(),
                 depth: crate::quantities::NormalizedValue::new(0.8).unwrap(),
                 level: crate::quantities::NormalizedValue::new(0.8).unwrap(),
             },
@@ -394,7 +394,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
                 carrier_freq: crate::quantities::Hertz::new(440.0).unwrap(),
                 carrier_wave: crate::voice::Waveform::Sine,
                 mix: crate::quantities::NormalizedValue::new(0.5).unwrap(),
-                freq_ratio: crate::quantities::NormalizedValue::new(0.5).unwrap(),
+                freq_ratio: crate::quantities::Ratio::new(1.0).unwrap(),
                 key_track: crate::quantities::NormalizedValue::new(0.0).unwrap(),
             },
         },
@@ -482,7 +482,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         },
         IrNodeKind::LaSynth {
             settings: crate::voice::LaSynthSettings {
-                attack_type: crate::quantities::NormalizedValue::new(0.0).unwrap(),
+                attack_type: crate::voice::LaAttackType::Click,
                 attack_time: crate::quantities::Milliseconds::new(30.0).unwrap(),
                 attack_level: crate::quantities::NormalizedValue::new(0.7).unwrap(),
                 x_fade_time: crate::quantities::Milliseconds::new(50.0).unwrap(),
@@ -625,7 +625,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
                 breathiness: crate::quantities::NormalizedValue::new(0.0).unwrap(),
                 vibrato_rate: crate::quantities::Hertz::new(5.5).unwrap(),
                 vibrato_depth: crate::quantities::PitchCents::new(0.0).unwrap(),
-                unison_voices: crate::quantities::NormalizedValue::new(0.0).unwrap(),
+                unison_voices: crate::voice::StepCount::new(1),
                 unison_detune: crate::quantities::PitchCents::new(15.0).unwrap(),
                 unison_spread: crate::quantities::NormalizedValue::new(0.7).unwrap(),
                 level: crate::quantities::NormalizedValue::new(0.8).unwrap(),
@@ -640,7 +640,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
                 tilt: crate::quantities::NormalizedValue::new(0.0).unwrap(),
                 vibrato_rate: crate::quantities::Hertz::new(5.5).unwrap(),
                 vibrato_depth: crate::quantities::PitchCents::new(0.0).unwrap(),
-                unison_voices: crate::quantities::NormalizedValue::new(0.0).unwrap(),
+                unison_voices: crate::voice::StepCount::new(1),
                 unison_detune: crate::quantities::PitchCents::new(15.0).unwrap(),
                 unison_spread: crate::quantities::NormalizedValue::new(0.7).unwrap(),
                 level: crate::quantities::NormalizedValue::new(0.8).unwrap(),

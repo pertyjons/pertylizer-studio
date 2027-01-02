@@ -54,8 +54,8 @@ pub(super) fn grid(
             "from":{"node":node(at),"port":output},"to":{"node":node(at + 1),"port":input}}));
     }
     nodes.push(json!({"id":node(chain.len()),"description":"",
-        "config":{"target":{"target":target,"amount":amount,"combine":"add"}}}));
-    json!({"version":2,"id":id.to_string(),"name":"Motion","description":"","color":null,
+        "config":{"target":{"target":target,"amount":amount}}}));
+    json!({"id":id.to_string(),"name":"Motion","description":"","color":null,
         "scope":if tracks.is_empty() { "global" } else { "track" },"assigned_tracks":tracks,
         "nodes":nodes,"edges":edges})
 }
@@ -126,7 +126,7 @@ fn follows(name: &str, wet: &[f32], dry: &[f32], expected: impl Fn(f32) -> f32) 
 }
 
 fn hosted(definition: Value) -> Value {
-    json!({"module":{"definition":definition,"seed":null}})
+    json!({"module":{"definition":definition}})
 }
 fn lfo(rate: f32, sync: bool) -> Value {
     hosted(
@@ -138,11 +138,7 @@ fn transport(source: &str) -> (Value, &'static str, &'static str) {
     (json!({"transport":{"source":source}}), "", "out")
 }
 fn controller(channel: Value) -> (Value, &'static str, &'static str) {
-    (
-        json!({"midi_cc":{"version":2,"cc":1,"channel":channel}}),
-        "",
-        "out",
-    )
+    (json!({"midi_cc":{"cc":1,"channel":channel}}), "", "out")
 }
 fn tap(position: &str) -> (Value, &'static str, &'static str) {
     let source = json!({"track_source_channel":{"track":TRACK,"position":position}});
@@ -363,7 +359,7 @@ fn audio_taps_follow_the_level_they_listen_to() -> Checked {
     // Only the tap after the fader hears the channel's volume.
     let (loud, quiet) = (ducked(1., "post_fader")?, ducked(0.25, "post_fader")?);
     assert!(loud < -1. && quiet > loud * 0.5, "{loud} dB and {quiet} dB");
-    for position in ["pre_effects", "post_effects", "pre_fader"] {
+    for position in ["pre_effects", "post_effects"] {
         let (loud, quiet) = (ducked(1., position)?, ducked(0.25, position)?);
         assert!(
             loud < -1. && (loud - quiet).abs() < 0.05,
@@ -527,9 +523,6 @@ fn unplayable_modules_are_left_out_by_name() -> Checked {
         absolute(json!({"bus":MASTER}), "volume"),
     )])?;
     loud["master"]["volume"] = json!(3.0);
-    let mut seeded = hosted(json!({"turing_machine":{"mutation":0.5,"range":0.5,
-        "scale":"Pentatonic","length":8}}));
-    seeded["module"]["seed"] = json!("5");
     let follower = hosted(json!({"envelope_follower":{"attack":5.0,"release":50.0,
         "sensitivity":0.5}}));
     let follower = grid(
@@ -580,15 +573,8 @@ fn unplayable_modules_are_left_out_by_name() -> Checked {
             "Target · 302 in Motion: needs a master volume of at most +6 dB",
         ),
         (
-            project(&[one(
-                controller(json!({"channel_request":3})),
-                relative("volume"),
-            )])?,
+            project(&[one(controller(json!({"channel":3})), relative("volume"))])?,
             "MIDI CC · 301 in Motion: can only listen to all MIDI channels",
-        ),
-        (
-            project(&[one((seeded, "", "pitch"), relative("volume"))])?,
-            "Turing · 301 in Motion: cannot use a grid seed",
         ),
         (
             project(&[follower])?,

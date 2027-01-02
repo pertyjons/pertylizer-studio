@@ -93,6 +93,8 @@ macro_rules! bounded_effect_value {
 bounded_effect_value!(TransientGain, Decibels, as_decibels, -24.0, 24.0);
 bounded_effect_value!(TransientWindow, Milliseconds, as_milliseconds, 1.0, 50.0);
 bounded_effect_value!(CrossoverFrequency, Hertz, as_hertz, 20.0, 20000.0);
+bounded_effect_value!(DelayHighCut, Hertz, as_hertz, 200.0, 20000.0);
+bounded_effect_value!(CarrierRatio, Ratio, as_ratio, 0.25, 4.0);
 bounded_effect_value!(ShiftFrequency, Hertz, as_hertz, -1000.0, 1000.0);
 bounded_effect_value!(VocoderWindow, Milliseconds, as_milliseconds, 5.0, 50.0);
 // JSON Value may widen binary32 before serialization. Encode the decimal minimum
@@ -559,6 +561,8 @@ checked_integer!(MsegActiveCount, u8, "u8", as_u8, |v: u8| (1..=16)
     .contains(&v));
 checked_integer!(ModalNote, u8, "u8", as_u8, |v: u8| (24..=96).contains(&v));
 checked_integer!(ModalModes, u8, "u8", as_u8, |v: u8| (4..=16).contains(&v));
+checked_integer!(VocoderOrder, u8, "u8", as_u8, |v: u8| (4..=32).contains(&v));
+checked_integer!(ChoirVoices, u8, "u8", as_u8, |v: u8| (1..=16).contains(&v));
 checked_integer!(EnsembleVoices, u8, "u8", as_u8, |v: u8| (2..=3)
     .contains(&v));
 checked_integer!(ChorusVoiceCount, u32, "u32", as_u32, |v: u32| v > 0);

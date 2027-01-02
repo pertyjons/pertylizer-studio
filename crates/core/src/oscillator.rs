@@ -141,6 +141,17 @@ choice! {
 }
 
 choice! {
+    /// LA synth attack transient type.
+    LaAttackType {
+        #[default]
+        Click = "Click", "Short percussive impulse transient.";
+        NoiseBurst = "Noise burst", "Decaying noise burst transient.";
+        Pluck = "Pluck", "Metallic chirped sine transient.";
+        Hammer = "Hammer", "Noise impact followed by a woody thump.";
+    }
+}
+
+choice! {
     /// Grain source waveform.
     GrainSource {
         #[default]

@@ -10,7 +10,7 @@ pub use perty_core::{
     filter::{FilterMode, FilterModel},
     modulation::{EasingCurve, KineticLoopMode, Polarity, TuringScale},
     oscillator::{
-        AntiAliasMode, ChaoticSystem, FmMode, GrainSource, GrainWindow, MathAlgo,
+        AntiAliasMode, ChaoticSystem, FmMode, GrainSource, GrainWindow, LaAttackType, MathAlgo,
         MechanicalNoiseType, NoiseType, SubOscOctave, SubOscWaveform, Waveform, WavetableSelect,
     },
     sid::{
@@ -186,7 +186,7 @@ pub struct AmFormantSettings {
     /// Vowel.
     pub vowel: crate::quantities::NormalizedValue,
     /// Carrier ratio.
-    pub carrier_ratio: crate::quantities::NormalizedValue,
+    pub carrier_ratio: crate::quantities::Ratio,
     /// Depth.
     pub depth: crate::quantities::NormalizedValue,
     /// Level.
@@ -203,7 +203,7 @@ pub struct RingModSettings {
     /// Mix.
     pub mix: crate::quantities::NormalizedValue,
     /// Freq ratio.
-    pub freq_ratio: crate::quantities::NormalizedValue,
+    pub freq_ratio: crate::quantities::Ratio,
     /// Key track.
     pub key_track: crate::quantities::NormalizedValue,
 }
@@ -434,10 +434,6 @@ pub(crate) fn dsf_sawtooth(
     sum * (2.0 / std::f32::consts::PI)
 }
 
-pub(crate) fn carrier_ratio(value: crate::quantities::NormalizedValue) -> f32 {
-    0.25 * 16.0_f32.powf(value.as_f32())
-}
-
 pub(crate) fn mechanical_envelope(
     noise_type: MechanicalNoiseType,
     position: usize,
@@ -536,7 +532,7 @@ pub struct FooglersSettings {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LaSynthSettings {
     /// Attack type.
-    pub attack_type: crate::quantities::NormalizedValue,
+    pub attack_type: LaAttackType,
     /// Attack time.
     pub attack_time: crate::quantities::Milliseconds,
     /// Attack level.
@@ -1093,7 +1089,7 @@ pub struct FofSettings {
     /// Vibrato depth.
     pub vibrato_depth: crate::quantities::PitchCents,
     /// Unison voices.
-    pub unison_voices: crate::quantities::NormalizedValue,
+    pub unison_voices: StepCount,
     /// Unison detune.
     pub unison_detune: crate::quantities::PitchCents,
     /// Unison spread.
@@ -1120,7 +1116,7 @@ pub struct VoiceSynthSettings {
     /// Vibrato depth.
     pub vibrato_depth: crate::quantities::PitchCents,
     /// Unison voices.
-    pub unison_voices: crate::quantities::NormalizedValue,
+    pub unison_voices: StepCount,
     /// Unison detune.
     pub unison_detune: crate::quantities::PitchCents,
     /// Unison spread.

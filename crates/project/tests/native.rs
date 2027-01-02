@@ -2,7 +2,7 @@
 #[path = "support/native_configurations.rs"]
 mod configurations;
 use perty_core::units::{Decibels, Gain, Milliseconds, Ratio, Seconds};
-use perty_project::{graph::NodeDefinition, native::*, values::ValueError};
+use perty_project::{graph::NodeDefinition, native::*};
 use serde_json::{Value, json};
 fn tagged(kind: &str, body: Value) -> String {
     Value::Object([(kind.to_owned(), body)].into_iter().collect()).to_string()
@@ -132,7 +132,7 @@ fn canonical_domains_preserve_values_outside_legacy_knob_and_array_limits() {
                 assert_eq!(v.overshoot.as_normalized().as_f32(), 0.5_f32)
             }
             NodeDefinition::LaSynth(v) => {
-                assert_eq!(v.attack_type.as_normalized().as_f32(), 0.0_f32)
+                assert_eq!(v.attack_type, perty_core::oscillator::LaAttackType::Click)
             }
             NodeDefinition::MathOscillator(v) => {
                 assert_eq!(v.param_a.as_normalized().as_f32(), 0.5_f32)
@@ -488,29 +488,17 @@ fn phase_curve_and_counts_do_not_wrap_saturate_or_substitute_inputs() {
         let value = ChorusVoiceCount::try_from(count).unwrap();
         assert_eq!(value.as_u32(), count);
     }
-    assert!(matches!(
-        MsegSegmentSlot::try_from(16),
-        Err(ValueError::Range)
-    ));
     assert!(MsegActiveCount::try_from(0).is_err());
     assert!(MsegActiveCount::try_from(17).is_err());
 }
 #[test]
-fn mseg_fixed_addresses_survive_storage_reorder_with_inactive_and_inverted_loops() {
+fn mseg_segments_preserve_array_order_with_inactive_and_inverted_loops() {
     let (_, body) = configurations::cases()
         .into_iter()
         .find(|(kind, _)| *kind == "mseg")
         .unwrap();
     let before = decode("mseg", body.clone()).unwrap();
-    let mut reverse = body.clone();
-    reverse["segments"].as_array_mut().unwrap().reverse();
-    let after = decode("mseg", reverse).unwrap();
-    assert_eq!(after, before);
-    assert_eq!(
-        serde_json::to_vec(&after).unwrap(),
-        serde_json::to_vec(&before).unwrap()
-    );
-    let NodeDefinition::Mseg(mseg) = after else {
+    let NodeDefinition::Mseg(mseg) = before else {
         panic!("MSEG case")
     };
     assert_eq!(mseg.active_count().as_u8(), 2);
@@ -520,7 +508,6 @@ fn mseg_fixed_addresses_survive_storage_reorder_with_inactive_and_inverted_loops
     assert!(mseg.loop_enabled());
     for (i, segment) in mseg.segments().iter().enumerate() {
         let slot = u8::try_from(i).unwrap();
-        assert_eq!(segment.slot.as_u8(), slot);
         assert_eq!(segment.time.as_seconds().as_f32(), f32::from(slot) * 0.125);
     }
     for (field, bad) in [
@@ -534,9 +521,6 @@ fn mseg_fixed_addresses_survive_storage_reorder_with_inactive_and_inverted_loops
         invalid[field] = bad;
         assert!(decode("mseg", invalid).is_err(), "{field}");
     }
-    let mut duplicate = body.clone();
-    duplicate["segments"][15]["slot"] = json!(0);
-    assert!(decode("mseg", duplicate).is_err());
     for length in [15, 17] {
         let mut invalid = body.clone();
         let mut segments = invalid["segments"].as_array().unwrap().clone();
@@ -548,7 +532,7 @@ fn mseg_fixed_addresses_survive_storage_reorder_with_inactive_and_inverted_loops
         invalid["segments"] = json!(segments);
         assert!(decode("mseg", invalid).is_err());
     }
-    for field in ["slot", "time", "level", "curve"] {
+    for field in ["time", "level", "curve"] {
         let mut invalid = body.clone();
         invalid["segments"][0]
             .as_object_mut()
@@ -556,6 +540,9 @@ fn mseg_fixed_addresses_survive_storage_reorder_with_inactive_and_inverted_loops
             .remove(field);
         assert!(decode("mseg", invalid).is_err(), "{field}");
     }
+    let mut legacy_slot = body.clone();
+    legacy_slot["segments"][0]["slot"] = json!(0);
+    assert!(decode("mseg", legacy_slot).is_err());
     let mut unknown = body;
     unknown["segments"][0]["unknown"] = json!(true);
     assert!(decode("mseg", unknown).is_err());
@@ -582,7 +569,8 @@ fn fixed_mixer_tuple_and_non_state_aliases_are_refused() {
             "chorus" => &[("delay", None, json!(0.5)), ("feedback", None, json!(0.5))],
             "delay" => &[
                 ("time", Some("time_left"), json!(0.5)),
-                ("damping", Some("high_cut_position"), json!(0.5)),
+                ("damping", Some("high_cut"), json!(0.5)),
+                ("high_cut_position", Some("high_cut"), json!(0.5)),
             ],
             _ => &[],
         };

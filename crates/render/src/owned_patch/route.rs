@@ -8,42 +8,25 @@ pub(super) enum PerformanceStage {
     TrackMix,
     InstanceTrim,
     ChannelMix,
-    ChannelLimiter,
     MasterFader,
-    MasterLimiter,
     MasterMonitor,
     Output,
 }
 
-pub(super) fn performance_stages(policy: MixPolicy) -> &'static [PerformanceStage] {
+pub(super) fn performance_stages() -> &'static [PerformanceStage] {
     use PerformanceStage::{
-        ChannelLimiter, ChannelMix, InstanceTrim, MasterFader, MasterLimiter, MasterMonitor,
-        Output, PatchTrim, TrackMix, Velocity,
+        ChannelMix, InstanceTrim, MasterFader, MasterMonitor, Output, PatchTrim, TrackMix, Velocity,
     };
-    match policy {
-        MixPolicy::FloatHeadroom => &[
-            PatchTrim,
-            Velocity,
-            TrackMix,
-            InstanceTrim,
-            ChannelMix,
-            MasterFader,
-            MasterMonitor,
-            Output,
-        ],
-        MixPolicy::V1Saturation => &[
-            PatchTrim,
-            Velocity,
-            TrackMix,
-            InstanceTrim,
-            ChannelMix,
-            ChannelLimiter,
-            MasterFader,
-            MasterLimiter,
-            MasterMonitor,
-            Output,
-        ],
-    }
+    &[
+        PatchTrim,
+        Velocity,
+        TrackMix,
+        InstanceTrim,
+        ChannelMix,
+        MasterFader,
+        MasterMonitor,
+        Output,
+    ]
 }
 
 pub(super) struct Binding<'a> {

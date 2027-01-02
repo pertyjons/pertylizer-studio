@@ -68,7 +68,6 @@ impl Module<'_> {
         slots.sort();
         let own = choice.refusal;
         for slot in slots {
-            let parameter = self.written(pattern, slot, parameter.clone())?;
             let through = Some(slot);
             if let Some(refusal) =
                 self.stands(snapshot, reach, pattern, through, &parameter, own)?
@@ -88,34 +87,6 @@ impl Module<'_> {
             parameter,
         });
         Ok(())
-    }
-
-    /// The parameter as a lane of the slot already has it, which can be by an older name.
-    fn written(
-        &self,
-        pattern: &Pattern,
-        slot: NodeBindingSlotId,
-        parameter: ParameterSelector,
-    ) -> Result<ParameterSelector, Error> {
-        let graphs = [
-            &self.instrument.patch.graph,
-            &self.instrument.channel.inserts,
-        ];
-        let node = (graphs.into_iter().flat_map(|graph| &graph.nodes))
-            .find(|node| node.id == self.node)
-            .ok_or("Module removed")?;
-        for lane in &pattern.automation {
-            if let RelativeTarget::Node {
-                slot: used,
-                parameter: written,
-            } = &lane.target
-                && *used == slot
-                && standing::current(&node.definition, written)? == parameter
-            {
-                return Ok(written.clone());
-            }
-        }
-        Ok(parameter)
     }
 
     /// A name for a new slot, which says more while others are called the same.

@@ -193,11 +193,9 @@ between rates.
 - **SOUND-INV-031 — Channel and sum.** A channel has a fader, a pan and a mute. The pan is
   constant-power: the angle is `(pan + 1) * pi / 4`, and left and right are its cosine and sine.
   A sum adds its cables without a limit. The mute acts at its sample.
-- **SOUND-INV-032 — Balance, trim, clippers.** A balance stage per voice scales left by
-  `sqrt(1 - pan) * level` and right by `sqrt(1 + pan) * level`. A trim is a level. The soft
-  clipper leaves everything within 0.8 unchanged and bends the rest towards full scale; the hard
-  clamp stops at full scale. `MixPolicy::V1Saturation` places them, and `MixPolicy::FloatHeadroom`, which
-  Studio uses, does not.
+- **SOUND-INV-032 — Balance and trim.** A balance stage per voice scales left by
+  `sqrt(1 - pan) * level` and right by `sqrt(1 + pan) * level`. A trim is a level. Mixing stays in
+  floating-point headroom without automatic channel or master clippers.
 - **SOUND-INV-033 — Inserts.** A node kind declares its latency, its tail and the history it
   keeps. The history is allocated before rendering. The feedback of a delay stays below one. A
   taken voice resets its own delay lines and nobody else's.
@@ -221,8 +219,7 @@ between rates.
   `VoiceOutput` ends a voice with gain, pan, mute, limiter and optional dither. With the
   limiter off, the voice is still clamped at full scale. An instrument plays all its Stereo
   Outputs, and their sum is the voice. After the voice
-  sum come the inserts, the strip and the master: its inserts, its volume, and the final clamp of
-  the policy. Each strip has a tap before its clipper, and the master has one after its
-  processing.
+  sum come the inserts, the strip and the master: its inserts and its volume. Each strip and the
+  master carry a meter tap after their processing.
 - **SOUND-INV-038 — Mono fold.** `StereoToMono` gives one side, or half the sum of left and right,
   computed in `f64`, without a clamp.

@@ -62,7 +62,7 @@ use super::{
     offline_export, preparation,
     settings::SettingsBase,
 };
-use crate::owned_patch::{GraphRoute, MixPolicy, NativeLimits, compile_route, sources};
+use crate::owned_patch::{GraphRoute, NativeLimits, compile_route, sources};
 use perty_core::{
     midi::{MidiChannel, MidiNote},
     units::{DeviceSampleRate, Semitones},

@@ -115,14 +115,7 @@ fn definition_preserves_arbitrary_source_and_closed_required_fields() {
             serde_json::from_value::<ScriptDefinition>(value.clone()).unwrap(),
             definition
         );
-        for field in [
-            "version",
-            "domain",
-            "source",
-            "state",
-            "parameter_state",
-            "bindings",
-        ] {
+        for field in ["domain", "source", "state", "parameter_state", "bindings"] {
             let mut missing = value.clone();
             missing.as_object_mut().unwrap().remove(field);
             assert!(
@@ -282,7 +275,7 @@ fn versioned_values_reject_old_input_versions_and_malformed_nested_state() {
         perty_project::script_bindings::ScriptBindingTable::empty(),
     );
     let value = serde_json::to_value(&definition).unwrap();
-    assert_eq!(value["version"], 2);
+    assert!(value.get("version").is_none());
     assert_eq!(
         serde_json::from_value::<ScriptDefinition>(value.clone()).unwrap(),
         definition
@@ -292,6 +285,7 @@ fn versioned_values_reject_old_input_versions_and_malformed_nested_state() {
     for version in [
         serde_json::json!(0),
         serde_json::json!(1),
+        serde_json::json!(2),
         serde_json::json!(3),
         serde_json::json!(null),
         serde_json::json!("2"),

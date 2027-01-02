@@ -19,7 +19,7 @@ use convert::{amplitude, midi_note, namespace};
 pub use fault::{Disposition, Fault};
 use fault::{Part, checked, missing, note, unsupported};
 use limits::check_pcm_profile;
-pub use limits::{MixPolicy, NativeLimits, SourcePassCount};
+pub use limits::{NativeLimits, SourcePassCount};
 #[cfg(test)]
 use lower::simple_kind;
 use lower::{GraphProduct, lower_graph, lower_graph_ir};
@@ -71,7 +71,7 @@ use route::{
 use sockets::{authored_outlet, control_mixer_input_port, oscillator_audio_modulation_port};
 use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;
-use voices::{declarations, stealing_disposition, stealing_policy, voice_allocation};
+use voices::{declarations, stealing_policy, voice_allocation};
 mod automation;
 mod effects;
 mod mod_grids;
@@ -118,7 +118,6 @@ fn compile_route(
     route: GraphRoute<'_>,
     host: HostProfile,
     limits: &NativeLimits,
-    policy: MixPolicy,
 ) -> Result<GraphProduct> {
     let instance = route.instance();
     if let GraphRoute::Arrangement(binding) = &route
@@ -131,7 +130,7 @@ fn compile_route(
             "returns, sends, or general Mod Grids require whole-project compilation",
         ));
     }
-    let ready = lower_graph_ir(snapshot, route, host, limits, policy)?;
+    let ready = lower_graph_ir(snapshot, route, host, limits)?;
     let plan = compile_core(&ready.ir, &RenderConfig::new(host)).into_plan()?;
     let target = plan
         .resolve_note(ready.gate)
@@ -153,9 +152,8 @@ pub fn compile(
     requests: &[PlacementSourceRequest],
     host: HostProfile,
     limits: NativeLimits,
-    policy: MixPolicy,
 ) -> Result<NativeProgram> {
-    sources::compile(snapshot, requests, host, limits, policy)
+    sources::compile(snapshot, requests, host, limits)
 }
 
 pub mod jobs;

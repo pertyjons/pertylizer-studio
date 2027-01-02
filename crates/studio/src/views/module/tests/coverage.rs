@@ -34,8 +34,8 @@ fn check(domain: &ParameterDomain, position: usize, descriptor: &Value) -> Resul
     assert_eq!(descriptor["variant"], domain.variant, "{at}");
     assert_eq!(descriptor["native_unit"], domain.native_unit, "{at}");
     assert_eq!(descriptor["display_unit"], domain.display_unit, "{at}");
-    assert_eq!(descriptor["minimum"], json!(domain.minimum), "{at}");
-    assert_eq!(descriptor["maximum"], json!(domain.maximum), "{at}");
+    assert_eq!(descriptor["minimum"].as_f64(), domain.minimum, "{at}");
+    assert_eq!(descriptor["maximum"].as_f64(), domain.maximum, "{at}");
     assert_eq!(
         descriptor["upper_exclusive"], domain.upper_exclusive,
         "{at}"
@@ -182,7 +182,7 @@ fn inventory_matches_the_complete_register_and_dynamic_declarations() -> Result<
     assert!(missing.is_empty(), "Expected reference fields: {missing:?}");
     assert_eq!(
         (numeric, selectors, options),
-        (430, 70, 284),
+        (428, 67, 223),
         "Review the UI-011 inventory when the register changes"
     );
     let scripts = declarations()?;

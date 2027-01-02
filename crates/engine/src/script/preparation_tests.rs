@@ -73,7 +73,7 @@ fn fixture() -> GraphIr {
                     time_right: Seconds::new(0.002).unwrap(),
                     feedback: NormalizedValue::new(0.3).unwrap(),
                     mix: NormalizedValue::FULL,
-                    high_cut_position: NormalizedValue::FULL,
+                    high_cut: crate::quantities::Hertz::AUDIBLE_MAX,
                 },
             },
             global,

@@ -198,7 +198,6 @@ fn add_buses(
     candidate.master.effects.nodes.push(node);
     for graph in [&candidate.returns[0].effects, &candidate.master.effects] {
         candidate.editor.layouts.push(GraphLayout {
-            version: perty_project::editor::EditorLayoutVersion,
             id: mint(&mut batch),
             scope: perty_project::editor::EditorLayoutScope::Graph { graph: graph.id },
             nodes: graph

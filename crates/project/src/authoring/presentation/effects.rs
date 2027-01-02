@@ -11,7 +11,7 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
             "time_left" "Left time" / "Left" "Delay of the left channel.";
             "time_right" "Right time" / "Right" "Delay of the right channel.";
             "feedback" "Feedback" / "Feedback" "How much of each repeat is repeated.";
-            "high_cut_position" "Tone" / "Tone" "Position of the high cut on the repeats.";
+            "high_cut" "Tone" / "Tone" "Cutoff frequency of the high cut on the repeats.";
             "mix" "Mix" / "Mix" "Balance between the input and the repeats.";
         }
         Advanced "Tempo" {

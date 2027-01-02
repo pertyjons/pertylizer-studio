@@ -7,7 +7,11 @@ use perty_core::{
 };
 use serde_json::{Value, json};
 pub fn cases() -> Vec<(&'static str, Value)> {
-    let segments:Vec<_>=(0..16).map(|slot|json!({"slot":slot,"time":f64::from(slot)*0.125,"level":f64::from(slot)/16.0,"curve":(f64::from(slot)-8.0)/8.0})).collect();
+    let segments: Vec<_> = (0..16)
+        .map(|slot| {
+            json!({"time":f64::from(slot)*0.125,"level":f64::from(slot)/16.0,"curve":(f64::from(slot)-8.0)/8.0})
+        })
+        .collect();
     vec![
         (
             "beat_detector",
@@ -27,7 +31,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "fof",
-            json!({"vowel": 0.0, "formant_shift": 0.5, "skirt": 0.30000001192092896, "bandwidth": 0.5, "breathiness": 0.0, "vibrato_rate": 5.5, "vibrato_depth": 0.0, "unison_voices": 0.0, "unison_detune": 15.0, "unison_spread": 0.699999988079071, "level": 0.800000011920929}),
+            json!({"vowel": 0.0, "formant_shift": 0.5, "skirt": 0.30000001192092896, "bandwidth": 0.5, "breathiness": 0.0, "vibrato_rate": 5.5, "vibrato_depth": 0.0, "unison_voices": 1, "unison_detune": 15.0, "unison_spread": 0.699999988079071, "level": 0.800000011920929}),
         ),
         (
             "fooglers",
@@ -51,7 +55,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "la_synth",
-            json!({"attack_type": 0.0, "attack_time": 30.0, "attack_level": 0.699999988079071, "x_fade_time": 50.0, "brightness": 0.5}),
+            json!({"attack_type": "Click", "attack_time": 30.0, "attack_level": 0.699999988079071, "x_fade_time": 50.0, "brightness": 0.5}),
         ),
         (
             "math_oscillator",
@@ -96,7 +100,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "voice_synth",
-            json!({"vowel": 0.0, "formant_shift": 0.5, "breathiness": 0.0, "open_quotient": 0.5, "tilt": 0.0, "vibrato_rate": 5.5, "vibrato_depth": 0.0, "unison_voices": 0.0, "unison_detune": 15.0, "unison_spread": 0.699999988079071, "level": 0.800000011920929}),
+            json!({"vowel": 0.0, "formant_shift": 0.5, "breathiness": 0.0, "open_quotient": 0.5, "tilt": 0.0, "vibrato_rate": 5.5, "vibrato_depth": 0.0, "unison_voices": 1, "unison_detune": 15.0, "unison_spread": 0.699999988079071, "level": 0.800000011920929}),
         ),
         ("level_meter", json!({"peak_hold":1.5})),
         (
@@ -141,7 +145,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "frequency_shifter",
-            json!({"shift": 0.0, "mix": 0.65, "mode": 0.0}),
+            json!({"shift": 0.0, "mix": 0.65, "mode": "Up"}),
         ),
         (
             "modal_resonator",
@@ -165,7 +169,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "vocoder",
-            json!({"order": 0.5, "window_size": 20.0, "mix": 0.65}),
+            json!({"order": 16, "window_size": 20.0, "mix": 0.65}),
         ),
         (
             "sub_oscillator",
@@ -177,7 +181,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "am_formant",
-            json!({"vowel": 0.0, "carrier_ratio": 0.5, "depth": 0.800000011920929, "level": 0.800000011920929}),
+            json!({"vowel": 0.0, "carrier_ratio": 1.0, "depth": 0.800000011920929, "level": 0.800000011920929}),
         ),
         (
             "mechanical_noise",
@@ -185,7 +189,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "ring_mod",
-            json!({"carrier_freq": 440.0, "carrier_wave": "Sine", "mix": 0.5, "freq_ratio": 0.5, "key_track": 0.0}),
+            json!({"carrier_freq": 440.0, "carrier_wave": "Sine", "mix": 0.5, "freq_ratio": 1.0, "key_track": 0.0}),
         ),
         (
             "ladder_filter",
@@ -223,7 +227,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "delay",
-            json!({"mode":DelayMode::default(),"time_left":8.0,"time_right":0.0,"feedback":0.99,"mix":0.375,"high_cut_position":0.625,"tempo_sync":true,"sync_division":0.0625}),
+            json!({"mode":DelayMode::default(),"time_left":8.0,"time_right":0.0,"feedback":0.99,"mix":0.375,"high_cut":3200.0,"tempo_sync":true,"sync_division":0.0625}),
         ),
         (
             "distortion",

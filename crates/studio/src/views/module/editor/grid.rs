@@ -231,10 +231,13 @@ fn rate(
         ("1/32", ThirtySecond),
         ("1/32 dotted", ThirtySecondDotted),
         ("1/32 triplet", ThirtySecondTriplet),
-        ("Ticks", Ticks(perty_project::notes::TickSpan::new(240))),
+        (
+            "Ticks",
+            Ticks(perty_project::note_grid::ArpTicks::try_from(240)?),
+        ),
         (
             "mHz",
-            MilliHertz(perty_project::note_grid::ArpMilliHertz::new(1000)),
+            MilliHertz(perty_project::note_grid::ArpMilliHertz::try_from(1000)?),
         ),
     ];
     let mut items = Vec::new();

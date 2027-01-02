@@ -51,7 +51,10 @@ fn fresh_root_has_twelve_degrees_and_correct_pitch_across_every_midi_key() {
             "key {key}: {actual} != {expected}"
         );
     }
-    assert!(native.data().seed.is_none());
+    assert_eq!(
+        native.data().seed,
+        perty_project::values::ProjectSeed::DEFAULT
+    );
     assert!(native.data().editor.focused_instrument.is_none());
     assert!(native.data().instruments.is_empty());
     assert!(native.data().tracks.is_empty());

@@ -72,8 +72,7 @@ pub struct ProjectMetadata {
 #[serde(deny_unknown_fields)]
 pub struct ProjectCandidate {
     pub allocation: AllocationState,
-    #[serde(deserialize_with = "required_option")]
-    pub seed: Option<ProjectSeed>,
+    pub seed: ProjectSeed,
     pub metadata: ProjectMetadata,
     pub default_glide: GlideTime,
     pub default_tuning: TuningId,
@@ -134,11 +133,6 @@ impl ProjectDocument {
 }
 
 impl ProjectCandidate {
-    /// The seed that everything random in the project plays from.
-    pub fn effective_seed(&self) -> ProjectSeed {
-        self.seed.unwrap_or(ProjectSeed::DEFAULT)
-    }
-
     pub fn validate(mut self, assets: &CanonicalAssets) -> Result<ProjectDocument, DocumentError> {
         self.canonicalize();
         let _identities = self.walk()?.validate(&self.allocation)?;

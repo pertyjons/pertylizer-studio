@@ -82,7 +82,7 @@ pub(super) fn fixture() -> (ProjectDocument, CanonicalAssets) {
         node: instance.channel.inserts.nodes[0].id,
         port: "out".to_owned().try_into().unwrap(),
     });
-    let layout: GraphLayout = serde_json::from_value(json!({"id":mint::<EditorLayoutId>(&mut batch),"version":2,"scope":{"kind":"graph","graph":instance.channel.inserts.id},"nodes":instance.channel.inserts.nodes.iter().map(|node|json!({"node":node.id,"position":{"x":11.0,"y":23.0}})).collect::<Vec<_>>(),"groups":[],"viewport":null})).unwrap();
+    let layout: GraphLayout = serde_json::from_value(json!({"id":mint::<EditorLayoutId>(&mut batch),"scope":{"kind":"graph","graph":instance.channel.inserts.id},"nodes":instance.channel.inserts.nodes.iter().map(|node|json!({"node":node.id,"position":{"x":11.0,"y":23.0}})).collect::<Vec<_>>(),"groups":[],"viewport":null})).unwrap();
     data.editor.layouts.push(layout);
     let source_id = instance.id;
     let channel = instance.channel.id;

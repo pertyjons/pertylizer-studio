@@ -17,7 +17,6 @@ fn options() -> RenderRequest {
         frames: FrameCount::new(FRAMES),
         source_stop: SongTick::new(1000),
         limits: limits(),
-        mix: MixPolicy::FloatHeadroom,
         transfers: SessionTransferLimits {
             session: SessionLimits {
                 commands: SessionCommandCapacity::new(4).unwrap(),
@@ -59,14 +58,7 @@ fn a_render_is_the_compiled_program_after_one_silent_quantum() {
         .unwrap()
         .unwrap();
     let placements = selected_sources(&snapshot, &options()).unwrap();
-    let program = compile(
-        &snapshot,
-        &placements,
-        profile(),
-        limits(),
-        MixPolicy::FloatHeadroom,
-    )
-    .unwrap();
+    let program = compile(&snapshot, &placements, profile(), limits()).unwrap();
     assert_eq!(rendered.missing, missing(program.dispositions()));
     let count = usize::try_from(FRAMES).unwrap();
     assert_eq!(rendered.samples.len(), count * 2);

@@ -13,7 +13,7 @@ use perty_project::{
     document::{InstrumentInstance, InstrumentTrack, Track},
     graph::{GraphNode, NodeDefinition},
     identity::{GraphId, NodeId},
-    mod_grid::{ModGridCandidate, ModGridDefinition, ModGridScope, ModGridTarget, ModGridVersion},
+    mod_grid::{ModGridCandidate, ModGridDefinition, ModGridScope, ModGridTarget},
     parameter_reference::ParameterSelector,
     sampling::UnitValue,
     timeline::MixParameter,
@@ -273,7 +273,6 @@ impl<'a> Reach<'a> {
         Ok(Self {
             reach: mod_grid_reach(snapshot)?,
             asker: ModGridCandidate {
-                version: ModGridVersion,
                 id: GraphId::try_from(1)?,
                 name: String::new(),
                 description: String::new(),

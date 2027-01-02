@@ -84,7 +84,7 @@ pub(super) fn resolve_audio_tap(
             };
             match tap.position {
                 TapPosition::PreEffects => pre_effects(),
-                TapPosition::PostEffects | TapPosition::PreFader => {
+                TapPosition::PostEffects => {
                     if let Some(last) = inst.channel.insert_order.last() {
                         authored
                             .get(last)
@@ -109,7 +109,7 @@ pub(super) fn resolve_audio_tap(
             };
             match tap.position {
                 TapPosition::PreEffects => at_role(DerivedNodeRole::MasterInputSum { owner }),
-                TapPosition::PostEffects | TapPosition::PreFader => {
+                TapPosition::PostEffects => {
                     if let Some(last) = data.master.effect_order.last() {
                         authored
                             .get(last)
@@ -137,7 +137,7 @@ pub(super) fn resolve_audio_tap(
             };
             match tap.position {
                 TapPosition::PreEffects => at_role(DerivedNodeRole::ReturnInputSum { owner }),
-                TapPosition::PostEffects | TapPosition::PreFader => {
+                TapPosition::PostEffects => {
                     if let Some(last) = bus.effect_order.last() {
                         authored
                             .get(last)

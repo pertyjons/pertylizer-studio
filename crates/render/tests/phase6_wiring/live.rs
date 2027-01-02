@@ -11,8 +11,6 @@ fn slice7_live_preview_expanded_voices_articulations_and_stealing() {
     for strategy in [
         StealingStrategy::None,
         StealingStrategy::Oldest,
-        StealingStrategy::Quietest,
-        StealingStrategy::LowestPriority,
         StealingStrategy::SameNote,
     ] {
         let mut cand = base_cand.clone();

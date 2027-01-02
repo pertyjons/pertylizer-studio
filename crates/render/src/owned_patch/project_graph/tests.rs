@@ -52,7 +52,7 @@ fn remint_graph(
 
 // Compare against the independently exercised single-instrument IR lowerer by
 // logical identity. This does not depend on the merged physical address order.
-fn assert_reference_graph(raw: &ProjectGraphIr, snapshot: &ProjectSnapshot, policy: MixPolicy) {
+fn assert_reference_graph(raw: &ProjectGraphIr, snapshot: &ProjectSnapshot) {
     let _validated =
         perty_engine::validate::validate(&raw.ir, perty_engine::quantities::ChannelLayout::Stereo)
             .unwrap();
@@ -68,7 +68,7 @@ fn assert_reference_graph(raw: &ProjectGraphIr, snapshot: &ProjectSnapshot, poli
     let mut expected_routes = 0;
     for binding in input.iter() {
         let binding = binding.unwrap();
-        let part = lower_graph_ir(snapshot, &binding, profile(), &limits(), policy).unwrap();
+        let part = lower_graph_ir(snapshot, &binding, profile(), &limits()).unwrap();
         let identity =
             LogicalInstrumentIdentity::new(namespace(snapshot), binding.instance.id.as_u64())
                 .unwrap();
@@ -278,7 +278,7 @@ fn grouped() -> ProjectSnapshot {
 }
 
 fn assert_whole_project(raw: &ProjectGraphIr, snapshot: &ProjectSnapshot) {
-    assert_reference_graph(raw, snapshot, MixPolicy::FloatHeadroom);
+    assert_reference_graph(raw, snapshot);
     let declarations = raw.ir.declarations();
     assert_eq!(declarations.voice_groups.len(), 2);
     assert_eq!(declarations.voice_group_grants.len(), 2);
@@ -369,15 +369,7 @@ fn assert_whole_project(raw: &ProjectGraphIr, snapshot: &ProjectSnapshot) {
 fn whole_project_raw_ir_keeps_both_instruments_and_one_master_after_the_sum() {
     let snapshot = grouped();
     let selected = requests(&snapshot);
-    let raw = prepare(
-        &snapshot,
-        &selected,
-        profile(),
-        &limits(),
-        MixPolicy::FloatHeadroom,
-        &extras(true),
-    )
-    .unwrap();
+    let raw = prepare(&snapshot, &selected, profile(), &limits(), &extras(true)).unwrap();
     assert_whole_project(&raw, &snapshot);
 }
 
@@ -408,18 +400,11 @@ fn muted_source_changes_a_second_channels_detector_between_pre_and_post_fader() 
             position,
         });
         let capture = capture(data, fixture.assets().clone());
-        let program = super::super::compile(
-            &capture,
-            &requests(&capture),
-            profile(),
-            limits(),
-            MixPolicy::FloatHeadroom,
-        )
-        .unwrap();
+        let program =
+            super::super::compile(&capture, &requests(&capture), profile(), limits()).unwrap();
         render(&program, 2048)
     };
-    let before = render_tap(TapPosition::PreFader);
-    assert_eq!(before, render_tap(TapPosition::PostEffects));
+    let before = render_tap(TapPosition::PostEffects);
     let after = render_tap(TapPosition::PostFader);
     assert!(after.iter().any(|sample| *sample != 0.0));
     assert_ne!(before, after);
@@ -441,27 +426,16 @@ fn grouped_instruments_keep_separate_stealing_policies() {
     data.patterns[0].notes.push(second);
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
     let snapshot = capture(data, previous.assets().clone());
-    let program = super::super::compile(
-        &snapshot,
-        &requests(&snapshot),
-        profile(),
-        limits(),
-        MixPolicy::FloatHeadroom,
-    )
-    .unwrap();
+    let program =
+        super::super::compile(&snapshot, &requests(&snapshot), profile(), limits()).unwrap();
     let audio = crate::tests::owned_patch_cases::render(&program, 2048);
     let selected = requests(&snapshot);
     let isolated = selected
         .iter()
         .map(|one| {
-            let single = super::super::compile(
-                &snapshot,
-                std::slice::from_ref(one),
-                profile(),
-                limits(),
-                MixPolicy::FloatHeadroom,
-            )
-            .unwrap();
+            let single =
+                super::super::compile(&snapshot, std::slice::from_ref(one), profile(), limits())
+                    .unwrap();
             crate::tests::owned_patch_cases::render(&single, 2048)
         })
         .collect::<Vec<_>>();
@@ -482,7 +456,7 @@ fn grouped_instruments_keep_separate_stealing_policies() {
             .iter()
             .find(|grant| grant.instrument() == owner)
             .unwrap();
-        assert_eq!(grant.stealing(), stealing_policy(instance).unwrap());
+        assert_eq!(grant.stealing(), stealing_policy(instance));
     }
 }
 
@@ -490,15 +464,7 @@ fn grouped_instruments_keep_separate_stealing_policies() {
 fn whole_project_request_and_instrument_order_do_not_rebind_targets_or_resources() {
     let snapshot = grouped();
     let selected = requests(&snapshot);
-    let raw = prepare(
-        &snapshot,
-        &selected,
-        profile(),
-        &limits(),
-        MixPolicy::FloatHeadroom,
-        &extras(true),
-    )
-    .unwrap();
+    let raw = prepare(&snapshot, &selected, profile(), &limits(), &extras(true)).unwrap();
     let mut candidate = snapshot.document().candidate();
     candidate.instruments.reverse();
     candidate.tracks.reverse();
@@ -506,15 +472,7 @@ fn whole_project_request_and_instrument_order_do_not_rebind_targets_or_resources
     let reordered = capture(candidate, snapshot.assets().clone());
     let mut selected = requests(&reordered);
     selected.reverse();
-    let second = prepare(
-        &reordered,
-        &selected,
-        profile(),
-        &limits(),
-        MixPolicy::FloatHeadroom,
-        &extras(true),
-    )
-    .unwrap();
+    let second = prepare(&reordered, &selected, profile(), &limits(), &extras(true)).unwrap();
     assert_eq!(raw.ir.nodes(), second.ir.nodes());
     assert_eq!(raw.ir.edges(), second.ir.edges());
     assert_eq!(raw.ir.maps(), second.ir.maps());
@@ -540,7 +498,6 @@ fn whole_project_pcm_material_limit_is_checked_without_allocating_and_deduplicat
             &selected,
             profile(),
             &limits,
-            MixPolicy::FloatHeadroom,
             &extras(true),
         ));
     });
@@ -554,15 +511,7 @@ fn whole_project_pcm_material_limit_is_checked_without_allocating_and_deduplicat
         check_pcm_upper_bound(input, limits.pcm, limits.pcm_profile).unwrap();
     });
     assert_eq!(measured.count_total, 0);
-    let raw = prepare(
-        &snapshot,
-        &selected,
-        profile(),
-        &limits,
-        MixPolicy::FloatHeadroom,
-        &extras(true),
-    )
-    .unwrap();
+    let raw = prepare(&snapshot, &selected, profile(), &limits, &extras(true)).unwrap();
     assert_whole_project(&raw, &snapshot);
 }
 
@@ -626,16 +575,8 @@ fn whole_project_distinct_pcm_is_relocated_and_each_zone_keeps_its_resource() {
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
     let snapshot = capture(data, assets);
     let selected = requests(&snapshot);
-    let raw = prepare(
-        &snapshot,
-        &selected,
-        profile(),
-        &limits(),
-        MixPolicy::FloatHeadroom,
-        &extras(true),
-    )
-    .unwrap();
-    assert_reference_graph(&raw, &snapshot, MixPolicy::FloatHeadroom);
+    let raw = prepare(&snapshot, &selected, profile(), &limits(), &extras(true)).unwrap();
+    assert_reference_graph(&raw, &snapshot);
     assert_eq!(raw.ir.samples().len(), 2);
     assert_eq!(raw.ir.maps().len(), 2);
     for (index, expected) in [0.25_f32, -0.125_f32].into_iter().enumerate() {
@@ -658,7 +599,6 @@ fn whole_project_distinct_pcm_is_relocated_and_each_zone_keeps_its_resource() {
             &selected,
             profile(),
             &limit,
-            MixPolicy::FloatHeadroom,
             &extras(true),
         ));
     });
@@ -678,24 +618,7 @@ fn whole_project_relocates_modulation_and_effect_chains_under_both_mix_policies(
         second_instrument(&mut data);
         let snapshot = capture(data, single.assets().clone());
         let selected = requests(&snapshot);
-        for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-            let raw = prepare(
-                &snapshot,
-                &selected,
-                profile(),
-                &limits(),
-                policy,
-                &extras(true),
-            )
-            .unwrap();
-            assert_reference_graph(&raw, &snapshot, policy);
-            assert_eq!(
-                raw.derived
-                    .iter()
-                    .filter(|(id, _)| matches!(id.role(), DerivedNodeRole::MasterLimiter { .. }))
-                    .count(),
-                usize::from(policy == MixPolicy::V1Saturation)
-            );
-        }
+        let raw = prepare(&snapshot, &selected, profile(), &limits(), &extras(true)).unwrap();
+        assert_reference_graph(&raw, &snapshot);
     }
 }

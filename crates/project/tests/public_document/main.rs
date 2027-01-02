@@ -233,10 +233,8 @@ mod tests {
             })
             .collect();
         definitions.push(
-            serde_json::from_str(
-                &json!({"mod_matrix":{"grid_size":"Grid1x1","slots":slots}}).to_string(),
-            )
-            .unwrap(),
+            serde_json::from_str(&json!({"mod_matrix":{"slots":slots,"next_slot":16}}).to_string())
+                .unwrap(),
         );
         assert_eq!(definitions.len(), 74);
         let names: std::collections::BTreeSet<_> = definitions.iter().map(kind).collect();

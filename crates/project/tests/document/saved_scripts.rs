@@ -148,7 +148,7 @@ pub(super) fn prepare_saved_script_probe(
         },
     };
     let definition = saved_script_definition(document.data(), node);
-    let seed = document.data().effective_seed();
+    let seed = document.data().seed;
     let logical = SoundNode::new(document.data().allocation.namespace(), node.as_u64())?;
     let canonical =
         CanonicalScriptIdentity::new(logical, SoundState::new(definition.state().as_u64()))?;

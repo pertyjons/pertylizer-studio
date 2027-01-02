@@ -28,7 +28,7 @@ start. A playing arrangement goes on from the same beat, and a playing pattern l
 follows it at once, without a new plan.
 `CreateSection`, `SetSection` and `Delete` handle the named
 parts of the song, which are kept in the order of their start and change nothing that is heard.
-`SetProjectSeed` sets the seed; a project without one plays with seed 1.
+`SetProjectSeed` sets the project seed (fresh projects start with seed 1).
 `CreateSlot`, `BindSlot` and `DeleteSlot` handle the node slots of patterns: a slot has a binding,
 which can be empty, for each placement of its pattern.
 

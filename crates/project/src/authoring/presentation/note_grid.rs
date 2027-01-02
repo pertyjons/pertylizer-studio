@@ -30,7 +30,7 @@ pub static MODULES: &[ModulePresentation] = modules! {
         Primary "" {
             "mode" "Play order" / "Mode" "Choose the order of held notes or use custom offsets.";
             "rate" "Step rate" / "Rate" "A beat division, ticks per step or millihertz.";
-            "octaves" "Octave span" / "Octaves" "The effective span is one to four octaves.";
+            "octaves" "Octave span" / "Octaves" "Number of octaves from one to four.";
             "gate" "Gate length" / "Gate" "Fraction of a step for which a note sounds.";
             "swing" "Swing amount" / "Swing" "Delay alternating steps.";
             "velocity" "Velocity mode" / "Velocity" "Keep played velocities or apply a ramp.";
@@ -102,7 +102,7 @@ pub static MODULES: &[ModulePresentation] = modules! {
     "delay" Effect "Delay / Echo" / "Delay / Echo"
     "Adds delayed copies of each incoming note." ["timing", "echo"] {
         Primary "" {
-            "delay" "Echo spacing" / "Delay" "Spacing in ticks. Zero or more than 7680 leaves only the original.";
+            "delay" "Echo spacing" / "Delay" "Echo spacing from 0 to 7680 ticks. Zero leaves only the original.";
             "repeats" "Echo count" / "Repeats" "Up to sixteen echoes are rendered.";
             "feedback" "Echo feedback" / "Feedback" "Velocity multiplier for each successive echo.";
         }

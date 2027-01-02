@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FORMAT: &str = "pertylizer-project";
-const VERSION: u64 = 3;
+const VERSION: u64 = 4;
 mod limits;
 mod manifest;
 mod publication;
@@ -179,7 +179,7 @@ pub enum LegacyProjectVersion {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EnvelopeKind {
-    NativeV3,
+    Native,
     LegacyProject(LegacyProjectVersion),
 }
 
@@ -231,7 +231,7 @@ pub fn dispatch_envelope(
         }
         let number: u64 = strict_read(version.get()).map_err(|_| unsupported())?;
         if format == FORMAT && number == VERSION {
-            return Ok(EnvelopeKind::NativeV3);
+            return Ok(EnvelopeKind::Native);
         }
         return Err(FormatError::Unsupported {
             format,

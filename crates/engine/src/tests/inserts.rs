@@ -30,7 +30,7 @@ fn delay() -> IrNodeKind {
             time_right: Seconds::new(0.25).expect("in range"),
             feedback: NormalizedValue::new(0.45).expect("in range"),
             mix: NormalizedValue::new(0.5).expect("a level"),
-            high_cut_position: NormalizedValue::new(0.4).expect("a level"),
+            high_cut: crate::quantities::Hertz::new(200.0 + 0.4 * 19_800.0).expect("a frequency"),
         },
     }
 }
@@ -191,7 +191,7 @@ fn delay_impulses_reach_the_authored_frame_and_channel() {
                 time_right: Seconds::new(0.02).unwrap(),
                 feedback: NormalizedValue::new(0.6).unwrap(),
                 mix: NormalizedValue::FULL,
-                high_cut_position: NormalizedValue::FULL,
+                high_cut: crate::quantities::Hertz::AUDIBLE_MAX,
             },
             rate: 1000.0,
             line: 2000,

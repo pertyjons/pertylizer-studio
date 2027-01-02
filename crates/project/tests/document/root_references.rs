@@ -210,7 +210,7 @@ fn every_populated_reference_field_participates_in_complete_root_validation() {
     });
     candidate.instruments[0].performance.sidechain = Some(AudioTap {
         owner: AudioTapOwner::Channel(candidate.instruments[0].channel.id),
-        position: TapPosition::PreFader,
+        position: TapPosition::PostEffects,
     });
     let return_id = candidate.returns[0].id;
     candidate.returns[0].sends.push(ReturnSend {
@@ -291,7 +291,6 @@ fn a_part_is_in_use_as_long_as_the_document_needs_it() {
 #[test]
 fn explicit_reference_absence_is_retained_without_inventing_an_owner() {
     let (mut candidate, assets) = fixture();
-    candidate.seed = None;
     candidate.editor.focused_instrument = None;
     candidate.instruments[0].performance.sidechain = None;
     candidate.instruments[0].performance.glide_override = None;
@@ -312,7 +311,6 @@ fn explicit_reference_absence_is_retained_without_inventing_an_owner() {
         .unwrap();
     assert_eq!(serde_json::to_string(&restored).unwrap(), encoded);
     assert_eq!(restored.data().editor.focused_instrument, None);
-    assert_eq!(restored.data().seed, None);
     assert!(matches!(
         restored.data().instruments[0].performance.tuning,
         TuningSelection::ProjectDefault {}

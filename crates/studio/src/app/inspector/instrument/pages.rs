@@ -103,11 +103,9 @@ impl Settings {
         let strategies = [
             (S::None, "None"),
             (S::Oldest, "Oldest"),
-            (S::Quietest, "Quietest"),
-            (S::LowestPriority, "Lowest priority"),
             (S::SameNote, "Same note"),
         ];
-        let mut stealing = choice(
+        let stealing = choice(
             ui,
             "stealing",
             "Voice stealing",
@@ -115,12 +113,6 @@ impl Settings {
             &self.voices.stealing,
             strategies,
         )?;
-        if matches!(
-            performance.stealing_strategy,
-            S::Quietest | S::LowestPriority
-        ) {
-            stealing = stealing.help("Plays as Oldest for now.");
-        }
         let mut rows = vec![
             choice(
                 ui,
@@ -279,7 +271,7 @@ impl Settings {
         data: &ProjectCandidate,
         instance: &InstrumentInstance,
     ) -> Result<Vec<Element>, Error> {
-        use TapPosition::{PostEffects, PostFader, PreEffects, PreFader};
+        use TapPosition::{PostEffects, PostFader, PreEffects};
         let trim = |row: &str, label: &str, number: &Number<f32>| -> Result<Property, Error> {
             Ok(Property::new(
                 row,
@@ -346,7 +338,6 @@ impl Settings {
             let positions = [
                 (PreEffects, "Before effects"),
                 (PostEffects, "After effects"),
-                (PreFader, "Before fader"),
                 (PostFader, "After fader"),
             ];
             rows.push(choice(

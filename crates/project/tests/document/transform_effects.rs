@@ -13,7 +13,7 @@ fn humanize_large_duration_overflow_refuses_without_saturation_or_mutation() {
     let mut overflow = false;
     let mut fits = false;
     for seed in 0..16 {
-        candidate.seed = Some(ProjectSeed::new(seed));
+        candidate.seed = ProjectSeed::new(seed);
         let document = candidate.clone().validate(&assets).unwrap();
         let before = serde_json::to_vec(&document.candidate()).unwrap();
         match seeded_transform(&document, placement, 0, 0) {
@@ -150,8 +150,7 @@ fn quantize_handles_ties_empty_masks_and_midi_edges_without_renaming_sources() {
 
 #[test]
 fn nested_delays_retain_full_tails_zero_velocity_and_unique_same_key_branches() {
-    let delay =
-        transform_config(r#"{"delay":{"version":2,"delay":7680,"repeats":16,"feedback":0.0}}"#);
+    let delay = transform_config(r#"{"delay":{"delay":7680,"repeats":16,"feedback":0.0}}"#);
     let (document, _assets, placement) =
         transform_fixture(vec![delay.clone(), delay.clone(), delay]);
     let result = transform(&document, placement, transform_limits()).unwrap();
@@ -353,7 +352,7 @@ fn source_output_bypasses_inactive_nodes_and_intrinsic_noops_keep_identity() {
     let bypass = transform(&document, placement, transform_limits()).unwrap();
     assert_eq!(bypass.notes(), bypass.sources().ornamented());
     for config in [
-        r#"{"delay":{"version":2,"delay":0,"repeats":16,"feedback":0.0}}"#,
+        r#"{"delay":{"delay":0,"repeats":16,"feedback":0.0}}"#,
         r#"{"ratchet":{"step_length":0,"count":16,"decay":0.0}}"#,
         r#"{"ratchet":{"step_length":10,"count":0,"decay":0.0}}"#,
         r#"{"ratchet":{"step_length":10,"count":1,"decay":0.0}}"#,

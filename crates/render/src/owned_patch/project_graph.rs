@@ -42,13 +42,12 @@ pub(super) fn compile(
     requests: &[PlacementSourceRequest],
     host: HostProfile,
     limits: &NativeLimits,
-    policy: MixPolicy,
 ) -> Result<(GraphProduct<BTreeMap<InstrumentId, NoteSlot>>, Extras)> {
     let mut extras = Extras {
         watched: mod_grids::signals(snapshot).next().is_some(),
         unheard: BTreeSet::new(),
     };
-    let compile = |extras: &Extras| compile_with(snapshot, requests, host, limits, policy, extras);
+    let compile = |extras: &Extras| compile_with(snapshot, requests, host, limits, extras);
     let instruments = &snapshot.document().data().instruments;
     let mut sidechains = instruments
         .iter()
@@ -97,10 +96,9 @@ fn compile_with(
     requests: &[PlacementSourceRequest],
     host: HostProfile,
     limits: &NativeLimits,
-    policy: MixPolicy,
     extras: &Extras,
 ) -> Result<GraphProduct<BTreeMap<InstrumentId, NoteSlot>>> {
-    let raw = prepare(snapshot, requests, host, limits, policy, extras)?;
+    let raw = prepare(snapshot, requests, host, limits, extras)?;
     let config = RenderConfig::new(host);
     let plan = match compile_core(&raw.ir, &config).into_plan() {
         Ok(plan) => plan,
@@ -108,7 +106,7 @@ fn compile_with(
             // The whole graph does not say which patch is wrong, so ask each alone.
             for binding in ProjectBindings::prepare(snapshot, requests, limits)?.iter() {
                 let binding = binding?;
-                let alone = lower_graph_ir(snapshot, &binding, host, limits, policy)?;
+                let alone = lower_graph_ir(snapshot, &binding, host, limits)?;
                 if let Err(error) = compile_core(&alone.ir, &config).into_plan() {
                     let part = Part::Instrument(binding.instance.id);
                     return Err(Fault::from(error).in_part(part));

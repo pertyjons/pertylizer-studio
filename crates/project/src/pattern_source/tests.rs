@@ -52,7 +52,7 @@ fn base_candidate_with_pattern() -> (
         panic!("expected native archive");
     };
     let mut candidate = document.into_candidate();
-    candidate.seed = Some(ProjectSeed::new(42));
+    candidate.seed = ProjectSeed::new(42);
     candidate.placements.clear(); // Explicitly unplaced!
     let pattern = &mut candidate.patterns[0];
     pattern.length = ClipLength::try_from(960).unwrap();

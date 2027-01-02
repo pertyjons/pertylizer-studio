@@ -1,14 +1,13 @@
-//! Raw and effective note delay requests.
+//! Checked note delay bounds and emission ordinals.
 use super::*;
 
 #[test]
-fn note_delay_request_retains_maximum_raw_values_and_checked_version() {
+fn note_delay_bounds_round_trip_and_refuse_out_of_range() {
     use perty_project::note_grid::*;
     let (mut candidate, assets) = note_grid_fixture();
     candidate.note_graphs[0].nodes[10].config = NoteGridConfig::Delay {
-        version: NoteDelayVersion,
-        delay: DelayTickRequest::new(u32::MAX),
-        repeats: DelayRepeatRequest::new(255),
+        delay: DelayTicks::try_from(7680).unwrap(),
+        repeats: DelayRepeats::try_from(16).unwrap(),
         feedback: unit(0.5),
     };
     let document = candidate.validate(&assets).unwrap();
@@ -18,34 +17,20 @@ fn note_delay_request_retains_maximum_raw_values_and_checked_version() {
         .validate(&assets)
         .unwrap();
     assert_eq!(document, restored);
-    for document in [&document, &restored] {
-        let NoteGridConfig::Delay {
-            version: NoteDelayVersion,
-            delay,
-            repeats,
-            ..
-        } = document.data().note_graphs[0].nodes[10].config
-        else {
-            panic!()
-        };
-        assert_eq!(delay.requested(), u32::MAX);
-        assert_eq!(repeats.requested(), 255);
-        assert_eq!(delay.effective_spacing(), None);
-        assert_eq!(repeats.effective().get(), 16);
-    }
+    assert!(DelayTicks::try_from(7681).is_err());
+    assert!(DelayRepeats::try_from(17).is_err());
 }
 
 #[test]
-fn delay_occurrence_ordinals_use_effective_entitlement_instead_of_raw_request() {
+fn delay_occurrence_ordinals_match_bounded_delay_and_repeats() {
     use perty_project::{note_grid::*, occurrence::*};
-    for raw_spacing in [0, 1, 7680, 7681, u32::MAX] {
+    for spacing in [0, 1, 7680] {
         let (document, assets, placement) = occurrence_fixture();
         let mut candidate = document.candidate();
         let node = candidate.note_graphs[0].nodes[10].id;
         candidate.note_graphs[0].nodes[10].config = NoteGridConfig::Delay {
-            version: NoteDelayVersion,
-            delay: DelayTickRequest::new(raw_spacing),
-            repeats: DelayRepeatRequest::new(255),
+            delay: DelayTicks::try_from(spacing).unwrap(),
+            repeats: DelayRepeats::try_from(16).unwrap(),
             feedback: unit(1.0),
         };
         let document = candidate.validate(&assets).unwrap();
@@ -65,7 +50,7 @@ fn delay_occurrence_ordinals_use_effective_entitlement_instead_of_raw_request() 
                 role: EmissionRole::DelayEcho(EmissionOrdinal::new(index)),
             };
             let emitted = document.append_note_emission(&source, step);
-            if (1..=7680).contains(&raw_spacing) && (1..=16).contains(&index) {
+            if spacing > 0 && (1..=16).contains(&index) {
                 assert!(emitted.is_ok());
             } else {
                 assert_eq!(emitted, Err(OccurrenceError::Ordinal));

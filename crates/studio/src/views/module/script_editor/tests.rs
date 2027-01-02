@@ -208,7 +208,7 @@ fn parameter_menu_excludes_pitch_aliases_and_unreadable_dials() -> Result<(), Er
 fn a_script_is_offered_what_its_kind_can_read() -> Result<(), Error> {
     let script = |id: &str, domain: &str, text: &str| {
         serde_json::json!({"id": id, "description": "", "definition": {"script": {
-            "version": 2, "domain": domain, "source": text, "state": format!("{id}1"),
+            "domain": domain, "source": text, "state": format!("{id}1"),
             "parameter_state": {
                 "history": {"next": "1", "entries": [{"name": "deep", "id": "0"}]}, "values": [],
             },

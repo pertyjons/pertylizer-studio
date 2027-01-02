@@ -25,6 +25,7 @@ fn the_saved_names_of_the_choices_stay() {
     saved(ImpulseResponse::ALL, "Plate Room Spring Hall");
     saved(ReverseGateMode::ALL, "Reverse Gate Stutter");
     saved(ReverseGateTrigger::ALL, "Periodic Threshold");
+    saved(FrequencyShifterMode::ALL, "Up Down Stereo");
     saved(FftSizeOption::ALL, "Fft512 Fft1024 Fft2048 Fft4096");
     saved(
         FilterMode::ALL,
@@ -63,6 +64,7 @@ fn the_saved_names_of_the_choices_stay() {
         "SineFM TanChaos SuperSaw BitWise WaveFolder Formant PhaseDist Metallic Fractal Chebyshev Bytebeat Lorenz KarplusStrong Walsh Logistic Pulsar Shepard FeedbackFM Vosim",
     );
     saved(ChaoticSystem::ALL, "Rossler Lorenz");
+    saved(LaAttackType::ALL, "Click NoiseBurst Pluck Hammer");
     saved(GrainSource::ALL, "Saw Sine Square Triangle Noise");
     saved(GrainWindow::ALL, "Hann Gaussian Trapezoid");
     saved(PlayDirection::ALL, "Forward Reverse PingPong");

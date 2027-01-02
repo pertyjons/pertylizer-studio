@@ -5,8 +5,8 @@ use crate::dsp::NoiseState;
 use crate::quantities::UnitError;
 
 pub use perty_core::effects::{
-    DelayMode, DistortionMode, FftSizeOption, ImpulseResponse, ReverseGateMode, ReverseGateTrigger,
-    WaveshaperCurve,
+    DelayMode, DistortionMode, FftSizeOption, FrequencyShifterMode, ImpulseResponse,
+    ReverseGateMode, ReverseGateTrigger, WaveshaperCurve,
 };
 
 /// Bounded count of parallel voices or resonator modes inside an insert node.
@@ -202,8 +202,8 @@ pub struct FrequencyShifterSettings {
     pub shift: crate::quantities::FrequencyOffset,
     /// Mix control.
     pub mix: crate::quantities::NormalizedValue,
-    /// Mode control.
-    pub mode: crate::quantities::NormalizedValue,
+    /// Sideband mode.
+    pub mode: FrequencyShifterMode,
 }
 
 /// Authored ModalResonator settings.
@@ -360,20 +360,20 @@ pub struct DelaySettings {
     pub feedback: crate::quantities::NormalizedValue,
     /// The delayed part of the output.
     pub mix: crate::quantities::NormalizedValue,
-    /// How much of the top each return keeps.
-    pub high_cut_position: crate::quantities::NormalizedValue,
+    /// High-cut cutoff frequency on each return.
+    pub high_cut: crate::quantities::Hertz,
 }
 
 /// One short repeat that is not mixed in.
 impl Default for DelaySettings {
     fn default() -> Self {
-        use crate::quantities::{NormalizedValue, Seconds};
+        use crate::quantities::{Hertz, NormalizedValue, Seconds};
         Self {
             time_left: Seconds::MILLISECOND,
             time_right: Seconds::MILLISECOND,
             feedback: NormalizedValue::ZERO,
             mix: NormalizedValue::ZERO,
-            high_cut_position: NormalizedValue::FULL,
+            high_cut: Hertz::AUDIBLE_MAX,
         }
     }
 }
@@ -517,8 +517,8 @@ pub struct ShimmerReverbSettings {
 /// Authored Vocoder settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VocoderSettings {
-    /// Order control.
-    pub order: crate::quantities::NormalizedValue,
+    /// LPC analysis order (`4..=32`).
+    pub order: crate::voice::StepCount,
     /// Window size control.
     pub window_size: crate::quantities::Milliseconds,
     /// Mix control.

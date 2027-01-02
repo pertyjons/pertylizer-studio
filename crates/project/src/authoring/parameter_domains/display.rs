@@ -91,9 +91,7 @@ impl ParameterDomain {
                     .ok_or(DisplayValueError::Number)?,
             )
         } else {
-            let shift = if factor == 10.0 {
-                1
-            } else if factor == 100.0 {
+            let shift = if factor == 100.0 {
                 2
             } else if factor == 1000.0 {
                 3

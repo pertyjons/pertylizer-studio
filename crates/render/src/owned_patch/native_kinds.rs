@@ -67,7 +67,7 @@ pub(super) fn kind(
         NodeDefinition::AmFormant(value) => IrNodeKind::AmFormant {
             settings: perty_engine::voice::AmFormantSettings {
                 vowel: value.vowel.as_normalized(),
-                carrier_ratio: value.carrier_ratio.as_normalized(),
+                carrier_ratio: value.carrier_ratio.as_ratio(),
                 depth: value.depth.as_normalized(),
                 level: value.level.as_normalized(),
             },
@@ -77,7 +77,7 @@ pub(super) fn kind(
                 carrier_freq: value.carrier_freq.as_hertz(),
                 carrier_wave: value.carrier_wave,
                 mix: value.mix.as_normalized(),
-                freq_ratio: value.freq_ratio.as_normalized(),
+                freq_ratio: value.freq_ratio.as_ratio(),
                 key_track: value.key_track.as_normalized(),
             },
         },
@@ -165,7 +165,7 @@ pub(super) fn kind(
         },
         NodeDefinition::LaSynth(value) => IrNodeKind::LaSynth {
             settings: perty_engine::voice::LaSynthSettings {
-                attack_type: value.attack_type.as_normalized(),
+                attack_type: value.attack_type,
                 attack_time: value.attack_time.as_milliseconds(),
                 attack_level: value.attack_level.as_normalized(),
                 x_fade_time: value.x_fade_time.as_milliseconds(),
@@ -308,7 +308,7 @@ pub(super) fn kind(
                 breathiness: value.breathiness.as_normalized(),
                 vibrato_rate: value.vibrato_rate.as_hertz(),
                 vibrato_depth: value.vibrato_depth.as_cents(),
-                unison_voices: value.unison_voices.as_normalized(),
+                unison_voices: perty_engine::voice::StepCount::new(value.unison_voices.as_u8()),
                 unison_detune: value.unison_detune.as_cents(),
                 unison_spread: value.unison_spread.as_normalized(),
                 level: value.level.as_normalized(),
@@ -323,7 +323,7 @@ pub(super) fn kind(
                 tilt: value.tilt.as_normalized(),
                 vibrato_rate: value.vibrato_rate.as_hertz(),
                 vibrato_depth: value.vibrato_depth.as_cents(),
-                unison_voices: value.unison_voices.as_normalized(),
+                unison_voices: perty_engine::voice::StepCount::new(value.unison_voices.as_u8()),
                 unison_detune: value.unison_detune.as_cents(),
                 unison_spread: value.unison_spread.as_normalized(),
                 level: value.level.as_normalized(),

@@ -70,7 +70,6 @@ fn build(
             let entry = &mut list[position];
             if let Some(member) = member.strip_prefix('/') {
                 entry[member] = value;
-                entry["slot"] = json!(position);
             } else {
                 *entry = value;
             }

@@ -36,7 +36,6 @@ fn slice4_general_mod_grids() {
     let tgt_pan = batch.allocate().unwrap();
     let cc_node = batch.allocate().unwrap();
     let grid1 = ModGridDefinition::try_from(ModGridCandidate {
-        version: ModGridVersion,
         id: grid1_id,
         name: "Global Mod".into(),
         description: String::new(),
@@ -62,7 +61,6 @@ fn slice4_general_mod_grids() {
                         ),
                     }),
                     amount: TargetRelativeDepth::try_from(0.75_f32).unwrap(),
-                    combine: ModCombine::Add,
                 },
             },
             ModGridNode {
@@ -78,7 +76,6 @@ fn slice4_general_mod_grids() {
                         sync_division: AuthoredBeatDivision::try_from(1.0_f32).unwrap(),
                         retrigger: false,
                     })),
-                    seed: None,
                 },
             },
             ModGridNode {
@@ -92,16 +89,14 @@ fn slice4_general_mod_grids() {
                         ),
                     }),
                     amount: TargetRelativeDepth::try_from(0.8_f32).unwrap(),
-                    combine: ModCombine::Add,
                 },
             },
             ModGridNode {
                 id: cc_node,
                 description: "ModWheel".into(),
                 config: ModGridConfig::MidiCc {
-                    version: ModMidiCcVersion,
                     cc: MidiCcNumber::new(1).unwrap(),
-                    channel: ModMidiChannelSelection::Omni {},
+                    channel: MidiChannelSelection::Omni {},
                 },
             },
         ],
@@ -137,7 +132,6 @@ fn slice4_general_mod_grids() {
     let macro_node = batch.allocate().unwrap();
     let rel_tgt = batch.allocate().unwrap();
     let grid2 = ModGridDefinition::try_from(ModGridCandidate {
-        version: ModGridVersion,
         id: grid2_id,
         name: "Track Attenuate".into(),
         description: String::new(),
@@ -161,7 +155,6 @@ fn slice4_general_mod_grids() {
                         MixParameter::Volume,
                     )),
                     amount: TargetRelativeDepth::try_from(-0.5_f32).unwrap(),
-                    combine: ModCombine::Add,
                 },
             },
         ],
@@ -241,7 +234,6 @@ fn slice4_general_mod_grids() {
     let tap_node = batch.allocate().unwrap();
     let duck_tgt = batch.allocate().unwrap();
     let tap_grid = ModGridDefinition::try_from(ModGridCandidate {
-        version: ModGridVersion,
         id: tap_grid_id,
         name: "Self Duck".into(),
         description: String::new(),
@@ -270,7 +262,6 @@ fn slice4_general_mod_grids() {
                         ),
                     }),
                     amount: TargetRelativeDepth::try_from(-0.8_f32).unwrap(),
-                    combine: ModCombine::Add,
                 },
             },
         ],
@@ -308,7 +299,6 @@ fn slice4_general_mod_grids() {
     let m_id = batch.allocate().unwrap();
     let t_id = batch.allocate().unwrap();
     let bad_grid = ModGridDefinition::try_from(ModGridCandidate {
-        version: ModGridVersion,
         id: bad_grid_id,
         name: "Bad Pitch".into(),
         description: String::new(),
@@ -330,7 +320,6 @@ fn slice4_general_mod_grids() {
                 config: ModGridConfig::Target {
                     target: ModGridTarget::Relative(RelativeTarget::ThisTrackPitch),
                     amount: TargetRelativeDepth::try_from(0.5_f32).unwrap(),
-                    combine: ModCombine::Add,
                 },
             },
         ],
@@ -394,7 +383,6 @@ fn observation_never_refuses_a_project() {
                 description: String::new(),
                 config: ModGridConfig::Module {
                     definition: Box::new(NodeDefinition::Lfo(lfo.clone())),
-                    seed: None,
                 },
             });
             edges.push(ModGridEdge {
@@ -410,7 +398,6 @@ fn observation_never_refuses_a_project() {
             });
         }
         let grid = ModGridCandidate {
-            version: ModGridVersion,
             id: batch.allocate().unwrap(),
             name: "Full".into(),
             description: String::new(),

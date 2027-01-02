@@ -47,6 +47,6 @@ fn example(bytes: &[u8], name: &str) -> Result<(ProjectCandidate, CanonicalAsset
     };
     let mut project = document.into_candidate();
     project.metadata.name = name.to_owned();
-    project.seed = Some(ProjectSeed::new(73));
+    project.seed = ProjectSeed::new(73);
     Ok((project, assets))
 }

@@ -99,14 +99,14 @@ fn arpeggiator_all_ordered_modes_and_custom_cycles_execute() {
 #[test]
 fn arpeggiator_chord_octaves_velocities_and_legato_keep_full_occurrences() {
     use perty_project::{
-        note_grid::{ArpOctaveRequest, ArpVelocity, NoteGridConfig},
+        note_grid::{ArpOctaves, ArpVelocity, NoteGridConfig},
         occurrence::*,
     };
     let mut config = arp_config("chord", json!({"ticks":10}));
     let NoteGridConfig::Arpeggiator(ref mut arp) = config else {
         panic!()
     };
-    arp.octaves = ArpOctaveRequest::new(2);
+    arp.octaves = ArpOctaves::try_from(2).unwrap();
     arp.legato = true;
     arp.velocity = ArpVelocity::RampUp;
     let (document, _, placement) = arp_fixture(vec![config]);
@@ -152,7 +152,7 @@ fn arpeggiator_composes_actual_chord_strum_and_downstream_delay() {
             r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":7,"direction":"up"}}"#,
         ),
         arp_config("up", json!({"ticks":5})),
-        transform_config(r#"{"delay":{"version":2,"delay":2,"repeats":1,"feedback":1.0}}"#),
+        transform_config(r#"{"delay":{"delay":2,"repeats":1,"feedback":1.0}}"#),
     ];
     let (document, assets, placement) = arp_fixture(configs);
     let mut candidate = document.candidate();
@@ -374,7 +374,7 @@ fn arpeggiator_consumes_finite_euclidean_material_without_authored_sources() {
 #[test]
 fn arpeggiator_keeps_negative_ornament_sources_and_refuses_out_of_range_pitch() {
     use perty_project::{
-        note_grid::{ArpOctaveRequest, NoteGridConfig},
+        note_grid::{ArpOctaves, NoteGridConfig},
         note_transforms::*,
     };
     let (document, assets, placement) = arp_fixture(vec![arp_config("up", json!({"ticks":1}))]);
@@ -402,7 +402,7 @@ fn arpeggiator_keeps_negative_ornament_sources_and_refuses_out_of_range_pitch() 
     let NoteGridConfig::Arpeggiator(arp) = &mut candidate.note_graphs[0].nodes[0].config else {
         panic!()
     };
-    arp.octaves = ArpOctaveRequest::new(2);
+    arp.octaves = ArpOctaves::try_from(2).unwrap();
     let high = candidate.validate(&assets).unwrap();
     assert!(matches!(
         arpeggiate(&high, placement, 0, 2),
@@ -471,7 +471,7 @@ fn arpeggiator_equal_pitch_modes_keep_authored_tie_order() {
 fn arpeggiator_reads_upstream_echo_records_and_runs_after_note_scope() {
     use perty_project::occurrence::{EmissionStep, NoteHost};
     let (document, assets, placement) = arp_fixture(vec![
-        transform_config(r#"{"delay":{"version":2,"delay":2,"repeats":1,"feedback":0.5}}"#),
+        transform_config(r#"{"delay":{"delay":2,"repeats":1,"feedback":0.5}}"#),
         arp_config("as_played", json!({"ticks":1})),
     ]);
     let mut candidate = document.candidate();

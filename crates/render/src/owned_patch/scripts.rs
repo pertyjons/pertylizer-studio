@@ -224,12 +224,8 @@ pub(super) fn compile_script(
         .map(|id| ParameterId::new(id.as_u16()));
     let history = ScriptParameterHistory::new(next, rows)
         .map_err(|_| unsupported(script_id, "script parameter history"))?;
-    let mut identity = ScriptIdentity::new_canonical_with_history(
-        core_id,
-        canonical,
-        data.effective_seed(),
-        history,
-    );
+    let mut identity =
+        ScriptIdentity::new_canonical_with_history(core_id, canonical, data.seed, history);
 
     let core = |id: NodeId| {
         players

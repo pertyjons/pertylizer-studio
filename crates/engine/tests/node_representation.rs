@@ -723,7 +723,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                 settings: perty_engine::inserts::FrequencyShifterSettings {
                     shift: perty_engine::quantities::FrequencyOffset::new(0.0).unwrap(),
                     mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
-                    mode: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
+                    mode: perty_engine::inserts::FrequencyShifterMode::Up,
                 },
             },
             NodeKindId::ModalResonator => IrNodeKind::ModalResonator {
@@ -849,7 +849,7 @@ fn discovery_and_validation_describe_the_same_ports() {
             },
             NodeKindId::Vocoder => IrNodeKind::Vocoder {
                 settings: perty_engine::inserts::VocoderSettings {
-                    order: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
+                    order: perty_engine::voice::StepCount::new(18),
                     window_size: perty_engine::quantities::Milliseconds::new(20.0).unwrap(),
                     mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
                 },
@@ -914,7 +914,7 @@ fn discovery_and_validation_describe_the_same_ports() {
             NodeKindId::AmFormant => IrNodeKind::AmFormant {
                 settings: perty_engine::voice::AmFormantSettings {
                     vowel: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
-                    carrier_ratio: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
+                    carrier_ratio: perty_engine::quantities::Ratio::new(1.0).unwrap(),
                     depth: perty_engine::quantities::NormalizedValue::new(0.8).unwrap(),
                     level: perty_engine::quantities::NormalizedValue::new(0.8).unwrap(),
                 },
@@ -924,7 +924,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                     carrier_freq: perty_engine::quantities::Hertz::new(440.0).unwrap(),
                     carrier_wave: perty_engine::voice::Waveform::Sine,
                     mix: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
-                    freq_ratio: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
+                    freq_ratio: perty_engine::quantities::Ratio::new(1.0).unwrap(),
                     key_track: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
                 },
             },
@@ -1012,7 +1012,7 @@ fn discovery_and_validation_describe_the_same_ports() {
             },
             NodeKindId::LaSynth => IrNodeKind::LaSynth {
                 settings: perty_engine::voice::LaSynthSettings {
-                    attack_type: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
+                    attack_type: perty_engine::voice::LaAttackType::Click,
                     attack_time: perty_engine::quantities::Milliseconds::new(30.0).unwrap(),
                     attack_level: perty_engine::quantities::NormalizedValue::new(0.7).unwrap(),
                     x_fade_time: perty_engine::quantities::Milliseconds::new(50.0).unwrap(),
@@ -1155,7 +1155,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                     breathiness: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
                     vibrato_rate: perty_engine::quantities::Hertz::new(5.5).unwrap(),
                     vibrato_depth: perty_engine::quantities::PitchCents::new(0.0).unwrap(),
-                    unison_voices: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
+                    unison_voices: perty_engine::voice::StepCount::new(1),
                     unison_detune: perty_engine::quantities::PitchCents::new(15.0).unwrap(),
                     unison_spread: perty_engine::quantities::NormalizedValue::new(0.7).unwrap(),
                     level: perty_engine::quantities::NormalizedValue::new(0.8).unwrap(),
@@ -1170,7 +1170,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                     tilt: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
                     vibrato_rate: perty_engine::quantities::Hertz::new(5.5).unwrap(),
                     vibrato_depth: perty_engine::quantities::PitchCents::new(0.0).unwrap(),
-                    unison_voices: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
+                    unison_voices: perty_engine::voice::StepCount::new(1),
                     unison_detune: perty_engine::quantities::PitchCents::new(15.0).unwrap(),
                     unison_spread: perty_engine::quantities::NormalizedValue::new(0.7).unwrap(),
                     level: perty_engine::quantities::NormalizedValue::new(0.8).unwrap(),

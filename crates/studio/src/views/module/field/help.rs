@@ -67,7 +67,7 @@ pub(super) fn travel_note(domain: &'static ParameterDomain) -> Option<String> {
         ""
     };
     let readout = Readout::of(domain);
-    let (min, max) = (readout.whole(min), readout.whole(max));
+    let (min, max) = (readout.bound(min), readout.bound(max));
     Some(format!(
         "Preferred travel: {min}–{max} {}{end}. {} {}",
         domain.display_unit, domain.minimum_reason, domain.maximum_reason

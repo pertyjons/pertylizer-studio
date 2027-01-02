@@ -128,7 +128,7 @@ pub(super) fn apply_operation(
             Ok(None)
         }
         ProjectOperation::SetProjectSeed(seed) => {
-            candidate.seed = Some(seed);
+            candidate.seed = seed;
             touched.insert(EditedEntity::Seed);
             Ok(None)
         }

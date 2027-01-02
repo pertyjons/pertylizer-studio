@@ -140,7 +140,7 @@ fn tempo_reads_follow_arp_rate_and_intrinsic_aliases_preserve_saved_values() {
     let NoteGridConfig::Arpeggiator(arp) = &mut changed.note_graphs[0].nodes[2].config else {
         panic!()
     };
-    arp.rate = ArpRate::MilliHertz(ArpMilliHertz::new(0));
+    arp.rate = ArpRate::MilliHertz(ArpMilliHertz::try_from(1).unwrap());
     let changed = changed.validate(&assets).unwrap();
     assert!(
         changed
@@ -150,8 +150,7 @@ fn tempo_reads_follow_arp_rate_and_intrinsic_aliases_preserve_saved_values() {
             .contains(&tempo_read)
     );
     for text in [r#"{"ticks":0}"#, r#"{"milli_hertz":0}"#] {
-        let rate: ArpRate = serde_json::from_str(text).unwrap();
-        assert_eq!(serde_json::to_string(&rate).unwrap(), text);
+        assert!(serde_json::from_str::<ArpRate>(text).is_err());
     }
     let pulses = EuclideanPulseCount::new(20);
     assert_eq!(
@@ -244,7 +243,7 @@ fn note_grid_range_and_span_diagnostics_identify_node_and_rejected_value() {
         "{error}"
     );
     assert!(error.contains("4294967296"), "{error}");
-    assert!(error.contains("u32"), "{error}");
+    assert!(error.contains("DelayTicks"), "{error}");
 }
 
 #[test]

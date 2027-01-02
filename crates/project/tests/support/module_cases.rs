@@ -44,7 +44,7 @@ pub fn tagged_cases() -> BTreeMap<String, Value> {
     // gap in the default-module schema, separate from its static parameter keys.
     for kind in ["script", "audio_script"] {
         result.insert(kind.into(), json!({
-            "version":2,"domain":if kind == "script" {"control"} else {"audio_mono"},
+            "domain":if kind == "script" {"control"} else {"audio_mono"},
             "source":"param knob = 0.25\nout = knob","state":"1","parameter_state":{"history":{"next":"1","entries":[{"name":"knob","id":"0"}]},"values":[{"id":"0","value":0.375}]},
             "bindings":{"rows":[]}
         }));

@@ -8,7 +8,7 @@ use perty_project::{
     document::{
         AllocationMode, InstrumentCategory, MidiChannelSelection, Oversampling, StealingStrategy,
     },
-    editor::{CanvasPosition, EditorLayoutScope, EditorLayoutVersion, GraphLayout},
+    editor::{CanvasPosition, EditorLayoutScope, GraphLayout},
     sampling::KeyRange,
     tuning::TuningSelection,
     values::{AuthoredCents, GlideTime, PreviewOctave, VoiceLimit},
@@ -425,7 +425,6 @@ fn positions_respect_an_existing_single_graph_layout() {
     let master = candidate.master.effects.id;
     let effect = candidate.master.effects.nodes[0].id;
     candidate.editor.layouts = vec![GraphLayout {
-        version: EditorLayoutVersion,
         id: batch.allocate().unwrap(),
         scope: EditorLayoutScope::Graph { graph: patch },
         nodes: vec![],

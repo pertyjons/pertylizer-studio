@@ -5,7 +5,7 @@ use perty_project::{
         operations::HistoryDirection, parameter_fields::grid::GridSource,
         presentation::note_grid::creation_presets, save::prepare_fresh_project_root,
     },
-    document::{AudioTap, AudioTapOwner, TapPosition},
+    document::{AudioTap, AudioTapOwner, MidiChannelSelection, TapPosition},
     identity::ProjectNamespace,
     mod_grid::*,
     note_grid::{NoteGrid, NoteGridConfig, NoteGridNode, NoteGridOutput},
@@ -55,9 +55,8 @@ fn song() -> Result<Song, Error> {
             source: ModTransportSource::Tempo,
         },
         ModGridConfig::MidiCc {
-            version: ModMidiCcVersion,
             cc: perty_core::midi::MidiCcNumber::MOD_WHEEL,
-            channel: ModMidiChannelSelection::Omni {},
+            channel: MidiChannelSelection::Omni {},
         },
         ModGridConfig::AudioTap {
             source: ModGridAudioTap::Point(AudioTap {
@@ -68,11 +67,9 @@ fn song() -> Result<Song, Error> {
         ModGridConfig::Target {
             target: ModGridTarget::Relative(RelativeTarget::ThisTrackPitch),
             amount: TargetRelativeDepth::try_from(1.0)?,
-            combine: ModCombine::Add,
         },
         ModGridConfig::Module {
             definition: Box::new(amp.definition.clone()),
-            seed: None,
         },
     ] {
         nodes.push(ModGridNode {
@@ -83,7 +80,6 @@ fn song() -> Result<Song, Error> {
     }
     root.candidate.mod_grids.push(
         ModGridCandidate {
-            version: ModGridVersion,
             id: root.allocation.allocate()?,
             name: "Controls".into(),
             description: String::new(),
@@ -175,12 +171,11 @@ fn grid_edits_validate_preserve_siblings_and_follow_history() -> Result<(), Erro
     let grid = data.mod_grids[0].data();
     let control = grid.nodes[0].id;
     let hosted = grid.nodes[5].id;
-    let seed = serde_json::to_string(&ModModuleSeed::new(u64::MAX))?;
+    let seed = serde_json::to_string(&perty_project::note_grid::NoteRandomSeed::new(u64::MAX))?;
     for (id, path, value) in [
         (note, "/seed", seed.as_str()),
         (note, "/probability", "0.125"),
         (control, "/value", "0.25"),
-        (hosted, "/grid_seed", &seed),
         (hosted, "/pan", "0.5"),
     ] {
         let revision = song.core.snapshot().revision().expected();
@@ -208,7 +203,6 @@ fn grid_edits_validate_preserve_siblings_and_follow_history() -> Result<(), Erro
         );
     }
     assert_eq!(song.module_values(note)?["/seed"].to_string(), seed);
-    assert_eq!(song.module_values(hosted)?["/grid_seed"].to_string(), seed);
     let revision = song.core.snapshot().revision().expected();
     for (id, path, value) in [
         (note, "/probability", "-1"),

@@ -67,7 +67,7 @@ impl FromStr for ProjectNamespace {
 pub struct ProjectSeed(u64);
 
 impl ProjectSeed {
-    /// The seed of a project that names none. Any number serves, because the identity of
+    /// Default seed for fresh projects. Any number serves, because the identity of
     /// each note and node makes its draws differ.
     pub const DEFAULT: Self = Self(1);
 

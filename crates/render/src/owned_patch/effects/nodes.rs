@@ -106,7 +106,7 @@ pub(in super::super) fn kind(
                         fx.shift.as_hertz().as_f32(),
                     ))?,
                     mix: fx.mix.as_normalized(),
-                    mode: fx.mode.as_normalized(),
+                    mode: fx.mode,
                 },
             },
             None,
@@ -283,7 +283,7 @@ pub(in super::super) fn kind(
         NodeDefinition::Vocoder(fx) => (
             IrNodeKind::Vocoder {
                 settings: perty_engine::inserts::VocoderSettings {
-                    order: fx.order.as_normalized(),
+                    order: perty_engine::voice::StepCount::new(fx.order.as_u8()),
                     window_size: fx.window_size.as_milliseconds(),
                     mix: fx.mix.as_normalized(),
                 },
@@ -351,7 +351,7 @@ pub(in super::super) fn kind(
                     time_right: fx.time_right.as_seconds(),
                     feedback: fx.feedback.as_normalized(),
                     mix: fx.mix.as_normalized(),
-                    high_cut_position: fx.high_cut_position.as_normalized(),
+                    high_cut: fx.high_cut.as_hertz(),
                 },
             },
             (!fx.tempo_sync).then_some("sync_division"),

@@ -102,7 +102,7 @@ fn every_kind_of_source_moves_a_setting() -> Test {
 
     let mut grid = still.clone();
     grid["mod_grids"] = json!([{
-        "version": 2, "id": "41", "name": "", "description": "", "color": null,
+        "id": "41", "name": "", "description": "", "color": null,
         "scope": "global", "assigned_tracks": [],
         "nodes": [
             {"id": "42", "description": "", "config": {"transport": {"source": "beat_phase"}}},
@@ -110,7 +110,7 @@ fn every_kind_of_source_moves_a_setting() -> Test {
                 "target": {"absolute": {
                     "owner": {"node": "39"}, "parameter": {"native": "mid_q"},
                 }},
-                "amount": 1.0, "combine": "add",
+                "amount": 1.0,
             }}},
         ],
         "edges": [{
@@ -218,7 +218,7 @@ fn a_script_reads_the_setting_and_its_new_value_while_it_plays() -> Test {
     slot["amount"] = json!(1.0);
     slot["destination"] = json!({"node": "16", "parameter": {"native": "level"}});
     slot["script"] = json!({"id": "50", "description": "", "definition": {
-        "version": 2, "domain": "control",
+        "domain": "control",
         "source": "src vowel = tone.vowel\nout = -vowel", "state": "51",
         "parameter_state": {"history": {"next": "0", "entries": []}, "values": []},
         "bindings": {"rows": [{

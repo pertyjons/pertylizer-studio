@@ -4,7 +4,6 @@ use super::*;
 pub(super) fn lower_module_kind(
     snapshot: &ProjectSnapshot,
     definition: &NodeDefinition,
-    seed: Option<perty_project::mod_grid::ModModuleSeed>,
     node_id: NodeId,
 ) -> Lowered<IrNodeKind> {
     if !matches!(
@@ -27,24 +26,13 @@ pub(super) fn lower_module_kind(
     let mut kind = native_kinds::kind(&synth_node, Some(&data.transport))?
         .ok_or(ModGridRefusal::ModuleKind)?;
     match &mut kind {
-        IrNodeKind::Lfo { seed: ir_seed, .. } => {
-            if let Some(seed) = seed {
-                *ir_seed = Some(perty_engine::ir::LfoSeed::from_identity(seed.as_u64()));
-            }
-        }
         IrNodeKind::Euclidean { settings } => {
             settings.tempo = clock_tempo(&data.transport)?;
         }
         IrNodeKind::RandomGates { settings } => {
             settings.tempo = clock_tempo(&data.transport)?;
-            if let Some(seed) = seed {
-                settings.seed = perty_engine::voice::VoiceNoiseSeed::from_identity(seed.as_u64());
-            }
         }
         IrNodeKind::TuringMachine { settings } => {
-            if seed.is_some() {
-                return Err(ModGridRefusal::Seed.into());
-            }
             settings.tempo = clock_tempo(&data.transport)?;
         }
         _ => {}

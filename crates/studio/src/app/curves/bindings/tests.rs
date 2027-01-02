@@ -312,14 +312,14 @@ fn a_clip_is_offered_effects_by_the_names_of_the_chain() -> Checked {
     let section = (targets::sections(&snapshot, owner)?.into_iter())
         .find(|section| section.key == format!("node-{}", turned[0].as_u64()))
         .ok_or("delay")?;
-    let tone = perty_project::values::ParameterKey::try_from("tone".to_owned())?;
+    let high_cut = perty_project::values::ParameterKey::try_from("high_cut".to_owned())?;
     let target = Target::Module(lane::NewSlot {
         name: section.label.clone(),
         node: turned[0],
         instrument: instrument(snapshot.document().data(), lab.tracks[0])
             .ok_or("saw")?
             .id,
-        parameter: tone.into(),
+        parameter: high_cut.into(),
     });
     lab.song
         .apply(owner.create(snapshot.document().data(), target)?)?;

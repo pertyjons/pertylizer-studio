@@ -149,7 +149,7 @@ fn chord(strum: u64) -> Value {
         "strum":strum,"direction":"up"}})
 }
 fn delay(spacing: u64, repeats: u32, feedback: f32) -> Value {
-    json!({"delay":{"version":2,"delay":spacing,"repeats":repeats,"feedback":feedback}})
+    json!({"delay":{"delay":spacing,"repeats":repeats,"feedback":feedback}})
 }
 
 #[test]

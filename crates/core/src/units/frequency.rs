@@ -36,6 +36,9 @@ impl Hertz {
     /// Concert A (440 Hz).
     pub const A4: Self = Self(440.0);
 
+    /// Upper audible frequency bound (20 kHz).
+    pub const AUDIBLE_MAX: Self = Self(20_000.0);
+
     /// Construct a frequency in hertz.
     ///
     /// Refuses `NaN` and both infinities. Preserves the sign of `-0.0`.

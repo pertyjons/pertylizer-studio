@@ -210,7 +210,7 @@ fn ordinary_node_deletion_never_silently_discards_editor_memberships_or_exposed_
     let layout: EditorLayoutId = batch.allocate().unwrap();
     let group: GroupId = batch.allocate().unwrap();
     candidate.editor.layouts.push(serde_json::from_value(serde_json::json!({
-        "id":layout,"version":2,"scope":{"kind":"graph","graph":graph},
+        "id":layout,"scope":{"kind":"graph","graph":graph},
         "nodes":[{"node":second,"position":{"x":0.0,"y":0.0}}],
         "groups":[{"id":group,"name":"Retained group","color":null,"position":{"x":0.0,"y":0.0},"collapsed":false,
             "members":[second],"inputs":[{"label":"Input","node":second,"port":"in"}],"outputs":[]}],"viewport":null

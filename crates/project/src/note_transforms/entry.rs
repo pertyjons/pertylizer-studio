@@ -17,7 +17,7 @@ impl ProjectDocument {
         limits: NoteTransformLimits,
         clock_capacity: NoteClockSegmentCount,
     ) -> Result<PreparedSeededNoteTransforms, ArpeggiatedNoteTransformError> {
-        let seed = self.data().effective_seed();
+        let seed = self.data().seed;
         let target = NotePipelineTarget::Placement(placement);
         let (sources, controls, tempo_required) =
             self.prepare_generation_inputs(target, placement_pass, transport_pass, limits)?;
@@ -88,7 +88,7 @@ impl ProjectDocument {
         transport_pass: TransportPass,
         limits: NoteTransformLimits,
     ) -> Result<PreparedSeededNoteTransforms, NoteTransformError> {
-        let seed = self.data().effective_seed();
+        let seed = self.data().seed;
         let (material, probability_rejections, _) = self
             .prepare_transform_material(
                 NotePipelineTarget::Placement(placement),
@@ -118,7 +118,7 @@ impl ProjectDocument {
         transport_pass: TransportPass,
         limits: NoteTransformLimits,
     ) -> Result<PreparedSeededNoteTransforms, ControlledNoteTransformError> {
-        let seed = self.data().effective_seed();
+        let seed = self.data().seed;
         let sources = self
             .prepare_note_sources(placement, placement_pass, transport_pass, limits.sources)
             .map_err(NoteTransformError::from)?;
@@ -176,7 +176,7 @@ impl ProjectDocument {
         window: GeneratorWindow,
         limits: NoteTransformLimits,
     ) -> Result<PreparedSeededNoteTransforms, ControlledNoteTransformError> {
-        let seed = self.data().effective_seed();
+        let seed = self.data().seed;
         let target = NotePipelineTarget::Placement(placement);
         let (sources, controls, _) =
             self.prepare_generation_inputs(target, placement_pass, transport_pass, limits)?;

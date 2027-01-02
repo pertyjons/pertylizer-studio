@@ -3,13 +3,11 @@
 
 mod analysis;
 pub(crate) use analysis::check_topology;
-mod delay;
 pub use analysis::{
     GraphEdgeCapacity, GraphNodeCapacity, NoteGridAnalysis, NoteGridAnalysisError,
     NoteGridAnalysisLimits, NoteGridRead, NoteGridReadSource, NoteGridSeedInput,
     PatternNoteGridAnalysis, SeededNoteSource,
 };
-pub use delay::{DelayRepeatRequest, DelayTickRequest, NoteDelayVersion, NoteDelayVersionError};
 
 use perty_core::midi::MidiNote;
 use serde::{Deserialize, Serialize};
@@ -26,12 +24,14 @@ use crate::{
 };
 
 macro_rules! bounded {
-    ($name:ident, $raw:ty, $raw_name:literal, $valid:expr) => {
+    ($name:ident, $raw:ty, $raw_name:literal, $min:expr, $max:expr) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
         #[serde(try_from = $raw_name, into = $raw_name)]
         #[must_use]
         pub struct $name($raw);
         impl $name {
+            pub const MIN: $raw = $min;
+            pub const MAX: $raw = $max;
             pub const fn get(self) -> $raw {
                 self.0
             }
@@ -39,7 +39,7 @@ macro_rules! bounded {
         impl TryFrom<$raw> for $name {
             type Error = NoteGridDataError;
             fn try_from(value: $raw) -> Result<Self, Self::Error> {
-                if !($valid)(value) {
+                if !(Self::MIN..=Self::MAX).contains(&value) {
                     return Err(NoteGridDataError::Range {
                         domain: stringify!($name),
                         value: u64::from(value),
@@ -55,36 +55,13 @@ macro_rules! bounded {
         }
     };
 }
-bounded!(PitchClass, u8, "u8", |v| v < 12);
-bounded!(ScaleMask, u16, "u16", |v| v <= 4095);
-bounded!(ArpOctaves, u8, "u8", |v| (1..=4).contains(&v));
-bounded!(DelayTicks, u64, "u64", |v| v <= 7680);
-bounded!(DelayRepeats, u32, "u32", |v| v <= 16);
-
-/// Authored octave request retained exactly, independently of its effective count.
-/// All u8 values are valid intent: execution deliberately saturates to 1..4,
-/// matching the existing saved arpeggiator law without rewriting stored input.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
-#[must_use]
-pub struct ArpOctaveRequest(u8);
-impl ArpOctaveRequest {
-    pub const fn new(requested: u8) -> Self {
-        Self(requested)
-    }
-    pub const fn requested(self) -> u8 {
-        self.0
-    }
-    pub const fn effective(self) -> ArpOctaves {
-        // Construct only a proven in-range effective value, without discarding
-        // the independently retained request or adding a fallible runtime path.
-        ArpOctaves(match self.0 {
-            0 => 1,
-            1..=4 => self.0,
-            _ => 4,
-        })
-    }
-}
+bounded!(PitchClass, u8, "u8", 0, 11);
+bounded!(ScaleMask, u16, "u16", 0, 4095);
+bounded!(ArpOctaves, u8, "u8", 1, 4);
+bounded!(ArpTicks, u64, "u64", 1, u64::MAX);
+bounded!(ArpMilliHertz, u32, "u32", 1, u32::MAX);
+bounded!(DelayTicks, u64, "u64", 0, 7680);
+bounded!(DelayRepeats, u32, "u32", 0, 16);
 
 macro_rules! integer_value {
     ($name:ident, $raw:ty) => {
@@ -107,7 +84,6 @@ integer_value!(EuclideanStepCount, u32);
 integer_value!(EuclideanPulseCount, u32);
 integer_value!(EuclideanRotation, u32);
 integer_value!(RatchetCount, u32);
-integer_value!(ArpMilliHertz, u32);
 integer_value!(ChordPrefixCount, u32);
 
 /// Active selection in an ordered authored bank. Prefix stores the requested
@@ -190,9 +166,7 @@ pub enum ArpRate {
     ThirtySecond,
     ThirtySecondDotted,
     ThirtySecondTriplet,
-    /// Stored zero retains V1's minimum-one-tick interpretation.
-    Ticks(TickSpan),
-    /// Stored zero retains V1's minimum-one-millihertz interpretation.
+    Ticks(ArpTicks),
     MilliHertz(ArpMilliHertz),
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -200,7 +174,7 @@ pub enum ArpRate {
 pub struct Arpeggiator {
     pub mode: ArpMode,
     pub rate: ArpRate,
-    pub octaves: ArpOctaveRequest,
+    pub octaves: ArpOctaves,
     pub gate: UnitValue,
     pub swing: UnitValue,
     pub velocity: ArpVelocity,
@@ -279,9 +253,8 @@ pub enum NoteGridConfig {
         source: String,
     },
     Delay {
-        version: NoteDelayVersion,
-        delay: DelayTickRequest,
-        repeats: DelayRepeatRequest,
+        delay: DelayTicks,
+        repeats: DelayRepeats,
         feedback: UnitValue,
     },
     Ratchet {

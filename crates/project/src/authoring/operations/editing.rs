@@ -1,10 +1,7 @@
 //! Explicit record replacement and non-owning editor-reference repairs.
 use super::*;
 use crate::{
-    editor::{
-        CanvasPosition, EditorLayoutScope, EditorLayoutVersion, GraphLayout, NodeLayout,
-        VoiceLaneIndex,
-    },
+    editor::{CanvasPosition, EditorLayoutScope, GraphLayout, NodeLayout, VoiceLaneIndex},
     identity::EditorLayoutId,
     patterns::ClipLength,
 };
@@ -184,7 +181,6 @@ fn layout_for<'a>(
             let id = batch.allocate()?;
             created.push(EntityIdentity::of(id));
             layouts.push(GraphLayout {
-                version: EditorLayoutVersion,
                 id,
                 scope,
                 nodes: vec![],

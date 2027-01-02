@@ -2,11 +2,10 @@
 use super::super::PresetError;
 use crate::{
     note_grid::{
-        ArpMode, ArpOctaveRequest, ArpRate, ArpVelocity, Arpeggiator, ChordPrefixCount,
-        ChordSelection, ChromaticInterval, DelayRepeatRequest, DelayTickRequest, EnvelopeTrigger,
-        EuclideanPulseCount, EuclideanRotation, EuclideanStepCount, LfoShape, NoteDelayVersion,
-        NoteGridConfig as Config, NoteRandomSeed, PitchClass, RatchetCount, ScaleMask,
-        StrumDirection,
+        ArpMode, ArpOctaves, ArpRate, ArpVelocity, Arpeggiator, ChordPrefixCount, ChordSelection,
+        ChromaticInterval, DelayRepeats, DelayTicks, EnvelopeTrigger, EuclideanPulseCount,
+        EuclideanRotation, EuclideanStepCount, LfoShape, NoteGridConfig as Config, NoteRandomSeed,
+        PitchClass, RatchetCount, ScaleMask, StrumDirection,
     },
     notes::{NoteVelocity, TickSpan},
     sampling::UnitValue,
@@ -34,7 +33,7 @@ pub fn creation_presets() -> Result<[Config; 12], PresetError> {
         Config::Arpeggiator(Arpeggiator {
             mode: ArpMode::Up,
             rate: ArpRate::Sixteenth,
-            octaves: ArpOctaveRequest::new(1),
+            octaves: ArpOctaves::try_from(1).map_err(|_| ValueError::Range)?,
             gate: UnitValue::try_from(0.75)?,
             swing: UnitValue::MIN,
             velocity: ArpVelocity::AsPlayed,
@@ -85,9 +84,8 @@ pub fn creation_presets() -> Result<[Config; 12], PresetError> {
             source: "out.pitch = note_pitch".into(),
         },
         Config::Delay {
-            version: NoteDelayVersion,
-            delay: DelayTickRequest::new(480),
-            repeats: DelayRepeatRequest::new(3),
+            delay: DelayTicks::try_from(480).map_err(|_| ValueError::Range)?,
+            repeats: DelayRepeats::try_from(3).map_err(|_| ValueError::Range)?,
             feedback: UnitValue::try_from(0.6)?,
         },
         Config::Ratchet {

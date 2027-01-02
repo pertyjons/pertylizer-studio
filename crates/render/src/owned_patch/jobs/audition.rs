@@ -14,7 +14,7 @@ use super::{
     offline_export, preparation,
     settings::SettingsBase,
 };
-use crate::owned_patch::{GraphRoute, MixPolicy, compile_route, fault::playback_warnings, sources};
+use crate::owned_patch::{GraphRoute, compile_route, fault::playback_warnings, sources};
 pub use controls::LiveControls;
 use perty_core::{
     midi::{MidiChannel, MidiNote},

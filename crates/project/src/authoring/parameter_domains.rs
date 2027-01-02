@@ -1,6 +1,5 @@
 //! Shared presentation and playback metadata for native, static V2 node fields.
 //! Travel is expressed in display units. The typed node decoder validates native values.
-use crate::graph::NodeDefinition;
 use serde::Serialize;
 mod choices;
 mod display;
@@ -174,8 +173,10 @@ pub struct ParameterDomain {
     pub playback_route: &'static str,
     pub step_or_precision: &'static str,
     pub effective_behavior: &'static str,
-    pub minimum: Option<i64>,
-    pub maximum: Option<i64>,
+    #[serde(serialize_with = "serialize_bound")]
+    pub minimum: Option<f64>,
+    #[serde(serialize_with = "serialize_bound")]
+    pub maximum: Option<f64>,
     pub upper_exclusive: bool,
     display_units_per_native_unit: f64,
     /// Native JSON tokens a new node starts with: one for each entry of a list, or one for
@@ -184,22 +185,32 @@ pub struct ParameterDomain {
     defaults: &'static [&'static str],
 }
 
+/// Serialize whole travel bounds without `.0` while preserving fractional bounds.
+fn serialize_bound<S: serde::Serializer>(
+    value: &Option<f64>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    const EXACT_INT_MAX: f64 = 9_007_199_254_740_992.0; // 2^53
+    match *value {
+        Some(v) if !v.is_finite() => {
+            Err(serde::ser::Error::custom("parameter bound must be finite"))
+        }
+        Some(v) if v.fract() == 0.0 && v.abs() <= EXACT_INT_MAX =>
+        {
+            #[allow(clippy::cast_possible_truncation)]
+            serializer.serialize_i64(v as i64)
+        }
+        Some(v) => serializer.serialize_f64(v),
+        None => serializer.serialize_none(),
+    }
+}
+
 /// How the values lie along the travel of a dial.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DialCurve {
     Linear,
     Logarithmic,
     Quadratic,
-}
-
-/// The name that a setting has now. Projects from V1 can have another.
-#[must_use]
-pub fn current_key<'a>(node: &NodeDefinition, key: &'a str) -> &'a str {
-    match (node, key) {
-        (NodeDefinition::Delay(_), "tone") => "high_cut_position",
-        (NodeDefinition::Oscillator(_), "uni_detune") => "unison_detune",
-        _ => key,
-    }
 }
 
 /// The number that stands for the `*` of `pattern` in `text`.
@@ -276,7 +287,8 @@ impl ParameterDomain {
     pub fn is_integer(&self) -> bool {
         matches!(
             self.authored_type,
-            "ChorusVoiceCount"
+            "ChoirVoices"
+                | "ChorusVoiceCount"
                 | "EnsembleVoices"
                 | "EuclideanPulses"
                 | "EuclideanRotation"
@@ -297,6 +309,7 @@ impl ParameterDomain {
                 | "SidWaveformMask"
                 | "TuringLength"
                 | "UnisonVoiceCount"
+                | "VocoderOrder"
         )
     }
 }

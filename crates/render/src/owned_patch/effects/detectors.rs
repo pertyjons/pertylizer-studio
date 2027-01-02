@@ -78,7 +78,7 @@ fn detector_source(
             };
             match tap.position {
                 TapPosition::PreEffects => pre_effects()?,
-                TapPosition::PostEffects | TapPosition::PreFader => {
+                TapPosition::PostEffects => {
                     if let Some(last) = source.channel.insert_order.last() {
                         *authored
                             .get(last)
@@ -119,7 +119,7 @@ fn detector_source(
                 || -> Result<CoreNode> { at_role(DerivedNodeRole::ReturnInputSum { owner }) };
             match tap.position {
                 TapPosition::PreEffects => pre_effects()?,
-                TapPosition::PostEffects | TapPosition::PreFader => {
+                TapPosition::PostEffects => {
                     if let Some(last) = bus.effect_order.last() {
                         *authored
                             .get(last)
