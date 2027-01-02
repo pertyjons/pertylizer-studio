@@ -90,8 +90,15 @@ pub(in crate::app) fn layout(
             .align(pert_ui::Align::Stretch)
             .key("patterns")
     });
+    let maximized = inspector.maximized.clone();
     let layout = panels::editor(center, controller, &session.nav.icons)
         .detachable(false)
+        .on_change(move |_, change| {
+            if change.kind == pert_ui::ToolWindowChangeKind::Maximization {
+                maximized.set(change.maximized)?;
+            }
+            Ok(())
+        })
         .edge(ToolEdge::Bottom, EdgeMode::Stripe)
         .window(window)
         .window(inspector.occurrences(ui, session)?)
@@ -247,6 +254,9 @@ struct EditorSpace {
     curves_open: bool,
     inspector: ReadSignal<bool>,
     inspecting: bool,
+    maximized: ReadSignal<bool>,
+    /// Whether a panel hides everything else in the editor.
+    filled: bool,
     transform: transform::Transform,
 }
 
@@ -262,6 +272,11 @@ impl Component for EditorSpace {
         let inspecting = cx.read(&self.inspector)?;
         if self.inspecting != inspecting {
             self.inspecting = inspecting;
+            cx.request_layout();
+        }
+        let filled = cx.read(&self.maximized)?;
+        if self.filled != filled {
+            self.filled = filled;
             cx.request_layout();
         }
         let (Editor::Patterns { curves } | Editor::Arrangement { curves, .. }) = &self.editor;
@@ -303,7 +318,11 @@ impl Component for EditorSpace {
             Editor::Patterns { .. } => GRID_WIDTH + 1. + f32::from(panels::BROWSER_WIDTH),
             Editor::Arrangement { .. } => crate::app::arrangement::TIMELINE_WIDTH + 80.,
         };
-        let details = if self.inspecting { 400. } else { 0. };
+        let details = if self.inspecting && !self.filled {
+            400.
+        } else {
+            0.
+        };
         Ok(SizeLimits::at_least(Size::new(
             width + stripes + details,
             0.,
@@ -319,6 +338,7 @@ impl Component for EditorSpace {
         let automation =
             2. * row + bar + gap + crate::app::curves::HEIGHT + cx.metric(MetricRole::ResizeWidth);
         let height = match self.editor {
+            Editor::Patterns { .. } if self.filled => automation,
             // The tracker or the numeric note editor can add a row.
             Editor::Patterns { .. } => {
                 let notes = row + GRID_HEIGHT + controls::LANE;
@@ -329,10 +349,13 @@ impl Component for EditorSpace {
                 }
             }
             Editor::Arrangement { .. } => {
-                // The bottom stripe comes below the timeline.
-                let mut height = row + crate::app::arrangement::TIMELINE_HEIGHT;
-                if self.tempo_shown {
-                    height += crate::app::arrangement::tempo::ROW;
+                let mut height = 0.;
+                if !self.filled {
+                    // The bottom stripe comes below the timeline.
+                    height += row + crate::app::arrangement::TIMELINE_HEIGHT;
+                    if self.tempo_shown {
+                        height += crate::app::arrangement::tempo::ROW;
+                    }
                 }
                 if self.roll_open {
                     // Panel title, grid tools, a row that the tracker or the
@@ -359,8 +382,8 @@ pub(in crate::app) fn viewport(
     content: Element,
     editor: Editor,
     key: &str,
-    inspector: ReadSignal<bool>,
-    transform: transform::Transform,
+    details: ReadSignal<bool>,
+    inspector: &inspector::Inspector,
 ) -> Element {
     ScrollArea::new(Element::new(
         "editor-minimum",
@@ -371,9 +394,11 @@ pub(in crate::app) fn viewport(
             mini_open: false,
             tempo_shown: false,
             curves_open: false,
-            inspector,
+            inspector: details,
             inspecting: false,
-            transform,
+            maximized: inspector.maximized.read_only(),
+            filled: false,
+            transform: inspector.transform.clone(),
         },
     ))
     .axes(pert_ui::ScrollAxes::Both)

@@ -131,7 +131,7 @@ pub(crate) fn editor(
     // The check and the actions stay in view when the panel is lower than the rest.
     let content = Column::new([
         Label::new(heading).style(TextStyle::Caption).key("heading"),
-        field,
+        field.with_grow(1),
         Tooltip::new(
             Label::new("Bindings").style(TextStyle::Caption).key("text"),
             "Each module reference in the source, such as flt-1.cutoff, reads the \

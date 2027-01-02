@@ -167,7 +167,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
             editor,
             "patterns-viewport",
             inspector.details_open(ui)?,
-            inspector.transform.clone(),
+            &inspector,
         ))
         .bottom(status::line(
             "roll-help",

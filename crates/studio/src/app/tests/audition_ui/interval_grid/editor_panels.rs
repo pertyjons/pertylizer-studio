@@ -1033,3 +1033,41 @@ fn narrow_browser_keeps_names_and_keyboard_activation() -> TestResult {
 mod inspector;
 mod note_list;
 mod transform;
+
+#[test]
+fn a_maximized_panel_fits_the_editor_and_returns() -> TestResult {
+    for (view, layout, key) in [
+        (Workspace::Arrangement, "arrangement", "piano-roll-panel"),
+        (Workspace::Arrangement, "arrangement", "automation-panel"),
+        (Workspace::Patterns, "patterns", "automation-panel"),
+    ] {
+        let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+        let (panels, viewport) = (format!("{layout}-panels"), format!("{layout}-viewport"));
+        open(&mut lab, view, &panels)?;
+        let tools = lab
+            .ui
+            .find_descendant(&lab.root, &panels)?
+            .ok_or("panels")?;
+        if key != "piano-roll-panel" {
+            automation::panel(&mut lab, &panels, "Automation")?;
+        }
+        let space = |lab: &Lab| panel_bounds(lab, &viewport, "editor-minimum");
+        let (panel, all) = (panel_bounds(&lab, &panels, key)?, space(&lab)?);
+        let press = |lab: &mut Lab| -> TestResult {
+            let id = lab.ui.find_descendant(&tools, key)?.ok_or("panel")?;
+            let id = lab.ui.find_descendant(&id, "maximize")?.ok_or("maximize")?;
+            lab.ui.reveal(&id)?;
+            Driver::new(&mut lab.ui).click(&id)?;
+            Driver::new(&mut lab.ui).settle()?;
+            Ok(())
+        };
+        press(&mut lab)?;
+        let filled = panel_bounds(&lab, &panels, key)?;
+        assert!(space(&lab)?.height() < all.height(), "{view:?} {key}");
+        assert!(filled.width() > panel.width() && filled.height() > panel.height());
+        press(&mut lab)?;
+        assert_eq!(panel_bounds(&lab, &panels, key)?, panel);
+        assert_eq!(space(&lab)?, all);
+    }
+    Ok(())
+}

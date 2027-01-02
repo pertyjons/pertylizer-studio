@@ -118,6 +118,7 @@ pub(in crate::app) fn window(
         .edge(ToolEdge::Bottom)
         .icon(session.nav.icons.tools.automation.clone())
         .extent(Length::new(266.)?)
+        .maximizable(true)
         .movable(false))
 }
 

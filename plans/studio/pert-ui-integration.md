@@ -18,8 +18,12 @@ uses rustix for pipe handling and starts without mounting pert-ui.
 | Controls keep the focus while a proposal is pending | Works without changes. See the [feedback](../ui-tooling/pert-ui-mcp-feedback.md#a-dial-loses-the-focus-after-one-arrow-key). |
 | Refresh, hidden files, typed paths and typing to find a row in `FileDialog` | Work without changes, apart from `~`, which needs `set_home`. |
 
-Not used yet: `ToolWindow::maximizable`, `find_by_typing` on Studio's own lists, and `show_effective`
-on dials, which needs the moved values from the engine. `Runtime::paint_attributed` and `PaintPart`
+`ToolWindow::maximizable` is on for Script, Piano Roll in Arrangement, Automation, Scope, Spectrum and
+Console. Next, each on a branch of its own: a command that hides every panel around an editor, and a
+Module Editor panel that shows the graph of the selected card large.
+
+Not used yet: `find_by_typing` on Studio's own lists, and `show_effective` on dials, which needs the
+moved values from the engine. `Runtime::paint_attributed` and `PaintPart`
 serve 3D hosts.
 
 ## Upgrade from 1dab19b2 to b067e18a · 2026-12-29

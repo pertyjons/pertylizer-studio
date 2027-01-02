@@ -55,6 +55,12 @@ fn exercise_editor(original: String, edit: bool) -> TestResult {
     let apply = find(&ui, "apply");
     let revert = find(&ui, "revert");
     assert!(!unapplied());
+    // The source takes the room that a taller panel gives.
+    let height = ui.bounds(&source)?.ok_or("bounds")?.height();
+    ui.set_viewport(Viewport::new(420., 1060., 1.)?)?;
+    Driver::new(&mut ui).settle()?;
+    let taller = ui.bounds(&source)?.ok_or("bounds")?.height();
+    assert!((taller - height - 300.).abs() < 1., "{height} {taller}");
     if !edit {
         Driver::new(&mut ui).click(&apply)?;
         assert_eq!(saved.borrow()[0].0, original);
