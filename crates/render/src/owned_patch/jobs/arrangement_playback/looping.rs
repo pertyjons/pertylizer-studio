@@ -4,21 +4,23 @@ use super::*;
 /// The part of the song that playback goes around in, with the clock of one plan.
 pub(super) struct Around {
     region: Option<TransportLoop>,
-    /// Its first frame and the one after its last. None if it is off, if the song ends
-    /// before it, or if it has no frames.
+    /// Its first frame and the one after its last. None if it is off or too short.
     frames: Option<(u64, u64)>,
     /// A seek went past the loop, so the song plays on from there.
     past: bool,
 }
 
+/// A new plan needs a whole quantum before the loop turns. This is under 3 ms at 48 kHz.
+const LEAST: u64 = 2 * QUANTUM_FRAMES as u64;
+
 impl Around {
-    pub(super) fn new(region: Option<TransportLoop>, clock: &TempoMap, end_tick: SongTick) -> Self {
+    pub(super) fn new(region: Option<TransportLoop>, clock: &TempoMap) -> Self {
         // The clock refuses only what lies too far away to be played.
         let frame = |at: SongTick| clock.position_of(MusicalTick::new(at.as_u64())).ok();
         let frames = region
-            .filter(|region| region.enabled && region.start < end_tick)
+            .filter(|region| region.enabled)
             .and_then(|region| Some((frame(region.start)?.as_u64(), frame(region.end)?.as_u64())))
-            .filter(|(start, end)| start < end);
+            .filter(|(start, end)| end.saturating_sub(*start) >= LEAST);
         Self {
             region,
             frames,
@@ -27,10 +29,10 @@ impl Around {
     }
 
     /// The same part in another plan.
-    pub(super) fn carried(&self, clock: &TempoMap, end_tick: SongTick) -> Self {
+    pub(super) fn carried(&self, clock: &TempoMap) -> Self {
         Self {
             past: self.past,
-            ..Self::new(self.region, clock, end_tick)
+            ..Self::new(self.region, clock)
         }
     }
 
@@ -65,9 +67,9 @@ impl ArrangementPlayback {
     /// Goes around in another part of the song from now on, or in none. Playback that is
     /// past its end goes to its start.
     pub fn set_loop(&mut self, region: Option<TransportLoop>) {
-        self.around = Around::new(region, &self.clock, self.end_tick);
+        self.around = Around::new(region, &self.clock);
         if let Some(pending) = &mut self.pending_replacement {
-            pending.around = Around::new(region, &pending.clock, pending.end_tick);
+            pending.around = Around::new(region, &pending.clock);
         }
     }
 
@@ -85,7 +87,7 @@ impl ArrangementPlayback {
         self.around.back(repeat)
     }
 
-    /// The last place that can play. A loop can end after the last clip.
+    /// The last place that can play. A loop can lie after the last clip.
     pub(super) fn last(&self) -> (u64, SongTick) {
         match (self.around.frames, self.around.region) {
             (Some((_, end)), Some(region)) if end > self.end_frame.as_u64() => (end, region.end),

@@ -1250,8 +1250,8 @@ the loop goes to its beginning, and what plays before it goes on into it. Seek t
 the loop to hear the rest of the song. When the loop is turned off, the song plays on from where
 it is.
 
-A loop can end after the last clip, and is silent there. One that begins after the last clip is
-not used. While a loop is on, it goes before **Loop song**. Export plays the whole song.
+A loop can lie after the last clip, and is silent there. One of a few milliseconds is not used.
+While a loop is on, it goes before **Loop song**. Export plays the whole song.
 
 The loop is saved in the project, and each change is one undo step.
 

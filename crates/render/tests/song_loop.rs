@@ -119,21 +119,32 @@ fn a_seek_leaves_the_loop_and_another_loop_takes_playback_back() -> Checked<()> 
 }
 
 #[test]
-fn a_loop_can_end_after_the_last_clip_but_not_begin_there() -> Checked<()> {
+fn a_loop_can_lie_after_the_last_clip() -> Checked<()> {
     let [song] = songs([120.])?;
     let end = ArrangementPlayback::prepare(&song, RATE)?
         .end_tick()
         .as_u64();
-    let around = region(end - QUARTER, end + QUARTER);
-    let mut playback = ArrangementPlayback::prepare_looped(&song, RATE, around)?;
-    let (_, places) = play(&mut playback, 64 + 2 * 48_000)?;
-    assert_eq!(turns(&places), 2);
-    let last = places.iter().max().ok_or("places")?;
-    assert!((end + QUARTER - 20..=end + QUARTER).contains(last));
-    playback.stop()?;
+    for (start, stop) in [
+        (end - QUARTER, end + QUARTER),
+        (end, end + 2 * QUARTER),
+        (end + QUARTER, end + 3 * QUARTER),
+    ] {
+        let mut playback = ArrangementPlayback::prepare_looped(&song, RATE, region(start, stop))?;
+        let (_, places) = play(&mut playback, 64 + 2 * 48_000)?;
+        assert_eq!(turns(&places), 2);
+        assert!(places.iter().all(|at| (start..=stop).contains(at)));
+        let last = places.iter().max().ok_or("places")?;
+        assert!((stop - 20..=stop).contains(last));
+        playback.stop()?;
+    }
+    Ok(())
+}
 
+#[test]
+fn a_loop_that_is_off_or_a_single_tick_is_left_out() -> Checked<()> {
+    let [song] = songs([120.])?;
     for around in [
-        region(end, end + QUARTER),
+        region(QUARTER, QUARTER + 1),
         region(0, QUARTER).map(|region| TransportLoop {
             enabled: false,
             ..region
@@ -146,15 +157,6 @@ fn a_loop_can_end_after_the_last_clip_but_not_begin_there() -> Checked<()> {
         playback.stop()?;
     }
     Ok(())
-}
-
-#[test]
-fn a_loop_of_a_single_tick_plays() -> Checked<()> {
-    let [song] = songs([120.])?;
-    let mut playback = ArrangementPlayback::prepare_looped(&song, RATE, region(960, 961))?;
-    let (_, places) = play(&mut playback, 48_000)?;
-    assert!(places.iter().all(|at| (960..=961).contains(at)));
-    Ok(playback.stop()?)
 }
 
 #[test]

@@ -147,7 +147,7 @@ impl ArrangementPlayback {
             host,
             rate,
         } = *PreparedArrangementProgram::compile(snapshot, rate)?;
-        let around = looping::Around::new(region, &clock, end_tick);
+        let around = looping::Around::new(region, &clock);
         let start = around.start();
         let transfers = session_transfers()?;
         let (mut control, mut audio) = SessionControl::prepare_exact(

@@ -218,7 +218,7 @@ impl ArrangementPlayback {
             fade_remaining: 0,
             fade_musical_pos: start.as_u64(),
             settings,
-            around: self.around.carried(&new_clock, new_end_tick),
+            around: self.around.carried(&new_clock),
             clock: new_clock,
             end_tick: new_end_tick,
             end_frame: new_end_frame,
