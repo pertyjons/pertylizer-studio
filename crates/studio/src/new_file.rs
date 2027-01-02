@@ -14,6 +14,7 @@ pub(crate) fn write<E: From<std::io::Error>>(
         .parent()
         .filter(|folder| !folder.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
+    #[cfg_attr(not(unix), expect(unused_mut))]
     let mut builder = tempfile::Builder::new();
     // Temporary files are private by default. This one becomes an ordinary file.
     #[cfg(unix)]
