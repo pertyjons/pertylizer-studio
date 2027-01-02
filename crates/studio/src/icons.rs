@@ -314,6 +314,8 @@ const ROLES: &[(Icon, char)] = &[
     (Icon::VolumeOn, '\u{E0E0}'),
     (Icon::VolumeOff, '\u{E0E8}'),
     (Icon::OpenInNew, '\u{E0BC}'),
+    (Icon::Maximize, '\u{E09B}'),
+    (Icon::Restore, '\u{E0EC}'),
     (Icon::Folder, '\u{E08A}'),
     (Icon::Visibility, '\u{E09E}'),
     (Icon::VisibilityOff, '\u{E09F}'),

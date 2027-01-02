@@ -118,9 +118,8 @@ authored routes, and the Script card shows two declared parameters. See
 ## Visual regression check
 
 Run from the repository root with Python 3.9+ and Pillow. This local check
-uses the locked pert-ui CPU renderer, bundled fonts and display scale 1.
-Review the [references](visual/) on Linux x86-64 with the locked
-pert-ui revision `b067e18a`.
+uses pert-ui's CPU renderer, bundled fonts and display scale 1.
+Review the [references](visual/) on Linux x86-64.
 
 ```sh
 python3 -B scripts/ui/check_visual.py
@@ -1517,9 +1516,9 @@ From the repository root, run the workspace package with the shared lockfile.
 cargo run --locked
 ```
 
-The remaining commands assume this crate's directory. Cargo fetches pert-ui,
-pert-ui-extras and pert-ui-noto 0.3.232 at Git revision `b067e18a`.
-A clean build needs access to that commit, either on the remote or in Cargo's Git cache.
+The remaining commands assume this crate's directory. Studio builds against the
+pert-ui checkout in `../pert-ui`, beside this repository, with whatever it holds.
+When its version changes, build once without `--locked` to update `Cargo.lock`.
 Studio starts with system fonts unless the user has chosen others.
 Headless `--capture` uses system defaults and ignores user preferences.
 The test gallery uses Noto Sans from pert-ui-noto and

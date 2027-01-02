@@ -1,12 +1,26 @@
 # Studio and pert-ui
 
-Studio targets the facade, extras, the Linux-only `pert-ui-mcp` and test-only Noto Sans at Git commit `b067e18a`
-(0.3.232). The commit matters because two source trees can report the same
-version. See [Cargo.toml](../../Cargo.toml) and the [workspace lock](../../Cargo.lock).
-Use the locked revision when checking available features and examples.
+Studio uses the facade, extras, the Linux-only `pert-ui-mcp` and test-only Noto Sans from the
+checkout in `../pert-ui`, because both are in development (the user's decision, 2027-01-02). See
+[Cargo.toml](../../Cargo.toml). Nothing is pinned: a change there reaches Studio at the next build,
+and CI builds against what is pushed to pert-ui's `main`. "Pinned" below means the version that was
+used when the text was written.
 
 The Linux [read-only MCP host](../../crates/studio/README.md#read-a-v2-archive-over-mcp-on-linux)
 uses rustix for pipe handling and starts without mounting pert-ui.
+
+## Upgrade from b067e18a to 56c28d4d (0.4.9) · 2027-01-02
+
+| pert-ui addition | Use in Studio |
+|---|---|
+| `Icon::Maximize`, `Icon::Restore` | Mapped to `fullscreen` and `fullscreen_exit` in Pertylizer Font. Check `every_role_uses_a_pertylizer_glyph`. |
+| `ui_check` reports controls that are cut off | The patch and grid canvases say that they scroll, so cards outside the view are no fault. Check `playback_and_layout_are_reported`. `studio_layout_check` remains until its removal is decided. |
+| Controls keep the focus while a proposal is pending | Works without changes. See the [feedback](../ui-tooling/pert-ui-mcp-feedback.md#a-dial-loses-the-focus-after-one-arrow-key). |
+| Refresh, hidden files, typed paths and typing to find a row in `FileDialog` | Work without changes, apart from `~`, which needs `set_home`. |
+
+Not used yet: `ToolWindow::maximizable`, `find_by_typing` on Studio's own lists, and `show_effective`
+on dials, which needs the moved values from the engine. `Runtime::paint_attributed` and `PaintPart`
+serve 3D hosts.
 
 ## Upgrade from 1dab19b2 to b067e18a · 2026-12-29
 
