@@ -24,7 +24,7 @@ fn standalone_mod_vocabulary_uses_typed_arrays_and_named_payloads() {
         "id":"1","name":"Shape controls","description":"Inert","color":null,
         "scope":"track","assigned_tracks":["200","100"],
         "nodes":[
-            {"id":"2","description":"Hosted","config":{"module":{"definition":{"lfo":{"waveform":"Triangle","rate":0.5,"depth":0.625,"phase":0.125,"tempo_sync":false,"sync_division":0.25,"retrigger":true}}}}},
+            {"id":"2","description":"Hosted","config":{"module":{"definition":{"lfo":{"waveform":"Triangle","rate":0.5,"depth":0.625,"phase":0.125,"tempo_sync":false,"sync_division":0.25,"retrigger":true,"seed":42}}}}},
             {"id":"3","description":"Macro","config":{"macro":{"name":"Amount","value":0.375}}},
             {"id":"4","description":"Clock","config":{"transport":{"source":"beat_phase"}}},
             {"id":"5","description":"CC","config":{"midi_cc":{"cc":127,"channel":{"channel":16}}}},

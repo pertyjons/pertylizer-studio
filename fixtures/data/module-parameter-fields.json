@@ -134,6 +134,36 @@
       "generated_fields": [],
       "outside_static_keys": []
     },
+    "attenuverter": {
+      "disposition": "retained",
+      "decision": "2B",
+      "v2_variant": "attenuverter",
+      "parameters": {
+        "clamp": {
+          "role": "value",
+          "targets": [
+            "/clamp"
+          ],
+          "note": "Authored Attenuverter parameter."
+        },
+        "offset": {
+          "role": "value",
+          "targets": [
+            "/offset"
+          ],
+          "note": "Authored Attenuverter parameter."
+        },
+        "scale": {
+          "role": "value",
+          "targets": [
+            "/scale"
+          ],
+          "note": "Authored Attenuverter parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
     "audio_input": {
       "disposition": "retained",
       "decision": "0B-07",
@@ -409,6 +439,36 @@
             "/voices"
           ],
           "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "clock_divider": {
+      "disposition": "retained",
+      "decision": "2B",
+      "v2_variant": "clock_divider",
+      "parameters": {
+        "factor": {
+          "role": "value",
+          "targets": [
+            "/factor"
+          ],
+          "note": "Authored ClockDivider parameter."
+        },
+        "phase": {
+          "role": "value",
+          "targets": [
+            "/phase"
+          ],
+          "note": "Authored ClockDivider parameter."
+        },
+        "pulse_width": {
+          "role": "value",
+          "targets": [
+            "/pulse_width"
+          ],
+          "note": "Authored ClockDivider parameter."
         }
       },
       "generated_fields": [],
@@ -716,6 +776,13 @@
             "/rate"
           ],
           "note": "Authored DriftGenerator parameter."
+        },
+        "seed": {
+          "role": "value",
+          "targets": [
+            "/seed"
+          ],
+          "note": "Authored DriftGenerator seed."
         },
         "smoothness": {
           "role": "value",
@@ -1890,6 +1957,13 @@
             "/retrigger"
           ],
           "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seed": {
+          "role": "value",
+          "targets": [
+            "/seed"
+          ],
+          "note": "Authored LFO seed for random waveforms."
         },
         "sync_division": {
           "role": "value",
@@ -3713,6 +3787,43 @@
       "generated_fields": [],
       "outside_static_keys": []
     },
+    "sample_hold": {
+      "disposition": "retained",
+      "decision": "2B",
+      "v2_variant": "sample_hold",
+      "parameters": {
+        "mode": {
+          "role": "value",
+          "targets": [
+            "/mode"
+          ],
+          "note": "Authored SampleHold parameter."
+        },
+        "seed": {
+          "role": "value",
+          "targets": [
+            "/seed"
+          ],
+          "note": "Authored SampleHold parameter."
+        },
+        "slew": {
+          "role": "value",
+          "targets": [
+            "/slew"
+          ],
+          "note": "Authored SampleHold parameter."
+        },
+        "source": {
+          "role": "value",
+          "targets": [
+            "/source"
+          ],
+          "note": "Authored SampleHold parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
     "sampler": {
       "disposition": "retained",
       "decision": "0B-07",
@@ -4266,6 +4377,43 @@
           "note": "Authored observation setting only; no capture buffers, worker/subscriber state or engine import dependency. initially_frozen is initial display pause intent, not a frozen frame."
         }
       }
+    },
+    "slew_limiter": {
+      "disposition": "retained",
+      "decision": "2B",
+      "v2_variant": "slew_limiter",
+      "parameters": {
+        "fall": {
+          "role": "value",
+          "targets": [
+            "/fall"
+          ],
+          "note": "Authored SlewLimiter parameter."
+        },
+        "link": {
+          "role": "value",
+          "targets": [
+            "/link"
+          ],
+          "note": "Authored SlewLimiter parameter."
+        },
+        "rise": {
+          "role": "value",
+          "targets": [
+            "/rise"
+          ],
+          "note": "Authored SlewLimiter parameter."
+        },
+        "shape": {
+          "role": "value",
+          "targets": [
+            "/shape"
+          ],
+          "note": "Authored SlewLimiter parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "spatial_panner": {
       "disposition": "retained",

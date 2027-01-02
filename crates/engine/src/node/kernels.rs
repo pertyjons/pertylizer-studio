@@ -340,6 +340,14 @@ pub const OSCILLATOR: Kernel = Kernel(oscillator);
 pub const MULTIMODE_FILTER: Kernel = Kernel(multimode_filter);
 /// Native EnvelopeFollower signal processor.
 pub const ENVELOPE_FOLLOWER: Kernel = Kernel(envelope_follower);
+/// Sample-accurate CV slew limiter.
+pub const SLEW_LIMITER: Kernel = Kernel(slew_limiter);
+/// Sample-accurate Sample & Hold / Track & Hold.
+pub const SAMPLE_HOLD: Kernel = Kernel(sample_hold);
+/// Sample-accurate integer clock divider (1..=32).
+pub const CLOCK_DIVIDER: Kernel = Kernel(clock_divider);
+/// Stateless CV attenuverter.
+pub const ATTENUVERTER: Kernel = Kernel(attenuverter);
 /// Windowed spectral pitch transposition or held-spectrum playback.
 pub fn phase_vocoder(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     spectral_effect(prepared, state, io);
@@ -1202,6 +1210,32 @@ pub enum PreparedNode {
         /// The stream's rate.
         rate: SampleRate,
     },
+    /// Prepared CV slew limiter.
+    SlewLimiter {
+        /// Authored settings.
+        settings: crate::voice::SlewLimiterSettings,
+        /// Stream sample rate.
+        rate: SampleRate,
+    },
+    /// Prepared Sample & Hold / Track & Hold.
+    SampleHold {
+        /// Authored settings.
+        settings: crate::voice::SampleHoldSettings,
+        /// Stream sample rate.
+        rate: SampleRate,
+    },
+    /// Prepared integer clock divider.
+    ClockDivider {
+        /// Authored settings.
+        settings: crate::voice::ClockDividerSettings,
+        /// Stream sample rate.
+        rate: SampleRate,
+    },
+    /// Prepared stateless CV attenuverter.
+    Attenuverter {
+        /// Authored settings.
+        settings: crate::voice::AttenuverterSettings,
+    },
     /// Downsample the instrument voice sum into the base-rate graph.
     Decimator(crate::oversampling::InstrumentRate),
     /// A declared latency (`SOUND-INV-035`): the frames its line holds, which is what its
@@ -1703,6 +1737,12 @@ pub enum NodeState {
         detector: f32,
         gain: f32,
     },
+    /// Current slewed control value.
+    SlewLimiter(crate::voice::SlewLimiterState),
+    /// Held/smoothed value, trigger edge and deterministic PRNG state.
+    SampleHold(crate::voice::SampleHoldState),
+    /// Clock divider edge counter, measured period and active pulse countdown.
+    ClockDivider(crate::voice::ClockDividerState),
     /// Current positions in the converter history.
     Decimator(crate::oversampling::DecimatorPosition),
     /// A declared latency's write index (`SOUND-INV-035`); the line is the history.
@@ -2160,7 +2200,15 @@ impl NodeState {
                 detector: 0.0,
                 gain: 1.0,
             },
-            PreparedNode::MidSide { .. }
+            PreparedNode::SlewLimiter { .. } => Self::SlewLimiter(Default::default()),
+            PreparedNode::SampleHold { settings, .. } => {
+                Self::SampleHold(crate::voice::SampleHoldState::for_seed(
+                    settings.seed.as_u32(),
+                ))
+            }
+            PreparedNode::ClockDivider { .. } => Self::ClockDivider(Default::default()),
+            PreparedNode::Attenuverter { .. }
+            | PreparedNode::MidSide { .. }
             | PreparedNode::Trim { .. }
             | PreparedNode::MasterGain { .. }
             | PreparedNode::SoftClip
@@ -2233,6 +2281,11 @@ impl NodeState {
             }
             (Self::DriftGenerator(state), PreparedNode::DriftGenerator { settings, .. }) => {
                 *state = crate::voice::DriftGeneratorState::for_seed(
+                    settings.seed.as_u32().wrapping_add(offset),
+                )
+            }
+            (Self::SampleHold(state), PreparedNode::SampleHold { settings, .. }) => {
+                *state = crate::voice::SampleHoldState::for_seed(
                     settings.seed.as_u32().wrapping_add(offset),
                 )
             }
@@ -2466,6 +2519,9 @@ impl NodeState {
             | Self::AudioUtility { .. }
             | Self::Compressor { .. }
             | Self::NoiseGate { .. }
+            | Self::SlewLimiter(_)
+            | Self::SampleHold(_)
+            | Self::ClockDivider(_)
             | Self::Mixer(..)
             | Self::Stateless => None,
         }
@@ -2711,6 +2767,10 @@ pub(crate) fn authored_value(
         | PreparedNode::AudioUtility { .. }
         | PreparedNode::Compressor { .. }
         | PreparedNode::NoiseGate { .. }
+        | PreparedNode::SlewLimiter { .. }
+        | PreparedNode::SampleHold { .. }
+        | PreparedNode::ClockDivider { .. }
+        | PreparedNode::Attenuverter { .. }
         | PreparedNode::Script { .. } => None,
     }
 }
@@ -7838,6 +7898,237 @@ pub fn noise_gate(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
     }
 }
 
+/// Precompute linear step and exponential coefficient for a constant slew time.
+#[inline]
+fn slew_constants(ms: f32, rate_f64: f64) -> (f64, f64) {
+    let t_sec = f64::from(ms) * 0.001;
+    if t_sec <= 0.0 {
+        (0.0, 1.0)
+    } else {
+        let samples = (t_sec * rate_f64).max(1.0);
+        (1.0 / samples, 1.0 - (-1.0 / samples).exp())
+    }
+}
+
+/// Sample-accurate CV slew limiter (`in`, `rise_cv`, `fall_cv` -> `out`).
+pub fn slew_limiter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::SlewLimiter { settings, rate }, NodeState::SlewLimiter(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let rate_f64 = f64::from(rate.as_f32()).max(1.0);
+    let base_rise = settings.rise.as_f32().max(0.0);
+    let base_fall = if settings.link {
+        base_rise
+    } else {
+        settings.fall.as_f32().max(0.0)
+    };
+    let rise_mod = !matches!(io.inputs[1], InputBuffer::Unpatched);
+    let fall_mod = !settings.link && !matches!(io.inputs[2], InputBuffer::Unpatched);
+    let (rise_step, rise_coeff) = if rise_mod {
+        (0.0, 0.0)
+    } else {
+        slew_constants(base_rise, rate_f64)
+    };
+    let (fall_step, fall_coeff) = if settings.link {
+        (rise_step, rise_coeff)
+    } else if fall_mod {
+        (0.0, 0.0)
+    } else {
+        slew_constants(base_fall, rate_f64)
+    };
+    let mut next = 0;
+    for frame in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, frame) {
+            if event.control == ControlIndex::RESET {
+                memory.current = 0.0;
+            }
+        }
+        let target = f64::from(finite_or_zero(stage_input(io.inputs[0], io.out, frame)));
+        let rising = target >= memory.current;
+        let (base_ms, mod_input, const_step, const_coeff) = if rising || settings.link {
+            (base_rise, rise_mod.then_some(1), rise_step, rise_coeff)
+        } else {
+            (base_fall, fall_mod.then_some(2), fall_step, fall_coeff)
+        };
+        let (step, coeff, instant) = match mod_input {
+            Some(idx) => {
+                let cv = finite_or_zero(stage_input(io.inputs[idx], io.out, frame));
+                let t_sec = crate::voice::slew_time_ms(base_ms, cv) * 0.001;
+                if t_sec <= 0.0 {
+                    (0.0, 1.0, true)
+                } else {
+                    let samples = (t_sec * rate_f64).max(1.0);
+                    (1.0 / samples, 1.0 - (-1.0 / samples).exp(), false)
+                }
+            }
+            None => (const_step, const_coeff, base_ms <= 0.0),
+        };
+        if instant {
+            memory.current = target;
+        } else {
+            match settings.shape {
+                crate::voice::SlewShape::Linear => {
+                    memory.current = if rising {
+                        (memory.current + step).min(target)
+                    } else {
+                        (memory.current - step).max(target)
+                    };
+                }
+                crate::voice::SlewShape::Exponential => {
+                    memory.current += coeff * (target - memory.current);
+                }
+            }
+        }
+        memory.current = flush_f64(memory.current);
+        io.out[frame] = finite_or_zero(memory.current as f32);
+    }
+}
+
+/// Sample-accurate Sample & Hold / Track & Hold (`in`, `trig` -> `out`).
+pub fn sample_hold(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::SampleHold { settings, rate }, NodeState::SampleHold(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let rate_f64 = f64::from(rate.as_f32()).max(1.0);
+    let slew_sec = f64::from(settings.slew.as_f32().max(0.0)) * 0.001;
+    let slew_coeff = if slew_sec <= 0.0 {
+        1.0
+    } else {
+        1.0 - (-1.0 / (slew_sec * rate_f64).max(1.0)).exp()
+    };
+    let mut next = 0;
+    for frame in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, frame) {
+            if event.control == ControlIndex::RESET {
+                memory.reset();
+            }
+        }
+        let trig = finite_or_zero(stage_input(io.inputs[1], io.out, frame));
+        let high = trig > 0.5;
+        let rising = high && !memory.prev_trig;
+        memory.prev_trig = high;
+        let sample_now = match settings.mode {
+            crate::voice::SampleHoldMode::SampleAndHold => rising,
+            crate::voice::SampleHoldMode::TrackAndHold => high,
+        };
+        if sample_now {
+            memory.held = match settings.source {
+                crate::voice::SampleHoldSource::Input => {
+                    f64::from(finite_or_zero(stage_input(io.inputs[0], io.out, frame)))
+                }
+                crate::voice::SampleHoldSource::Noise => memory.next_bipolar(),
+            };
+        }
+        memory.smoothed = if slew_coeff >= 1.0 {
+            memory.held
+        } else {
+            memory.smoothed + slew_coeff * (memory.held - memory.smoothed)
+        };
+        memory.smoothed = flush_f64(memory.smoothed);
+        io.out[frame] = finite_or_zero(memory.smoothed as f32);
+    }
+}
+
+/// Sample-accurate integer clock divider (`clock`, `reset` -> `out`).
+pub fn clock_divider(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::ClockDivider { settings, .. }, NodeState::ClockDivider(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let factor = u32::from(settings.factor.as_u8()).clamp(1, 32);
+    let phase = u32::from(settings.phase.as_u8()) % factor;
+    let pw = f64::from(settings.pulse_width.as_f32()).clamp(0.01, 0.99);
+    let mut next = 0;
+    for frame in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, frame) {
+            if event.control == ControlIndex::RESET {
+                memory.reset_cycle();
+                memory.prev_out_high = false;
+            }
+        }
+        let reset_high = finite_or_zero(stage_input(io.inputs[1], io.out, frame)) > 0.5;
+        let reset_rising = reset_high && !memory.prev_reset;
+        memory.prev_reset = reset_high;
+        if reset_rising {
+            memory.reset_cycle();
+        }
+        let clock_high = finite_or_zero(stage_input(io.inputs[0], io.out, frame)) > 0.5;
+        let clock_rising = clock_high && !memory.prev_clock;
+        memory.prev_clock = clock_high;
+        if !clock_high {
+            memory.first_pulse = false;
+        }
+        if memory.pending_pulse > 0 {
+            memory.pulse_remaining = memory.pending_pulse;
+            memory.pending_pulse = 0;
+        }
+        if clock_rising {
+            if memory.started {
+                memory.clock_period = memory.samples_since_clock.max(1);
+            }
+            memory.samples_since_clock = 0;
+            memory.started = true;
+            if memory.count % factor == phase {
+                if memory.clock_period > 0 {
+                    let divided = memory.clock_period.saturating_mul(u64::from(factor));
+                    let max_width = divided.saturating_sub(1).max(1);
+                    let width = ((divided as f64) * pw)
+                        .round()
+                        .max(1.0)
+                        .min(max_width as f64) as u64;
+                    if memory.prev_out_high {
+                        // Force one low gap sample so uneven clocks still emit a rising edge.
+                        memory.pulse_remaining = 0;
+                        memory.first_pulse = false;
+                        memory.pending_pulse = width;
+                    } else {
+                        memory.pulse_remaining = width;
+                    }
+                } else if memory.prev_out_high {
+                    memory.pulse_remaining = 0;
+                    memory.first_pulse = false;
+                    memory.pending_pulse = 1;
+                } else {
+                    // Before the period is measured, follow the incoming clock pulse.
+                    memory.first_pulse = true;
+                }
+            }
+            memory.count = memory.count.wrapping_add(1);
+        }
+        memory.samples_since_clock = memory.samples_since_clock.saturating_add(1);
+        let out_high = if memory.pulse_remaining > 0 {
+            memory.pulse_remaining -= 1;
+            true
+        } else {
+            memory.first_pulse && clock_high
+        };
+        memory.prev_out_high = out_high;
+        io.out[frame] = if out_high { 1.0 } else { 0.0 };
+    }
+}
+
+/// Stateless CV attenuverter (`in` -> `out`).
+pub fn attenuverter(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
+    let PreparedNode::Attenuverter { settings } = prepared else {
+        return;
+    };
+    let scale = f64::from(settings.scale.as_f32());
+    let offset = f64::from(settings.offset.as_f32());
+    for frame in 0..io.out.len() {
+        let input = f64::from(finite_or_zero(stage_input(io.inputs[0], io.out, frame)));
+        let mut out = input * scale + offset;
+        if settings.clamp {
+            out = out.clamp(-1.0, 1.0);
+        }
+        io.out[frame] = flush(finite_or_zero(out as f32));
+    }
+}
+
 #[inline]
 fn read_amplifier_cv(cv_in: InputBuffer<'_>, out: &[f32], frame: usize, cv_bipolar: bool) -> f32 {
     match cv_in {
@@ -8196,11 +8487,9 @@ pub fn drift_generator(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
                 BipolarValue::saturating(if cv.is_finite() { cv } else { 0.0 }),
             )
         };
-        let old = memory.phase.as_f32();
-        memory.phase = memory
-            .phase
-            .advance(dsp_math::phase_increment(frequency, *rate));
-        if memory.phase.as_f32() < old {
+        memory.phase += f64::from(frequency.as_f32()) / f64::from(rate.as_f32()).max(1.0);
+        if memory.phase >= 1.0 {
+            memory.phase -= memory.phase.floor();
             memory.random ^= memory.random << 13;
             memory.random ^= memory.random >> 17;
             memory.random ^= memory.random << 5;

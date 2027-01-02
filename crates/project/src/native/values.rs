@@ -515,6 +515,17 @@ bounded_effect_value!(
     serialize_bbd_seconds
 );
 bounded_effect_value!(AttackTransient, Milliseconds, as_milliseconds, 1.0, 200.0);
+bounded_effect_value!(SlewTime, Milliseconds, as_milliseconds, 0.0, 10000.0);
+bounded_effect_value!(SampleHoldSlew, Milliseconds, as_milliseconds, 0.0, 1000.0);
+bounded_effect_value!(
+    ClockPulseWidth,
+    NormalizedValue,
+    as_normalized,
+    0.01,
+    0.99,
+    serialize_fooglers_fraction
+);
+bounded_effect_value!(AttenuverterScale, Gain, as_gain, -2.0, 2.0);
 bounded_effect_value!(TrackerMinimum, Hertz, as_hertz, 20.0, 500.0);
 bounded_effect_value!(TrackerMaximum, Hertz, as_hertz, 200.0, 8000.0);
 fn serialize_fooglers_fraction_f32<S: Serializer>(
@@ -551,6 +562,9 @@ impl FooglersFractionToken {
 checked_integer!(EuclideanSteps, u8, "u8", as_u8, |v: u8| (1..=32)
     .contains(&v));
 checked_integer!(EuclideanRotation, u8, "u8", as_u8, |v: u8| v <= 31);
+checked_integer!(ClockDivideFactor, u8, "u8", as_u8, |v: u8| (1..=32)
+    .contains(&v));
+checked_integer!(ClockDividePhase, u8, "u8", as_u8, |v: u8| v <= 31);
 checked_integer!(EuclideanPulses, u8, "u8", as_u8, |v: u8| v <= 32);
 checked_integer!(KeyboardCenter, u8, "u8", as_u8, |v: u8| v <= 127);
 

@@ -325,7 +325,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 104] = [
+    const DECLARED: [(&str, &str); 108] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("Lfo { .. }", "LFO"),
@@ -427,6 +427,10 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("LaneGate { .. }", "LANE_GATE"),
         ("AudioUtility { .. }", "AUDIO_UTILITY"),
         ("NoiseGate { .. }", "NOISE_GATE"),
+        ("SlewLimiter { .. }", "SLEW_LIMITER"),
+        ("SampleHold { .. }", "SAMPLE_HOLD"),
+        ("ClockDivider { .. }", "CLOCK_DIVIDER"),
+        ("Attenuverter { .. }", "ATTENUVERTER"),
         ("Monitor", "MONITOR"),
         ("Gain { .. }", "GAIN"),
         ("Filter { .. }", "FILTER"),
@@ -1296,6 +1300,18 @@ fn discovery_and_validation_describe_the_same_ports() {
             NodeKindId::NoiseGate => IrNodeKind::NoiseGate {
                 settings: perty_engine::inserts::NoiseGateSettings::default(),
             },
+            NodeKindId::SlewLimiter => IrNodeKind::SlewLimiter {
+                settings: perty_engine::voice::SlewLimiterSettings::default(),
+            },
+            NodeKindId::SampleHold => IrNodeKind::SampleHold {
+                settings: perty_engine::voice::SampleHoldSettings::default(),
+            },
+            NodeKindId::ClockDivider => IrNodeKind::ClockDivider {
+                settings: perty_engine::voice::ClockDividerSettings::default(),
+            },
+            NodeKindId::Attenuverter => IrNodeKind::Attenuverter {
+                settings: perty_engine::voice::AttenuverterSettings::default(),
+            },
             NodeKindId::Monitor => IrNodeKind::Monitor,
             NodeKindId::VoiceAmplifier => IrNodeKind::VoiceAmplifier {
                 level: perty_engine::quantities::Gain::UNITY,
@@ -1355,7 +1371,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        114,
+        118,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

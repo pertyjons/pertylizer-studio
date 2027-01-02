@@ -395,6 +395,22 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
                     IrNodeKind::NoiseGate { .. },
                     PreparedNode::NoiseGate { .. }
                 )
+                | (
+                    IrNodeKind::SlewLimiter { .. },
+                    PreparedNode::SlewLimiter { .. }
+                )
+                | (
+                    IrNodeKind::SampleHold { .. },
+                    PreparedNode::SampleHold { .. }
+                )
+                | (
+                    IrNodeKind::ClockDivider { .. },
+                    PreparedNode::ClockDivider { .. }
+                )
+                | (
+                    IrNodeKind::Attenuverter { .. },
+                    PreparedNode::Attenuverter { .. }
+                )
                 | (IrNodeKind::Amplifier, PreparedNode::Amplifier)
                 | (
                     IrNodeKind::Monitor | IrNodeKind::StereoMonitor,
@@ -470,6 +486,7 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             | IrNodeKind::Waveshaper { .. }
             | IrNodeKind::AudioInput { .. }
             | IrNodeKind::StereoToMono { .. }
+            | IrNodeKind::Attenuverter { .. }
             | IrNodeKind::MidSide { .. } => (true, false),
             IrNodeKind::VoiceOutput { .. }
             | IrNodeKind::Mixer { .. }
@@ -547,6 +564,9 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             | IrNodeKind::AudioUtility { .. }
             | IrNodeKind::Compressor { .. }
             | IrNodeKind::NoiseGate { .. }
+            | IrNodeKind::SlewLimiter { .. }
+            | IrNodeKind::SampleHold { .. }
+            | IrNodeKind::ClockDivider { .. }
             | IrNodeKind::VoiceAmplifier { .. }
             | IrNodeKind::Latency { .. } => (true, true),
             IrNodeKind::NoteSource {
@@ -620,6 +640,7 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
                     | IrNodeKind::SpectralBlur { .. }
                     | IrNodeKind::Vocoder { .. }
                     | IrNodeKind::MidSide { .. }
+                    | IrNodeKind::Attenuverter { .. }
                     | IrNodeKind::TiltEq { .. }
                     | IrNodeKind::Distortion { .. }
                     | IrNodeKind::Delay { .. }

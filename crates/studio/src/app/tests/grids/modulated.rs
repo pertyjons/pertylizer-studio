@@ -131,7 +131,7 @@ fn hosted(definition: Value) -> Value {
 fn lfo(rate: f32, sync: bool) -> Value {
     hosted(
         json!({"lfo":{"waveform":"Sine","rate":rate,"depth":1.0,"phase":0.0,
-        "tempo_sync":sync,"sync_division":1.0,"retrigger":false}}),
+        "tempo_sync":sync,"sync_division":1.0,"retrigger":false,"seed":42}}),
     )
 }
 fn transport(source: &str) -> (Value, &'static str, &'static str) {
@@ -296,10 +296,30 @@ fn hosted_modules_shape_the_sound() -> Checked {
 /// Every module that Add module offers is heard at its defaults, from each output.
 #[test]
 fn offered_modules_move_the_sound() -> Checked {
-    use perty_project::{authoring::presentation::mod_grid, mod_grid::ModGridConfig};
+    use perty_project::{
+        authoring::presentation::mod_grid, graph::NodeDefinition, mod_grid::ModGridConfig,
+    };
     let dry = render(project(&[])?)?;
     let mut names = Vec::new();
     let offered = mod_grid::creation_presets(MASTER.parse::<u64>()?.try_into()?)?;
+    let euclidean = offered
+        .iter()
+        .find(|p| {
+            matches!(
+                p,
+                ModGridConfig::Module { definition } if matches!(**definition, NodeDefinition::Euclidean(_))
+            )
+        })
+        .ok_or("Euclidean")?;
+    let lfo_preset = offered
+        .iter()
+        .find(|p| {
+            matches!(
+                p,
+                ModGridConfig::Module { definition } if matches!(**definition, NodeDefinition::Lfo(_))
+            )
+        })
+        .ok_or("LFO")?;
     for preset in &offered {
         if !matches!(preset, ModGridConfig::Module { .. }) {
             continue;
@@ -309,21 +329,58 @@ fn offered_modules_move_the_sound() -> Checked {
             .and_then(|definition| definition.keys().next().cloned())
             .ok_or("definition")?;
         let outputs: &[&str] = match name.as_str() {
+            "chaotic_osc" => &["out", "out_y"],
             "euclidean" => &["gate", "accent"],
             "random_gates" => &["gate", "cv"],
             "turing_machine" => &["pitch", "gate"],
             _ => &["out"],
         };
         for output in outputs {
-            // A single move waits for something to start it.
-            let wet = if name == "kinetic_modulator" {
-                let start = offered.get(1).ok_or("Euclidean")?;
-                let start = (serde_json::to_value(start)?, "", "gate");
-                volume(&[start, (config.clone(), "trigger", output)], -0.5)?
-            } else if name == "envelope_follower" {
-                volume(&[tap("post_effects"), (config.clone(), "in", output)], -0.5)?
-            } else {
-                volume(&[(config.clone(), "", output)], -0.5)?
+            // Modules that wait for a trigger, signal, or audio tap receive one.
+            let wet = match name.as_str() {
+                "kinetic_modulator" => {
+                    let start = (serde_json::to_value(euclidean)?, "", "gate");
+                    volume(&[start, (config.clone(), "trigger", output)], -0.5)?
+                }
+                "mseg" => {
+                    let start = (serde_json::to_value(euclidean)?, "", "gate");
+                    volume(&[start, (config.clone(), "gate", output)], -0.5)?
+                }
+                "clock_divider" => {
+                    let start = (serde_json::to_value(euclidean)?, "", "gate");
+                    volume(&[start, (config.clone(), "clock", output)], -0.5)?
+                }
+                "mixer" => {
+                    let src = (serde_json::to_value(lfo_preset)?, "", "out");
+                    volume(&[src, (config.clone(), "in1", output)], -0.5)?
+                }
+                "slew_limiter" | "attenuverter" => {
+                    let src = (serde_json::to_value(lfo_preset)?, "", "out");
+                    volume(&[src, (config.clone(), "in", output)], -0.5)?
+                }
+                "sample_hold" => {
+                    // Default Input mode requires both a signal (`in`) and a trigger (`trig`).
+                    let g = json!({
+                        "id": "300", "name": "Motion", "description": "", "color": null,
+                        "scope": "track", "assigned_tracks": [TRACK],
+                        "nodes": [
+                            {"id": "301", "description": "", "config": {"macro": {"name": "Val", "value": 1.0}}},
+                            {"id": "302", "description": "", "config": serde_json::to_value(euclidean)?},
+                            {"id": "303", "description": "", "config": config.clone()},
+                            {"id": "304", "description": "", "config": {"target": {"target": relative("volume"), "amount": -0.5}}}
+                        ],
+                        "edges": [
+                            {"id": "350", "from": {"node": "301", "port": "out"}, "to": {"node": "303", "port": "in"}},
+                            {"id": "351", "from": {"node": "302", "port": "gate"}, "to": {"node": "303", "port": "trig"}},
+                            {"id": "352", "from": {"node": "303", "port": output}, "to": {"node": "304", "port": "in"}}
+                        ]
+                    });
+                    render(project(&[g])?)?
+                }
+                "envelope_follower" => {
+                    volume(&[tap("post_effects"), (config.clone(), "in", output)], -0.5)?
+                }
+                _ => volume(&[(config.clone(), "", output)], -0.5)?,
             };
             let most = (0..56)
                 .map(|step| change(&wet, &dry, step * 1_500 + 750, 0).abs())
@@ -336,6 +393,14 @@ fn offered_modules_move_the_sound() -> Checked {
         names,
         [
             "lfo",
+            "mseg",
+            "drift_generator",
+            "chaotic_osc",
+            "mixer",
+            "slew_limiter",
+            "sample_hold",
+            "clock_divider",
+            "attenuverter",
             "euclidean",
             "random_gates",
             "turing_machine",

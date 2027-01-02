@@ -249,6 +249,14 @@ pub(super) fn input(
         (NodeDefinition::DriftGenerator(_), "rate_cv", SignalDomain::Control) => PortId::new(0),
         (NodeDefinition::Lfo(_), "retrigger", SignalDomain::Control) => PortId::new(0),
         (NodeDefinition::Lfo(_), "rate_cv", SignalDomain::Control) => PortId::new(1),
+        (NodeDefinition::SlewLimiter(_), "in", SignalDomain::Control) => PortId::FIRST,
+        (NodeDefinition::SlewLimiter(_), "rise_cv", SignalDomain::Control) => PortId::new(1),
+        (NodeDefinition::SlewLimiter(_), "fall_cv", SignalDomain::Control) => PortId::new(2),
+        (NodeDefinition::SampleHold(_), "in", SignalDomain::Control) => PortId::FIRST,
+        (NodeDefinition::SampleHold(_), "trig", SignalDomain::Control) => PortId::new(1),
+        (NodeDefinition::ClockDivider(_), "clock", SignalDomain::Control) => PortId::FIRST,
+        (NodeDefinition::ClockDivider(_), "reset", SignalDomain::Control) => PortId::new(1),
+        (NodeDefinition::Attenuverter(_), "in", SignalDomain::Control) => PortId::FIRST,
         (NodeDefinition::SignalMonitor(_), "in", SignalDomain::Audio) => PortId::FIRST,
         _ => oscillator_audio_modulation_port(&target.definition, name, domain).or_else(|| {
             control_mixer_input_port(&target.definition, target.id, name, domain, mixers)

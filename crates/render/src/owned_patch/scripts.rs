@@ -28,8 +28,8 @@ use perty_script::{
     symbols,
 };
 pub(super) use sockets::{
-    SharedSource, SharedSources, is_prepass_signal_node, is_stereo_output_port, modulation_outlet,
-    output_side, takes_stereo, validate_script_input_port,
+    SharedSource, SharedSources, is_stereo_output_port, modulation_outlet, output_side,
+    takes_stereo, validate_script_input_port,
 };
 
 /// A new native Script reference. Graph activation and slot availability
@@ -184,6 +184,7 @@ pub(super) struct ScriptGraph<'a> {
     /// Whether the plan plays the song, and not a key or a pattern on its own.
     pub song: bool,
     pub inputs: &'a ScriptInputs<'a>,
+    pub prepass_signals: &'a BTreeSet<NodeId>,
 }
 pub(super) fn compile_script(
     context: ScriptGraph<'_>,
@@ -200,6 +201,7 @@ pub(super) fn compile_script(
         shared,
         song,
         inputs,
+        prepass_signals,
     } = context;
     let data = snapshot.document().data();
     let ns = namespace(snapshot);
@@ -309,7 +311,7 @@ pub(super) fn compile_script(
                     ScriptBindingTarget::Signal { node, port } => {
                         let outlet = modulation_outlet(definition(*node)?, port.as_str())
                             .ok_or_else(|| unsupported(script_id, "script binding port"))?;
-                        reads_only_prepass &= is_prepass_signal_node(graph, *node);
+                        reads_only_prepass &= prepass_signals.contains(node);
                         ScriptSource::Signal {
                             node: core(*node)?,
                             port: outlet,

@@ -25,6 +25,45 @@ impl ControlMixers for VoiceKinds {
     }
 }
 
+impl VoiceKinds {
+    /// Voice nodes that may run in the prepass: their engine kind is prepass-eligible
+    /// (`perty_engine::node::runs_ahead`) and every active incoming cable comes from
+    /// another prepass-eligible node without a feedback delay.
+    fn prepass_nodes(
+        &self,
+        graph: &GraphDefinition,
+        active: &BTreeSet<NodeId>,
+        late: &BTreeSet<perty_project::identity::EdgeId>,
+    ) -> BTreeSet<NodeId> {
+        let mut eligible: BTreeSet<NodeId> = active
+            .iter()
+            .copied()
+            .filter(|id| {
+                self.0
+                    .get(id)
+                    .and_then(|kind| *kind)
+                    .is_some_and(perty_engine::node::runs_ahead)
+            })
+            .collect();
+        loop {
+            let mut removed = false;
+            for edge in &graph.edges {
+                if !active.contains(&edge.from.node) || !eligible.contains(&edge.to.node) {
+                    continue;
+                }
+                if late.contains(&edge.id) || !eligible.contains(&edge.from.node) {
+                    eligible.remove(&edge.to.node);
+                    removed = true;
+                }
+            }
+            if !removed {
+                break;
+            }
+        }
+        eligible
+    }
+}
+
 /// What a voice gives: every Stereo Output, or the other module that the graph names.
 pub(super) fn outputs(graph: &GraphDefinition) -> Result<Vec<(NodeId, PortId)>> {
     let stereo = |node: &GraphNode| matches!(node.definition, NodeDefinition::StereoOutput(_));
@@ -632,6 +671,7 @@ fn lower_rows(
             .ok_or_else(|| unsupported(id, "execution address"))
     };
     let late = order::late_cables(graph, &active, &prepared_scripts);
+    let prepass_signals = simple.prepass_nodes(graph, &active, &late);
     let is_stereo = |cable: &GraphEdge| {
         let source = graph.node(cable.from.node);
         source.is_some_and(|source| {
@@ -715,7 +755,7 @@ fn lower_rows(
                 let input = scripts::ScriptInput {
                     from,
                     stereo: is_stereo(edge),
-                    runs_ahead: scripts::is_prepass_signal_node(graph, source.id),
+                    runs_ahead: prepass_signals.contains(&source.id),
                 };
                 script_inputs.insert(script_input, input);
                 continue;
@@ -764,6 +804,7 @@ fn lower_rows(
                 shared: &shared,
                 song: matches!(route, GraphRoute::Arrangement(_)),
                 inputs: &script_inputs,
+                prepass_signals: &prepass_signals,
             },
             script_id,
             core_id,
@@ -775,7 +816,7 @@ fn lower_rows(
         builder = builder.script(program, ExecutionScope::Voice);
     }
     let prepass = |node: NodeId| {
-        scripts::is_prepass_signal_node(graph, node)
+        prepass_signals.contains(&node)
             || (script_prepass_safe.iter()).any(|&(id, safe)| id == node && safe)
     };
     let mut identities;

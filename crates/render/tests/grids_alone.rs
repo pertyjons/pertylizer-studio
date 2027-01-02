@@ -86,7 +86,7 @@ fn grid(first: u32, tracks: &[u32], source: &Value, target: &Value, amount: f32)
 fn lfo() -> Value {
     json!({"module": {"definition": {"lfo": {
         "waveform": "Sine", "rate": 4.0, "depth": 1.0, "phase": 0.0,
-        "tempo_sync": false, "sync_division": 1.0, "retrigger": false}}}})
+        "tempo_sync": false, "sync_division": 1.0, "retrigger": false, "seed": 42}}}})
 }
 
 fn constant() -> Value {

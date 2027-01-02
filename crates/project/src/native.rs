@@ -14,7 +14,10 @@ use perty_core::{
         WaveshaperCurve,
     },
     filter::{FilterMode, FilterModel},
-    modulation::{EasingCurve, KineticLoopMode, LfoWaveform, Polarity, TuringScale},
+    modulation::{
+        EasingCurve, KineticLoopMode, LfoWaveform, Polarity, SampleHoldMode, SampleHoldSource,
+        SlewShape, TuringScale,
+    },
     oscillator::{
         ChaoticSystem, GrainSource, GrainWindow, LaAttackType, MathAlgo, MechanicalNoiseType,
         NoiseType, SubOscOctave, SubOscWaveform, Waveform, WavetableSelect,
@@ -28,8 +31,9 @@ pub use perty_core::sid::{
     SidSequenceLength, SidSequenceRate, SidWaveformMask,
 };
 pub use values::{
-    AttackTransient, AuthoredBeatDivision, AuthoredDecibels, AuthoredMilliseconds, AuthoredSeconds,
-    AuthoredSemitones, BbdTime, CarrierRatio, ChaosRate, ChoirVoices, ChorusVoiceCount,
+    AttackTransient, AttenuverterScale, AuthoredBeatDivision, AuthoredDecibels,
+    AuthoredMilliseconds, AuthoredSeconds, AuthoredSemitones, BbdTime, CarrierRatio, ChaosRate,
+    ChoirVoices, ChorusVoiceCount, ClockDivideFactor, ClockDividePhase, ClockPulseWidth,
     CompressionRatio, ContinuousBitDepth, ConvolverDecay, CrossoverFrequency, CurveShape,
     DelayHighCut, DetectorFilter, DetectorHold, DriftRate, EnsembleDelay, EnsembleDepth,
     EnsembleRate, EnsembleVoices, EuclideanPulses, EuclideanRotation, EuclideanSteps, FlangerDelay,
@@ -37,10 +41,10 @@ pub use values::{
     GateTime, GrainBufferTime, GrainSize, KeyboardCenter, KineticDuration, LaCrossfadeTime,
     LadderCutoff, MidSideGain, ModalModes, ModalNote, MsegActiveCount, MsegSegmentSlot, Octaves,
     PhaseCycle, PhaserCenter, QualityFactor, ReverseThreshold, ReverseWindow, RingFrequency,
-    ShiftFrequency, ShimmerPitch, ShimmerPreDelay, SignedAmplitude, SweepFeedback, SweepRate,
-    TiltCenterFrequency, TimeMultiplier, TrackerMaximum, TrackerMinimum, TransientGain,
-    TransientWindow, TuringLength, VibeFeedback, VibeRate, VocoderOrder, VocoderWindow,
-    VoiceFrequency, VoiceLevel,
+    SampleHoldSlew, ShiftFrequency, ShimmerPitch, ShimmerPreDelay, SignedAmplitude, SlewTime,
+    SweepFeedback, SweepRate, TiltCenterFrequency, TimeMultiplier, TrackerMaximum, TrackerMinimum,
+    TransientGain, TransientWindow, TuringLength, VibeFeedback, VibeRate, VocoderOrder,
+    VocoderWindow, VoiceFrequency, VoiceLevel,
 };
 pub use values::{BbdSecondsToken, DriftHertzToken, FooglersFractionToken};
 

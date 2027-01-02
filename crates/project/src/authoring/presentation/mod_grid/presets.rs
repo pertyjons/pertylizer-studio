@@ -43,25 +43,49 @@ fn module(definition: NodeDefinition) -> Mod {
         definition: Box::new(definition),
     }
 }
-/// A module as a patch creates it, with the defaults of the parameter register.
+/// A module as a patch creates it, with the defaults of the parameter register
+/// (supporting both scalar fields and fixed-length list fields such as MSEG segments and Mixer channels).
 fn registered(variant: &'static str) -> Result<Mod, PresetError> {
-    let mut body = serde_json::Map::new();
+    let mut config = serde_json::json!({});
     for field in parameter_domains::fields(variant) {
-        let missing = PresetError::Default(variant);
-        // None of these modules has a list.
-        let token = field.default_at(0).filter(|_| !field.in_list());
-        let token = token.ok_or(missing)?;
-        body.insert(field.key.to_owned(), serde_json::from_str(token)?);
+        for position in 0..field.entries() {
+            let token = field
+                .default_at(position)
+                .ok_or(PresetError::Default(variant))?;
+            let value: serde_json::Value = serde_json::from_str(token)?;
+            let Some((list, member)) = field.path.split_once("/*") else {
+                config[&field.path[1..]] = value;
+                continue;
+            };
+            let list = &mut config[&list[1..]];
+            if list.is_null() {
+                *list = vec![serde_json::Value::Null; field.entries()].into();
+            }
+            let entry = &mut list[position];
+            if let Some(member) = member.strip_prefix('/') {
+                entry[member] = value;
+            } else {
+                *entry = value;
+            }
+        }
     }
     // Decode from text so native numeric types see the exact JSON tokens.
-    let encoded = serde_json::json!({ variant: body }).to_string();
+    let encoded = serde_json::json!({ variant: config }).to_string();
     Ok(module(serde_json::from_str(&encoded)?))
 }
 
 /// The renderer plays every module here.
-pub fn creation_presets(master: BusId) -> Result<[Mod; 11], PresetError> {
+pub fn creation_presets(master: BusId) -> Result<[Mod; 19], PresetError> {
     Ok([
         module(NodeDefinition::Lfo(lfo::creation_preset()?)),
+        registered("mseg")?,
+        registered("drift_generator")?,
+        registered("chaotic_osc")?,
+        registered("mixer")?,
+        registered("slew_limiter")?,
+        registered("sample_hold")?,
+        registered("clock_divider")?,
+        registered("attenuverter")?,
         registered("euclidean")?,
         registered("random_gates")?,
         registered("turing_machine")?,

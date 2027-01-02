@@ -109,6 +109,9 @@ fn only_the_latency_kind_declares_a_latency_and_it_is_its_authored_frames() {
             | IrNodeKind::Euclidean { .. }
             | IrNodeKind::RandomGates { .. }
             | IrNodeKind::TuringMachine { .. }
+            | IrNodeKind::SlewLimiter { .. }
+            | IrNodeKind::SampleHold { .. }
+            | IrNodeKind::ClockDivider { .. }
             | IrNodeKind::GranularOsc { .. }
             | IrNodeKind::VocalTract { .. }
             | IrNodeKind::SpatialPanner { .. }

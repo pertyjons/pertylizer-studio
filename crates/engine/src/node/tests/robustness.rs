@@ -254,6 +254,10 @@ fn all_stateful_voice_and_insert_kernels_survive_nonfinite_and_extreme_inputs() 
             IrNodeKind::AudioUtility { .. } => ("AudioUtility", ChannelLayout::Stereo, true),
             IrNodeKind::Compressor { .. } => ("Compressor", ChannelLayout::Stereo, true),
             IrNodeKind::NoiseGate { .. } => ("NoiseGate", ChannelLayout::Stereo, true),
+            IrNodeKind::SlewLimiter { .. } => ("SlewLimiter", ChannelLayout::Mono, false),
+            IrNodeKind::SampleHold { .. } => ("SampleHold", ChannelLayout::Mono, false),
+            IrNodeKind::ClockDivider { .. } => ("ClockDivider", ChannelLayout::Mono, false),
+            IrNodeKind::Attenuverter { .. } => ("Attenuverter", ChannelLayout::Mono, false),
             IrNodeKind::Convolver { settings } => {
                 settings.pre_delay = crate::quantities::Milliseconds::ZERO;
                 settings.mix = NormalizedValue::FULL;

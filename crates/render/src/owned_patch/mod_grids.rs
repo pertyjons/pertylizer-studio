@@ -89,20 +89,6 @@ fn inlet(node: &ModGridNode, port: &PortKey) -> Lowered<(PortId, SignalDomain)> 
         .ok_or_else(|| ModGridRefusal::Input(port.clone()).into())
 }
 
-/// Whether a source can be evaluated before the quantum's timed controls are placed.
-fn runs_ahead(config: &ModGridConfig) -> bool {
-    match config {
-        ModGridConfig::Module { .. } => is_lfo(config),
-        ModGridConfig::AudioTap { .. } => false,
-        _ => true,
-    }
-}
-
-fn is_lfo(config: &ModGridConfig) -> bool {
-    matches!(config, ModGridConfig::Module { definition, .. }
-        if matches!(definition.as_ref(), NodeDefinition::Lfo(_)))
-}
-
 fn target_inlet(port: &PortKey) -> Lowered<()> {
     if port.as_str() == "in" {
         return Ok(());
@@ -294,7 +280,7 @@ pub(super) fn emit(
                     id: node.id,
                     core: core_id,
                     heard,
-                    runs_ahead: runs_ahead(&node.config),
+                    runs_ahead: perty_engine::node::runs_ahead(kind),
                 });
             }
 

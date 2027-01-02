@@ -39,7 +39,7 @@ pub(super) fn kind(
         },
         NodeDefinition::DriftGenerator(value) => IrNodeKind::DriftGenerator {
             settings: perty_engine::voice::DriftGeneratorSettings {
-                seed: perty_engine::voice::VoiceNoiseSeed::from_identity(node.id.as_u64()),
+                seed: perty_engine::voice::VoiceNoiseSeed::new(value.seed.as_u32()),
                 rate: value.rate.as_hertz(),
                 depth: value.depth.as_normalized(),
                 smoothness: value.smoothness.as_normalized(),
@@ -428,9 +428,39 @@ pub(super) fn kind(
                 ))?,
                 polarity: LfoPolarity::Bipolar,
                 tempo_sync,
-                seed: Some(LfoSeed::from_identity(node.id.as_u64())),
+                seed: Some(LfoSeed::new(lfo.seed.as_u32())),
             }
         }
+        NodeDefinition::SlewLimiter(value) => IrNodeKind::SlewLimiter {
+            settings: ev::SlewLimiterSettings {
+                rise: value.rise.as_milliseconds(),
+                fall: value.fall.as_milliseconds(),
+                link: value.link,
+                shape: value.shape,
+            },
+        },
+        NodeDefinition::SampleHold(value) => IrNodeKind::SampleHold {
+            settings: ev::SampleHoldSettings {
+                source: value.source,
+                mode: value.mode,
+                slew: value.slew.as_milliseconds(),
+                seed: ev::VoiceNoiseSeed::new(value.seed.as_u32()),
+            },
+        },
+        NodeDefinition::ClockDivider(value) => IrNodeKind::ClockDivider {
+            settings: ev::ClockDividerSettings {
+                factor: ev::StepCount::new(value.factor.as_u8()),
+                phase: ev::StepCount::new(value.phase.as_u8()),
+                pulse_width: value.pulse_width.as_normalized(),
+            },
+        },
+        NodeDefinition::Attenuverter(value) => IrNodeKind::Attenuverter {
+            settings: ev::AttenuverterSettings {
+                scale: value.scale.as_gain(),
+                offset: value.offset.as_bipolar(),
+                clamp: value.clamp,
+            },
+        },
         NodeDefinition::StereoOutput(output) => IrNodeKind::VoiceOutput {
             settings: perty_engine::output::VoiceOutputSettings {
                 level: output.level.as_gain(),

@@ -29,6 +29,8 @@ TYPES = {
     "ShiftFrequency": "FrequencyOffset", "TimeMultiplier": "EnvelopeTimeScale",
     "EuclideanSteps": "StepCount", "EuclideanPulses": "StepCount",
     "EuclideanRotation": "StepCount", "VocoderOrder": "StepCount",
+    "ClockDivideFactor": "StepCount", "ClockDividePhase": "StepCount",
+    "AttenuverterScale": "Gain",
 }
 # The kinds of the engine that play a module, where there is more than the one named as it is.
 KINDS = {

@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 fn creation_presets_hold_the_authored_values() {
     assert_eq!(
         serde_json::to_value(lfo::creation_preset().unwrap()).unwrap(),
-        json!({"waveform":"Sine","rate":1.0,"depth":1.0,"phase":0.0,"tempo_sync":false,"sync_division":1.0,"retrigger":false})
+        json!({"waveform":"Sine","rate":1.0,"depth":1.0,"phase":0.0,"tempo_sync":false,"sync_division":1.0,"retrigger":false,"seed":42})
     );
     let expected = json!({"mode":"Lowpass","model":"Standard","cutoff":2400.0,"resonance":0.24,"key_tracking":0.0,"drive":1.0,"envelope_amount":0.0,"cutoff_mod":0.0,"morph":0.0});
     assert_eq!(

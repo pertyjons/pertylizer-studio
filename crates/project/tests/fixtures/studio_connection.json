@@ -587,7 +587,8 @@
           "phase": 0.0,
           "tempo_sync": false,
           "sync_division": 1.0,
-          "retrigger": false
+          "retrigger": false,
+          "seed": 42
         }
       }
     },

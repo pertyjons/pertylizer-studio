@@ -857,6 +857,26 @@ pub enum IrNodeKind {
         /// What every source can move.
         settings: crate::inserts::NoiseGateSettings,
     },
+    /// Sample-accurate CV slew limiter (portamento / attack-release smoother).
+    SlewLimiter {
+        /// What every source can move.
+        settings: crate::voice::SlewLimiterSettings,
+    },
+    /// Sample-accurate Sample & Hold / Track & Hold with optional internal noise source.
+    SampleHold {
+        /// What every source can move.
+        settings: crate::voice::SampleHoldSettings,
+    },
+    /// Sample-accurate integer clock divider (1..=32, divide-only) with phase and pulse width.
+    ClockDivider {
+        /// What every source can move.
+        settings: crate::voice::ClockDividerSettings,
+    },
+    /// Stateless CV attenuverter (bipolar scale, DC offset, optional clamp).
+    Attenuverter {
+        /// What every source can move.
+        settings: crate::voice::AttenuverterSettings,
+    },
     /// A declared latency and nothing else (`P08-S005`, `SOUND-INV-035`): its output at frame
     /// `n` is its input at frame `n − frames`, and it declares exactly `frames` as the latency
     /// every path through it carries — the shape every lookahead kind has, reduced to the
@@ -3086,6 +3106,10 @@ impl GraphIr {
             | IrNodeKind::Euclidean { .. }
             | IrNodeKind::RandomGates { .. }
             | IrNodeKind::TuringMachine { .. }
+            | IrNodeKind::SlewLimiter { .. }
+            | IrNodeKind::SampleHold { .. }
+            | IrNodeKind::ClockDivider { .. }
+            | IrNodeKind::Attenuverter { .. }
             | IrNodeKind::SpatialPanner { .. }
             | IrNodeKind::KeyboardPanner { .. }
             | IrNodeKind::VectorMixer { .. } => 0.25,

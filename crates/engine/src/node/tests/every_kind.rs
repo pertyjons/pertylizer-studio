@@ -743,6 +743,18 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         IrNodeKind::NoiseGate {
             settings: crate::inserts::NoiseGateSettings::default(),
         },
+        IrNodeKind::SlewLimiter {
+            settings: crate::voice::SlewLimiterSettings::default(),
+        },
+        IrNodeKind::SampleHold {
+            settings: crate::voice::SampleHoldSettings::default(),
+        },
+        IrNodeKind::ClockDivider {
+            settings: crate::voice::ClockDividerSettings::default(),
+        },
+        IrNodeKind::Attenuverter {
+            settings: crate::voice::AttenuverterSettings::default(),
+        },
         IrNodeKind::Amplifier,
         IrNodeKind::Monitor,
         IrNodeKind::VoiceAmplifier {

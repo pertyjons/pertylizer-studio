@@ -3,6 +3,7 @@ modules! {
     AdditiveOsc "additive_osc" AdditiveOsc
     AmFormant "am_formant" AmFormant
     Amplifier "amplifier" VoiceAmplifier
+    Attenuverter "attenuverter" Attenuverter
     AudioInput "audio_input" AudioInput
     AudioUtility "audio_utility" AudioUtility
     BbdDelay "bbd_delay" BbdDelay
@@ -10,6 +11,7 @@ modules! {
     BodyResonance "body_resonance" BodyResonance
     ChaoticOsc "chaotic_osc" ChaoticOsc
     Chorus "chorus" Chorus
+    ClockDivider "clock_divider" ClockDivider
     Compressor "compressor" Compressor
     Convolver "convolver" Convolver
     CrossoverSplitter "crossover_splitter" CrossoverSplitter
@@ -54,9 +56,11 @@ modules! {
     Reverb "reverb" Reverb
     ReverseGateReverb "reverse_gate_reverb" ReverseGateReverb
     RingMod "ring_mod" RingMod
+    SampleHold "sample_hold" SampleHold
     Sampler "sampler" Sampler
     ShimmerReverb "shimmer_reverb" ShimmerReverb
     SidOscillator "sid_oscillator" SidOscillator
+    SlewLimiter "slew_limiter" SlewLimiter
     SpatialPanner "spatial_panner" SpatialPanner
     SpectralBlur "spectral_blur" SpectralBlur
     StereoOutput "stereo_output" VoiceOutput

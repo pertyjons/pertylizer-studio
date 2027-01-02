@@ -93,6 +93,10 @@ pub enum NodeDefinition {
     Chorus(crate::native::ChorusDefinition),
     Compressor(crate::native::CompressorDefinition),
     NoiseGate(crate::native::NoiseGateDefinition),
+    SlewLimiter(crate::native::SlewLimiterDefinition),
+    SampleHold(crate::native::SampleHoldDefinition),
+    ClockDivider(crate::native::ClockDividerDefinition),
+    Attenuverter(crate::native::AttenuverterDefinition),
     Delay(crate::native::DelayDefinition),
     Waveshaper(crate::native::WaveshaperDefinition),
     Phaser(crate::native::PhaserDefinition),
@@ -461,6 +465,10 @@ impl NodeDefinition {
             | NodeDefinition::Chorus(_)
             | NodeDefinition::Compressor(_)
             | NodeDefinition::NoiseGate(_)
+            | NodeDefinition::SlewLimiter(_)
+            | NodeDefinition::SampleHold(_)
+            | NodeDefinition::ClockDivider(_)
+            | NodeDefinition::Attenuverter(_)
             | NodeDefinition::Delay(_)
             | NodeDefinition::Waveshaper(_)
             | NodeDefinition::Phaser(_)
@@ -554,6 +562,10 @@ impl NodeDefinition {
             | Self::Chorus(_)
             | Self::Compressor(_)
             | Self::NoiseGate(_)
+            | Self::SlewLimiter(_)
+            | Self::SampleHold(_)
+            | Self::ClockDivider(_)
+            | Self::Attenuverter(_)
             | Self::Delay(_)
             | Self::Waveshaper(_)
             | Self::Phaser(_)
@@ -638,6 +650,10 @@ impl NodeDefinition {
             | Self::Chorus(_)
             | Self::Compressor(_)
             | Self::NoiseGate(_)
+            | Self::SlewLimiter(_)
+            | Self::SampleHold(_)
+            | Self::ClockDivider(_)
+            | Self::Attenuverter(_)
             | Self::Delay(_)
             | Self::Waveshaper(_)
             | Self::Phaser(_)

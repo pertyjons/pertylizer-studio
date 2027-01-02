@@ -289,6 +289,8 @@ impl ParameterDomain {
             self.authored_type,
             "ChoirVoices"
                 | "ChorusVoiceCount"
+                | "ClockDivideFactor"
+                | "ClockDividePhase"
                 | "EnsembleVoices"
                 | "EuclideanPulses"
                 | "EuclideanRotation"

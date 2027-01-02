@@ -18,6 +18,11 @@ driven! {
         0 level (level): Gain, 0.0 to 100.0;
         1 pan (pan): BipolarValue, -1.0 to 1.0;
     }
+    Attenuverter {
+        0 clamp (clamp): bool, 0.0 to 1.0;
+        1 offset (offset): BipolarValue, -1.0 to 1.0;
+        2 scale (scale): Gain, -2.0 to 2.0;
+    }
     AudioInput {
         0 level (level): Gain, 0.0 to 100.0;
     }
@@ -57,6 +62,11 @@ driven! {
         0 depth (depth): NormalizedValue, 0.0 to 1.0;
         1 mix (mix): NormalizedValue, 0.0 to 1.0;
         2 rate (rate): Hertz, 0.0 to 20.0;
+    }
+    ClockDivider {
+        0 factor (factor): StepCount, 1.0 to 32.0;
+        1 phase (phase): StepCount, 0.0 to 31.0;
+        2 pulse_width (pulse_width): NormalizedValue, 0.01 to 0.99;
     }
     Compressor {
         0 attack (attack): Milliseconds, 0.1 to 100.0;
@@ -442,6 +452,9 @@ driven! {
         2 key_track (key_track): NormalizedValue, 0.0 to 1.0;
         3 mix (mix): NormalizedValue, 0.0 to 1.0;
     }
+    SampleHold {
+        0 slew (slew): Milliseconds, 0.0 to 1000.0;
+    }
     Sampler {
         0 fine_tune (fine_tune): PitchCents, -2400.0 to 2400.0;
         1 level (level): Gain, 0.0 to 100.0;
@@ -508,6 +521,11 @@ driven! {
         41 step_14_waveform (waveform_steps[13]): SidWaveformMask, 0.0 to 15.0;
         42 step_15_waveform (waveform_steps[14]): SidWaveformMask, 0.0 to 15.0;
         43 step_16_waveform (waveform_steps[15]): SidWaveformMask, 0.0 to 15.0;
+    }
+    SlewLimiter {
+        0 fall (fall): Milliseconds, 0.0 to 10000.0;
+        1 link (link): bool, 0.0 to 1.0;
+        2 rise (rise): Milliseconds, 0.0 to 10000.0;
     }
     SpatialPanner {
         0 absorption (absorption): NormalizedValue, 0.0 to 1.0;

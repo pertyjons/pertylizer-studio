@@ -85,6 +85,11 @@ impl Editors {
                             NodeDefinition::KineticModulator(_) => {
                                 "Kinetic modulator · Needs a trigger"
                             }
+                            NodeDefinition::Mseg(_) => "MSEG · Needs a gate or trigger",
+                            NodeDefinition::ClockDivider(_) => "Clock divider · Needs a clock",
+                            NodeDefinition::SampleHold(_) => "Sample & Hold · Needs a trigger",
+                            NodeDefinition::SlewLimiter(_) => "Slew limiter · Needs an input",
+                            NodeDefinition::Mixer(_) => "Control mixer · Needs an input",
                             NodeDefinition::EnvelopeFollower(_) => {
                                 "Envelope follower · Needs an Audio Tap"
                             }

@@ -75,6 +75,7 @@ fn slice4_general_mod_grids() {
                         tempo_sync: false,
                         sync_division: AuthoredBeatDivision::try_from(1.0_f32).unwrap(),
                         retrigger: false,
+                        seed: GateSeed::new(42),
                     })),
                 },
             },
@@ -357,6 +358,7 @@ fn observation_never_refuses_a_project() {
         tempo_sync: false,
         sync_division: AuthoredBeatDivision::try_from(1.0_f32).unwrap(),
         retrigger: false,
+        seed: GateSeed::new(42),
     };
     // An output may have 64 cables, and a project 4096 nodes of its own.
     for (macros, cables, observed) in [(1, 63, true), (1, 64, false), (1025, 0, true)] {

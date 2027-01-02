@@ -26,6 +26,10 @@ pub fn is_intrinsic_control_source(def: &NodeDefinition) -> bool {
             | NodeDefinition::TuringMachine(_)
             | NodeDefinition::BeatDetector(_)
             | NodeDefinition::PitchTracker(_)
+            | NodeDefinition::SlewLimiter(_)
+            | NodeDefinition::SampleHold(_)
+            | NodeDefinition::ClockDivider(_)
+            | NodeDefinition::Attenuverter(_)
     ) || matches!(def, NodeDefinition::Script(script) if script.domain() == ScriptDomain::Control)
 }
 

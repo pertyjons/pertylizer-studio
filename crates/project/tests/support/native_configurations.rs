@@ -209,7 +209,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "drift_generator",
-            json!({"rate": 0.20000000298023224, "depth": 0.5, "smoothness": 0.699999988079071}),
+            json!({"rate": 0.20000000298023224, "depth": 0.5, "smoothness": 0.699999988079071, "seed": 42}),
         ),
         ("spectrum_analyzer", json!({"gain":1.75})),
         (
@@ -232,6 +232,22 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         (
             "noise_gate",
             json!({"threshold":-36.0,"range":60.0,"attack":2.5,"hold":40.0,"release":150.0,"hysteresis":6.0,"detector_source":"internal"}),
+        ),
+        (
+            "slew_limiter",
+            json!({"rise":25.0,"fall":80.0,"link":false,"shape":"Linear"}),
+        ),
+        (
+            "sample_hold",
+            json!({"source":"Noise","mode":"SampleAndHold","slew":5.0,"seed":99}),
+        ),
+        (
+            "clock_divider",
+            json!({"factor":4,"phase":1,"pulse_width":0.25}),
+        ),
+        (
+            "attenuverter",
+            json!({"scale":-1.5,"offset":0.25,"clamp":true}),
         ),
         (
             "delay",
@@ -265,7 +281,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "lfo",
-            json!({"waveform":LfoWaveform::default(),"rate":0.0,"depth":0.625,"phase":0.875,"tempo_sync":true,"sync_division":8.0,"retrigger":false}),
+            json!({"waveform":LfoWaveform::default(),"rate":0.0,"depth":0.625,"phase":0.875,"tempo_sync":true,"sync_division":8.0,"retrigger":false,"seed":42}),
         ),
         (
             "limiter",

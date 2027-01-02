@@ -14,7 +14,7 @@ fn fixture() -> Value {
         "nodes": [
             {"id":"2", "description":"Hosted clock", "config":{"module":{
                 "definition":{"lfo":{"waveform":"Triangle", "rate":0.5, "depth":0.625,
-                    "phase":0.125, "tempo_sync":false, "sync_division":0.25, "retrigger":true}}}}},
+                    "phase":0.125, "tempo_sync":false, "sync_division":0.25, "retrigger":true, "seed":42}}}}},
             {"id":"3", "description":"Macro note", "config":{"macro":{"name":"Amount", "value":0.375}}},
             {"id":"4", "description":"Beat clock", "config":{"transport":{"source":"beat_phase"}}},
             {"id":"5", "description":"External control", "config":{"midi_cc":{"cc":127, "channel":{"channel":16}}}},

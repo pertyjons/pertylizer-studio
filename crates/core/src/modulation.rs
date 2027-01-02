@@ -70,6 +70,33 @@ choice! {
     }
 }
 
+choice! {
+    /// Curve shape for slew limiting.
+    SlewShape {
+        Linear = "Linear", "Constant rate of change — straight ramps between values.";
+        #[default]
+        Exponential = "Exponential", "Analog RC curve — fast initial move that eases into the target.";
+    }
+}
+
+choice! {
+    /// Input source for Sample & Hold.
+    SampleHoldSource {
+        #[default]
+        Input = "Input", "Samples the signal patched into the input socket.";
+        Noise = "Noise", "Samples an internal deterministic bipolar random generator.";
+    }
+}
+
+choice! {
+    /// Hold behaviour for Sample & Hold.
+    SampleHoldMode {
+        #[default]
+        SampleAndHold = "Sample & Hold", "Captures one value on each trigger rising edge and holds it.";
+        TrackAndHold = "Track & Hold", "Follows the source while trigger is high and holds when it drops.";
+    }
+}
+
 impl Polarity {
     /// `1.0` or `-1.0`.
     #[must_use]

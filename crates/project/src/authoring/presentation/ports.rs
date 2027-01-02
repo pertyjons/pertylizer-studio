@@ -99,6 +99,38 @@ pub(super) static PORTS: &[(&str, &[PortPresentation])] = sockets! {
         Out "out_r" Audio/Audio "Right output" / "Out R"
             "Right channel of the result.";
     }
+    "attenuverter" {
+        In "in" Control/Control "Control input" / "In"
+            "Control signal to scale and offset.";
+        Out "out" Control/Control "Control output" / "Out"
+            "Scaled and offset control signal.";
+    }
+    "clock_divider" {
+        In "clock" Gate/Gate "Clock input" / "Clock"
+            "Rising edges advance the divider counter.";
+        In "reset" Gate/Gate "Reset input" / "Reset"
+            "A rising edge resets the divider phase to zero.";
+        Out "out" Gate/Gate "Divided gate" / "Out"
+            "Divided clock pulse output.";
+    }
+    "sample_hold" {
+        In "in" Control/Control "Signal input" / "In"
+            "External control signal sampled in Input mode.";
+        In "trig" Gate/Gate "Trigger input" / "Trig"
+            "Rising edge samples in S&H mode; high tracks in T&H mode.";
+        Out "out" Control/Control "Held output" / "Out"
+            "Sampled and held control signal.";
+    }
+    "slew_limiter" {
+        In "in" Control/Control "Signal input" / "In"
+            "Control signal to smooth.";
+        In "rise_cv" Control/Control "Rise modulation" / "Rise CV"
+            "Modulates rise time." -> "/rise";
+        In "fall_cv" Control/Control "Fall modulation" / "Fall CV"
+            "Modulates fall time." -> "/fall";
+        Out "out" Control/Control "Slewed output" / "Out"
+            "Smoothed control signal.";
+    }
     "compressor" {
         In "in_l" Audio/Audio "Left input" / "In L"
             "Left channel of the signal to process.";

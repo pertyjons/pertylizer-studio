@@ -71,7 +71,7 @@ pub(super) fn enrich(
     let instance = &candidate.instruments[0];
     let module: NodeDefinition = serde_json::from_value(
         json!({"lfo":{"waveform":"Triangle","rate":0.5,"depth":0.625,
-        "phase":0.125,"tempo_sync":false,"sync_division":0.25,"retrigger":false}}),
+        "phase":0.125,"tempo_sync":false,"sync_division":0.25,"retrigger":false,"seed":42}}),
     )
     .unwrap();
     let sampler_definition = instance

@@ -120,7 +120,7 @@ pub struct DriftGeneratorState {
     pub(crate) seed: u32,
     pub(crate) current: f32,
     pub(crate) target: f32,
-    pub(crate) phase: crate::dsp::Phase,
+    pub(crate) phase: f64,
     pub(crate) random: u32,
 }
 impl Default for DriftGeneratorState {
@@ -129,7 +129,7 @@ impl Default for DriftGeneratorState {
             seed: 0x9E37_79B9,
             current: 0.0,
             target: 0.0,
-            phase: crate::dsp::Phase::ZERO,
+            phase: 0.0,
             random: 0x9E37_79B9,
         }
     }
@@ -488,9 +488,19 @@ impl MechanicalNoiseState {
 }
 impl DriftGeneratorState {
     pub(crate) fn for_seed(seed: u32) -> Self {
+        let mut random = seed.wrapping_mul(0x9E37_79B1) ^ 0x85EB_CA6B;
+        if random == 0 {
+            random = 1;
+        }
+        random ^= random << 13;
+        random ^= random >> 17;
+        random ^= random << 5;
+        let r = (random as f32 / u32::MAX as f32) * 2.0 - 1.0;
+        let target = (r * std::f32::consts::FRAC_PI_2).sin();
         Self {
             seed,
-            random: seed.max(1),
+            target,
+            random,
             ..Self::default()
         }
     }
@@ -649,9 +659,9 @@ pub struct ChaoticOscState {
 impl Default for ChaoticOscState {
     fn default() -> Self {
         Self {
-            x: 0.1,
+            x: 3.0,
             y: 0.0,
-            z: 0.0,
+            z: 0.1,
             previous_reset: 0.0,
         }
     }
@@ -1326,3 +1336,11 @@ pub use wavetable::{WavetableSettings, WavetableState};
 
 pub(crate) mod mseg;
 pub use mseg::{MsegSegment, MsegSettings, MsegSlot, MsegState};
+
+pub(crate) mod cv_utilities;
+pub(crate) use cv_utilities::slew_time_ms;
+pub use cv_utilities::{
+    AttenuverterSettings, ClockDividerSettings, ClockDividerState, SampleHoldMode,
+    SampleHoldSettings, SampleHoldSource, SampleHoldState, SlewLimiterSettings, SlewLimiterState,
+    SlewShape,
+};

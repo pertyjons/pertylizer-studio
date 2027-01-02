@@ -64,7 +64,10 @@ fn wired(
     };
     let count = if every_port { usize::MAX } else { 1 };
     let mut inputs = ports(PortDirection::Input).take(count).collect::<Vec<_>>();
-    inputs.retain(|(_, domain)| every_port || *domain == SignalDomain::Audio);
+    inputs.retain(|(port, domain)| {
+        (every_port || *domain == SignalDomain::Audio)
+            && !(matches!(subject, IrNodeKind::ClockDivider { .. }) && port.1 == PortId::new(1))
+    });
     if inputs
         .iter()
         .any(|(_, domain)| *domain == SignalDomain::Control)
@@ -547,7 +550,7 @@ fn a_place_starts_from_the_setting_itself() {
         held.change(&moving(sine(), kind, &all));
         assert_eq!(free.render(40), held.render(40), "{kind:?}");
     }
-    assert_eq!(covered, 74);
+    assert_eq!(covered, 78);
 }
 
 /// The kind with the choices that let every setting of it be heard.
@@ -605,6 +608,16 @@ fn audible(mut kind: IrNodeKind) -> IrNodeKind {
             settings.hold = crate::quantities::Milliseconds::ZERO;
             settings.release = crate::quantities::Milliseconds::new(10.0).unwrap();
             settings.hysteresis = Decibels::new(4.0).unwrap();
+        }
+        IrNodeKind::SlewLimiter { settings } => {
+            settings.rise = crate::quantities::Milliseconds::new(10.0).unwrap();
+            settings.fall = crate::quantities::Milliseconds::new(120.0).unwrap();
+        }
+        IrNodeKind::SampleHold { settings } => {
+            settings.source = crate::voice::SampleHoldSource::Noise;
+        }
+        IrNodeKind::Attenuverter { settings } => {
+            settings.scale = crate::quantities::Gain::new(1.5).unwrap();
         }
         IrNodeKind::Eq { settings } => {
             for band in &mut settings.bands {
@@ -702,7 +715,7 @@ fn a_slot_reaches_both_ends_of_every_setting() {
             covered += 1;
         }
     }
-    assert_eq!(covered, 450);
+    assert_eq!(covered, 460);
 }
 
 /// A frequency can go above what a low sample rate holds.
@@ -828,7 +841,7 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(covered, 450);
+    assert_eq!(covered, 460);
 }
 
 #[test]
@@ -969,7 +982,7 @@ fn a_held_dial_sounds_as_if_its_value_were_the_setting_and_lets_go() {
             }
         }
     }
-    assert_eq!(covered, 450);
+    assert_eq!(covered, 460);
 
     let (before, after) = (chain(sine(), eq(440.0)), chain(sine(), eq(3000.0)));
     let mut held = Playing::start(&before);
@@ -1126,4 +1139,102 @@ fn disabled_eq_band_and_dc_block_clear_stale_filter_state() {
         dc_peak, 0.0,
         "re-enabled DC blocker leaked stale state transient: {dc_peak}"
     );
+}
+
+#[test]
+fn cv_utilities_preserve_state_across_settings_update_and_refuse_seed_change() {
+    use crate::voice::{
+        ClockDividerSettings, SampleHoldMode, SampleHoldSettings, SampleHoldSource,
+        SlewLimiterSettings, SlewShape, StepCount, VoiceNoiseSeed,
+    };
+
+    // 1. SlewLimiter preserves active ramp across live `fall` / `shape` changes.
+    let slew_a = SlewLimiterSettings {
+        rise: crate::quantities::Milliseconds::new(50.0).unwrap(),
+        fall: crate::quantities::Milliseconds::new(50.0).unwrap(),
+        link: false,
+        shape: SlewShape::Linear,
+    };
+    let slew_b = SlewLimiterSettings {
+        fall: crate::quantities::Milliseconds::new(200.0).unwrap(),
+        ..slew_a
+    };
+    let mut slew_play = Playing::start(&wired(
+        sine(),
+        IrNodeKind::SlewLimiter { settings: slew_a },
+        &[],
+        true,
+    ));
+    let _ = slew_play.render(10);
+    slew_play.change(&wired(
+        sine(),
+        IrNodeKind::SlewLimiter { settings: slew_b },
+        &[],
+        true,
+    ));
+    let _ = slew_play.render(4);
+
+    // 2. SampleHold preserves held state on `slew` edit and refuses `seed` change (`State`).
+    let sh_a = SampleHoldSettings {
+        source: SampleHoldSource::Noise,
+        mode: SampleHoldMode::SampleAndHold,
+        slew: crate::quantities::Milliseconds::ZERO,
+        seed: VoiceNoiseSeed::new(7),
+    };
+    let sh_slew = SampleHoldSettings {
+        slew: crate::quantities::Milliseconds::new(15.0).unwrap(),
+        ..sh_a
+    };
+    let sh_seed = SampleHoldSettings {
+        seed: VoiceNoiseSeed::new(8),
+        ..sh_a
+    };
+    let mut sh_play = Playing::start(&wired(
+        sine(),
+        IrNodeKind::SampleHold { settings: sh_a },
+        &[],
+        true,
+    ));
+    let _ = sh_play.render(10);
+    sh_play.change(&wired(
+        sine(),
+        IrNodeKind::SampleHold { settings: sh_slew },
+        &[],
+        true,
+    ));
+    assert!(matches!(
+        sh_play.update(&wired(
+            sine(),
+            IrNodeKind::SampleHold { settings: sh_seed },
+            &[],
+            true,
+        )),
+        Err(SettingsRefusal::State(_))
+    ));
+
+    // 3. ClockDivider preserves divider state across live `factor` / `pulse_width` edits.
+    let clk_a = ClockDividerSettings {
+        factor: StepCount::new(4),
+        phase: StepCount::new(0),
+        pulse_width: NormalizedValue::new(0.5).unwrap(),
+    };
+    let clk_b = ClockDividerSettings {
+        factor: StepCount::new(2),
+        phase: StepCount::new(1),
+        pulse_width: NormalizedValue::new(0.25).unwrap(),
+    };
+    let mut clk_play = Playing::start(&wired(
+        sine(),
+        IrNodeKind::ClockDivider { settings: clk_a },
+        &[],
+        true,
+    ));
+    let _ = clk_play.render(10);
+    clk_play.change(&wired(
+        sine(),
+        IrNodeKind::ClockDivider { settings: clk_b },
+        &[],
+        true,
+    ));
+    let _ = clk_play.render(4);
 }

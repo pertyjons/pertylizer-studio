@@ -120,28 +120,27 @@ Remove compatibility debt before adding new module schemas:
   `threshold`, `range` (max attenuation dB), `attack`, `hold`, `release`, `hysteresis`,
   `detector_source: DetectorSource`, mono `TapData::GainReduction` observation + live Studio GR meter.
 
-### 2B. Mod Grid Expansion & Core CV Utilities
-- **Mod Grid hosting** (in order):
-  1. `mixer` (reuses engine `CONTROL_MIXER`), `drift_generator`, `chaotic_osc` — with per-kind seed
-     capability (including an explicit `seed` field on `LfoDefinition` for random LFO shapes so
-     removing the generic `grid_seed` wrapper preserves deterministic seed control in both Patch
-     and Mod Grid) and `runs_ahead` derived from actual prepass eligibility
-     (`validate.rs:699-723`).
-  2. `mseg` — generalize Mod Grid preset builder for list fields, mark trigger/gate requirement in
-     palette.
-  3. `beat_detector`, `pitch_tracker` — reuse existing Audio Tap raw-audio path and delayed
-     scheduling.
-  4. `script` (Control YAMS) — resolve ADR-0111 vs SOUND-INV-028 explicitly (recommended: preserve
-     reset-on-new-renderer for scripts and document as an exception to Mod Grid carry-over).
-- **Core CV utilities (Patch + Mod Grid)** — sample-accurate kernels for what quantum-rate Control
-  YAMS cannot replace:
-  - **`slew_limiter`**: `in`, `rise_cv`, `fall_cv` → `out`; `rise`, `fall`, `link`, `shape`
-    (`Linear` / `Exponential`).
-  - **`sample_hold`**: `in`, `trig` → `out`; `source` (`Input` / `Noise`, preserving SOUND-INV-011
-    silence on unpatched inputs), `mode` (`SampleAndHold` / `TrackAndHold`), `slew`, `seed`.
-  - **`clock_divider`**: `clock`, `reset` → `out`; integer `factor` (1..32, divide only), `phase`,
-    `pulse_width`.
-  - **`attenuverter`** *(or `offset` on `ControlMixer`)*: `scale` (−2..+2), `offset` (−1..+1),
+### 2B. Mod Grid Expansion & Core CV Utilities *(Implemented)*
+- **Mod Grid hosting (pure-control modules):**
+  - Added `mixer` (lowers to `CONTROL_MIXER` with control-domain sockets in Studio), `drift_generator`,
+    `chaotic_osc`, and `mseg` (generalized `mod_grid::presets::registered` for fixed-length list
+    fields and marked MSEG's gate/trigger requirement in the Mod Grid palette).
+  - Added explicit `seed: GateSeed` fields to `LfoDefinition` and `DriftGeneratorDefinition` so all
+    stochastic modulators carry deterministic seed control in both Patch and Mod Grid.
+  - Derived `runs_ahead` from the single engine prepass eligibility owner
+    (`perty_engine::node::runs_ahead` / `NodeDescriptor::runs_ahead`, shared by `validate.rs` and
+    Mod Grid lowering).
+  - Fixed cold-start warmup on `DriftGenerator` (draws initial target from seed immediately while
+    starting smoothly from `0.0`) and `ChaoticOsc` (starts on the attractor at `(3.0, 0.0, 0.1)`).
+- **Core CV utilities (Patch + Mod Grid):**
+  - **`slew_limiter`** (YAMS prefix `slw`): `in`, `rise_cv`, `fall_cv` → `out`; `rise`, `fall`,
+    `link`, `shape` (`Linear` / `Exponential`).
+  - **`sample_hold`** (YAMS prefix `snh`): `in`, `trig` → `out`; `source` (`Input` / `Noise`,
+    preserving SOUND-INV-011 silence on unpatched inputs), `mode` (`SampleAndHold` /
+    `TrackAndHold`), `slew`, `seed`.
+  - **`clock_divider`** (YAMS prefix `cdv`): `clock`, `reset` → `out`; integer `factor` (1..32,
+    divide only), `phase` (0..31), `pulse_width` (0.01..0.99).
+  - **`attenuverter`** (YAMS prefix `atv`): `in` → `out`; `scale` (−2..+2), `offset` (−1..+1),
     `clamp`.
 
 ### 2C. Asset-Backed Sound Modules
@@ -156,10 +155,15 @@ Remove compatibility debt before adding new module schemas:
   2. Custom wavetable asset support with explicit cycle geometry (frame size / count).
   3. Warp modes (`Sync` / `Bend` / `Fold` / `PWM`) with aliasing verification.
 
-### 2D. Stereo Carrier/Modulator Vocoder
+### 2D. Stereo Carrier/Modulator Vocoder & Audio-Dependent Mod Grid
 - **`vocoder`** (in place, after generalized sidechain): stereo carrier with linked mono analysis
   from `DetectorSource` (self-modulate fallback when `Internal`), keeping bounded incremental
   autocorrelation work. Formant shift and unvoiced/sibilance excitation as a follow-up step.
+- **Mod Grid audio-dependent & scripted modules:**
+  - `beat_detector`, `pitch_tracker` — reuse existing Audio Tap raw-audio path and delayed
+    scheduling.
+  - `script` (Control YAMS) — resolve ADR-0111 vs SOUND-INV-028 explicitly (preserve
+    reset-on-new-renderer for scripts and document as an exception to Mod Grid carry-over).
 
 ## Stage 3 — New Creative Modules & Note Grid
 

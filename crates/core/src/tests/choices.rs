@@ -49,6 +49,9 @@ fn the_saved_names_of_the_choices_stay() {
     saved(KineticLoopMode::ALL, "OneShot Loop PingPong");
     saved(TuringScale::ALL, "Chromatic Major Minor Pentatonic");
     saved(Polarity::ALL, "Normal Inverted");
+    saved(SlewShape::ALL, "Linear Exponential");
+    saved(SampleHoldSource::ALL, "Input Noise");
+    saved(SampleHoldMode::ALL, "SampleAndHold TrackAndHold");
     saved(GlideInterpolation::ALL, "continuous stepped");
     saved(VibratoShape::ALL, "sine triangle square saw");
     saved(Waveform::ALL, "Sine Triangle Sawtooth Square Pulse DsfSaw");

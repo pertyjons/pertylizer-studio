@@ -1183,7 +1183,7 @@ pub(crate) fn modulation_storage_fixture() -> ProjectSnapshot {
     let lfo = mint::<perty_project::identity::NodeId>(&mut batch);
     let mmx = mint::<perty_project::identity::NodeId>(&mut batch);
     let lfo_node: GraphNode = serde_json::from_value(json!(
-        {"id": lfo, "description": "", "definition": {"lfo": {"waveform": "Sine", "rate": 10.0, "depth": 0.8, "phase": 0.25, "tempo_sync": false, "sync_division": 1.0, "retrigger": false}}}
+        {"id": lfo, "description": "", "definition": {"lfo": {"waveform": "Sine", "rate": 10.0, "depth": 0.8, "phase": 0.25, "tempo_sync": false, "sync_division": 1.0, "retrigger": false, "seed": 42}}}
     )).unwrap();
     let mut slot = perty_project::mod_matrix::ModMatrixSlot::empty(Default::default());
     slot.source = Some(perty_project::mod_matrix::ModulationSource::Signal {

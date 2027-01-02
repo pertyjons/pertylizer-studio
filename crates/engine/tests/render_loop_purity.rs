@@ -84,6 +84,7 @@ const REGION: &[&str] = &[
     "src/voice/euclidean.rs",
     "src/voice/glide.rs",
     "src/voice/mseg.rs",
+    "src/voice/cv_utilities.rs",
     "src/voice/noise.rs",
     "src/voice/wavetable.rs",
     "src/output.rs",

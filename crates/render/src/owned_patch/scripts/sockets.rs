@@ -142,17 +142,6 @@ pub(in super::super) fn is_stereo_output_port(def: &NodeDefinition, port: &str) 
     }
 }
 
-pub(in super::super) fn is_prepass_signal_node(graph: &GraphDefinition, node_id: NodeId) -> bool {
-    let Some(node) = graph.node(node_id) else {
-        return false;
-    };
-    let kind_runs_ahead = matches!(
-        node.definition,
-        NodeDefinition::Lfo(_) | NodeDefinition::DriftGenerator(_)
-    );
-    kind_runs_ahead && !graph.edges.iter().any(|edge| edge.to.node == node_id)
-}
-
 /// Resolves a control/modulation outlet port, including virtual Mod Matrix / Script
 /// outputs (`KineticModulator` `vel` / `acc`) that are not physical patch sockets.
 pub(in super::super) fn modulation_outlet(def: &NodeDefinition, name: &str) -> Option<PortId> {

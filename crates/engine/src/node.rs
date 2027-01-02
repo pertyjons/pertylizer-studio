@@ -458,6 +458,28 @@ pub(crate) struct NodeDescriptor<'a> {
     pub(crate) note_control: Option<ControlIndex>,
 }
 
+impl NodeDescriptor<'_> {
+    /// Whether this node kind can run in the prepass ahead of the quantum's positioned writes:
+    /// every input port is in the control domain and every declared control is quantum-rate.
+    #[must_use]
+    pub(crate) fn runs_ahead(&self) -> bool {
+        self.ports.iter().all(|port| {
+            port.direction() == PortDirection::Output || port.domain() == SignalDomain::Control
+        }) && self
+            .controls
+            .iter()
+            .all(|spec| spec.rate == ControlRate::Quantum)
+    }
+}
+
+/// Whether `kind` can run in the prepass ahead of the quantum's positioned writes.
+///
+/// Single owner shared by compiler validation (`validate.rs`) and Mod Grid lowering.
+#[must_use]
+pub fn runs_ahead(kind: IrNodeKind) -> bool {
+    descriptor(kind).is_some_and(|desc| desc.runs_ahead())
+}
+
 /// An amplifier's control port, which is its second input.
 pub const AMPLIFIER_CONTROL: crate::ir::PortId = crate::ir::PortId::new(1);
 /// The stereo left audio input port on a voice amplifier.
@@ -1608,6 +1630,14 @@ pub enum NodeKindId {
     Compressor,
     /// Stereo noise gate with hysteresis, hold, range and optional sidechain.
     NoiseGate,
+    /// Sample-accurate CV slew limiter.
+    SlewLimiter,
+    /// Sample-accurate Sample & Hold / Track & Hold.
+    SampleHold,
+    /// Sample-accurate integer clock divider (1..=32).
+    ClockDivider,
+    /// Stateless CV attenuverter (scale, offset, optional clamp).
+    Attenuverter,
     /// An amplifier driven by a control input.
     Amplifier,
     /// A low-pass filter.
@@ -2641,7 +2671,7 @@ fn prepare_script_program(
 /// the declarations are `static` rather than `const`: a `const` is materialised at each
 /// use and has no single address to compare — so a kind declared but left out here cannot
 /// be discovered, and one listed here but not resolvable cannot compile.
-static DECLARED: [&NodeDeclaration; 114] = [
+static DECLARED: [&NodeDeclaration; 118] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &MONO_SUM,
@@ -2743,6 +2773,10 @@ static DECLARED: [&NodeDeclaration; 114] = [
     &AUDIO_UTILITY,
     &COMPRESSOR,
     &NOISE_GATE,
+    &SLEW_LIMITER,
+    &SAMPLE_HOLD,
+    &CLOCK_DIVIDER,
+    &ATTENUVERTER,
     &SAMPLER,
     &NOTE_SAMPLER,
     &LFO,
@@ -6150,6 +6184,10 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::AudioUtility { .. } => Some(&AUDIO_UTILITY),
         IrNodeKind::Compressor { .. } => Some(&COMPRESSOR),
         IrNodeKind::NoiseGate { .. } => Some(&NOISE_GATE),
+        IrNodeKind::SlewLimiter { .. } => Some(&SLEW_LIMITER),
+        IrNodeKind::SampleHold { .. } => Some(&SAMPLE_HOLD),
+        IrNodeKind::ClockDivider { .. } => Some(&CLOCK_DIVIDER),
+        IrNodeKind::Attenuverter { .. } => Some(&ATTENUVERTER),
         IrNodeKind::Sampler { .. } => Some(&SAMPLER),
         IrNodeKind::NoteSampler { .. } => Some(&NOTE_SAMPLER),
         IrNodeKind::Filter { .. } => Some(&FILTER),
@@ -6299,6 +6337,10 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::AudioUtility { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Compressor { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::NoiseGate { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::SlewLimiter { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::SampleHold { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::ClockDivider { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Attenuverter { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::VoiceOutput { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Sampler { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::NoteSampler { .. } => declared.map(NodeDeclaration::descriptor),
@@ -6653,6 +6695,10 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::AudioUtility { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Compressor { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::NoiseGate { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::SlewLimiter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::SampleHold { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::ClockDivider { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Attenuverter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::VoiceOutput { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Sampler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::NoteSampler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
@@ -6821,6 +6867,10 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::AudioUtility { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Compressor { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::NoiseGate { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::SlewLimiter { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::SampleHold { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::ClockDivider { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Attenuverter { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::VoiceOutput { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Sampler { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::NoteSampler { .. } => return declared.map_or(0, |d| d.state_bytes),
@@ -6977,6 +7027,136 @@ fn prepare_noisegate(
         settings,
         rate: ctx.rate,
     };
+    checked(node, prepared)?;
+    Ok(prepared)
+}
+
+/// Sample-accurate CV slew limiter (`in`, `rise_cv`, `fall_cv` -> `out`).
+static SLEW_LIMITER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::SlewLimiter,
+    name: "slew_limiter",
+    kernel: kernels::SLEW_LIMITER,
+    ports: &[
+        mono_control_input(0),
+        mono_control_input(1),
+        mono_control_input(2),
+        CONTROL_OUT,
+    ],
+    controls: driven::hot::controls(NodeKindId::SlewLimiter),
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_slewlimiter,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::voice::SlewLimiterSettings, SampleRate)>() as u64,
+    state_bytes: size_of::<crate::voice::SlewLimiterState>() as u64,
+};
+
+fn prepare_slewlimiter(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::SlewLimiter { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    let prepared = PreparedNode::SlewLimiter {
+        settings,
+        rate: ctx.rate,
+    };
+    checked(node, prepared)?;
+    Ok(prepared)
+}
+
+/// Sample-accurate Sample & Hold / Track & Hold (`in`, `trig` -> `out`).
+static SAMPLE_HOLD: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::SampleHold,
+    name: "sample_hold",
+    kernel: kernels::SAMPLE_HOLD,
+    ports: &[mono_control_input(0), mono_control_input(1), CONTROL_OUT],
+    controls: driven::hot::controls(NodeKindId::SampleHold),
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_samplehold,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::voice::SampleHoldSettings, SampleRate)>() as u64,
+    state_bytes: size_of::<crate::voice::SampleHoldState>() as u64,
+};
+
+fn prepare_samplehold(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::SampleHold { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    let prepared = PreparedNode::SampleHold {
+        settings,
+        rate: ctx.rate,
+    };
+    checked(node, prepared)?;
+    Ok(prepared)
+}
+
+/// Sample-accurate integer clock divider (`clock`, `reset` -> `out`).
+static CLOCK_DIVIDER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::ClockDivider,
+    name: "clock_divider",
+    kernel: kernels::CLOCK_DIVIDER,
+    ports: &[mono_control_input(0), mono_control_input(1), CONTROL_OUT],
+    controls: driven::hot::controls(NodeKindId::ClockDivider),
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_clockdivider,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::voice::ClockDividerSettings, SampleRate)>() as u64,
+    state_bytes: size_of::<crate::voice::ClockDividerState>() as u64,
+};
+
+fn prepare_clockdivider(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::ClockDivider { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    let prepared = PreparedNode::ClockDivider {
+        settings,
+        rate: ctx.rate,
+    };
+    checked(node, prepared)?;
+    Ok(prepared)
+}
+
+/// Stateless CV attenuverter (`in` -> `out`).
+static ATTENUVERTER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Attenuverter,
+    name: "attenuverter",
+    kernel: kernels::ATTENUVERTER,
+    ports: &[mono_control_input(0), CONTROL_OUT],
+    controls: driven::hot::controls(NodeKindId::Attenuverter),
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_attenuverter,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::voice::AttenuverterSettings>() as u64,
+    state_bytes: 0,
+};
+
+fn prepare_attenuverter(
+    node: NodeId,
+    kind: IrNodeKind,
+    _ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Attenuverter { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    let prepared = PreparedNode::Attenuverter { settings };
     checked(node, prepared)?;
     Ok(prepared)
 }

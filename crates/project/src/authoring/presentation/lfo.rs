@@ -1,5 +1,5 @@
 //! LFO creation values.
-use crate::native::LfoDefinition;
+use crate::native::{GateSeed, LfoDefinition};
 use perty_core::{modulation::LfoWaveform, units::Hertz};
 
 pub fn creation_preset() -> Result<LfoDefinition, super::PresetError> {
@@ -13,5 +13,6 @@ pub fn creation_preset() -> Result<LfoDefinition, super::PresetError> {
         tempo_sync: false,
         sync_division: 1.0_f32.try_into()?,
         retrigger: false,
+        seed: GateSeed::new(42),
     })
 }

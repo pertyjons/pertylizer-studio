@@ -102,6 +102,7 @@ fn lfo_definition() -> perty_project::native::LfoDefinition {
         tempo_sync: false,
         sync_division: AuthoredBeatDivision::try_from(0.25).unwrap(),
         retrigger: false,
+        seed: perty_project::native::GateSeed::new(42),
     }
 }
 fn native_target(node: NodeId, name: &str, layer: ModulationParameterLayer) -> ScriptBindingTarget {
