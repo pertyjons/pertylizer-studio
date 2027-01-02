@@ -287,11 +287,9 @@ impl ProjectCandidate {
         }
         walk.root(self.master.id);
         self.master.effects.walk(self.master.id, &mut walk);
-        walk_order(&self.master.effects, &self.master.effect_order, &mut walk);
         for bus in &self.returns {
             walk.root(bus.id);
             bus.effects.walk(bus.id, &mut walk);
-            walk_order(&bus.effects, &bus.effect_order, &mut walk);
             for send in &bus.sends {
                 walk.reference(send.target, "bus.send");
             }
@@ -323,31 +321,4 @@ impl ProjectCandidate {
         }
         Ok(walk)
     }
-}
-
-fn walk_order(graph: &GraphDefinition, order: &[crate::identity::NodeId], walk: &mut DocumentWalk) {
-    for id in order {
-        walk.owned_reference(
-            *id,
-            EntityOwner::Entity(EntityIdentity::of(graph.id)),
-            "effect.order",
-        );
-    }
-}
-pub(crate) fn validate_order(
-    graph: &GraphDefinition,
-    order: &[crate::identity::NodeId],
-) -> Result<(), DocumentError> {
-    let unique: BTreeSet<_> = order.iter().copied().collect();
-    let nodes: BTreeSet<_> = graph.nodes.iter().map(|node| node.id).collect();
-    if let Some(&node) = nodes.difference(&unique).next() {
-        return Err(DocumentError::MissingOrderedEffect {
-            graph: graph.id,
-            node,
-        });
-    }
-    if unique.len() != order.len() || unique != nodes {
-        return Err(DocumentError::InsertOrder);
-    }
-    Ok(())
 }

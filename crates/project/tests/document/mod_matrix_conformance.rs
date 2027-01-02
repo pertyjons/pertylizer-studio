@@ -8,12 +8,12 @@ use perty_project::{
     mod_matrix::*,
     scripts::{ScriptDefinition, ScriptDomain, ScriptParameterHistory},
 };
-fn graphs(data: &ProjectCandidate) -> [&GraphDefinition; 4] {
+fn containers(data: &ProjectCandidate) -> [DspContainer<'_>; 4] {
     [
-        &data.instruments[0].patch.graph,
-        &data.instruments[0].channel.inserts,
-        &data.master.effects,
-        &data.returns[0].effects,
+        DspContainer::Patch(&data.instruments[0].patch.graph),
+        DspContainer::Chain(&data.instruments[0].channel.inserts, DspGraphRole::Channel),
+        DspContainer::Chain(&data.master.effects, DspGraphRole::Master),
+        DspContainer::Chain(&data.returns[0].effects, DspGraphRole::Return),
     ]
 }
 fn history(reverse: bool) -> ScriptParameterHistory {
@@ -22,15 +22,22 @@ fn history(reverse: bool) -> ScriptParameterHistory {
         .reserve(names.map(|s| ParameterKey::try_from(s.to_owned()).unwrap()))
         .unwrap()
 }
-fn matrix(graph: &GraphDefinition) -> (&GraphNode, &ModMatrixDefinition) {
-    graph
-        .nodes
-        .iter()
+fn matrix(container: DspContainer<'_>) -> (&GraphNode, &ModMatrixDefinition) {
+    container
+        .nodes()
         .find_map(|n| match &n.definition {
             NodeDefinition::ModMatrix(m) => Some((n, m.as_ref())),
             _ => None,
         })
         .unwrap()
+}
+fn edit_node(n: &mut GraphNode, change: impl FnOnce(&mut Vec<ModMatrixSlot>)) {
+    let NodeDefinition::ModMatrix(m) = &n.definition else {
+        panic!("matrix fixture")
+    };
+    let mut slots = m.slots().to_vec();
+    change(&mut slots);
+    n.definition = NodeDefinition::ModMatrix(Box::new(ModMatrixDefinition::new(slots).unwrap()));
 }
 fn edit(graph: &mut GraphDefinition, change: impl FnOnce(&mut Vec<ModMatrixSlot>)) {
     let n = graph
@@ -38,12 +45,16 @@ fn edit(graph: &mut GraphDefinition, change: impl FnOnce(&mut Vec<ModMatrixSlot>
         .iter_mut()
         .find(|n| matches!(n.definition, NodeDefinition::ModMatrix(_)))
         .unwrap();
-    let NodeDefinition::ModMatrix(m) = &n.definition else {
-        panic!("matrix fixture")
-    };
-    let mut slots = m.slots().to_vec();
-    change(&mut slots);
-    n.definition = NodeDefinition::ModMatrix(Box::new(ModMatrixDefinition::new(slots).unwrap()));
+    edit_node(n, change);
+}
+fn edit_chain(chain: &mut EffectChain, change: impl FnOnce(&mut Vec<ModMatrixSlot>)) {
+    let n = chain
+        .effects
+        .iter_mut()
+        .map(|e| &mut e.node)
+        .find(|n| matches!(n.definition, NodeDefinition::ModMatrix(_)))
+        .unwrap();
+    edit_node(n, change);
 }
 fn fixture() -> (ProjectCandidate, CanonicalAssets) {
     let (candidate, assets) = full_fixture::all_fixture();
@@ -53,12 +64,7 @@ pub(super) fn enrich(
     mut candidate: ProjectCandidate,
     assets: CanonicalAssets,
 ) -> (ProjectCandidate, CanonicalAssets) {
-    fn append(
-        graph: &mut GraphDefinition,
-        order: Option<&mut Vec<NodeId>>,
-        batch: &mut AllocationBatch,
-    ) {
-        let target = graph.nodes[0].id;
+    fn build(target: NodeId, batch: &mut AllocationBatch) -> GraphNode {
         let parent = mint(batch);
         let slots = (0..16)
             .map(|i| {
@@ -112,33 +118,41 @@ pub(super) fn enrich(
                 }
             })
             .collect();
-        graph.nodes.push(GraphNode {
+        GraphNode {
             id: parent,
             description: "Owned ModMatrix".into(),
             definition: NodeDefinition::ModMatrix(Box::new(
                 ModMatrixDefinition::new(slots).unwrap(),
             )),
-        });
-        if let Some(order) = order {
-            order.push(parent);
         }
     }
     let authority = AllocationAuthority::open(candidate.allocation.clone());
     let mut batch = authority.begin();
-    append(&mut candidate.instruments[0].patch.graph, None, &mut batch);
+    let target = candidate.instruments[0].patch.graph.nodes[0].id;
+    let node = build(target, &mut batch);
+    candidate.instruments[0].patch.graph.nodes.push(node);
     let channel = &mut candidate.instruments[0].channel;
-    append(
-        &mut channel.inserts,
-        Some(&mut channel.insert_order),
-        &mut batch,
-    );
-    append(
-        &mut candidate.master.effects,
-        Some(&mut candidate.master.effect_order),
-        &mut batch,
-    );
+    let target = channel.inserts.effects[0].node.id;
+    channel.inserts.effects.push(Effect {
+        node: build(target, &mut batch),
+        bypassed: false,
+    });
+    let target = candidate.master.effects.effects[0].node.id;
+    candidate.master.effects.effects.push(Effect {
+        node: build(target, &mut batch),
+        bypassed: false,
+    });
     let bus = &mut candidate.returns[0];
-    append(&mut bus.effects, Some(&mut bus.effect_order), &mut batch);
+    let target = bus
+        .effects
+        .nodes()
+        .find(|node| matches!(node.definition, NodeDefinition::Amplifier(_)))
+        .unwrap()
+        .id;
+    bus.effects.effects.push(Effect {
+        node: build(target, &mut batch),
+        bypassed: false,
+    });
     candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
     (candidate, assets)
 }
@@ -160,8 +174,8 @@ fn child_nodes_have_real_owners_and_cannot_escape_into_graph_or_automation_roles
     let (candidate, assets) = fixture();
     let doc = candidate.clone().validate(&assets).unwrap();
     let census = doc.identity_table().unwrap();
-    for graph in graphs(doc.data()) {
-        let (parent, matrix) = matrix(graph);
+    for container in containers(doc.data()) {
+        let (parent, matrix) = matrix(container);
         assert_eq!(matrix.slots().len(), 16);
         for slot in matrix.slots() {
             let child = slot.script.as_ref().unwrap();
@@ -193,7 +207,9 @@ fn child_nodes_have_real_owners_and_cannot_escape_into_graph_or_automation_roles
             assert_eq!(identity.node().ordinal(), child.id().ordinal().as_u64());
         }
     }
-    let child = matrix(&candidate.instruments[0].patch.graph).1.slots()[15]
+    let child = matrix(DspContainer::Patch(&candidate.instruments[0].patch.graph))
+        .1
+        .slots()[15]
         .script
         .as_ref()
         .unwrap()
@@ -216,24 +232,18 @@ fn child_nodes_have_real_owners_and_cannot_escape_into_graph_or_automation_roles
         bad.validate(&assets),
         Err(DocumentError::NodeRole { .. })
     ));
-    let child = matrix(&candidate.instruments[0].channel.inserts).1.slots()[0]
-        .script
-        .as_ref()
-        .unwrap()
-        .id();
-    let mut bad = candidate;
-    bad.instruments[0].channel.insert_order.push(child);
-    assert!(bad.validate(&assets).is_err());
 }
 #[test]
 fn hidden_disabled_and_script_unused_references_still_validate_graph_role_and_identity() {
     let (candidate, assets) = fixture();
-    let child = matrix(&candidate.instruments[0].patch.graph).1.slots()[15]
+    let child = matrix(DspContainer::Patch(&candidate.instruments[0].patch.graph))
+        .1
+        .slots()[15]
         .script
         .as_ref()
         .unwrap()
         .id();
-    let foreign = candidate.instruments[0].channel.inserts.nodes[0].id;
+    let foreign = candidate.instruments[0].channel.inserts.effects[0].node.id;
     let note = candidate.note_graphs[0].nodes[0].id;
     for target in [child, foreign, note, NodeId::try_from(u64::MAX).unwrap()] {
         for mode in 0..3 {
@@ -315,27 +325,26 @@ fn hidden_disabled_and_script_unused_references_still_validate_graph_role_and_id
 }
 #[test]
 fn absent_and_repositioned_child_histories_restore_by_node_not_parent_or_position() {
-    fn remove(graph: &mut GraphDefinition, order: Option<&mut Vec<NodeId>>) {
-        let id = matrix(graph).0.id;
+    fn remove_graph(graph: &mut GraphDefinition) {
+        let id = matrix(DspContainer::Patch(graph)).0.id;
         graph.nodes.retain(|n| n.id != id);
-        if let Some(order) = order {
-            order.retain(|n| *n != id);
-        }
+    }
+    fn remove_chain(chain: &mut EffectChain, role: DspGraphRole) {
+        let id = matrix(DspContainer::Chain(chain, role)).0.id;
+        chain.effects.retain(|e| e.node.id != id);
     }
     let (candidate, assets) = fixture();
     let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(8));
     let mut owner = open(&mut registry, 1, candidate, assets);
     let original = owner.snapshot();
     let mut removed = original.document().candidate();
-    remove(&mut removed.instruments[0].patch.graph, None);
-    let channel = &mut removed.instruments[0].channel;
-    remove(&mut channel.inserts, Some(&mut channel.insert_order));
-    remove(
-        &mut removed.master.effects,
-        Some(&mut removed.master.effect_order),
+    remove_graph(&mut removed.instruments[0].patch.graph);
+    remove_chain(
+        &mut removed.instruments[0].channel.inserts,
+        DspGraphRole::Channel,
     );
-    let bus = &mut removed.returns[0];
-    remove(&mut bus.effects, Some(&mut bus.effect_order));
+    remove_chain(&mut removed.master.effects, DspGraphRole::Master);
+    remove_chain(&mut removed.returns[0].effects, DspGraphRole::Return);
     let prepared = owner
         .prepare(
             original.revision().expected(),
@@ -375,9 +384,9 @@ fn absent_and_repositioned_child_histories_restore_by_node_not_parent_or_positio
         slots[1].position = b;
     };
     edit(&mut restored.instruments[0].patch.graph, reset);
-    edit(&mut restored.instruments[0].channel.inserts, reset);
-    edit(&mut restored.master.effects, reset);
-    edit(&mut restored.returns[0].effects, reset);
+    edit_chain(&mut restored.instruments[0].channel.inserts, reset);
+    edit_chain(&mut restored.master.effects, reset);
+    edit_chain(&mut restored.returns[0].effects, reset);
     let prepared = owner
         .prepare(
             empty.revision().expected(),
@@ -386,9 +395,9 @@ fn absent_and_repositioned_child_histories_restore_by_node_not_parent_or_positio
         )
         .unwrap();
     let restored = owner.commit(prepared).unwrap().snapshot().clone();
-    for (old, new) in graphs(original.document().data())
+    for (old, new) in containers(original.document().data())
         .into_iter()
-        .zip(graphs(restored.document().data()))
+        .zip(containers(restored.document().data()))
     {
         let old = matrix(old).1;
         let new = matrix(new).1;
@@ -460,25 +469,22 @@ fn child_values_restore_historical_content_by_identity_after_delete_and_exchange
     let mut owner = open(&mut registry, 1, candidate, assets);
     let original = owner.snapshot();
     let mut later = original.document().candidate();
-    for graph in [
-        &mut later.instruments[0].patch.graph,
-        &mut later.master.effects,
-    ] {
-        edit(graph, |slots| {
-            let child = slots[0].script.as_ref().unwrap();
-            slots[0].script = Some(
-                ControlScriptNode::new(
-                    child.id(),
-                    child.description().into(),
-                    child
-                        .definition()
-                        .with_values(vec![script_parameter_values_conformance::row(0, 0.875)])
-                        .unwrap(),
-                )
-                .unwrap(),
-            );
-        });
-    }
+    let update = |slots: &mut Vec<ModMatrixSlot>| {
+        let child = slots[0].script.as_ref().unwrap();
+        slots[0].script = Some(
+            ControlScriptNode::new(
+                child.id(),
+                child.description().into(),
+                child
+                    .definition()
+                    .with_values(vec![script_parameter_values_conformance::row(0, 0.875)])
+                    .unwrap(),
+            )
+            .unwrap(),
+        );
+    };
+    edit(&mut later.instruments[0].patch.graph, update);
+    edit_chain(&mut later.master.effects, update);
     let prepared = owner
         .prepare(
             original.revision().expected(),
@@ -488,31 +494,39 @@ fn child_values_restore_historical_content_by_identity_after_delete_and_exchange
         .unwrap();
     let later = owner.commit(prepared).unwrap().snapshot().clone();
     let mut removed = later.document().candidate();
-    for graph in [
-        &mut removed.instruments[0].patch.graph,
-        &mut removed.master.effects,
-    ] {
-        let parent = matrix(graph).0.id;
-        graph.nodes.retain(|node| node.id != parent);
-        removed.master.effect_order.retain(|id| *id != parent);
-    }
+    let parent = matrix(DspContainer::Patch(&removed.instruments[0].patch.graph))
+        .0
+        .id;
+    removed.instruments[0]
+        .patch
+        .graph
+        .nodes
+        .retain(|node| node.id != parent);
+    let parent = matrix(DspContainer::Chain(
+        &removed.master.effects,
+        DspGraphRole::Master,
+    ))
+    .0
+    .id;
+    removed
+        .master
+        .effects
+        .effects
+        .retain(|effect| effect.node.id != parent);
     let prepared = owner
         .prepare(later.revision().expected(), removed, later.assets().clone())
         .unwrap();
     let removed = owner.commit(prepared).unwrap().snapshot().clone();
     let mut historical = original.document().candidate();
-    for graph in [
-        &mut historical.instruments[0].patch.graph,
-        &mut historical.master.effects,
-    ] {
-        edit(graph, |slots| {
-            let a = slots[0].position;
-            let b = slots[1].position;
-            slots.swap(0, 1);
-            slots[0].position = a;
-            slots[1].position = b;
-        });
-    }
+    let swap = |slots: &mut Vec<ModMatrixSlot>| {
+        let a = slots[0].position;
+        let b = slots[1].position;
+        slots.swap(0, 1);
+        slots[0].position = a;
+        slots[1].position = b;
+    };
+    edit(&mut historical.instruments[0].patch.graph, swap);
+    edit_chain(&mut historical.master.effects, swap);
     let prepared = owner
         .prepare(
             removed.revision().expected(),
@@ -521,9 +535,9 @@ fn child_values_restore_historical_content_by_identity_after_delete_and_exchange
         )
         .unwrap();
     let restored = owner.commit(prepared).unwrap().snapshot().clone();
-    for (old, new) in graphs(original.document().data())
+    for (old, new) in containers(original.document().data())
         .into_iter()
-        .zip(graphs(restored.document().data()))
+        .zip(containers(restored.document().data()))
     {
         let old = matrix(old).1;
         for slot in matrix(new).1.slots() {

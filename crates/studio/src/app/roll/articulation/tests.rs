@@ -15,7 +15,7 @@ fn seedless() -> Result<Song, Error> {
         .snapshot()
         .document()
         .candidate();
-    data.seed = None;
+    data.seed = perty_project::values::ProjectSeed::DEFAULT;
     Song::of(data)
 }
 

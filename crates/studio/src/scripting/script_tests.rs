@@ -91,19 +91,24 @@ impl Project {
         );
         let master = &mut root.candidate.master;
         let graph = master.effects.id;
-        master.effects.nodes.extend([
-            GraphNode {
-                id: filter,
-                description: "Filter".into(),
-                definition: NodeDefinition::Filter(filter::creation_preset()?),
+        master.effects.effects.extend([
+            perty_project::graph::Effect {
+                node: GraphNode {
+                    id: filter,
+                    description: "Filter".into(),
+                    definition: NodeDefinition::Filter(filter::creation_preset()?),
+                },
+                bypassed: false,
             },
-            GraphNode {
-                id: script,
-                description: "YAMS Script".into(),
-                definition: NodeDefinition::Script(definition),
+            perty_project::graph::Effect {
+                node: GraphNode {
+                    id: script,
+                    description: "YAMS Script".into(),
+                    definition: NodeDefinition::Script(definition),
+                },
+                bypassed: false,
             },
         ]);
-        master.effect_order.extend([filter, script]);
         root.candidate.automation.push(ProjectAutomationLane {
             id: root.allocation.allocate()?,
             target: AbsoluteTarget {
@@ -125,11 +130,9 @@ impl Project {
         let snapshot = self.song.core.snapshot();
         Ok(snapshot
             .document()
-            .dsp_graph(self.graph)
+            .dsp_container(self.graph)
             .ok_or("missing graph")?
-            .nodes
-            .iter()
-            .find(|n| n.id == id)
+            .node(id)
             .ok_or("missing node")?
             .definition
             .clone())
@@ -229,8 +232,7 @@ fn two_scripts_can_own_the_same_local_parameter_id() -> Result<(), Error> {
         .data()
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|n| n.description == "Second Script")
         .ok_or("missing second Script")?
         .id;

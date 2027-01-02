@@ -11,24 +11,35 @@ fn definitions() -> Vec<NodeDefinition> {
         })
         .collect()
 }
-fn append(
+fn append_graph(
     graph: &mut GraphDefinition,
-    order: Option<&mut Vec<NodeId>>,
     batch: &mut AllocationBatch,
     definitions: &[NodeDefinition],
 ) {
-    let mut added = Vec::new();
     for (i, definition) in definitions.iter().enumerate() {
         let id = mint(batch);
-        added.push(id);
         graph.nodes.push(GraphNode {
             id,
             description: format!("Reference-free authored configuration {i}"),
             definition: definition.clone(),
         });
     }
-    if let Some(order) = order {
-        order.extend(added);
+}
+fn append_chain(
+    chain: &mut EffectChain,
+    batch: &mut AllocationBatch,
+    definitions: &[NodeDefinition],
+) {
+    for (i, definition) in definitions.iter().enumerate() {
+        let id = mint(batch);
+        chain.effects.push(Effect {
+            node: GraphNode {
+                id,
+                description: format!("Reference-free authored configuration {i}"),
+                definition: definition.clone(),
+            },
+            bypassed: false,
+        });
     }
 }
 pub(super) fn enrich(
@@ -36,35 +47,19 @@ pub(super) fn enrich(
     assets: CanonicalAssets,
 ) -> (ProjectCandidate, CanonicalAssets) {
     let definitions = definitions();
-    assert_eq!(definitions.len(), 69);
+    assert_eq!(definitions.len(), 77);
     let authority = AllocationAuthority::open(candidate.allocation.clone());
     let mut batch = authority.begin();
-    append(
+    append_graph(
         &mut candidate.instruments[0].patch.graph,
-        None,
         &mut batch,
         &definitions,
     );
     let channel = &mut candidate.instruments[0].channel;
-    append(
-        &mut channel.inserts,
-        Some(&mut channel.insert_order),
-        &mut batch,
-        &definitions,
-    );
-    append(
-        &mut candidate.master.effects,
-        Some(&mut candidate.master.effect_order),
-        &mut batch,
-        &definitions,
-    );
+    append_chain(&mut channel.inserts, &mut batch, &definitions);
+    append_chain(&mut candidate.master.effects, &mut batch, &definitions);
     let bus = &mut candidate.returns[0];
-    append(
-        &mut bus.effects,
-        Some(&mut bus.effect_order),
-        &mut batch,
-        &definitions,
-    );
+    append_chain(&mut bus.effects, &mut batch, &definitions);
     candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
     (candidate, assets)
 }

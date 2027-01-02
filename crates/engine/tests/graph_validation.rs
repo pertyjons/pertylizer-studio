@@ -512,7 +512,7 @@ catalog! {
         settings: perty_engine::inserts::FrequencyShifterSettings {
             shift: perty_engine::quantities::FrequencyOffset::new(0.0).unwrap(),
             mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
-            mode: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
+            mode: perty_engine::inserts::FrequencyShifterMode::Up,
         },
     } => IrNodeKind::FrequencyShifter { .. },
     IrNodeKind::ModalResonator {
@@ -551,16 +551,7 @@ depth: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
 mix: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
 voices: perty_engine::inserts::NodeVoiceCount::new(2),
 }} => IrNodeKind::Chorus { .. },
-IrNodeKind::Eq { settings: perty_engine::inserts::EqSettings {
-low_frequency: perty_engine::quantities::Hertz::new(200.0).unwrap(),
-low_gain: perty_engine::quantities::Decibels::new(0.0).unwrap(),
-mid_frequency: perty_engine::quantities::Hertz::new(1000.0).unwrap(),
-mid_gain: perty_engine::quantities::Decibels::new(0.0).unwrap(),
-mid_q: perty_engine::quantities::Resonance::new(1.0).unwrap(),
-high_frequency: perty_engine::quantities::Hertz::new(4000.0).unwrap(),
-high_gain: perty_engine::quantities::Decibels::new(0.0).unwrap(),
-mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
-}} => IrNodeKind::Eq { .. },
+IrNodeKind::Eq { settings: perty_engine::inserts::EqSettings::default() } => IrNodeKind::Eq { .. },
 IrNodeKind::Limiter { settings: perty_engine::inserts::LimiterSettings {
 ceiling: perty_engine::quantities::Decibels::new(-0.3).unwrap(),
 look_ahead: perty_engine::quantities::Milliseconds::new(3.0).unwrap(),
@@ -601,14 +592,15 @@ mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
             mix: perty_engine::quantities::NormalizedValue::new(0.4).unwrap(),
         },
     } => IrNodeKind::ShimmerReverb { .. },
-    IrNodeKind::Convolver{settings:perty_engine::inserts::ConvolverSettings{ir_type:perty_engine::inserts::ImpulseResponse::Plate,mix:perty_engine::quantities::NormalizedValue::new(0.3).unwrap(),pre_delay:perty_engine::quantities::Milliseconds::new(0.0).unwrap(),decay:perty_engine::inserts::ConvolverDecay::FULL,brightness:perty_engine::quantities::NormalizedValue::new(0.8).unwrap(),dynamic:perty_engine::quantities::NormalizedValue::new(0.0).unwrap()}} => IrNodeKind::Convolver{..},
+    IrNodeKind::Convolver{settings:perty_engine::inserts::ConvolverSettings{source:perty_engine::inserts::ConvolverSource::Generated(perty_engine::inserts::ImpulseResponse::Plate),mix:perty_engine::quantities::NormalizedValue::new(0.3).unwrap(),pre_delay:perty_engine::quantities::Milliseconds::new(0.0).unwrap(),decay:perty_engine::inserts::ConvolverDecay::FULL,brightness:perty_engine::quantities::NormalizedValue::new(0.8).unwrap(),dynamic:perty_engine::quantities::NormalizedValue::new(0.0).unwrap()}} => IrNodeKind::Convolver{..},
     IrNodeKind::PhaseVocoder{settings:perty_engine::inserts::PhaseVocoderSettings{fft_size:perty_engine::inserts::FftSizeOption::Fft1024,mix:perty_engine::quantities::NormalizedValue::MAX,freeze:false,pitch_shift:perty_engine::quantities::Semitones::new(0.0).unwrap()}} => IrNodeKind::PhaseVocoder{..},
     IrNodeKind::SpectralBlur{settings:perty_engine::inserts::SpectralBlurSettings{fft_size:perty_engine::inserts::FftSizeOption::Fft1024,mix:perty_engine::quantities::NormalizedValue::MAX,freeze:false,blur_time:perty_engine::quantities::NormalizedValue::new(0.7).unwrap(),blur_freq:perty_engine::quantities::NormalizedValue::new(0.3).unwrap()}} => IrNodeKind::SpectralBlur{..},
     IrNodeKind::Vocoder {
         settings: perty_engine::inserts::VocoderSettings {
-            order: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
+            order: perty_engine::voice::StepCount::new(18),
             window_size: perty_engine::quantities::Milliseconds::new(20.0).unwrap(),
             mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
+            sidechain_enabled: false,
         },
     } => IrNodeKind::Vocoder { .. },
     IrNodeKind::BodyResonance {
@@ -666,7 +658,7 @@ mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
     IrNodeKind::AmFormant {
         settings: perty_engine::voice::AmFormantSettings {
             vowel: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
-            carrier_ratio: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
+            carrier_ratio: perty_engine::quantities::Ratio::new(1.0).unwrap(),
             depth: perty_engine::quantities::NormalizedValue::new(0.8).unwrap(),
             level: perty_engine::quantities::NormalizedValue::new(0.8).unwrap(),
         },
@@ -676,7 +668,7 @@ mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
             carrier_freq: perty_engine::quantities::Hertz::new(440.0).unwrap(),
             carrier_wave: perty_engine::voice::Waveform::Sine,
             mix: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
-            freq_ratio: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
+            freq_ratio: perty_engine::quantities::Ratio::new(1.0).unwrap(),
             key_track: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
         },
     } => IrNodeKind::RingMod { .. },
@@ -684,7 +676,7 @@ mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
     IrNodeKind::Mixer { settings: perty_engine::voice::MixerSettings { input_levels: [perty_engine::quantities::Gain::new(1.0).unwrap(); 8], master: perty_engine::quantities::Gain::new(1.0).unwrap(), mute: false, limiter_enabled: false } } => IrNodeKind::Mixer { .. },
     IrNodeKind::ControlMixer { settings: perty_engine::voice::MixerSettings { input_levels: [perty_engine::quantities::Gain::new(1.0).unwrap(); 8], master: perty_engine::quantities::Gain::new(1.0).unwrap(), mute: false, limiter_enabled: false } } => IrNodeKind::ControlMixer { .. },
     IrNodeKind::AudioInput { settings: perty_engine::voice::AudioInputSettings { level: perty_engine::quantities::Gain::UNITY } } => IrNodeKind::AudioInput { .. },
-    IrNodeKind::Wavetable { settings: perty_engine::voice::WavetableSettings { bank: perty_engine::voice::WavetableSelect::Basic, position: perty_engine::quantities::NormalizedValue::ZERO, detune: perty_engine::quantities::PitchCents::new(0.0).unwrap(), octave: perty_engine::quantities::Octaves::ZERO, level: perty_engine::quantities::Gain::new(1.0).unwrap(), glide_time: perty_engine::quantities::Seconds::new(0.0).unwrap() } } => IrNodeKind::Wavetable { .. },
+    IrNodeKind::Wavetable { settings: perty_engine::voice::WavetableSettings { source: perty_engine::voice::WavetableSource::Bank(perty_engine::voice::WavetableSelect::Basic), position: perty_engine::quantities::NormalizedValue::ZERO, warp_mode: perty_engine::voice::WavetableWarp::None, warp_amount: perty_engine::quantities::NormalizedValue::ZERO, detune: perty_engine::quantities::PitchCents::new(0.0).unwrap(), octave: perty_engine::quantities::Octaves::ZERO, level: perty_engine::quantities::Gain::new(1.0).unwrap(), glide_time: perty_engine::quantities::Seconds::new(0.0).unwrap() } } => IrNodeKind::Wavetable { .. },
     IrNodeKind::Mseg { settings: perty_engine::voice::MsegSettings { segments: [perty_engine::voice::MsegSegment { time: perty_engine::quantities::Seconds::new(0.01).unwrap(),level: perty_engine::quantities::NormalizedValue::MAX, curve: perty_engine::controller::BipolarValue::ZERO };16], active:perty_engine::voice::StepCount::new(4), sustain:perty_engine::voice::MsegSlot::new(2).unwrap(), loop_start:perty_engine::voice::MsegSlot::new(0).unwrap(),loop_end:perty_engine::voice::MsegSlot::new(1).unwrap(), loop_enabled:false,time_scale:perty_engine::voice::EnvelopeTimeScale::UNITY } } => IrNodeKind::Mseg { .. },
     IrNodeKind::MechanicalNoise {
         settings: perty_engine::voice::MechanicalNoiseSettings {
@@ -698,7 +690,7 @@ mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
     } => IrNodeKind::MechanicalNoise { .. },
     IrNodeKind::KineticModulator{settings:perty_engine::voice::KineticModulatorSettings{duration:perty_engine::quantities::Seconds::new(0.5).unwrap(),curve:perty_engine::voice::EasingCurve::CubicOut,overshoot:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),loop_mode:perty_engine::voice::KineticLoopMode::OneShot,bipolar:false,retrigger:true}} => IrNodeKind::KineticModulator{..},
     IrNodeKind::Fooglers{settings:perty_engine::voice::FooglersSettings{tap1:perty_engine::quantities::NormalizedValue::new(0.3).unwrap(),tap2:perty_engine::quantities::NormalizedValue::new(0.7).unwrap(),feedback:perty_engine::quantities::NormalizedValue::new(0.8).unwrap(),damping:perty_engine::quantities::NormalizedValue::new(0.3).unwrap(),level:perty_engine::quantities::NormalizedValue::new(0.5).unwrap()}} => IrNodeKind::Fooglers{..},
-    IrNodeKind::LaSynth{settings:perty_engine::voice::LaSynthSettings{attack_type:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),attack_time:perty_engine::quantities::Milliseconds::new(30.0).unwrap(),attack_level:perty_engine::quantities::NormalizedValue::new(0.7).unwrap(),x_fade_time:perty_engine::quantities::Milliseconds::new(50.0).unwrap(),brightness:perty_engine::quantities::NormalizedValue::new(0.5).unwrap()}} => IrNodeKind::LaSynth{..},
+    IrNodeKind::LaSynth{settings:perty_engine::voice::LaSynthSettings{attack_type:perty_engine::voice::LaAttackType::Click,attack_time:perty_engine::quantities::Milliseconds::new(30.0).unwrap(),attack_level:perty_engine::quantities::NormalizedValue::new(0.7).unwrap(),x_fade_time:perty_engine::quantities::Milliseconds::new(50.0).unwrap(),brightness:perty_engine::quantities::NormalizedValue::new(0.5).unwrap()}} => IrNodeKind::LaSynth{..},
     IrNodeKind::PadSynth{settings:perty_engine::voice::PadSynthSettings{bandwidth:perty_engine::quantities::NormalizedValue::new(0.4).unwrap(),tilt:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),detune:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),base_freq:perty_engine::quantities::Hertz::new(261.63).unwrap(),level:perty_engine::quantities::NormalizedValue::new(0.8).unwrap()}} => IrNodeKind::PadSynth{..},
     IrNodeKind::ChaoticOsc{settings:perty_engine::voice::ChaoticOscSettings{system:perty_engine::voice::ChaoticSystem::Rossler,rate:perty_engine::quantities::Hertz::new(1.0).unwrap(),chaos:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),depth:perty_engine::quantities::NormalizedValue::new(1.0).unwrap()}} => IrNodeKind::ChaoticOsc{..},
     IrNodeKind::MathOscillator{settings:perty_engine::voice::MathOscillatorSettings{algorithm:perty_engine::voice::MathAlgo::SineFM,frequency:perty_engine::quantities::Hertz::new(440.0).unwrap(),param_a:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),param_b:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),param_c:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),level:perty_engine::quantities::Gain::new(1.0).unwrap(),glide_time:perty_engine::quantities::Seconds::new(0.0).unwrap()}} => IrNodeKind::MathOscillator{..},
@@ -709,11 +701,11 @@ mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
     IrNodeKind::Euclidean{settings:perty_engine::voice::EuclideanSettings{tempo:perty_engine::tempo::Bpm::DEFAULT,steps:perty_engine::voice::StepCount::new(16),pulses:perty_engine::voice::StepCount::new(4),rotation:perty_engine::voice::StepCount::new(0),swing:perty_engine::quantities::NormalizedValue::new(0.0).unwrap()}} => IrNodeKind::Euclidean{..},
     IrNodeKind::RandomGates{settings:perty_engine::voice::RandomGatesSettings{tempo:perty_engine::tempo::Bpm::DEFAULT,density:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),seed:perty_engine::voice::VoiceNoiseSeed::new(42),burst:perty_engine::quantities::NormalizedValue::new(0.1).unwrap(),gate_len:perty_engine::quantities::NormalizedValue::new(0.5).unwrap()}} => IrNodeKind::RandomGates{..},
     IrNodeKind::TuringMachine{settings:perty_engine::voice::TuringMachineSettings{tempo:perty_engine::tempo::Bpm::DEFAULT,mutation:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),range:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),scale:perty_engine::voice::TuringScale::Chromatic,length:perty_engine::voice::StepCount::new(16)}} => IrNodeKind::TuringMachine{..},
-    IrNodeKind::GranularOsc{settings:perty_engine::voice::GranularOscSettings{grain_size:perty_engine::quantities::Milliseconds::new(50.0).unwrap(),density:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),position:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),pos_spread:perty_engine::quantities::NormalizedValue::new(0.1).unwrap(),pitch_spread:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),pan_spread:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),freeze:false,window:perty_engine::voice::GrainWindow::Hann,source:perty_engine::voice::GrainSource::Saw,level:perty_engine::quantities::Gain::new(1.0).unwrap(),glide_time:perty_engine::quantities::Seconds::new(0.0).unwrap()}} => IrNodeKind::GranularOsc{..},
+    IrNodeKind::GranularOsc{settings:perty_engine::voice::GranularOscSettings{grain_size:perty_engine::quantities::Milliseconds::new(50.0).unwrap(),density:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),position:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),pos_spread:perty_engine::quantities::NormalizedValue::new(0.1).unwrap(),pitch_spread:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),pan_spread:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),freeze:false,window:perty_engine::voice::GrainWindow::Hann,source:perty_engine::voice::GrainSourceKind::Waveform(perty_engine::voice::GrainSource::Saw),level:perty_engine::quantities::Gain::new(1.0).unwrap(),glide_time:perty_engine::quantities::Seconds::new(0.0).unwrap(),pitch_tracking:true,direction:perty_engine::voice::PlayDirection::Forward,scan_rate:perty_engine::quantities::Gain::UNITY}} => IrNodeKind::GranularOsc{..},
     IrNodeKind::VocalTract{settings:perty_engine::voice::VocalTractSettings{tongue:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),constriction:perty_engine::quantities::NormalizedValue::new(0.3).unwrap(),lips:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),length:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),nasality:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),breathiness:perty_engine::quantities::NormalizedValue::new(0.1).unwrap(),level:perty_engine::quantities::NormalizedValue::new(0.8).unwrap()}} => IrNodeKind::VocalTract{..},
     IrNodeKind::SpatialPanner{settings:perty_engine::voice::SpatialPannerSettings{x:perty_engine::controller::BipolarValue::new(0.0).unwrap(),y:perty_engine::controller::BipolarValue::new(0.4).unwrap(),z:perty_engine::controller::BipolarValue::new(0.0).unwrap(),diffusion:perty_engine::quantities::NormalizedValue::new(0.3).unwrap(),er_level:perty_engine::quantities::NormalizedValue::new(0.4).unwrap(),direct_level:perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),absorption:perty_engine::quantities::NormalizedValue::new(0.4).unwrap(),air_absorption:perty_engine::quantities::NormalizedValue::new(0.1).unwrap(),distance:perty_engine::quantities::NormalizedValue::new(1.0).unwrap()}} => IrNodeKind::SpatialPanner{..},
-    IrNodeKind::Fof{settings:perty_engine::voice::FofSettings{vowel:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),formant_shift:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),skirt:perty_engine::quantities::NormalizedValue::new(0.3).unwrap(),bandwidth:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),breathiness:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),vibrato_rate:perty_engine::quantities::Hertz::new(5.5).unwrap(),vibrato_depth:perty_engine::quantities::PitchCents::new(0.0).unwrap(),unison_voices:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),unison_detune:perty_engine::quantities::PitchCents::new(15.0).unwrap(),unison_spread:perty_engine::quantities::NormalizedValue::new(0.7).unwrap(),level:perty_engine::quantities::NormalizedValue::new(0.8).unwrap()}} => IrNodeKind::Fof{..},
-    IrNodeKind::VoiceSynth{settings:perty_engine::voice::VoiceSynthSettings{vowel:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),formant_shift:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),breathiness:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),open_quotient:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),tilt:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),vibrato_rate:perty_engine::quantities::Hertz::new(5.5).unwrap(),vibrato_depth:perty_engine::quantities::PitchCents::new(0.0).unwrap(),unison_voices:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),unison_detune:perty_engine::quantities::PitchCents::new(15.0).unwrap(),unison_spread:perty_engine::quantities::NormalizedValue::new(0.7).unwrap(),level:perty_engine::quantities::NormalizedValue::new(0.8).unwrap()}} => IrNodeKind::VoiceSynth{..},
+    IrNodeKind::Fof{settings:perty_engine::voice::FofSettings{vowel:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),formant_shift:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),skirt:perty_engine::quantities::NormalizedValue::new(0.3).unwrap(),bandwidth:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),breathiness:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),vibrato_rate:perty_engine::quantities::Hertz::new(5.5).unwrap(),vibrato_depth:perty_engine::quantities::PitchCents::new(0.0).unwrap(),unison_voices:perty_engine::voice::StepCount::new(1),unison_detune:perty_engine::quantities::PitchCents::new(15.0).unwrap(),unison_spread:perty_engine::quantities::NormalizedValue::new(0.7).unwrap(),level:perty_engine::quantities::NormalizedValue::new(0.8).unwrap()}} => IrNodeKind::Fof{..},
+    IrNodeKind::VoiceSynth{settings:perty_engine::voice::VoiceSynthSettings{vowel:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),formant_shift:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),breathiness:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),open_quotient:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),tilt:perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),vibrato_rate:perty_engine::quantities::Hertz::new(5.5).unwrap(),vibrato_depth:perty_engine::quantities::PitchCents::new(0.0).unwrap(),unison_voices:perty_engine::voice::StepCount::new(1),unison_detune:perty_engine::quantities::PitchCents::new(15.0).unwrap(),unison_spread:perty_engine::quantities::NormalizedValue::new(0.7).unwrap(),level:perty_engine::quantities::NormalizedValue::new(0.8).unwrap()}} => IrNodeKind::VoiceSynth{..},
     IrNodeKind::SidOscillator{settings:perty_engine::voice::SidOscillatorSettings{noise_seed:perty_engine::voice::SidSeed::DEFAULT,freq_reg:perty_engine::voice::SidFrequencyRegister::DEFAULT,pw_reg:perty_engine::voice::SidPulseWidthRegister::DEFAULT,seq_len:perty_engine::voice::SidSequenceLength::DEFAULT,seq_rate:perty_engine::voice::SidSequenceRate::DEFAULT,waveform_steps:[perty_engine::voice::SidWaveformMask::DEFAULT;16],seq_freq_mask:perty_engine::voice::SidFrequencyMask::DEFAULT,frequency_steps:[perty_engine::voice::SidFrequencyRegister::DEFAULT;16],triangle:false,sawtooth:true,pulse:false,noise:false,track_pitch:true,test:false,ring_mod:false,hard_sync:false,model:perty_engine::voice::SidModel::Mos6581,clock:perty_engine::voice::SidClock::Pal,quality:perty_engine::voice::SidQuality::Fast,dc_block:true,level:perty_engine::quantities::Gain::new(1.0).unwrap(),glide_time:perty_engine::quantities::Seconds::new(0.0).unwrap(),seq_loop:false}} => IrNodeKind::SidOscillator{..},
     IrNodeKind::Oscillator{settings:perty_engine::voice::OscillatorSettings{waveform:perty_engine::voice::Waveform::Sawtooth,frequency:perty_engine::quantities::Hertz::A4,detune:perty_engine::quantities::PitchCents::ZERO,octave:perty_engine::quantities::Semitones::ZERO,pulse_width:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),level:perty_engine::quantities::Gain::UNITY,phase:perty_engine::quantities::NormalizedValue::ZERO,fm_mode:perty_engine::voice::FmMode::Exponential,fm_amount:perty_engine::controller::BipolarValue::MAX,unison_voices:perty_engine::voice::OscillatorUnisonCount::ONE,unison_detune:perty_engine::quantities::PitchCents::new(10.0).unwrap(),unison_spread:perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),unison_phase_random:perty_engine::quantities::NormalizedValue::ZERO,cross_mod_amount:perty_engine::quantities::NormalizedValue::ZERO,anti_alias:perty_engine::voice::AntiAliasMode::PolyBlep,glide_time:perty_engine::quantities::Seconds::ZERO,seed:perty_engine::voice::VoiceNoiseSeed::from_identity(1)}} => IrNodeKind::Oscillator{..},
     IrNodeKind::MultimodeFilter{settings:perty_engine::voice::MultimodeFilterSettings{velocity_sensitivity:perty_engine::quantities::NormalizedValue::ZERO,mode:perty_engine::voice::FilterMode::Lowpass,model:perty_engine::voice::FilterModel::Standard,cutoff:perty_engine::quantities::Hertz::new(2400.0).unwrap(),resonance:perty_engine::quantities::NormalizedValue::new(0.24).unwrap(),key_tracking:perty_engine::quantities::NormalizedValue::ZERO,drive:perty_engine::quantities::Gain::UNITY,envelope_amount:perty_engine::controller::BipolarValue::ZERO,cutoff_mod:perty_engine::controller::BipolarValue::ZERO,morph:perty_engine::quantities::NormalizedValue::ZERO}} => IrNodeKind::MultimodeFilter{..},
@@ -751,7 +743,15 @@ mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
         settings: perty_engine::inserts::DelaySettings::default(),
     } => IrNodeKind::Delay { .. },
     IrNodeKind::Latency { frames: FrameCount::new(7) } => IrNodeKind::Latency { .. },
+    IrNodeKind::AudioUtility { settings: perty_engine::inserts::AudioUtilitySettings::default() } => IrNodeKind::AudioUtility { .. },
     IrNodeKind::Compressor { settings: perty_engine::inserts::CompressorSettings::default() } => IrNodeKind::Compressor { .. },
+    IrNodeKind::NoiseGate { settings: perty_engine::inserts::NoiseGateSettings::default() } => IrNodeKind::NoiseGate { .. },
+    IrNodeKind::SlewLimiter { settings: perty_engine::voice::SlewLimiterSettings::default() } => IrNodeKind::SlewLimiter { .. },
+    IrNodeKind::SampleHold { settings: perty_engine::voice::SampleHoldSettings::default() } => IrNodeKind::SampleHold { .. },
+    IrNodeKind::ClockDivider { settings: perty_engine::voice::ClockDividerSettings::default() } => IrNodeKind::ClockDivider { .. },
+    IrNodeKind::Attenuverter { settings: perty_engine::voice::AttenuverterSettings::default() } => IrNodeKind::Attenuverter { .. },
+    IrNodeKind::CombFilter { settings: perty_engine::voice::CombFilterSettings::default() } => IrNodeKind::CombFilter { .. },
+    IrNodeKind::FmSynth { settings: perty_engine::voice::FmSynthSettings::default() } => IrNodeKind::FmSynth { .. },
     IrNodeKind::Sampler {
         pitch_tracking: perty_engine::sample::PitchTracking::Follow,
         fine_tune: perty_engine::quantities::Cents::ZERO,
@@ -867,6 +867,29 @@ fn every_kernel_admits_exactly_one_channel_on_every_port() {
             }
             continue;
         }
+        if matches!(
+            kind,
+            IrNodeKind::Compressor { .. } | IrNodeKind::NoiseGate { .. }
+        ) {
+            use ChannelLayout::{Mono, Stereo};
+            use PortDirection::{Input, Output};
+            for layout in [Mono, Stereo] {
+                let ports: Vec<_> = perty_engine::node::ports(kind, layout)
+                    .iter()
+                    .map(|p| (p.direction(), p.id(), p.layout()))
+                    .collect();
+                assert_eq!(
+                    ports,
+                    [
+                        (Input, PortId::FIRST, Stereo),
+                        (Input, PortId::new(1), Stereo),
+                        (Output, PortId::FIRST, Stereo),
+                        (Output, perty_engine::node::GAIN_REDUCTION_OUT, Mono),
+                    ]
+                );
+            }
+            continue;
+        }
         let admitted = if matches!(
             kind,
             IrNodeKind::Channel { .. }
@@ -903,7 +926,7 @@ fn every_kernel_admits_exactly_one_channel_on_every_port() {
                 | IrNodeKind::TiltEq { .. }
                 | IrNodeKind::Distortion { .. }
                 | IrNodeKind::Delay { .. }
-                | IrNodeKind::Compressor { .. }
+                | IrNodeKind::AudioUtility { .. }
                 | IrNodeKind::StereoMonitor
                 | IrNodeKind::StereoVelocityScaler { .. }
                 | IrNodeKind::LaneGate { .. }

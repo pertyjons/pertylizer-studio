@@ -21,9 +21,19 @@ use perty_project::{
 use serde_json::{Value, json};
 
 fn config(bank: &[i8], selection: Value, strum: u64) -> NoteGridConfig {
-    serde_json::from_value(
-        json!({"chord":{"intervals":bank,"selection":selection,"strum":strum,"direction":"up"}}),
-    )
+    serde_json::from_value(json!({
+        "chord": {
+            "intervals": bank,
+            "selection": selection,
+            "strum": strum,
+            "direction": "up",
+            "mode": "chromatic",
+            "root": 0,
+            "mask": 2741,
+            "inversion": 0,
+            "out_of_range": "clamp"
+        }
+    }))
     .unwrap()
 }
 fn limits() -> NoteTransformLimits {
@@ -112,7 +122,7 @@ fn every_v1_raw_count_keeps_the_complete_bank_and_selects_only_its_live_prefix()
 
 #[test]
 fn selection_is_required_closed_and_integer_checked_including_old_root_rejection() {
-    let valid = json!({"chord":{"intervals":[0,4,127],"selection":{"prefix":1},"strum":0,"direction":"up"}});
+    let valid = json!({"chord":{"intervals":[0,4,127],"selection":{"prefix":1},"strum":0,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}});
     for selection in [
         Value::Null,
         json!(1),
@@ -259,10 +269,8 @@ fn inactive_ordinals_refuse_and_activation_keeps_pitch_and_span_checks() {
         .validate(snapshot.assets())
         .unwrap();
     assert!(activated.append_note_emission(&source, step(1)).is_ok());
-    assert!(matches!(
-        prepare(&activated),
-        Err(NoteTransformError::Pitch { .. })
-    ));
+    // Out-of-range chord tone (+127 above 60) is clamped under default `clamp` policy.
+    assert_eq!(pitches(&activated), vec![60, 127]);
 }
 
 #[test]

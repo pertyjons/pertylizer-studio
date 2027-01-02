@@ -22,8 +22,8 @@ pub enum ModGridRefusal {
     MasterVolume,
     #[error("cannot run in a Mod Grid yet")]
     ModuleKind,
-    #[error("cannot use a grid seed")]
-    Seed,
+    #[error("reads {0}, which is not available in a Mod Grid")]
+    ScriptInput(Box<str>),
     #[error("can only listen to all MIDI channels")]
     MidiChannel,
     #[error("has no playable output named {}", .0.as_str())]

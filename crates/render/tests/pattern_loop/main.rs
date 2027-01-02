@@ -148,7 +148,7 @@ fn open_seeded_subtractive_service(
         panic!("native project");
     };
     let mut candidate = document.into_candidate();
-    candidate.seed = Some(ProjectSeed::new(seed));
+    candidate.seed = ProjectSeed::new(seed);
     candidate.placements.clear(); // Explicitly unplaced!
     candidate.transport.default_tempo = TempoBpm::try_from(bpm).unwrap();
     let pattern = &mut candidate.patterns[0];

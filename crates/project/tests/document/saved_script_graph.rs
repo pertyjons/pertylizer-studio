@@ -308,21 +308,20 @@ fn only_actual_program_warnings_and_final_conversion_report_are_returned() {
 fn validated_lookup_uses_the_central_capture_for_every_dsp_graph_role() {
     let (f, _) = full_fixture();
     let data = f.document.data();
-    let all: Vec<_> = data
-        .instruments
-        .iter()
-        .flat_map(|instance| [&instance.patch.graph, &instance.channel.inserts])
-        .chain([&data.master.effects])
-        .chain(data.returns.iter().map(|bus| &bus.effects))
-        .collect();
-    for graph in all {
-        assert!(std::ptr::eq(f.document.dsp_graph(graph.id).unwrap(), graph));
-        let capture = f.document.dsp_graph_capture(graph.id).unwrap();
-        assert!(std::ptr::eq(capture.graph(), graph));
-        assert_eq!(
-            capture.processing_order().is_none(),
-            capture.role() == DspGraphRole::Patch
-        );
+    for container in data.dsp_containers() {
+        let found = f.document.dsp_container(container.id()).unwrap();
+        assert_eq!(found.role(), container.role());
+        match (container, found) {
+            (DspContainer::Patch(a), DspContainer::Patch(b)) => {
+                assert!(std::ptr::eq(a, b));
+                assert!(std::ptr::eq(f.document.dsp_graph(a.id).unwrap(), a));
+            }
+            (DspContainer::Chain(a, _), DspContainer::Chain(b, _)) => {
+                assert!(std::ptr::eq(a, b));
+                assert!(f.document.dsp_graph(a.id).is_none());
+            }
+            _ => panic!("mismatched container kind"),
+        }
     }
     assert!(
         f.document

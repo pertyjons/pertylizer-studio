@@ -70,7 +70,7 @@ fn every_kind_of_source_moves_the_amount_of_a_row() -> Test {
 
     let mut grid = still.clone();
     grid["mod_grids"] = json!([{
-        "version": 2, "id": "41", "name": "", "description": "", "color": null,
+        "id": "41", "name": "", "description": "", "color": null,
         "scope": "global", "assigned_tracks": [],
         "nodes": [
             {"id": "42", "description": "", "config": {"transport": {"source": "beat_phase"}}},
@@ -79,7 +79,7 @@ fn every_kind_of_source_moves_the_amount_of_a_row() -> Test {
                     "owner": {"node": MATRIX.to_string()},
                     "parameter": amount_of(0)["parameter"],
                 }},
-                "amount": 1.0, "combine": "add",
+                "amount": 1.0,
             }}},
         ],
         "edges": [{

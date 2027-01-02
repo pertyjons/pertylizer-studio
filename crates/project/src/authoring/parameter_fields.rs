@@ -89,18 +89,22 @@ pub(super) fn script_owner(data: &ProjectCandidate, target: NodeId) -> Option<No
 }
 
 fn modules(data: &ProjectCandidate) -> impl Iterator<Item = (GraphId, NodeId, &NodeDefinition)> {
-    let dsp = data.dsp_graph_captures().flat_map(|capture| {
-        let graph = capture.graph();
+    let patches = data.dsp_patch_graphs().flat_map(|graph| {
         graph
             .nodes
             .iter()
             .map(move |node| (graph.id, node.id, &node.definition))
     });
+    let chains = data.dsp_effect_chains().flat_map(|(chain, _)| {
+        chain
+            .nodes()
+            .map(move |node| (chain.id, node.id, &node.definition))
+    });
     let grid = data.mod_grids.iter().flat_map(|grid| {
         grid.module_definitions()
             .map(|(id, def)| (grid.data().id, id, def))
     });
-    dsp.chain(grid)
+    patches.chain(chains).chain(grid)
 }
 
 // Work on the native codec's shortest decimal spelling. Going through f64 for

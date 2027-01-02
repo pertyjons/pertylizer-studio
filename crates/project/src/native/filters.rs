@@ -23,3 +23,12 @@ definition!(FilterDefinition {
     model: FilterModel,
     morph: UnitValue
 });
+definition!(CombFilterDefinition {
+    frequency: Frequency,
+    key_tracking: UnitValue,
+    polarity: Polarity,
+    feedback: CombFeedback,
+    damping: UnitValue,
+    feedforward: UnitValue,
+    mix: UnitValue
+});

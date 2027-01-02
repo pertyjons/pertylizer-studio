@@ -1,4 +1,5 @@
 //! Offline PCM edits and gain calculation for a source region.
+pub(super) mod beat_grid;
 pub(super) mod transient;
 use super::{CanonicalAsset, Error, SampleFrame, SampleRegion, ZoneGain, audio};
 use perty_project::assets::PcmShape;

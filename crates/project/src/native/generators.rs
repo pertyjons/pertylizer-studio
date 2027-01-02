@@ -18,7 +18,7 @@ definition!(AdditiveOscDefinition {
 });
 definition!(AmFormantDefinition {
     vowel: UnitValue,
-    carrier_ratio: UnitValue,
+    carrier_ratio: CarrierRatio,
     depth: UnitValue,
     level: UnitValue
 });
@@ -43,7 +43,7 @@ definition!(FofDefinition {
     breathiness: UnitValue,
     vibrato_rate: VoiceFrequency,
     vibrato_depth: AuthoredCents,
-    unison_voices: UnitValue,
+    unison_voices: ChoirVoices,
     unison_detune: AuthoredCents,
     unison_spread: UnitValue,
     level: UnitValue,
@@ -63,6 +63,32 @@ definition!(FractalOscDefinition {
     level: UnitValue,
     glide_time: GlideTime,
 });
+/// Sound source for `GranularOsc`: either a built-in periodic/noise waveform or a project sample.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[must_use]
+pub enum GranularSource {
+    Waveform(GrainSource),
+    Sample {
+        sample: SampleId,
+        #[serde(deserialize_with = "crate::schema::required_option")]
+        region: Option<SampleRegion>,
+        root_key: MidiNote,
+    },
+}
+
+/// Sound source for `WavetableOscillator`: either a built-in 5-wave bank or a custom PCM wavetable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[must_use]
+pub enum WavetableSource {
+    Bank(WavetableSelect),
+    Sample {
+        sample: SampleId,
+        frame_size: WavetableFrameSize,
+    },
+}
+
 definition!(GranularOscDefinition {
     grain_size: AuthoredMilliseconds,
     density: UnitValue,
@@ -72,12 +98,15 @@ definition!(GranularOscDefinition {
     pan_spread: UnitValue,
     freeze: bool,
     window: GrainWindow,
-    source: GrainSource,
+    source: GranularSource,
     level: SignedAmplitude,
     glide_time: GlideTime,
+    pitch_tracking: bool,
+    direction: PlayDirection,
+    scan_rate: GranularScanRate,
 });
 definition!(LaSynthDefinition {
-    attack_type: UnitValue,
+    attack_type: LaAttackType,
     attack_time: AttackTransient,
     attack_level: UnitValue,
     x_fade_time: LaCrossfadeTime,
@@ -141,7 +170,7 @@ definition!(VoiceSynthDefinition {
     tilt: UnitValue,
     vibrato_rate: VoiceFrequency,
     vibrato_depth: AuthoredCents,
-    unison_voices: UnitValue,
+    unison_voices: ChoirVoices,
     unison_detune: AuthoredCents,
     unison_spread: UnitValue,
     level: UnitValue,
@@ -151,10 +180,31 @@ definition!(NoiseDefinition {
     level: LinearGain
 });
 definition!(WavetableOscillatorDefinition {
-    table: WavetableSelect,
+    source: WavetableSource,
     position: UnitValue,
+    warp_mode: WavetableWarp,
+    warp_amount: UnitValue,
     detune: AuthoredCents,
     octave: Octaves,
     level: LinearGain,
     glide_time: GlideTime
+});
+definition!(FmOperatorDefinition {
+    ratio: FmOperatorRatio,
+    detune: FmOperatorDetune,
+    level: UnitValue,
+    waveform: FmWaveform,
+    attack: AuthoredSeconds,
+    decay: AuthoredSeconds,
+    sustain: UnitValue,
+    release: AuthoredSeconds
+});
+definition!(FmSynthDefinition {
+    algorithm: FmAlgorithm,
+    feedback: UnitValue,
+    index: FmIndex,
+    index_velocity: UnitValue,
+    level: UnitValue,
+    glide_time: GlideTime,
+    ops: [FmOperatorDefinition; 4]
 });

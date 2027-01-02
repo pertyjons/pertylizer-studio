@@ -17,7 +17,7 @@ fn fixture() -> Value {
             "amount": -0.75, "enabled": position % 2 == 0,
             "script": {"id": (100 + position * 2).to_string(), "description": format!("Child {position}"),
                 "definition": {"domain": "control", "source": "invalid authoring text is retained",
-                    "state": (101 + position * 2).to_string(), "version": 2, "bindings": {"rows": []}, "parameter_state": {"history": {"next": "0", "entries": []}, "values": []}}}
+                    "state": (101 + position * 2).to_string(), "bindings": {"rows": []}, "parameter_state": {"history": {"next": "0", "entries": []}, "values": []}}}
         })).collect::<Vec<_>>()
     })
 }
@@ -109,56 +109,33 @@ fn every_nested_field_is_closed_and_optional_fields_are_required() {
     assert!(decode(&empty).is_ok());
 }
 
-/// Before rows could be added, a file had a grid size and always sixteen rows.
+/// Legacy `grid_size` files and empty rows are refused.
 #[test]
-fn an_old_file_opens_with_the_rows_that_it_uses() {
+fn legacy_grid_size_and_empty_rows_are_refused() {
     let mut old = fixture();
     let fields = old.as_object_mut().unwrap();
     fields.remove("next_slot");
     fields.insert("grid_size".to_owned(), json!("Grid2x2"));
-    for row in (0..16).filter(|row| ![2, 7].contains(row)) {
-        old["slots"][row] = json!({
-            "position": row, "source": null, "destination": null,
-            "amount": 0.0, "enabled": true, "script": null
-        });
-    }
-    let matrix = decode(&old).unwrap();
-    let rows: Vec<_> = (matrix.slots().iter())
-        .map(|slot| slot.position.index())
-        .collect();
-    assert_eq!(rows, [2, 7]);
-    assert_eq!(matrix.free_slot(), Some(ModMatrixPosition::new(8)));
-    let saved = serde_json::to_value(&matrix).unwrap();
-    assert!(saved.get("grid_size").is_none());
-    assert_eq!(decode(&saved).unwrap(), matrix);
-    // Another size, a row too few, and a row in the place of another.
-    let mut wrong = old.clone();
-    wrong["grid_size"] = json!("Grid5x5");
-    assert!(decode(&wrong).is_err());
-    let mut wrong = old.clone();
-    wrong["slots"].as_array_mut().unwrap().pop();
-    assert!(decode(&wrong).is_err());
-    let mut wrong = old.clone();
-    wrong["slots"][15]["position"] = json!(16);
+    assert!(decode(&old).is_err());
+    let saved = fixture();
+    let mut wrong = saved.clone();
+    wrong["grid_size"] = json!("Grid2x2");
     assert!(decode(&wrong).is_err());
     let mut wrong = saved.clone();
     wrong["grid_size"] = Value::Null;
     assert!(decode(&wrong).is_err());
     // An empty row is never saved.
-    let mut wrong = saved;
+    let mut wrong = saved.clone();
     wrong["next_slot"] = json!(9);
     wrong["slots"].as_array_mut().unwrap().push(json!({
         "position": 8, "source": null, "destination": null,
         "amount": 0.0, "enabled": true, "script": null
     }));
     assert!(decode(&wrong).is_err());
-    // Neither old nor new, or both.
-    old["next_slot"] = json!(16);
-    assert!(decode(&old).is_err());
-    let both = old.as_object_mut().unwrap();
-    both.remove("next_slot");
-    both.remove("grid_size");
-    assert!(decode(&old).is_err());
+    // Missing next_slot is refused.
+    let mut missing = saved;
+    missing.as_object_mut().unwrap().remove("next_slot");
+    assert!(decode(&missing).is_err());
 }
 
 #[test]

@@ -42,11 +42,11 @@ fn controls_follow_the_registers_types_travel_and_defaults() -> Result<(), Error
             let at = format!("{variant}{}", field.path);
             match &field.kind {
                 Kind::Dial(travel) => {
-                    let low = domain.to_native(domain.minimum.ok_or("low")? as f64) as f32;
+                    let low = domain.to_native(domain.minimum.ok_or("low")?) as f32;
                     assert_eq!(travel.minimum, low, "{at}");
                 }
                 Kind::Step { minimum, maximum } => assert_eq!(
-                    (Some(*minimum), Some(*maximum)),
+                    (Some(*minimum as f64), Some(*maximum as f64)),
                     (domain.minimum, domain.maximum),
                     "{at}"
                 ),

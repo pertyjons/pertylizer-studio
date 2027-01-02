@@ -159,7 +159,7 @@ impl SampleAsset {
                 .map(|id| (id, AssetEncoding::SourceBytesV1)),
         )
     }
-    pub(super) fn validate_assets(
+    pub(crate) fn validate_assets(
         &self,
         assets: &CanonicalAssets,
     ) -> Result<SourceFrameCount, SamplingError> {

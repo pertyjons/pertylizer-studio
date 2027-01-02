@@ -144,7 +144,7 @@ fn a_control_mixer_can_hear_itself() -> Result<(), Error> {
 fn the_sockets_of_a_script_take_cables() -> Result<(), Error> {
     let definition = |domain: &str| -> Result<NodeDefinition, Error> {
         Ok(serde_json::from_value(serde_json::json!({"script": {
-            "version": 2, "domain": domain, "source": "out = 0", "state": "999990",
+            "domain": domain, "source": "out = 0", "state": "999990",
             "parameter_state": {"history": {"next": "0", "entries": []}, "values": []},
             "bindings": {"rows": []},
         }}))?)

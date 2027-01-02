@@ -15,6 +15,11 @@ fn chord(interval: i8) -> Result<NoteGridConfig, Error> {
         selection: ChordSelection::All,
         strum: TickSpan::new(0),
         direction: StrumDirection::Up,
+        mode: perty_project::note_grid::ChordMode::Chromatic,
+        root: perty_project::note_grid::PitchClass::try_from(0)?,
+        mask: perty_project::note_grid::ScaleMask::try_from(0b1010_1011_0101)?,
+        inversion: perty_project::note_grid::ChordInversion::ZERO,
+        out_of_range: perty_project::note_grid::NoteRangePolicy::Clamp,
     })
 }
 
@@ -249,7 +254,37 @@ fn a_script_is_reported_with_its_place_and_reason() -> Result<(), Error> {
 #[test]
 fn a_module_that_cannot_play_is_named_and_the_loop_goes_on() -> Result<(), Error> {
     let mut song = song(vec![note(0, 960, 120, 1.)?])?;
-    let (graph, _) = add_chord(&mut song, 12)?;
+    song.apply(Op::Grid(GridEdit::CreateNote))?;
+    let last = |song: &Song| -> Result<_, Error> {
+        let snapshot = song.core.snapshot();
+        let grids = &snapshot.document().data().note_graphs;
+        Ok(grids.last().ok_or("grid")?.clone())
+    };
+    let graph = last(&song)?.id;
+    let config: NoteGridConfig = serde_json::from_value(serde_json::json!({
+        "arpeggiator": {
+            "mode": "custom",
+            "rate": {"ticks": 240},
+            "octaves": 1,
+            "gate": 0.75,
+            "swing": 0.0,
+            "velocity": "as_played",
+            "latch": false,
+            "legato": false,
+            "continuous_phase": false,
+            "custom": [12]
+        }
+    }))?;
+    song.apply(Op::Grid(GridEdit::AddNote {
+        graph,
+        config,
+        position: None,
+    }))?;
+    let node = last(&song)?.nodes.first().ok_or("arpeggiator")?.id;
+    song.apply(Op::Grid(GridEdit::Output {
+        graph,
+        output: NoteGridOutput::Node(node),
+    }))?;
     let before = song.core.snapshot();
     let (source, mut cursor, mut plan) = running(&before)?;
     bind(&mut song, Some(graph))?;
@@ -268,13 +303,13 @@ fn a_module_that_cannot_play_is_named_and_the_loop_goes_on() -> Result<(), Error
     let reason = reason.join(" · ");
     assert_eq!(revision, refused.revision());
     assert!(
-        reason.contains("Chord") && reason.contains("MIDI range"),
+        reason.contains("Arpeggiator") && reason.contains("MIDI range"),
         "{reason}"
     );
     // A loop that starts with it is refused for the same reason.
     let error = running(&refused).err().ok_or("started")?.to_string();
     assert!(
-        error.contains("Chord") && error.contains("MIDI range"),
+        error.contains("Arpeggiator") && error.contains("MIDI range"),
         "{error}"
     );
     Ok(())

@@ -25,6 +25,45 @@ impl ControlMixers for VoiceKinds {
     }
 }
 
+impl VoiceKinds {
+    /// Voice nodes that may run in the prepass: their engine kind is prepass-eligible
+    /// (`perty_engine::node::runs_ahead`) and every active incoming cable comes from
+    /// another prepass-eligible node without a feedback delay.
+    fn prepass_nodes(
+        &self,
+        graph: &GraphDefinition,
+        active: &BTreeSet<NodeId>,
+        late: &BTreeSet<perty_project::identity::EdgeId>,
+    ) -> BTreeSet<NodeId> {
+        let mut eligible: BTreeSet<NodeId> = active
+            .iter()
+            .copied()
+            .filter(|id| {
+                self.0
+                    .get(id)
+                    .and_then(|kind| *kind)
+                    .is_some_and(perty_engine::node::runs_ahead)
+            })
+            .collect();
+        loop {
+            let mut removed = false;
+            for edge in &graph.edges {
+                if !active.contains(&edge.from.node) || !eligible.contains(&edge.to.node) {
+                    continue;
+                }
+                if late.contains(&edge.id) || !eligible.contains(&edge.from.node) {
+                    eligible.remove(&edge.to.node);
+                    removed = true;
+                }
+            }
+            if !removed {
+                break;
+            }
+        }
+        eligible
+    }
+}
+
 /// What a voice gives: every Stereo Output, or the other module that the graph names.
 pub(super) fn outputs(graph: &GraphDefinition) -> Result<Vec<(NodeId, PortId)>> {
     let stereo = |node: &GraphNode| matches!(node.definition, NodeDefinition::StereoOutput(_));
@@ -254,9 +293,8 @@ pub(super) fn lower_graph(
     binding: &Binding<'_>,
     host: HostProfile,
     limits: &NativeLimits,
-    policy: MixPolicy,
 ) -> Result<GraphProduct> {
-    compile_route(snapshot, binding.into(), host, limits, policy)
+    compile_route(snapshot, binding.into(), host, limits)
 }
 
 /// Canonical IR and metadata before any Core compiler or renderer is constructed.
@@ -272,19 +310,46 @@ pub(super) struct GraphIrProduct {
     pub(super) dispositions: Vec<Disposition>,
 }
 
-/// Lowers one instrument, without the Mod Matrix rows that cannot be played.
+/// Lowers one standalone instrument (audition or single-instrument arrangement), without
+/// Mod Matrix rows that cannot be played.
 pub(super) fn lower_graph_ir<'a>(
     snapshot: &ProjectSnapshot,
     route: impl Into<GraphRoute<'a>>,
     host: HostProfile,
     limits: &NativeLimits,
-    policy: MixPolicy,
+) -> Result<GraphIrProduct> {
+    lower_instrument(snapshot, route.into(), host, limits, true)
+}
+
+/// Lowers one instrument as a part of a whole-project graph, deferring master detector
+/// wiring and diagnostics to the project assembly pass.
+pub(super) fn lower_project_part<'a>(
+    snapshot: &ProjectSnapshot,
+    route: impl Into<GraphRoute<'a>>,
+    host: HostProfile,
+    limits: &NativeLimits,
+) -> Result<GraphIrProduct> {
+    lower_instrument(snapshot, route.into(), host, limits, false)
+}
+
+fn lower_instrument(
+    snapshot: &ProjectSnapshot,
+    route: GraphRoute<'_>,
+    host: HostProfile,
+    limits: &NativeLimits,
+    wire_master_detectors: bool,
 ) -> Result<GraphIrProduct> {
     check_pcm_profile(host, limits)?;
-    let route = route.into();
     let mut broken = modulation::BrokenRows::default();
     loop {
-        match lower_rows(snapshot, route, host, limits, policy, &mut broken) {
+        match lower_rows(
+            snapshot,
+            route,
+            host,
+            limits,
+            wire_master_detectors,
+            &mut broken,
+        ) {
             Err(fault) => broken.take(&route.instance().patch.graph, fault)?,
             lowered => return lowered,
         }
@@ -296,7 +361,7 @@ fn lower_rows(
     route: GraphRoute<'_>,
     host: HostProfile,
     limits: &NativeLimits,
-    policy: MixPolicy,
+    wire_master_detectors: bool,
     broken: &mut modulation::BrokenRows,
 ) -> Result<GraphIrProduct> {
     let data = snapshot.document().data();
@@ -305,17 +370,20 @@ fn lower_rows(
     validate_settings(snapshot, instance, host)?;
     let master_gain = master_gain(snapshot)?;
     let extra_edges = effects::source_budget(snapshot, instance, limits)?;
+    let mut bank = SamplerResourceBank::new(snapshot, limits.pcm);
     let channel_effects = effects::PreparedChain::prepare(
         &instance.channel.inserts,
-        &instance.channel.insert_order,
         ExecutionScope::Channel(ChannelTag::new(0)),
         namespace(snapshot),
+        &mut bank,
+        host,
     )?;
     let master_effects = effects::PreparedChain::prepare(
         &data.master.effects,
-        &data.master.effect_order,
         ExecutionScope::Global,
         namespace(snapshot),
+        &mut bank,
+        host,
     )?;
     let (routes, audible) = modulation::routes(
         graph,
@@ -467,7 +535,6 @@ fn lower_rows(
     let mut authored = BTreeMap::new();
     let mut derived = BTreeMap::new();
     let mut next = 1_u32;
-    let mut bank = SamplerResourceBank::new(snapshot, limits.pcm);
     let mut map_index = 0_u32;
     let mut pending_scripts = Vec::new();
     for node in &nodes {
@@ -497,6 +564,64 @@ fn lower_rows(
                 builder = builder.sample_map(content.map);
                 kind
             }
+            NodeDefinition::WavetableOscillator(value) => match value.source {
+                perty_project::native::WavetableSource::Bank(wt_bank) => {
+                    native_kinds::wavetable_kind(
+                        value,
+                        perty_engine::voice::WavetableSource::Bank(wt_bank),
+                    )
+                }
+                perty_project::native::WavetableSource::Sample { sample, frame_size } => {
+                    let (sample_ref, _channels, total_frames) = bank
+                        .prepare_sample(sample, None, host, false)
+                        .map_err(|source| Fault::Sampler {
+                            node: node.id,
+                            source,
+                        })?;
+                    let fs = frame_size.as_u16();
+                    let waves = total_frames / u32::from(fs);
+                    if waves == 0 || waves > 256 {
+                        return Err(unsupported(node.id, "wavetable wave count"));
+                    }
+                    let waves = u16::try_from(waves)
+                        .map_err(|_| unsupported(node.id, "wavetable wave count"))?;
+                    native_kinds::wavetable_kind(
+                        value,
+                        perty_engine::voice::WavetableSource::Sample {
+                            sample: sample_ref,
+                            frame_size: fs,
+                            waves,
+                        },
+                    )
+                }
+            },
+            NodeDefinition::GranularOsc(value) => match value.source {
+                perty_project::native::GranularSource::Waveform(wf) => {
+                    native_kinds::granular_osc_kind(
+                        value,
+                        perty_engine::voice::GrainSourceKind::Waveform(wf),
+                    )
+                }
+                perty_project::native::GranularSource::Sample {
+                    sample,
+                    region,
+                    root_key,
+                } => {
+                    let (sample_ref, _channels, _frames) = bank
+                        .prepare_sample(sample, region, host, true)
+                        .map_err(|source| Fault::Sampler {
+                            node: node.id,
+                            source,
+                        })?;
+                    native_kinds::granular_osc_kind(
+                        value,
+                        perty_engine::voice::GrainSourceKind::Sample {
+                            sample: sample_ref,
+                            root_key,
+                        },
+                    )
+                }
+            },
             _ => simple
                 .0
                 .get(&node.id)
@@ -608,6 +733,7 @@ fn lower_rows(
             .ok_or_else(|| unsupported(id, "execution address"))
     };
     let late = order::late_cables(graph, &active, &prepared_scripts);
+    let prepass_signals = simple.prepass_nodes(graph, &active, &late);
     let is_stereo = |cable: &GraphEdge| {
         let source = graph.node(cable.from.node);
         source.is_some_and(|source| {
@@ -691,7 +817,7 @@ fn lower_rows(
                 let input = scripts::ScriptInput {
                     from,
                     stereo: is_stereo(edge),
-                    runs_ahead: scripts::is_prepass_signal_node(graph, source.id),
+                    runs_ahead: prepass_signals.contains(&source.id),
                 };
                 script_inputs.insert(script_input, input);
                 continue;
@@ -740,6 +866,7 @@ fn lower_rows(
                 shared: &shared,
                 song: matches!(route, GraphRoute::Arrangement(_)),
                 inputs: &script_inputs,
+                prepass_signals: &prepass_signals,
             },
             script_id,
             core_id,
@@ -751,7 +878,7 @@ fn lower_rows(
         builder = builder.script(program, ExecutionScope::Voice);
     }
     let prepass = |node: NodeId| {
-        scripts::is_prepass_signal_node(graph, node)
+        prepass_signals.contains(&node)
             || (script_prepass_safe.iter()).any(|&(id, safe)| id == node && safe)
     };
     let mut identities;
@@ -809,7 +936,7 @@ fn lower_rows(
             Some(mod_grids::Alone::new(data, instance))
         }
     };
-    for stage in performance_stages(policy) {
+    for stage in performance_stages() {
         if let (PerformanceStage::TrackMix, GraphRoute::Arrangement(binding)) = (stage, route)
             && binding.shares_instrument()
         {
@@ -927,25 +1054,11 @@ fn lower_rows(
                 },
                 ExecutionScope::Channel(ChannelTag::new(0)),
             ),
-            PerformanceStage::ChannelLimiter => (
-                DerivedNodeRole::ChannelLimiter {
-                    owner: channel_owner,
-                },
-                IrNodeKind::SoftClip,
-                ExecutionScope::Channel(ChannelTag::new(0)),
-            ),
             PerformanceStage::MasterFader => (
                 DerivedNodeRole::MasterFader {
                     owner: master_owner,
                 },
                 mod_grids::master_fader(snapshot, master_gain),
-                ExecutionScope::Global,
-            ),
-            PerformanceStage::MasterLimiter => (
-                DerivedNodeRole::MasterLimiter {
-                    owner: master_owner,
-                },
-                IrNodeKind::HardClamp,
                 ExecutionScope::Global,
             ),
             PerformanceStage::MasterMonitor => (
@@ -994,16 +1107,26 @@ fn lower_rows(
         previous = id;
         previous_port = PortId::FIRST;
     }
-    if instance.performance.sidechain.as_ref().is_some_and(|tap| {
-        tap.owner == perty_project::document::AudioTapOwner::Channel(instance.channel.id)
-    }) {
-        builder = effects::connect_detectors(
+    let empty_unheard = BTreeSet::new();
+    let wiring = effects::DetectorWiring {
+        snapshot,
+        authored: &authored,
+        derived: &derived,
+        unheard: &empty_unheard,
+    };
+    builder = effects::connect_instrument_detectors(
+        builder,
+        wiring,
+        instance,
+        effects::Detectors::Instrument,
+        effects::DetectorScope::OwnOnly,
+        &mut dispositions,
+    )?;
+    if wire_master_detectors {
+        builder = effects::connect_standalone_master_detectors(
             builder,
-            snapshot,
-            instance,
-            &authored,
-            &derived,
-            effects::Detectors::Instrument,
+            wiring,
+            instance.channel.id,
             &mut dispositions,
         )?;
     }
@@ -1013,7 +1136,7 @@ fn lower_rows(
         Some(alone) => mod_grids::emit(
             builder,
             &mut next,
-            snapshot,
+            (snapshot, host.capabilities().sample_rate()),
             &authored,
             &mut derived,
             (&mut identities, &mut dispositions),
@@ -1026,7 +1149,7 @@ fn lower_rows(
     }
     let voices = route.voices();
     let mut declarations = match route {
-        GraphRoute::Arrangement(_) => declarations(voices, stealing_policy(instance)?),
+        GraphRoute::Arrangement(_) => declarations(voices, stealing_policy(instance)),
         GraphRoute::Audition(_) | GraphRoute::Loop(_, _) => {
             let capacity = HeldNoteCount::measured(voices.get());
             let producers = vec![NoteProducerDeclaration {
@@ -1038,7 +1161,7 @@ fn lower_rows(
                 note_producers: producers,
                 held_notes: capacity,
                 voices_per_instrument: voices,
-                stealing: stealing_policy(instance)?,
+                stealing: stealing_policy(instance),
                 ..PlanDeclarations::default()
             }
         }
@@ -1086,9 +1209,6 @@ fn lower_rows(
         matrices.insert(route.matrix);
     }
     dispositions.push(Disposition::UnqualifiedWholePerformance);
-    if let Some(disposition) = stealing_disposition(instance) {
-        dispositions.push(disposition);
-    }
     for disposition in channel_effects
         .dispositions()
         .iter()

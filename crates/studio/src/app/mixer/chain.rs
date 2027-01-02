@@ -15,7 +15,7 @@ use perty_project::{
         revision::ProjectSnapshot,
     },
     document::ProjectCandidate,
-    graph::{GraphDefinition, GraphNode},
+    graph::{Effect, EffectChain},
     identity::{BusId, InstrumentId, NodeId},
 };
 
@@ -36,8 +36,7 @@ pub(super) enum Direction {
 pub(super) struct Chain<'a> {
     id: ChainId,
     data: &'a ProjectCandidate,
-    graph: &'a GraphDefinition,
-    order: &'a [NodeId],
+    chain: &'a EffectChain,
 }
 
 /// The effects that a chain can get. Analysis modules stay in Analyze and on the canvas.
@@ -60,41 +59,28 @@ impl ChainId {
 
     pub(super) fn read(self, s: &ProjectSnapshot) -> Result<Chain<'_>, Error> {
         let data = s.document().data();
-        let (graph, order) = match self {
+        let chain = match self {
             Self::Channel(id) => {
                 let instrument = (data.instruments.iter())
                     .find(|instrument| instrument.id == id)
                     .ok_or("Instrument removed")?;
-                let channel = &instrument.channel;
-                (&channel.inserts, &channel.insert_order)
+                &instrument.channel.inserts
             }
-            Self::Return(id) => {
-                let bus = super::strips::bus(data, id)?;
-                (&bus.effects, &bus.effect_order)
-            }
-            Self::Master(id) if id == data.master.id => {
-                (&data.master.effects, &data.master.effect_order)
-            }
+            Self::Return(id) => &super::strips::bus(data, id)?.effects,
+            Self::Master(id) if id == data.master.id => &data.master.effects,
             Self::Master(_) => return Err("Master bus removed".into()),
         };
         Ok(Chain {
             id: self,
             data,
-            graph,
-            order,
+            chain,
         })
     }
 }
 
 impl<'a> Chain<'a> {
-    pub fn nodes(&self) -> Result<Vec<&'a GraphNode>, Error> {
-        (self.order.iter())
-            .map(|id| {
-                (self.graph.nodes.iter())
-                    .find(|node| node.id == *id)
-                    .ok_or_else(|| "The effect order names a missing effect".into())
-            })
-            .collect()
+    pub fn effects(&self) -> &'a [Effect] {
+        &self.chain.effects
     }
 
     /// Adds an effect last. Tracks already play dry, so the first effect of a return
@@ -103,13 +89,13 @@ impl<'a> Chain<'a> {
         if !catalogue().any(|module| module.variant == kind) {
             return Err(format!("{kind} is not an effect").into());
         }
-        let factory = if self.order.is_empty() && matches!(self.id, ChainId::Return(_)) {
+        let factory = if self.chain.effects.is_empty() && matches!(self.id, ChainId::Return(_)) {
             wet(kind)?
         } else {
             factory(kind, None)?
         };
         Ok(vec![Op::AddNode {
-            graph: GraphTarget::Existing(self.graph.id),
+            graph: GraphTarget::Existing(self.chain.id),
             draft: NodeDraft {
                 description: String::new(),
                 factory,
@@ -122,38 +108,44 @@ impl<'a> Chain<'a> {
         let at = self.position(node)?;
         let other = match direction {
             Direction::Up => at.checked_sub(1),
-            Direction::Down => Some(at + 1).filter(|next| *next < self.order.len()),
+            Direction::Down => Some(at + 1).filter(|next| *next < self.chain.effects.len()),
         };
         let Some(other) = other else {
             return Ok(Vec::new());
         };
-        let mut order = self.order.to_vec();
+        let mut order: Vec<NodeId> = self.chain.nodes().map(|n| n.id).collect();
         order.swap(at, other);
-        Ok(vec![self.set_order(order)])
+        Ok(vec![Op::Graph(GraphEdit::SetEffectOrder {
+            graph: self.chain.id,
+            order,
+        })])
     }
 
-    /// Removes an effect with its cables and saved position. What names it from outside
+    /// Toggles bypass on one effect in the chain.
+    pub fn toggle_bypass(&self, node: NodeId) -> Result<Vec<Op>, Error> {
+        let effect = self.chain.effect(node).ok_or("Effect removed")?;
+        Ok(vec![Op::Graph(GraphEdit::SetEffectBypass {
+            graph: self.chain.id,
+            node,
+            bypassed: !effect.bypassed,
+        })])
+    }
+
+    /// Removes an effect with its saved position. What names it from outside
     /// the chain stays and refuses the edit.
     pub fn remove(&self, node: NodeId) -> Result<Vec<Op>, Message> {
         self.position(node)?;
-        let (data, graph, order) = (self.data, self.graph, self.order);
         match self.id {
-            ChainId::Channel(id) => removal::module(data, graph, order, id, node),
+            ChainId::Channel(id) => removal::effect(self.data, self.chain.id, id, node),
             ChainId::Return(id) | ChainId::Master(id) => {
-                removal::module(data, graph, order, id, node)
+                removal::effect(self.data, self.chain.id, id, node)
             }
         }
     }
 
     fn position(&self, node: NodeId) -> Result<usize, Error> {
-        (self.order.iter().position(|id| *id == node)).ok_or_else(|| "Effect removed".into())
-    }
-
-    fn set_order(&self, order: Vec<NodeId>) -> Op {
-        Op::Graph(GraphEdit::SetEffectOrder {
-            graph: self.graph.id,
-            order,
-        })
+        (self.chain.effects.iter().position(|e| e.node.id == node))
+            .ok_or_else(|| "Effect removed".into())
     }
 }
 

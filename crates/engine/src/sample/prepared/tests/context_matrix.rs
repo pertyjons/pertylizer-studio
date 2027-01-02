@@ -74,6 +74,7 @@ impl Fixture {
                 controls,
                 slots: &[],
                 history: &mut [],
+                table: &[],
                 samples: &self.samples,
                 sampler_maps: SamplerMapResources::new(self.plan, &self.maps),
                 scripts: Default::default(),

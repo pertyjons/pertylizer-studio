@@ -158,6 +158,18 @@ fn clone_graph_with_fresh_ids(
     Ok(cloned)
 }
 
+fn clone_chain_with_fresh_ids(
+    chain: &perty_project::graph::EffectChain,
+    batch: &mut perty_project::authoring::AllocationBatch,
+) -> Result<perty_project::graph::EffectChain, Box<dyn std::error::Error>> {
+    let mut cloned = chain.clone();
+    cloned.id = batch.allocate::<GraphId>()?;
+    for effect in &mut cloned.effects {
+        effect.node.id = batch.allocate::<NodeId>()?;
+    }
+    Ok(cloned)
+}
+
 /// Build a controlled native project with `instrument_count` identical 8-voice instruments
 /// cloned from `subtractive-voice.ptz.zip`, each on its own track playing the reference pattern.
 fn build_scaled_subtractive_snapshot(
@@ -201,8 +213,7 @@ fn build_scaled_subtractive_snapshot(
             inst.patch.graph = clone_graph_with_fresh_ids(&template_inst.patch.graph, &mut batch)?;
             inst.channel.id = batch.allocate::<ChannelId>()?;
             inst.channel.inserts =
-                clone_graph_with_fresh_ids(&template_inst.channel.inserts, &mut batch)?;
-            inst.channel.insert_order = inst.channel.inserts.nodes.iter().map(|n| n.id).collect();
+                clone_chain_with_fresh_ids(&template_inst.channel.inserts, &mut batch)?;
 
             let track_id = batch.allocate::<TrackId>()?;
             let mut track: InstrumentTrack = template_track.clone();
@@ -555,21 +566,12 @@ fn profile_voice_vs_effects_breakdown() -> Result<(), Box<dyn std::error::Error>
 
         let mut no_fx = base.clone();
         for inst in &mut no_fx.instruments {
-            inst.channel.inserts.nodes.clear();
-            inst.channel.inserts.edges.clear();
-            inst.channel.inserts.output = None;
-            inst.channel.insert_order.clear();
+            inst.channel.inserts.effects.clear();
         }
         for ret in &mut no_fx.returns {
-            ret.effects.nodes.clear();
-            ret.effects.edges.clear();
-            ret.effects.output = None;
-            ret.effect_order.clear();
+            ret.effects.effects.clear();
         }
-        no_fx.master.effects.nodes.clear();
-        no_fx.master.effects.edges.clear();
-        no_fx.master.effects.output = None;
-        no_fx.master.effect_order.clear();
+        no_fx.master.effects.effects.clear();
         no_fx.editor.layouts.clear();
 
         let mut silent_fx = base.clone();

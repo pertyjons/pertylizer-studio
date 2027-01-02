@@ -120,6 +120,7 @@ pub mod script;
 pub mod settings;
 mod spectral;
 pub mod stream;
+mod tables;
 pub mod tempo;
 pub mod tick_projection;
 pub mod time;

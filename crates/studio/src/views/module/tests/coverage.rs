@@ -6,7 +6,15 @@ use perty_project::authoring::parameter_domains::ParameterDomain;
 // Only these references have neither numeric travel nor a closed list of
 // choices. Compare the entire set so a missing endpoint also fails.
 fn references() -> BTreeSet<(&'static str, String)> {
-    let mut expected = BTreeSet::from([("sampler", "/map".to_owned())]);
+    let mut expected = BTreeSet::from([
+        ("sampler", "/map".to_owned()),
+        ("compressor", "/detector_source".to_owned()),
+        ("noise_gate", "/detector_source".to_owned()),
+        ("vocoder", "/detector_source".to_owned()),
+        ("convolver", "/source".to_owned()),
+        ("granular_osc", "/source".to_owned()),
+        ("wavetable_oscillator", "/source".to_owned()),
+    ]);
     for end in ["source", "destination"] {
         expected.insert(("mod_matrix", format!("/slots/0/{end}")));
     }
@@ -34,8 +42,8 @@ fn check(domain: &ParameterDomain, position: usize, descriptor: &Value) -> Resul
     assert_eq!(descriptor["variant"], domain.variant, "{at}");
     assert_eq!(descriptor["native_unit"], domain.native_unit, "{at}");
     assert_eq!(descriptor["display_unit"], domain.display_unit, "{at}");
-    assert_eq!(descriptor["minimum"], json!(domain.minimum), "{at}");
-    assert_eq!(descriptor["maximum"], json!(domain.maximum), "{at}");
+    assert_eq!(descriptor["minimum"].as_f64(), domain.minimum, "{at}");
+    assert_eq!(descriptor["maximum"].as_f64(), domain.maximum, "{at}");
     assert_eq!(
         descriptor["upper_exclusive"], domain.upper_exclusive,
         "{at}"
@@ -182,7 +190,7 @@ fn inventory_matches_the_complete_register_and_dynamic_declarations() -> Result<
     assert!(missing.is_empty(), "Expected reference fields: {missing:?}");
     assert_eq!(
         (numeric, selectors, options),
-        (430, 70, 284),
+        (499, 95, 318),
         "Review the UI-011 inventory when the register changes"
     );
     let scripts = declarations()?;

@@ -5,8 +5,8 @@ use crate::dsp::NoiseState;
 use crate::quantities::UnitError;
 
 pub use perty_core::effects::{
-    DelayMode, DistortionMode, FftSizeOption, ImpulseResponse, ReverseGateMode, ReverseGateTrigger,
-    WaveshaperCurve,
+    ChannelMode, CompressorDetector, DelayMode, DistortionMode, EqShape, FftSizeOption,
+    FrequencyShifterMode, ImpulseResponse, ReverseGateMode, ReverseGateTrigger, WaveshaperCurve,
 };
 
 /// Bounded count of parallel voices or resonator modes inside an insert node.
@@ -202,8 +202,8 @@ pub struct FrequencyShifterSettings {
     pub shift: crate::quantities::FrequencyOffset,
     /// Mix control.
     pub mix: crate::quantities::NormalizedValue,
-    /// Mode control.
-    pub mode: crate::quantities::NormalizedValue,
+    /// Sideband mode.
+    pub mode: FrequencyShifterMode,
 }
 
 /// Authored ModalResonator settings.
@@ -261,6 +261,36 @@ pub struct ReverbSettings {
     pub low_cut: crate::quantities::Hertz,
 }
 
+/// Authored AudioUtility insert settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AudioUtilitySettings {
+    /// Clean gain adjustment in decibels.
+    pub gain: crate::quantities::Decibels,
+    /// Polarity inversion on the left channel.
+    pub invert_left: bool,
+    /// Polarity inversion on the right channel.
+    pub invert_right: bool,
+    /// Exchange left and right channels.
+    pub swap_lr: bool,
+    /// Stereo/mono/left/right channel routing.
+    pub channel_mode: ChannelMode,
+    /// Optional ~10 Hz DC-blocking high-pass filter.
+    pub dc_block: bool,
+}
+
+impl Default for AudioUtilitySettings {
+    fn default() -> Self {
+        Self {
+            gain: crate::quantities::Decibels::ZERO,
+            invert_left: false,
+            invert_right: false,
+            swap_lr: false,
+            channel_mode: ChannelMode::Stereo,
+            dc_block: false,
+        }
+    }
+}
+
 /// The settings of a compressor.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CompressorSettings {
@@ -268,6 +298,10 @@ pub struct CompressorSettings {
     pub threshold: crate::quantities::Decibels,
     /// How much of what is above it goes away.
     pub ratio: crate::quantities::Ratio,
+    /// Soft knee width in decibels (`0` = hard knee).
+    pub knee: crate::quantities::Decibels,
+    /// Detector law (`Peak` or `Rms`).
+    pub detector: CompressorDetector,
     /// The time to close.
     pub attack: crate::quantities::Milliseconds,
     /// The time to open.
@@ -278,7 +312,7 @@ pub struct CompressorSettings {
     pub mix: crate::quantities::NormalizedValue,
     /// Listen to the second input where it has a cable.
     pub sidechain_enabled: bool,
-    /// The low cut of the second input.
+    /// High-pass cutoff on the detector signal (`<= 20 Hz` disables).
     pub sidechain_filter: crate::quantities::Hertz,
 }
 
@@ -288,12 +322,48 @@ impl Default for CompressorSettings {
         Self {
             threshold: Decibels::new(-20.0).unwrap_or(Decibels::ZERO),
             ratio: Ratio::new(4.0).unwrap_or(Ratio::UNITY),
+            knee: Decibels::ZERO,
+            detector: CompressorDetector::Peak,
             attack: Milliseconds::new(10.0).unwrap_or(Milliseconds::ZERO),
             release: Milliseconds::new(100.0).unwrap_or(Milliseconds::ZERO),
             makeup: Decibels::ZERO,
             mix: NormalizedValue::FULL,
             sidechain_enabled: false,
             sidechain_filter: Hertz::new(80.0).unwrap_or(Hertz::ZERO),
+        }
+    }
+}
+
+/// Authored NoiseGate insert settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NoiseGateSettings {
+    /// Opening threshold in decibels.
+    pub threshold: crate::quantities::Decibels,
+    /// Maximum attenuation when closed, in decibels (`>= 0`).
+    pub range: crate::quantities::Decibels,
+    /// Opening time in milliseconds.
+    pub attack: crate::quantities::Milliseconds,
+    /// Hold time before closing in milliseconds.
+    pub hold: crate::quantities::Milliseconds,
+    /// Closing time in milliseconds.
+    pub release: crate::quantities::Milliseconds,
+    /// Hysteresis margin below threshold in decibels.
+    pub hysteresis: crate::quantities::Decibels,
+    /// Listen to the second input where it has a cable.
+    pub sidechain_enabled: bool,
+}
+
+impl Default for NoiseGateSettings {
+    fn default() -> Self {
+        use crate::quantities::{Decibels, Milliseconds};
+        Self {
+            threshold: Decibels::new(-40.0).unwrap_or(Decibels::ZERO),
+            range: Decibels::new(80.0).unwrap_or(Decibels::ZERO),
+            attack: Milliseconds::new(1.0).unwrap_or(Milliseconds::ZERO),
+            hold: Milliseconds::new(50.0).unwrap_or(Milliseconds::ZERO),
+            release: Milliseconds::new(100.0).unwrap_or(Milliseconds::ZERO),
+            hysteresis: Decibels::new(4.0).unwrap_or(Decibels::ZERO),
+            sidechain_enabled: false,
         }
     }
 }
@@ -360,20 +430,20 @@ pub struct DelaySettings {
     pub feedback: crate::quantities::NormalizedValue,
     /// The delayed part of the output.
     pub mix: crate::quantities::NormalizedValue,
-    /// How much of the top each return keeps.
-    pub high_cut_position: crate::quantities::NormalizedValue,
+    /// High-cut cutoff frequency on each return.
+    pub high_cut: crate::quantities::Hertz,
 }
 
 /// One short repeat that is not mixed in.
 impl Default for DelaySettings {
     fn default() -> Self {
-        use crate::quantities::{NormalizedValue, Seconds};
+        use crate::quantities::{Hertz, NormalizedValue, Seconds};
         Self {
             time_left: Seconds::MILLISECOND,
             time_right: Seconds::MILLISECOND,
             feedback: NormalizedValue::ZERO,
             mix: NormalizedValue::ZERO,
-            high_cut_position: NormalizedValue::FULL,
+            high_cut: Hertz::AUDIBLE_MAX,
         }
     }
 }
@@ -402,36 +472,62 @@ pub struct ChorusSettings {
     pub voices: NodeVoiceCount,
 }
 
-/// Authored stereo eq settings.
+/// One band of the 6-band parametric equalizer.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct EqSettings {
-    /// Low frequency control.
-    pub low_frequency: crate::quantities::Hertz,
-    /// Low gain control.
-    pub low_gain: crate::quantities::Decibels,
-    /// Mid frequency control.
-    pub mid_frequency: crate::quantities::Hertz,
-    /// Mid gain control.
-    pub mid_gain: crate::quantities::Decibels,
-    /// Mid q control.
-    pub mid_q: crate::quantities::Resonance,
-    /// High frequency control.
-    pub high_frequency: crate::quantities::Hertz,
-    /// High gain control.
-    pub high_gain: crate::quantities::Decibels,
-    /// Mix control.
-    pub mix: crate::quantities::NormalizedValue,
+pub struct EqBandSettings {
+    /// Whether this band is active.
+    pub enabled: bool,
+    /// Filter topology and slope.
+    pub shape: EqShape,
+    /// Center or corner frequency.
+    pub frequency: crate::quantities::Hertz,
+    /// Boost or cut in decibels.
+    pub gain: crate::quantities::Decibels,
+    /// Quality factor / resonance.
+    pub q: crate::quantities::Resonance,
 }
 
-/// What the three bands of an equalizer multiply with.
+/// Authored 6-band parametric stereo equalizer settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct EqSections {
-    /// `b0`, `b1` and `a1` of the low shelf.
-    pub(crate) low: [f64; 3],
-    /// `a1`, `a2`, `a3` and the amount of the band in the peak, a state variable filter.
-    pub(crate) mid: [f64; 4],
-    /// As `low`.
-    pub(crate) high: [f64; 3],
+pub struct EqSettings {
+    /// Fixed six-band bank.
+    pub bands: [EqBandSettings; perty_core::eq::EQ_BANDS],
+    /// Post-EQ output gain trim in decibels.
+    pub output_trim: crate::quantities::Decibels,
+}
+
+fn default_eq_band(
+    enabled: bool,
+    shape: EqShape,
+    hz: f32,
+    q: crate::quantities::Resonance,
+) -> EqBandSettings {
+    use crate::quantities::{Decibels, Hertz};
+    EqBandSettings {
+        enabled,
+        shape,
+        frequency: Hertz::new(hz).unwrap_or(Hertz::A4),
+        gain: Decibels::ZERO,
+        q,
+    }
+}
+
+impl Default for EqSettings {
+    fn default() -> Self {
+        use crate::quantities::{Decibels, Resonance};
+        let q = Resonance::BUTTERWORTH;
+        Self {
+            bands: [
+                default_eq_band(false, EqShape::LowCut12, 30.0, q),
+                default_eq_band(true, EqShape::LowShelf, 100.0, q),
+                default_eq_band(true, EqShape::Bell, 400.0, q),
+                default_eq_band(true, EqShape::Bell, 2000.0, q),
+                default_eq_band(true, EqShape::HighShelf, 8000.0, q),
+                default_eq_band(false, EqShape::HighCut12, 18000.0, q),
+            ],
+            output_trim: Decibels::ZERO,
+        }
+    }
 }
 
 /// Authored stereo limiter settings.
@@ -517,12 +613,14 @@ pub struct ShimmerReverbSettings {
 /// Authored Vocoder settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VocoderSettings {
-    /// Order control.
-    pub order: crate::quantities::NormalizedValue,
+    /// LPC analysis order (`4..=32`).
+    pub order: crate::voice::StepCount,
     /// Window size control.
     pub window_size: crate::quantities::Milliseconds,
     /// Mix control.
     pub mix: crate::quantities::NormalizedValue,
+    /// Whether the secondary stereo audio input drives the LPC modulator analysis.
+    pub sidechain_enabled: bool,
 }
 
 /// Authored PhaseVocoder settings.
@@ -553,11 +651,29 @@ pub struct SpectralBlurSettings {
     pub blur_freq: crate::quantities::NormalizedValue,
 }
 
+/// Impulse response source for [`ConvolverSettings`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConvolverSource {
+    /// Synthetic room/plate/spring/hall impulse response.
+    Generated(ImpulseResponse),
+    /// Loaded mono or stereo PCM impulse response asset.
+    Sample {
+        /// Plan sample reference.
+        sample: crate::sample::SampleRef,
+        /// Exact frame count of the loaded IR region.
+        frames: u32,
+        /// Mono or stereo layout of the loaded IR.
+        channels: crate::quantities::ChannelLayout,
+        /// Normalize total IR energy to unity gain.
+        normalize: bool,
+    },
+}
+
 /// Authored partitioned convolution controls.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ConvolverSettings {
-    /// Ir type.
-    pub ir_type: ImpulseResponse,
+    /// Generated preset or loaded sample IR.
+    pub source: ConvolverSource,
     /// Mix.
     pub mix: crate::quantities::NormalizedValue,
     /// Pre delay.

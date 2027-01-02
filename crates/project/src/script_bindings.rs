@@ -396,6 +396,12 @@ impl ScriptBindingTable {
     ) -> Result<(), ScriptBindingError> {
         if let Some(definition) = document.dsp_graph(graph) {
             self.validate_in_graph(definition)
+        } else if let Some(chain) = document.effect_chain(graph) {
+            let nodes: Vec<_> = chain
+                .nodes()
+                .map(|node| (node.id, &node.definition))
+                .collect();
+            self.validate_in_nodes(&nodes)
         } else {
             let definition = document
                 .data()

@@ -193,7 +193,6 @@ fn hosted_scripts_allocate_fresh_entities_and_use_declared_ports() {
         position: None,
         config: Box::new(ModGridConfig::Module {
             definition: Box::new(definition),
-            seed: None,
         }),
     };
     for _ in 0..2 {

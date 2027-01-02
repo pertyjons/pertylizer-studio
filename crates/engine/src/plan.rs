@@ -1513,6 +1513,10 @@ pub struct CompiledPlan {
     regions: Vec<BufferRegion>,
     prepared_scripts: Vec<crate::script::PreparedScript>,
     prepared_nodes: Vec<PreparedNode>,
+    /// Deduplicated read-only derived tables shared across voices and identical nodes.
+    immutable_tables: std::sync::Arc<[f32]>,
+    /// Per-`PreparedNode` `(offset, len)` slices into [`Self::immutable_tables`].
+    prepared_table_ranges: Box<[(usize, usize)]>,
     /// Each authored node's declared latency, tail and history at the plan's rate, in
     /// ascending node identity (`SOUND-INV-033`) — the diagnostics reader of the
     /// declaration's timing fields.
@@ -1875,12 +1879,41 @@ impl CompiledPlan {
             .ok()?,
         )?;
         bytes
+            .checked_add(self.immutable_table_bytes())?
             .checked_add(
                 self.delay_clock
                     .as_ref()
                     .map_or(Some(0), |map| map.shared_clock_bytes())?,
             )?
             .checked_add(self.path_latencies.prepared_bytes())
+    }
+
+    pub(crate) fn install_tables(
+        &mut self,
+        tables: std::sync::Arc<[f32]>,
+        ranges: Box<[(usize, usize)]>,
+    ) {
+        self.immutable_tables = tables;
+        self.prepared_table_ranges = ranges;
+    }
+
+    /// Borrow the deduplicated immutable derived table for `slot`, or an empty slice.
+    #[inline]
+    pub fn immutable_table(&self, slot: PreparedSlot) -> &[f32] {
+        let Some(&(offset, len)) = self.prepared_table_ranges.get(slot.index()) else {
+            return &[];
+        };
+        self.immutable_tables
+            .get(offset..offset + len)
+            .unwrap_or(&[])
+    }
+
+    /// Exact byte size of deduplicated immutable derived tables and their per-node range index.
+    pub fn immutable_table_bytes(&self) -> u64 {
+        let samples = (self.immutable_tables.len() as u64).saturating_mul(size_of::<f32>() as u64);
+        let ranges = (self.prepared_table_ranges.len() as u64)
+            .saturating_mul(size_of::<(usize, usize)>() as u64);
+        samples.saturating_add(ranges)
     }
 
     pub(crate) fn install_scripts(&mut self, scripts: Vec<crate::script::PreparedScript>) {
@@ -1960,6 +1993,8 @@ impl CompiledPlan {
             regions,
             prepared_scripts: Vec::new(),
             prepared_nodes,
+            immutable_tables: std::sync::Arc::from([]),
+            prepared_table_ranges: Box::default(),
             node_timings,
             state_nodes,
             lasting,
@@ -2283,6 +2318,10 @@ impl CompiledPlan {
     pub(crate) fn differs_only_in_settings(&self, running: &Self) -> bool {
         let mut probe = self.clone();
         probe.prepared_nodes.clone_from(&running.prepared_nodes);
+        probe.immutable_tables = std::sync::Arc::clone(&running.immutable_tables);
+        probe
+            .prepared_table_ranges
+            .clone_from(&running.prepared_table_ranges);
         probe.predicted_quantum_cost_ratio = running.predicted_quantum_cost_ratio;
         for (new, old) in probe
             .parameter_targets
@@ -2710,6 +2749,7 @@ impl CompiledPlan {
                         | crate::node::kernels::PreparedNode::KineticModulator { .. }
                         | crate::node::kernels::PreparedNode::Fooglers { .. }
                         | crate::node::kernels::PreparedNode::LaSynth { .. }
+                        | crate::node::kernels::PreparedNode::FmSynth { .. }
                         | crate::node::kernels::PreparedNode::PadSynth { .. }
                         | crate::node::kernels::PreparedNode::ChaoticOsc { .. }
                         | crate::node::kernels::PreparedNode::MathOscillator { .. }

@@ -9,7 +9,7 @@ driven! {
         5 tilt (tilt): NormalizedValue, 0.0 to 1.0;
     }
     AmFormant {
-        0 carrier_ratio (carrier_ratio): NormalizedValue, 0.0 to 1.0;
+        0 carrier_ratio (carrier_ratio): Ratio, 0.25 to 4.0;
         1 depth (depth): NormalizedValue, 0.0 to 1.0;
         2 level (level): NormalizedValue, 0.0 to 1.0;
         3 vowel (vowel): NormalizedValue, 0.0 to 1.0;
@@ -18,8 +18,20 @@ driven! {
         0 level (level): Gain, 0.0 to 100.0;
         1 pan (pan): BipolarValue, -1.0 to 1.0;
     }
+    Attenuverter {
+        0 clamp (clamp): bool, 0.0 to 1.0;
+        1 offset (offset): BipolarValue, -1.0 to 1.0;
+        2 scale (scale): Gain, -2.0 to 2.0;
+    }
     AudioInput {
         0 level (level): Gain, 0.0 to 100.0;
+    }
+    AudioUtility {
+        0 dc_block (dc_block): bool, 0.0 to 1.0;
+        1 gain (gain): Decibels, -120.0 to 48.0;
+        2 invert_left (invert_left): bool, 0.0 to 1.0;
+        3 invert_right (invert_right): bool, 0.0 to 1.0;
+        4 swap_lr (swap_lr): bool, 0.0 to 1.0;
     }
     BbdDelay {
         0 clock_noise (clock_noise): NormalizedValue, 0.0 to 1.0;
@@ -51,14 +63,28 @@ driven! {
         1 mix (mix): NormalizedValue, 0.0 to 1.0;
         2 rate (rate): Hertz, 0.0 to 20.0;
     }
+    ClockDivider {
+        0 factor (factor): StepCount, 1.0 to 32.0;
+        1 phase (phase): StepCount, 0.0 to 31.0;
+        2 pulse_width (pulse_width): NormalizedValue, 0.01 to 0.99;
+    }
+    CombFilter {
+        0 damping (damping): NormalizedValue, 0.0 to 1.0;
+        1 feedback (feedback): NormalizedValue, 0.0 to 0.99;
+        2 feedforward (feedforward): NormalizedValue, 0.0 to 1.0;
+        3 frequency (frequency): Hertz, 20.0 to 20000.0;
+        4 key_tracking (key_tracking): NormalizedValue, 0.0 to 1.0;
+        5 mix (mix): NormalizedValue, 0.0 to 1.0;
+    }
     Compressor {
         0 attack (attack): Milliseconds, 0.1 to 100.0;
-        1 makeup (makeup): Decibels, 0.0 to 24.0;
-        2 mix (mix): NormalizedValue, 0.0 to 1.0;
-        3 ratio (ratio): Ratio, 1.0 to 20.0;
-        4 release (release): Milliseconds, 10.0 to 1000.0;
-        5 sidechain_filter (sidechain_filter): Hertz, 20.0 to 500.0;
-        6 threshold (threshold): Decibels, -60.0 to 0.0;
+        1 knee (knee): Decibels, 0.0 to 24.0;
+        2 makeup (makeup): Decibels, 0.0 to 24.0;
+        3 mix (mix): NormalizedValue, 0.0 to 1.0;
+        4 ratio (ratio): Ratio, 1.0 to 20.0;
+        5 release (release): Milliseconds, 10.0 to 1000.0;
+        6 sidechain_filter (sidechain_filter): Hertz, 20.0 to 500.0;
+        7 threshold (threshold): Decibels, -60.0 to 0.0;
     }
     Convolver {
         0 brightness (brightness): NormalizedValue, 0.0 to 1.0;
@@ -73,7 +99,7 @@ driven! {
     }
     Delay {
         0 feedback (feedback): NormalizedValue, 0.0 to 0.95;
-        1 high_cut_position (high_cut_position): NormalizedValue, 0.0 to 1.0;
+        1 high_cut (high_cut): Hertz, 200.0 to 20000.0;
         2 mix (mix): NormalizedValue, 0.0 to 1.0;
         3 time_left (time_left): Seconds, 0.001 to 2.0;
         4 time_right (time_right): Seconds, 0.001 to 2.0;
@@ -126,14 +152,31 @@ driven! {
         2 sensitivity (sensitivity): NormalizedValue, 0.0 to 1.0;
     }
     Eq {
-        0 high_frequency (high_frequency): Hertz, 1.0 to 96000.0;
-        1 high_gain (high_gain): Decibels, -48.0 to 48.0;
-        2 low_frequency (low_frequency): Hertz, 1.0 to 96000.0;
-        3 low_gain (low_gain): Decibels, -48.0 to 48.0;
-        4 mid_frequency (mid_frequency): Hertz, 1.0 to 96000.0;
-        5 mid_gain (mid_gain): Decibels, -48.0 to 48.0;
-        6 mid_q (mid_q): Resonance, 0.05 to 32.0;
-        7 mix (mix): NormalizedValue, 0.0 to 1.0;
+        0 band_1_enabled (bands[0].enabled): bool, 0.0 to 1.0;
+        1 band_2_enabled (bands[1].enabled): bool, 0.0 to 1.0;
+        2 band_3_enabled (bands[2].enabled): bool, 0.0 to 1.0;
+        3 band_4_enabled (bands[3].enabled): bool, 0.0 to 1.0;
+        4 band_5_enabled (bands[4].enabled): bool, 0.0 to 1.0;
+        5 band_6_enabled (bands[5].enabled): bool, 0.0 to 1.0;
+        6 band_1_frequency (bands[0].frequency): Hertz, 1.0 to 96000.0;
+        7 band_2_frequency (bands[1].frequency): Hertz, 1.0 to 96000.0;
+        8 band_3_frequency (bands[2].frequency): Hertz, 1.0 to 96000.0;
+        9 band_4_frequency (bands[3].frequency): Hertz, 1.0 to 96000.0;
+        10 band_5_frequency (bands[4].frequency): Hertz, 1.0 to 96000.0;
+        11 band_6_frequency (bands[5].frequency): Hertz, 1.0 to 96000.0;
+        12 band_1_gain (bands[0].gain): Decibels, -48.0 to 48.0;
+        13 band_2_gain (bands[1].gain): Decibels, -48.0 to 48.0;
+        14 band_3_gain (bands[2].gain): Decibels, -48.0 to 48.0;
+        15 band_4_gain (bands[3].gain): Decibels, -48.0 to 48.0;
+        16 band_5_gain (bands[4].gain): Decibels, -48.0 to 48.0;
+        17 band_6_gain (bands[5].gain): Decibels, -48.0 to 48.0;
+        18 band_1_q (bands[0].q): Resonance, 0.05 to 32.0;
+        19 band_2_q (bands[1].q): Resonance, 0.05 to 32.0;
+        20 band_3_q (bands[2].q): Resonance, 0.05 to 32.0;
+        21 band_4_q (bands[3].q): Resonance, 0.05 to 32.0;
+        22 band_5_q (bands[4].q): Resonance, 0.05 to 32.0;
+        23 band_6_q (bands[5].q): Resonance, 0.05 to 32.0;
+        24 output_trim (output_trim): Decibels, -48.0 to 48.0;
     }
     Euclidean {
         0 pulses (pulses): StepCount, 0.0 to 32.0;
@@ -156,6 +199,40 @@ driven! {
         2 feedback (feedback): BipolarValue, -0.95 to 0.95;
         3 mix (mix): NormalizedValue, 0.0 to 1.0;
         4 rate (rate): Hertz, 0.05 to 5.0;
+    }
+    FmSynth {
+        0 feedback (feedback): NormalizedValue, 0.0 to 1.0;
+        1 index (index): Gain, 0.0 to 16.0;
+        2 index_velocity (index_velocity): NormalizedValue, 0.0 to 1.0;
+        3 level (level): NormalizedValue, 0.0 to 1.0;
+        4 op_1_attack (ops[0].attack): Seconds, 0.0 to 10.0;
+        5 op_2_attack (ops[1].attack): Seconds, 0.0 to 10.0;
+        6 op_3_attack (ops[2].attack): Seconds, 0.0 to 10.0;
+        7 op_4_attack (ops[3].attack): Seconds, 0.0 to 10.0;
+        8 op_1_decay (ops[0].decay): Seconds, 0.0 to 10.0;
+        9 op_2_decay (ops[1].decay): Seconds, 0.0 to 10.0;
+        10 op_3_decay (ops[2].decay): Seconds, 0.0 to 10.0;
+        11 op_4_decay (ops[3].decay): Seconds, 0.0 to 10.0;
+        12 op_1_detune (ops[0].detune): PitchCents, -100.0 to 100.0;
+        13 op_2_detune (ops[1].detune): PitchCents, -100.0 to 100.0;
+        14 op_3_detune (ops[2].detune): PitchCents, -100.0 to 100.0;
+        15 op_4_detune (ops[3].detune): PitchCents, -100.0 to 100.0;
+        16 op_1_level (ops[0].level): NormalizedValue, 0.0 to 1.0;
+        17 op_2_level (ops[1].level): NormalizedValue, 0.0 to 1.0;
+        18 op_3_level (ops[2].level): NormalizedValue, 0.0 to 1.0;
+        19 op_4_level (ops[3].level): NormalizedValue, 0.0 to 1.0;
+        20 op_1_ratio (ops[0].ratio): Ratio, 0.125 to 32.0;
+        21 op_2_ratio (ops[1].ratio): Ratio, 0.125 to 32.0;
+        22 op_3_ratio (ops[2].ratio): Ratio, 0.125 to 32.0;
+        23 op_4_ratio (ops[3].ratio): Ratio, 0.125 to 32.0;
+        24 op_1_release (ops[0].release): Seconds, 0.0 to 10.0;
+        25 op_2_release (ops[1].release): Seconds, 0.0 to 10.0;
+        26 op_3_release (ops[2].release): Seconds, 0.0 to 10.0;
+        27 op_4_release (ops[3].release): Seconds, 0.0 to 10.0;
+        28 op_1_sustain (ops[0].sustain): NormalizedValue, 0.0 to 1.0;
+        29 op_2_sustain (ops[1].sustain): NormalizedValue, 0.0 to 1.0;
+        30 op_3_sustain (ops[2].sustain): NormalizedValue, 0.0 to 1.0;
+        31 op_4_sustain (ops[3].sustain): NormalizedValue, 0.0 to 1.0;
     }
     Fof {
         0 bandwidth (bandwidth): NormalizedValue, 0.0 to 1.0;
@@ -191,8 +268,7 @@ driven! {
     }
     FrequencyShifter {
         0 mix (mix): NormalizedValue, 0.0 to 1.0;
-        1 mode (mode): NormalizedValue, 0.0 to 1.0;
-        2 shift (shift): FrequencyOffset, -1000.0 to 1000.0;
+        1 shift (shift): FrequencyOffset, -1000.0 to 1000.0;
     }
     GranularFx {
         0 density (density): NormalizedValue, 0.0 to 1.0;
@@ -211,8 +287,10 @@ driven! {
         3 level (level): Gain, -100.0 to 100.0;
         4 pan_spread (pan_spread): NormalizedValue, 0.0 to 1.0;
         5 pitch_spread (pitch_spread): NormalizedValue, 0.0 to 1.0;
-        6 pos_spread (pos_spread): NormalizedValue, 0.0 to 1.0;
-        7 position (position): NormalizedValue, 0.0 to 1.0;
+        6 pitch_tracking (pitch_tracking): bool, 0.0 to 1.0;
+        7 pos_spread (pos_spread): NormalizedValue, 0.0 to 1.0;
+        8 position (position): NormalizedValue, 0.0 to 1.0;
+        9 scan_rate (scan_rate): Gain, -4.0 to 4.0;
     }
     KeyboardPanner {
         0 center (center): MidiNote, 0.0 to 127.0;
@@ -226,9 +304,8 @@ driven! {
     LaSynth {
         0 attack_level (attack_level): NormalizedValue, 0.0 to 1.0;
         1 attack_time (attack_time): Milliseconds, 1.0 to 200.0;
-        2 attack_type (attack_type): NormalizedValue, 0.0 to 1.0;
-        3 brightness (brightness): NormalizedValue, 0.0 to 1.0;
-        4 x_fade_time (x_fade_time): Milliseconds, 1.0 to 500.0;
+        2 brightness (brightness): NormalizedValue, 0.0 to 1.0;
+        3 x_fade_time (x_fade_time): Milliseconds, 1.0 to 500.0;
     }
     LadderFilter {
         0 cutoff (cutoff): Hertz, 20.0 to 20000.0;
@@ -351,6 +428,14 @@ driven! {
     Noise {
         0 level (level): Gain, 0.0 to 100.0;
     }
+    NoiseGate {
+        0 attack (attack): Milliseconds, 0.1 to 100.0;
+        1 hold (hold): Milliseconds, 0.0 to 500.0;
+        2 hysteresis (hysteresis): Decibels, 0.0 to 24.0;
+        3 range (range): Decibels, 0.0 to 96.0;
+        4 release (release): Milliseconds, 5.0 to 2000.0;
+        5 threshold (threshold): Decibels, -80.0 to 0.0;
+    }
     Oscillator {
         0 cross_mod_amount (cross_mod_amount): NormalizedValue, 0.0 to 1.0;
         1 detune (detune): PitchCents, -2400.0 to 2400.0;
@@ -407,9 +492,12 @@ driven! {
     }
     RingMod {
         0 carrier_freq (carrier_freq): Hertz, 0.1 to 20000.0;
-        1 freq_ratio (freq_ratio): NormalizedValue, 0.0 to 1.0;
+        1 freq_ratio (freq_ratio): Ratio, 0.25 to 4.0;
         2 key_track (key_track): NormalizedValue, 0.0 to 1.0;
         3 mix (mix): NormalizedValue, 0.0 to 1.0;
+    }
+    SampleHold {
+        0 slew (slew): Milliseconds, 0.0 to 1000.0;
     }
     Sampler {
         0 fine_tune (fine_tune): PitchCents, -2400.0 to 2400.0;
@@ -478,6 +566,11 @@ driven! {
         42 step_15_waveform (waveform_steps[14]): SidWaveformMask, 0.0 to 15.0;
         43 step_16_waveform (waveform_steps[15]): SidWaveformMask, 0.0 to 15.0;
     }
+    SlewLimiter {
+        0 fall (fall): Milliseconds, 0.0 to 10000.0;
+        1 link (link): bool, 0.0 to 1.0;
+        2 rise (rise): Milliseconds, 0.0 to 10000.0;
+    }
     SpatialPanner {
         0 absorption (absorption): NormalizedValue, 0.0 to 1.0;
         1 air_absorption (air_absorption): NormalizedValue, 0.0 to 1.0;
@@ -540,7 +633,7 @@ driven! {
     }
     Vocoder {
         0 mix (mix): NormalizedValue, 0.0 to 1.0;
-        1 order (order): NormalizedValue, 0.0 to 1.0;
+        1 order (order): StepCount, 4.0 to 32.0;
         2 window_size (window_size): Milliseconds, 5.0 to 50.0;
     }
     VoiceSynth {
@@ -566,5 +659,6 @@ driven! {
         1 level (level): Gain, 0.0 to 100.0;
         2 octave (octave): Octaves, -8.0 to 8.0;
         3 position (position): NormalizedValue, 0.0 to 1.0;
+        4 warp_amount (warp_amount): NormalizedValue, 0.0 to 1.0;
     }
 }

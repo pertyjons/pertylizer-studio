@@ -27,16 +27,16 @@ It incorporates two independent read-only reviews (Claude and Codex) against `ma
 - [x] Record **ADR-0121** in [docs/decisions/README.md](../docs/decisions/README.md) and update
   [CLAUDE.md](../CLAUDE.md), [spec-project-format-envelope.md](../docs/specs/spec-project-format-envelope.md),
   and [crates/project/CLAUDE.md](../crates/project/CLAUDE.md).
-- [ ] Update `scripts/compare_renders.py` (if needed) to accept a project directory per binary so
+- [x] Update `scripts/compare_renders.py` (if needed) to accept a project directory per binary so
   render comparisons still work across archive version bumps.
-- [ ] Prepare a throwaway (non-shipped) converter script for the 18 bundled example songs, 10
+- [x] Prepare a throwaway (non-shipped) converter script for the 18 bundled example songs, 10
   fixture archives and `native-project-v3.json`, and rename `EnvelopeKind::NativeV3` to `Native`
   when bumping `format::VERSION` from `3` to `4` (updating `FORMAT-INV-002` and `FORMAT-INV-008` in
   the same commit).
-- [ ] Verify stale recovery autosaves from an older archive version are reported as unsupported and
+- [x] Verify stale recovery autosaves from an older archive version are reported as unsupported and
   can be discarded cleanly.
 
-### 0B. Legacy schema and domain cleanup
+### 0B. Legacy schema and domain cleanup *(completed)*
 Remove compatibility debt before adding new module schemas:
 
 - **Five redundant inner versions** (all accept only `2`; archive version owns compatibility):
@@ -65,141 +65,160 @@ Remove compatibility debt before adding new module schemas:
   - Harmonize authored, editor and modulation domains (e.g., remove tenths-of-Q and µs compressor
     display quirks; unify single bounded domains in the CSV).
 
-## Stage 1 — Shared Infrastructure
+## Stage 1 — Shared Infrastructure *(done)*
 
 1. **`EffectChain` with `bypass`:**
-   Replace `inserts: GraphDefinition` + `insert_order` on instrument channels, return buses and
+   Replaced `inserts: GraphDefinition` + `insert_order` on instrument channels, return buses and
    master with one explicit ordered chain type:
    ```rust
    EffectChain { id: GraphId, effects: Vec<Effect> }
    Effect { node: GraphNode, bypassed: bool }
    ```
-   This removes `insert_order`, unused `edges`/`output` on insert graphs, and `validate_order`, and
-   gives `bypass` one owner across all effects.
-   - *Open decision (1):* Start with structural bypass (omits bypassed node from plan with 64-frame
-     crossfade) vs live latency-matched dry-path bypass (preserves timing for `limiter`, `convolver`
-     and spectral effects without rebuilding the plan).
+   Removed `insert_order`/`effect_order`, unused `edges`/`output` on effect chains, and
+   `validate_order`, added `GraphEdit::SetEffectBypass` and Mixer bypass controls.
+   - *Decision (1):* Structural bypass (`PreparedChain::prepare` omits bypassed effects with the
+     running plan's 64-frame crossfade on toggle), giving zero CPU/memory/latency/detector overhead
+     when bypassed.
 2. **Effect-local generalized sidechain (`DetectorSource`):**
-   Remove `InstrumentPerformance.sidechain` and `compressor.sidechain_enabled`. Give every
-   detector-capable effect (`compressor`, `noise_gate`, `vocoder`) its own:
-   ```rust
-   enum DetectorSource {
-       Internal,
-       External(AudioTap),
-   }
-   ```
-   Support sidechain listeners on instrument channels, return buses, and (optionally) master as a
-   *listener* (never as a *source*, which would form a circle). Extend `listens_outside`,
-   `detector_edge_count`, `Detectors::Sends` and cycle checks across return-to-return taps.
+   Removed `InstrumentPerformance.sidechain`, `RoutingEdit::SetSidechain` and
+   `compressor.sidechain_enabled`. Added `DetectorSource { Internal, External(AudioTap) }` on
+   detector-capable effects (`compressor`, later `noise_gate` and `vocoder`), supporting listeners
+   on instrument channels, return buses and master (never master as a source or own post-effect
+   output), with per-effect cycle breaking across channels and returns and a hierarchical Studio
+   detector picker.
 3. **Shared immutable prepared assets and derived tables:**
-   - Keep `SamplingData::asset_references()` as the single owner of archive asset closure.
-   - Add `SampleId` references from non-sampler nodes in `NodeDefinition::walk` and guard sample
-     deletion against dangling references.
-   - Move derived immutable tables (wavetable banks, granular source tables, PADsynth tables,
-     convolver IR spectra) out of per-voice mutable `io.history` into shared immutable plan storage
-     (`prepared_immutable_bytes`), deduplicated by source content and preparation settings. Verify
-     `same_tables` compares asset identity on plan replacement.
+   - Kept `SamplingData::asset_references()` as the single owner of archive asset closure.
+   - Wired `NodeDefinition::sample_references()` into `NodeDefinition::walk` to guard sample
+     deletion against non-sampler sample references.
+   - Moved derived immutable tables (`Wavetable`, `GranularOsc`, `PadSynth`, `Convolver`) out of
+     per-voice mutable `io.history` into deduplicated `CompiledPlan.immutable_tables` charged to
+     `prepared_immutable_bytes`, preserving `SettingsRefusal::History` via `same_tables`.
 4. **Fixed-array parameter infrastructure:**
-   Extend `LISTS` in `scripts/generate_v2_parameter_domains.py` and `driven.rs` `Quantity` impls
-   for fixed-slot arrays (`bands/*/`, `ops/*/`), staying within `ControlIndex::driven(u8)`.
+   Extended `LISTS` in `scripts/generate_v2_parameter_domains.py` with `bands: 6` and `ops: 4` and
+   added an explicit `<= 126` guard for `ControlIndex::driven(u8)` (128..=253).
 
 ## Stage 2 — Upgrade Existing Modules In Place
 
-### 2A. Core Mix & Dynamics
+### 2A. Core Mix & Dynamics *(Implemented)*
 - **`eq` → 6-band Parametric EQ** (in place; `tilt_eq` stays for quick tilt):
-  - Fixed `[EqBand; 6]` (never reordered on drag so automation stays stable), `output_trim`
-    (±24 dB).
-  - Bands: `enabled`, `shape`, `frequency` (20–20,000 Hz log), `gain` (±24 dB), `q` (0.1–18 log).
-  - Defaults (flat initial response): LowCut 30 Hz (off), LowShelf 100 Hz, Bell 400 Hz, Bell 2 kHz,
-    HighShelf 8 kHz, HighCut 18 kHz (off); all gains 0 dB, Q 0.7071.
-  - Filter states in `io.history` (verify `f32` vs `f64` stability at 20 Hz / 192 kHz). Preview
-    curve computed from the exact DSP coefficients. Studio: compact response preview on card +
-    interactive curve editor following the Envelope/MSEG gesture architecture.
-  - *Open decision (2):* Fold 12/24 dB/oct into `EqShape` (`LowCut12`, `LowCut24`, `LowShelf`,
-    `Bell`, `Notch`, `HighShelf`, `HighCut12`, `HighCut24`) and drop `mix` (avoiding phase
-    cancellation on dry/wet cuts) vs separate `slope` field + `mix`.
+  - Fixed `[EqBandDefinition; 6]` (`enabled`, `shape`, `frequency`, `gain`, `q`) + `output_trim`
+    (±24 dB), folding 12/24 dB/oct into `EqShape` (`LowCut12`, `LowCut24`, `LowShelf`, `Bell`,
+    `Notch`, `HighShelf`, `HighCut12`, `HighCut24`) and dropping `mix`.
+  - Shared double-precision Cytomic TPT SVF coefficient & response math in `crates/core/src/eq.rs`
+    (stable under rapid high-Q modulation and at 20 Hz / 192 kHz), driving both `perty-engine` DSP
+    and Studio's interactive EQ curve editor (`crates/studio/src/views/module/editor/eq.rs`).
 - **`compressor`:**
-  - **Fix detector HPF DSP bug** (`crates/engine/src/node/kernels.rs:7522-7553`): move the high-pass
-    filter *before* `abs()`/`max()` on independent L/R channels (filtering detector audio rather than
-    the rectified envelope). Apply to both internal and external detectors, with an explicit off or
-    genuine 20 Hz corner.
-  - Add `knee` (dB, 0 = hard), `detector` (`Peak` / `Rms` with defined integration time),
-    `auto_release` (optional follow-up), and gain-reduction observation via a `TapSpec` (positive
-    attenuation in dB before makeup/mix; no cable port needed on effect chains).
-- **`audio_utility`** (Channel / Return / Master):
+  - Fixed detector HPF DSP bug: independent L/R 1st-order high-pass runs *before* rectification/RMS
+    for both internal and external detectors whenever `sidechain_filter > 20 Hz`.
+  - Added `knee` (0–24 dB soft knee), `detector` (`Peak` / `Rms` 10 ms), and mono `TapData::GainReduction`
+    observation (`GAIN_REDUCTION_OUT`), plumbed through `ObservationTarget::GainReduction`,
+    `MixerLevels.gain_reduction`, and live Studio mixer GR meters.
+- **`audio_utility`** (Channel / Return / Master, YAMS prefix `utl`):
   `gain` (dB), `invert_left`, `invert_right`, `swap_lr`, `channel_mode` (`Stereo` / `Mono` / `Left`
-  / `Right`), `dc_block`.
-- **`noise_gate`** (Channel / Return / Master):
+  / `Right`), `dc_block` (~10 Hz).
+- **`noise_gate`** (Channel / Return / Master, YAMS prefix `gat`):
   `threshold`, `range` (max attenuation dB), `attack`, `hold`, `release`, `hysteresis`,
-  `detector_source: DetectorSource`, GR observation tap.
+  `detector_source: DetectorSource`, mono `TapData::GainReduction` observation + live Studio GR meter.
 
-### 2B. Mod Grid Expansion & Core CV Utilities
-- **Mod Grid hosting** (in order):
-  1. `mixer` (reuses engine `CONTROL_MIXER`), `drift_generator`, `chaotic_osc` — with per-kind seed
-     capability (removing meaningless `grid_seed` controls) and `runs_ahead` derived from actual
-     prepass eligibility (`validate.rs:699-723`).
-  2. `mseg` — generalize Mod Grid preset builder for list fields, mark trigger/gate requirement in
-     palette.
-  3. `beat_detector`, `pitch_tracker` — reuse existing Audio Tap raw-audio path and delayed
-     scheduling.
-  4. `script` (Control YAMS) — resolve ADR-0111 vs SOUND-INV-028 explicitly (recommended: preserve
-     reset-on-new-renderer for scripts and document as an exception to Mod Grid carry-over).
-- **Core CV utilities (Patch + Mod Grid)** — sample-accurate kernels for what quantum-rate Control
-  YAMS cannot replace:
-  - **`slew_limiter`**: `in`, `rise_cv`, `fall_cv` → `out`; `rise`, `fall`, `link`, `shape`
-    (`Linear` / `Exponential`).
-  - **`sample_hold`**: `in`, `trig` → `out`; `source` (`Input` / `Noise`, preserving SOUND-INV-011
-    silence on unpatched inputs), `mode` (`SampleAndHold` / `TrackAndHold`), `slew`, `seed`.
-  - **`clock_divider`**: `clock`, `reset` → `out`; integer `factor` (1..32, divide only), `phase`,
-    `pulse_width`.
-  - **`attenuverter`** *(or `offset` on `ControlMixer`)*: `scale` (−2..+2), `offset` (−1..+1),
+### 2B. Mod Grid Expansion & Core CV Utilities *(Implemented)*
+- **Mod Grid hosting (pure-control modules):**
+  - Added `mixer` (lowers to `CONTROL_MIXER` with control-domain sockets in Studio), `drift_generator`,
+    `chaotic_osc`, and `mseg` (generalized `mod_grid::presets::registered` for fixed-length list
+    fields and marked MSEG's gate/trigger requirement in the Mod Grid palette).
+  - Added explicit `seed: GateSeed` fields to `LfoDefinition` and `DriftGeneratorDefinition` so all
+    stochastic modulators carry deterministic seed control in both Patch and Mod Grid.
+  - Derived `runs_ahead` from the single engine prepass eligibility owner
+    (`perty_engine::node::runs_ahead` / `NodeDescriptor::runs_ahead`, shared by `validate.rs` and
+    Mod Grid lowering).
+  - Fixed cold-start warmup on `DriftGenerator` (draws initial target from seed immediately while
+    starting smoothly from `0.0`) and `ChaoticOsc` (starts on the attractor at `(3.0, 0.0, 0.1)`).
+- **Core CV utilities (Patch + Mod Grid):**
+  - **`slew_limiter`** (YAMS prefix `slw`): `in`, `rise_cv`, `fall_cv` → `out`; `rise`, `fall`,
+    `link`, `shape` (`Linear` / `Exponential`).
+  - **`sample_hold`** (YAMS prefix `snh`): `in`, `trig` → `out`; `source` (`Input` / `Noise`,
+    preserving SOUND-INV-011 silence on unpatched inputs), `mode` (`SampleAndHold` /
+    `TrackAndHold`), `slew`, `seed`.
+  - **`clock_divider`** (YAMS prefix `cdv`): `clock`, `reset` → `out`; integer `factor` (1..32,
+    divide only), `phase` (0..31), `pulse_width` (0.01..0.99).
+  - **`attenuverter`** (YAMS prefix `atv`): `in` → `out`; `scale` (−2..+2), `offset` (−1..+1),
     `clamp`.
 
-### 2C. Asset-Backed Sound Modules
+### 2C. Asset-Backed Sound Modules *(Implemented)*
 - **`granular_osc`** (in place): tagged `GranularSource::Waveform(GrainSource) | Sample { sample,
-  region, root_key }`, plus pitch tracking, playback direction and independent position scan rate.
-  Update kernel boundary/Nyquist handling (removing the 110 Hz periodic-table assumption for PCM).
-- **`convolver`** (in place): tagged `IrSource::Generated { ir_type, decay, brightness, dynamic } |
-  Sample { sample, region, normalize }`, supporting mono and stereo WAV IRs with explicit admission
-  cap on duration/partitions and immutable prepared spectra.
+  region, root_key }`, plus `pitch_tracking`, `direction` (`Forward`/`Reverse`/`PingPong`), and
+  independent `scan_rate` (−4×..+4×). Kernel boundary/Nyquist handling updated so PCM samples clamp
+  at endpoints without wrapping and omit the 110 Hz periodic-table assumption.
+- **`convolver`** (in place): tagged `IrSource::Generated(ImpulseResponse) | Sample { sample,
+  region, normalize }` alongside top-level `mix`, `pre_delay`, `decay`, `brightness`, and `dynamic`,
+  supporting mono and true stereo WAV IRs with a 4-second admission cap, `decay` length trimming
+  with click-free fade-out, max-channel unit-energy (L2-norm) normalization, explicit `dynamic`
+  dormancy reporting for sample IRs, and sample-digest-keyed immutable prepared spectra.
 - **`wavetable_oscillator`** (in place):
-  1. Band-limited mip-levels for existing built-in banks (fixing 5×512 aliasing).
-  2. Custom wavetable asset support with explicit cycle geometry (frame size / count).
-  3. Warp modes (`Sync` / `Bend` / `Fold` / `PWM`) with aliasing verification.
+  1. 11-level octave band-limited mip-maps for built-in 5×512 banks and custom wavetables up to
+     2048 samples/cycle (reaching fundamental-only at top mip).
+  2. Custom PCM wavetable asset support (`WavetableSource::Bank(WavetableSelect) | Sample { sample,
+     frame_size }`, `frame_size` power of 2 in `64..=2048`, up to 256 waves, cycle-indexed without
+     sample-rate resampling, refusing > 256 waves cleanly).
+  3. Phase/amplitude warp modes (`None` / `Sync` / `Bend` / `Fold` / `Pwm`) with `warp_amount`,
+     mip-compensated effective phase slope, Carson-bounded `Fold` drive, symmetric cosine edge
+     windowing, and above-Nyquist carrier suppression.
+- **Project, Render & Studio plumbing:** `NodeDefinition::sample_references()` protects samples
+  referenced by `GranularOsc`, `Convolver`, and `WavetableOscillator` and validates optional
+  `SampleRegion` bounds; `SamplerResourceBank::prepare_sample` and `project_graph/ir.rs` prepare,
+  budget, deduplicate, and relocate samples across voice, channel, return, and master graphs; Studio
+  provides unified built-in + project-sample source pickers in both card and tree views.
 
-### 2D. Stereo Carrier/Modulator Vocoder
-- **`vocoder`** (in place, after generalized sidechain): stereo carrier with linked mono analysis
-  from `DetectorSource` (self-modulate fallback when `Internal`), keeping bounded incremental
-  autocorrelation work. Formant shift and unvoiced/sibilance excitation as a follow-up step.
+### 2D. Stereo Carrier/Modulator Vocoder & Audio-Dependent Mod Grid *(Implemented)*
+- **`vocoder`** (in place, reusing generalized `DetectorSource`): stereo carrier synthesis (two
+  independent LPC synthesis filters on L/R) with linked mono LPC analysis from external sidechain
+  `DetectorSource` (self-modulate fallback when `Internal`), keeping bounded incremental
+  autocorrelation work and gating the carrier smoothly to zero when the external modulator is
+  silent. Formant shift and unvoiced/sibilance excitation remain a follow-up step.
+- **Mod Grid audio-dependent & scripted modules:**
+  - `beat_detector`, `pitch_tracker` — hosted in Mod Grid reusing the existing Audio Tap raw-audio
+    path and delayed scheduling.
+  - `script` (Control YAMS) — hosted in Mod Grid at `ExecutionScope::Global` with topological
+    dependency resolution, `in1..in4` inputs, global transport/controller shared sources,
+    multi-track identity safety, and explicit ADR-0111 vs SOUND-INV-028 documentation (scripts
+    start fresh on a new renderer while sibling Mod Grid modules carry lasting state).
 
-## Stage 3 — New Creative Modules & Note Grid
+## Stage 3 — New Creative Modules & Note Grid *(Implemented)*
 
-- **`fm_synth`** (Patch only):
-  4-operator phase-modulation synth with internal 1-sample feedback on Op 4 (ADR-0033):
-  - Global: `algorithm` (8 fixed named topologies shared by DSP and card diagram), `feedback`,
-    `index` (0–16 rad modulator scaling), `index_velocity`, `level`, `glide_time`.
+- **`fm_synth`** (Patch only, YAMS prefix `fms`):
+  4-operator phase-modulation synth with internal 2-sample averaged feedback on Op 4 (ADR-0033):
+  - Global: `algorithm` (8 fixed named topologies in `perty_core::oscillator::FmAlgorithm::topology()`
+    shared by DSP and Studio's `FmTopologyView` card diagram), `feedback`, `index` (0–16 rad
+    modulator scaling), `index_velocity`, `level`, `glide_time`.
   - Fixed `[FmOperator; 4]`: `ratio` (0.125–32×), `detune` (±100 cents), `level`, `waveform`
-    (`Sine` / `Triangle` initially), full `attack`, `decay`, `sustain`, `release` (reusing
-    `voice/envelope.rs` segment logic). Confirm voice lifetime/release ownership with patch
+    (`Sine` / `Triangle`), full `attack`, `decay`, `sustain`, `release` (reusing `Segment` /
+    `SegmentFrames` / `EnvelopeShaping::segment_level`); voice lifetime stays owned by the patch
     amplifier envelope.
-- **`comb_filter`** (Patch only):
-  Tuned fractional-delay (allpass/cubic) feedback comb with internal sample-by-sample feedback,
-  `in`, `pitch_cv`, `feedback_cv`, `damp_cv` → `out`; `frequency`, `key_tracking`, `polarity`,
-  `feedback` (bounded strictly below 1.0 accounting for interpolation gain), `damping`,
-  `feedforward`, `mix`.
+- **`comb_filter`** (Patch only, YAMS prefix `cmb`):
+  Tuned passive linear fractional-delay feedback comb with one-pole feedback damping phase-delay
+  compensation, subnormal flushing, and internal sample-by-sample feedback: `in`, `pitch_cv`,
+  `feedback_cv`, `damp_cv` → `out`; `frequency`, `key_tracking`, `polarity` (`Normal` = all
+  harmonics, `Inverted` = odd harmonics at `frequency`), `feedback` (`0..=0.99`, strictly passive
+  and bounded even under audio-rate pitch modulation), `damping`, `feedforward`, `mix`.
 - **Note Grid:**
-  - `transpose`: signed semitones (with octave shortcuts in UI) + `out_of_range` (`Clamp` / `Drop` /
-    `Fold`).
+  - `transpose`: signed semitones (`-48..=48`, with `-1 Oct` / `0` / `+1 Oct` shortcuts in Studio)
+    + `out_of_range` (`Clamp` / `Drop` / `Fold`).
   - `note_filter`: `min_key`, `max_key`, `min_velocity`, `max_velocity`, `invert`.
-  - `velocity_mapper`: `mode` (`Scale` / `Fixed` / `Invert`), `min`, `max`, `curve`, `fixed`.
-  - Extend existing **`Chord`** with chromatic vs diatonic (scale-degree) mode, `inversion` and
-    `out_of_range` instead of adding a second chord module.
-  - `note_length`: `Fixed` / `Scale` / `Clamp` with explicit open-note (`duration: None`) rules;
-    `Legato` / `mono_trim` as a dedicated follow-up step.
-  - Charge work and emission ledgers and preserve deterministic `EmissionStep` identities via
-    `branch(...)`.
-- **`sampler` beat-grid slicing** + manual slice marker adjustment (Studio authoring tool in
-  `crates/studio/src/app/samples/`, producing ordinary `SampleZone`s).
+  - `velocity_mapper`: `mode` (`Scale` / `Fixed` / `Invert`), `min`, `max`, `curve` (`-1..+1`),
+    `fixed`.
+  - Extended existing **`Chord`** in place with `mode` (`Chromatic` / `Diatonic`), `root`, `mask`,
+    `inversion` (`-3..=3`), and `out_of_range` (`Clamp` / `Drop` / `Fold`).
+  - `note_length`: `Fixed` / `Scale` / `Clamp` with explicit open-note (`duration: None`) rules
+    (`Fixed` sets `Some(fixed)`, `Scale`/`Clamp` preserve `None`); `Legato` / `mono_trim` remain a
+    dedicated follow-up step.
+  - All stages charge work and emission ledgers and preserve deterministic `EmissionStep` identities
+    via `branch(...)`.
+- **`sampler` beat-grid slicing & manual slice markers** (Studio authoring tool in
+  `crates/studio/src/app/samples/`, producing ordinary `SampleZone`s in one atomic undo step):
+  - Tempo-locked beat-grid slicing (`1/1`, `1/2`, `1/4`, `1/8`, `1/16`, `1/8T`, `1/16T`) using
+    project BPM.
+  - Editable `SliceMarkers` seeded from transients or beat grid, with interactive horizontal marker
+    dragging on the waveform plot, ±10/±100-frame nudging, split-longest insertion, marker removal,
+    and atomic commit into ordinary `SampleZone`s.
 
 ## Deferred / Explicitly Cut
 
@@ -212,11 +231,12 @@ Remove compatibility debt before adding new module schemas:
   7-mode `drum_synth` monolith, `gate_logic`, `signal_switch`, external `clock_divider`
   multiplication.
 
-## Open Decisions Before Starting Stage 0B / Stage 1
+## Decisions Summary
 
-1. **Bypass semantics:** structural bypass (simpler, 64-frame fade) vs live latency-matched bypass
-   (no timing jump on `limiter`/`convolver`).
-2. **EQ schema detail:** fold 12/24 dB/oct into `EqShape` without `mix` (cleaner, avoids phase
-   cancellation) vs separate `slope` field with `mix`.
-3. **`ladder_filter`:** fold into `filter` as `FilterModel::Ladder` vs keep as a separate module
-   with clearer naming/description.
+1. **Bypass semantics *(Resolved in Stage 1)*:** structural bypass (64-frame fade on toggle, zero
+   CPU/memory/latency/detector overhead when bypassed).
+2. **EQ schema & state *(Resolved in Stage 2A)*:** 12/24 dB/oct folded into `EqShape` without `mix`;
+   double-precision Cytomic TPT SVF state (`[f64; 48]`, 384 bytes) lives inline in `NodeState` to
+   keep `f64` integrator precision without widening `io.history` from `f32`.
+3. **`ladder_filter` *(Open follow-up)*:** fold into `filter` as `FilterModel::Ladder` vs keep as a
+   separate module with clearer naming/description.

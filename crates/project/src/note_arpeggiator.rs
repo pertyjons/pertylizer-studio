@@ -275,7 +275,7 @@ impl ArpProcessor<'_> {
         queries: &mut ClockSamples,
     ) -> Result<Option<Step>, ExecutionError> {
         const LAST: i64 = (1_i64 << 53) - 4;
-        let period = 1000.0 / f64::from(rate.get().max(1));
+        let period = 1000.0 / f64::from(rate.get());
         let origin = self.sample_clock(
             self.binding.at_tick(anchor).map_err(|e| self.error(e))?,
             queries,
@@ -381,7 +381,7 @@ impl ArpProcessor<'_> {
             _ => {}
         }
         let count = u32::try_from(held.len()).map_err(|_| self.arithmetic())?;
-        let octaves = u32::from(arp.octaves.effective().get());
+        let octaves = u32::from(arp.octaves.get());
         let total = count * octaves;
         if arp.mode == ArpMode::Chord {
             let octave = small_mod(step.index, octaves).ok_or_else(|| self.arithmetic())?;
@@ -571,7 +571,7 @@ fn tick_rate(rate: ArpRate) -> Option<TickSpan> {
         ArpRate::ThirtySecond => 120,
         ArpRate::ThirtySecondDotted => 180,
         ArpRate::ThirtySecondTriplet => 80,
-        ArpRate::Ticks(length) => length.as_u64().max(1),
+        ArpRate::Ticks(length) => length.get(),
         ArpRate::MilliHertz(_) => return None,
     }))
 }

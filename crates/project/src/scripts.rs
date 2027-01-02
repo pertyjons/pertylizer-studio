@@ -187,35 +187,10 @@ pub enum ScriptDomain {
     AudioStereo,
 }
 
-/// Binding-aware definition; unversioned and values-only prototypes are refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "u32", into = "u32")]
-#[must_use]
-struct ScriptDefinitionVersion;
-#[derive(Debug, Clone, Copy, Error)]
-#[error("unsupported Script definition version; expected 2")]
-struct ScriptDefinitionVersionError;
-impl TryFrom<u32> for ScriptDefinitionVersion {
-    type Error = ScriptDefinitionVersionError;
-    fn try_from(version: u32) -> Result<Self, Self::Error> {
-        if version == 2 {
-            Ok(Self)
-        } else {
-            Err(ScriptDefinitionVersionError)
-        }
-    }
-}
-impl From<ScriptDefinitionVersion> for u32 {
-    fn from(_: ScriptDefinitionVersion) -> Self {
-        2
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[must_use]
 pub struct ScriptDefinition {
-    version: ScriptDefinitionVersion,
     domain: ScriptDomain,
     source: ScriptSourceText,
     state: ScriptStateId,
@@ -231,7 +206,6 @@ impl ScriptDefinition {
         bindings: ScriptBindingTable,
     ) -> Self {
         Self {
-            version: ScriptDefinitionVersion,
             domain,
             source,
             state,
@@ -283,7 +257,6 @@ impl ScriptDefinition {
         remap: impl FnMut(crate::identity::NodeId) -> Result<crate::identity::NodeId, E>,
     ) -> Result<Self, E> {
         let Self {
-            version,
             domain,
             source,
             state: _,
@@ -291,7 +264,6 @@ impl ScriptDefinition {
             bindings,
         } = self;
         Ok(Self {
-            version: *version,
             domain: *domain,
             source: source.clone(),
             state: copied_state,

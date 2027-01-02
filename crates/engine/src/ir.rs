@@ -627,6 +627,16 @@ pub enum IrNodeKind {
         /// Authored controls.
         settings: crate::voice::BodyResonanceSettings,
     },
+    /// Native tuned fractional-delay feedback comb filter voice module.
+    CombFilter {
+        /// Authored controls.
+        settings: crate::voice::CombFilterSettings,
+    },
+    /// Native 4-operator phase-modulation FM synthesizer voice module.
+    FmSynth {
+        /// Authored controls.
+        settings: crate::voice::FmSynthSettings,
+    },
     /// Four-corner equal-power mixer with bipolar XY controls.
     VectorMixer {
         /// What every source can move.
@@ -842,10 +852,40 @@ pub enum IrNodeKind {
         /// and the tail the kind declares exists.
         settings: crate::inserts::DelaySettings,
     },
+    /// Stereo audio utility: gain, polarity, L/R swap, channel routing and DC block.
+    AudioUtility {
+        /// What every source can move.
+        settings: crate::inserts::AudioUtilitySettings,
+    },
     /// Stereo compressor with a separately routed detector.
     Compressor {
         /// What every source can move.
         settings: crate::inserts::CompressorSettings,
+    },
+    /// Stereo noise gate with hysteresis, hold, range and optional external detector.
+    NoiseGate {
+        /// What every source can move.
+        settings: crate::inserts::NoiseGateSettings,
+    },
+    /// Sample-accurate CV slew limiter (portamento / attack-release smoother).
+    SlewLimiter {
+        /// What every source can move.
+        settings: crate::voice::SlewLimiterSettings,
+    },
+    /// Sample-accurate Sample & Hold / Track & Hold with optional internal noise source.
+    SampleHold {
+        /// What every source can move.
+        settings: crate::voice::SampleHoldSettings,
+    },
+    /// Sample-accurate integer clock divider (1..=32, divide-only) with phase and pulse width.
+    ClockDivider {
+        /// What every source can move.
+        settings: crate::voice::ClockDividerSettings,
+    },
+    /// Stateless CV attenuverter (bipolar scale, DC offset, optional clamp).
+    Attenuverter {
+        /// What every source can move.
+        settings: crate::voice::AttenuverterSettings,
     },
     /// A declared latency and nothing else (`P08-S005`, `SOUND-INV-035`): its output at frame
     /// `n` is its input at frame `n − frames`, and it declares exactly `frames` as the latency
@@ -2399,6 +2439,34 @@ impl GraphIr {
         self.resources.sample_bytes.get()
     }
 
+    /// Exact deduplicated byte size of derived immutable tables (wavetable banks,
+    /// granular source tables, PADsynth tables, convolver IR spectra) and their
+    /// per-prepared-record range index at `base_rate`.
+    pub fn immutable_table_bytes(&self, base_rate: SampleRate, inserted: u64) -> u64 {
+        let mut seen = Vec::new();
+        let mut samples = 0_u64;
+        for node in &self.nodes {
+            let rate = self
+                .scope_rate(node.scope())
+                .effective(base_rate)
+                .unwrap_or(base_rate);
+            if let Some((key, len)) = crate::tables::key_of_kind(node.kind(), rate, &self.samples)
+                && !seen.contains(&key)
+            {
+                seen.push(key);
+                samples = samples.saturating_add(len as u64);
+            }
+        }
+        let sample_bytes = samples.saturating_mul(size_of::<f32>() as u64);
+        let range_bytes = if seen.is_empty() {
+            0
+        } else {
+            u64::from(self.state_records(inserted).get())
+                .saturating_mul(size_of::<(usize, usize)>() as u64)
+        };
+        sample_bytes.saturating_add(range_bytes)
+    }
+
     /// Additional logical map/zone storage beyond the existing sample-address attribution.
     pub(crate) fn sampler_map_bytes(&self) -> PreparedBytes {
         let mut bytes = 0_u64;
@@ -2990,8 +3058,10 @@ impl GraphIr {
             | IrNodeKind::FractalOsc { .. }
             | IrNodeKind::LadderFilter { .. }
             | IrNodeKind::FormantFilter { .. }
+            | IrNodeKind::CombFilter { .. }
             | IrNodeKind::BodyResonance { .. }
             | IrNodeKind::AmFormant { .. } => 0.85,
+            IrNodeKind::FmSynth { .. } => 2.0,
             IrNodeKind::VocalTract { .. }
             | IrNodeKind::VoiceSynth { .. }
             | IrNodeKind::Fof { .. }
@@ -3008,6 +3078,7 @@ impl GraphIr {
     fn effect_or_utility_cpu_ms_per_second(kind: IrNodeKind) -> f64 {
         match kind {
             IrNodeKind::Convolver { .. } => 6.0,
+            IrNodeKind::Vocoder { .. } => 3.5,
             IrNodeKind::Reverb { .. }
             | IrNodeKind::EnsembleChorus { .. }
             | IrNodeKind::Chorus { .. }
@@ -3015,8 +3086,7 @@ impl GraphIr {
             | IrNodeKind::ReverseGateReverb { .. }
             | IrNodeKind::GranularFx { .. }
             | IrNodeKind::PhaseVocoder { .. }
-            | IrNodeKind::SpectralBlur { .. }
-            | IrNodeKind::Vocoder { .. } => 2.5,
+            | IrNodeKind::SpectralBlur { .. } => 2.5,
             IrNodeKind::Distortion { .. }
             | IrNodeKind::Waveshaper { .. }
             | IrNodeKind::Phaser { .. }
@@ -3030,7 +3100,9 @@ impl GraphIr {
             | IrNodeKind::Eq { .. }
             | IrNodeKind::TiltEq { .. }
             | IrNodeKind::Limiter { .. }
+            | IrNodeKind::AudioUtility { .. }
             | IrNodeKind::Compressor { .. }
+            | IrNodeKind::NoiseGate { .. }
             | IrNodeKind::MidSide { .. } => 1.5,
             IrNodeKind::Script { .. } | IrNodeKind::AudioScript { .. } => 0.35,
             IrNodeKind::Noise { .. }
@@ -3046,6 +3118,10 @@ impl GraphIr {
             | IrNodeKind::Euclidean { .. }
             | IrNodeKind::RandomGates { .. }
             | IrNodeKind::TuringMachine { .. }
+            | IrNodeKind::SlewLimiter { .. }
+            | IrNodeKind::SampleHold { .. }
+            | IrNodeKind::ClockDivider { .. }
+            | IrNodeKind::Attenuverter { .. }
             | IrNodeKind::SpatialPanner { .. }
             | IrNodeKind::KeyboardPanner { .. }
             | IrNodeKind::VectorMixer { .. } => 0.25,
@@ -3100,8 +3176,10 @@ impl GraphIr {
             | IrNodeKind::FractalOsc { .. }
             | IrNodeKind::LadderFilter { .. }
             | IrNodeKind::FormantFilter { .. }
+            | IrNodeKind::CombFilter { .. }
             | IrNodeKind::BodyResonance { .. }
             | IrNodeKind::AmFormant { .. }
+            | IrNodeKind::FmSynth { .. }
             | IrNodeKind::VocalTract { .. }
             | IrNodeKind::VoiceSynth { .. }
             | IrNodeKind::Fof { .. }

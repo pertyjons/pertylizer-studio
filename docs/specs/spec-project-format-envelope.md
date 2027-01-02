@@ -13,11 +13,10 @@ refused, never read in another way.
   members are refused. Nothing is unpacked to disk. Each manual save gets a new random publication
   identity, which is not part of the digest of the music.
 - **FORMAT-INV-002 — `project.json`.** The root has exactly `format` (`pertylizer-project`),
-  `version` (3), `publication` (64 lowercase hex digits), `document` and `assets`. Unknown, missing
+  `version` (4), `publication` (64 lowercase hex digits), `document` and `assets`. Unknown, missing
   and repeated fields, unknown module kinds, `null` where it is not allowed, and numbers outside
-  their domain are refused. The version is read before anything else. Version 2 is refused. A
-  Pertylizer 1 project is recognised and refused with a message of its own. New module kinds have
-  been added within version 3; the meaning of existing ones has not changed.
+  their domain are refused. The version is read before anything else. Older versions (such as 2 and
+  3) are refused. A Pertylizer 1 project is recognised and refused with a message of its own.
 - **FORMAT-INV-003 — Assets.** An asset has `id`, `path`, `byte_length` and `encoding`. The id is
   `sha256:` and the digest of its bytes. The path is `assets/<digest>.pcm` for `pcm-f32le-v1` and
   `assets/<digest>.bin` for `source-bytes-v1`, the imported file as it was. Each asset is declared,
@@ -35,8 +34,7 @@ refused, never read in another way.
   not certain that it reached the disk, Studio says so, and the document still counts as unsaved.
 - **FORMAT-INV-008 — Mod Matrix.** A Mod Matrix has up to 64 rows, in `slots`, and the number of
   the next row, in `next_slot`. A row keeps its `position`, and no later row gets it. Only rows in use
-  are saved. A matrix with `grid_size` and no `next_slot` is from before rows could be added; its
-  empty rows are left out. A program from that time refuses a matrix that is saved now.
+  are saved.
 - **FORMAT-INV-009 — Names of settings.** A lane, a route or a script names a setting by its `key`
   in the [parameter table](../../crates/project/src/authoring/parameter_domains/v2-parameter-domains.csv).
   In a list it has the number of the entry, from 1: `input_1`, `segment_1_level`, `step_1_frequency`.

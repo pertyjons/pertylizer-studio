@@ -84,6 +84,7 @@ const REGION: &[&str] = &[
     "src/voice/euclidean.rs",
     "src/voice/glide.rs",
     "src/voice/mseg.rs",
+    "src/voice/cv_utilities.rs",
     "src/voice/noise.rs",
     "src/voice/wavetable.rs",
     "src/output.rs",
@@ -829,6 +830,11 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // `as_index`, all `const fn` field reads on `Copy` newtypes in `sample.rs`; and the
         // outside-zone counter, a saturating add on the renderer's own report as the
         // orphan counters above are.
+        // CompiledPlan::immutable_table borrows a bounds-checked slice from the plan's
+        // deduplicated immutable derived-table pool; no allocation, lock or traversal.
+        "immutable_table",
+        // BarBeats::phase computes `(beats / self.0).rem_euclid(1.0)` on Copy f64.
+        "phase",
         "prepared_samples",
         "start",
         "crossfade",
@@ -901,6 +907,8 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
     let crate_accessors = [
         // `SettingsUpdate`: one comparison of two pointers.
         "replaces",
+        // `CompiledPlan::compiled_event_share` is a `const fn` Copy field read.
+        "compiled_event_share",
         // `Octaves` is a Copy field read.
         "as_i32",
         // The curve of a distortion: one of the functions in `kernels.rs`.
@@ -1246,6 +1254,15 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "libm::log2f",
         "libm::log10f",
         "core::sync::atomic::fence",
+        // Pure scalar `f64` Cytomic TPT SVF coefficient builder in `perty-core`
+        // (`#![forbid(unsafe_code)]`, no allocation, locks, panics, or I/O).
+        "perty_core::eq::band_sections",
+        // Pure `const fn` static FM routing lookup in `perty-core`
+        // (`#![forbid(unsafe_code)]`, no allocation, locks, panics, or I/O).
+        "perty_core::oscillator::FmAlgorithm::topology",
+        // Pure scalar `f64` -> `usize` IR frame cap in `perty-core` (admission-time sizing
+        // helper in `convolution.rs`; no allocation, locks, panics, or I/O).
+        "perty_core::sampler::convolver_max_ir_frames",
     ];
 
     let mut unresolved: Vec<String> = Vec::new();

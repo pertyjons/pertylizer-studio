@@ -4,9 +4,7 @@ mod cables;
 use super::*;
 use crate::{
     graph::GraphEndpoint,
-    mod_grid::{
-        ModGridCandidate, ModGridConfig, ModGridEdge, ModGridNode, ModGridScope, ModGridVersion,
-    },
+    mod_grid::{ModGridCandidate, ModGridConfig, ModGridEdge, ModGridNode, ModGridScope},
     note_grid::{
         NoteGrid, NoteGridConfig, NoteGridEdge, NoteGridNode, NoteGridOutput, NoteInput,
         NoteSignal, check_topology,
@@ -108,7 +106,6 @@ pub(super) fn apply(
             let id: GraphId = batch.allocate()?;
             data.mod_grids.push(
                 ModGridCandidate {
-                    version: ModGridVersion,
                     id,
                     name: format!("Mod Grid {}", id.as_u64()),
                     description: String::new(),

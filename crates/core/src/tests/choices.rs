@@ -25,7 +25,14 @@ fn the_saved_names_of_the_choices_stay() {
     saved(ImpulseResponse::ALL, "Plate Room Spring Hall");
     saved(ReverseGateMode::ALL, "Reverse Gate Stutter");
     saved(ReverseGateTrigger::ALL, "Periodic Threshold");
+    saved(FrequencyShifterMode::ALL, "Up Down Stereo");
     saved(FftSizeOption::ALL, "Fft512 Fft1024 Fft2048 Fft4096");
+    saved(
+        EqShape::ALL,
+        "LowCut12 LowCut24 LowShelf Bell Notch HighShelf HighCut12 HighCut24",
+    );
+    saved(CompressorDetector::ALL, "Peak Rms");
+    saved(ChannelMode::ALL, "Stereo Mono Left Right");
     saved(
         FilterMode::ALL,
         "Lowpass Highpass Bandpass Notch Peak LowShelf HighShelf",
@@ -42,6 +49,9 @@ fn the_saved_names_of_the_choices_stay() {
     saved(KineticLoopMode::ALL, "OneShot Loop PingPong");
     saved(TuringScale::ALL, "Chromatic Major Minor Pentatonic");
     saved(Polarity::ALL, "Normal Inverted");
+    saved(SlewShape::ALL, "Linear Exponential");
+    saved(SampleHoldSource::ALL, "Input Noise");
+    saved(SampleHoldMode::ALL, "SampleAndHold TrackAndHold");
     saved(GlideInterpolation::ALL, "continuous stepped");
     saved(VibratoShape::ALL, "sine triangle square saw");
     saved(Waveform::ALL, "Sine Triangle Sawtooth Square Pulse DsfSaw");
@@ -58,11 +68,13 @@ fn the_saved_names_of_the_choices_stay() {
         WavetableSelect::ALL,
         "Basic Harmonics Pwm Formant Digital Warm",
     );
+    saved(WavetableWarp::ALL, "None Sync Bend Fold Pwm");
     saved(
         MathAlgo::ALL,
         "SineFM TanChaos SuperSaw BitWise WaveFolder Formant PhaseDist Metallic Fractal Chebyshev Bytebeat Lorenz KarplusStrong Walsh Logistic Pulsar Shepard FeedbackFM Vosim",
     );
     saved(ChaoticSystem::ALL, "Rossler Lorenz");
+    saved(LaAttackType::ALL, "Click NoiseBurst Pluck Hammer");
     saved(GrainSource::ALL, "Saw Sine Square Triangle Noise");
     saved(GrainWindow::ALL, "Hann Gaussian Trapezoid");
     saved(PlayDirection::ALL, "Forward Reverse PingPong");

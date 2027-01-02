@@ -15,29 +15,13 @@ pub(super) fn declarations(voices: VoiceCount, stealing: StealingPolicy) -> Plan
     }
 }
 
-pub(super) fn stealing_disposition(instance: &InstrumentInstance) -> Option<Disposition> {
-    let authored = instance.performance.stealing_strategy;
-    matches!(
-        authored,
-        StealingStrategy::Quietest | StealingStrategy::LowestPriority
-    )
-    .then_some(Disposition::OldestEligibleStealing {
-        instrument: instance.id,
-        authored,
-    })
-}
-
-pub(super) fn stealing_policy(instance: &InstrumentInstance) -> Result<StealingPolicy> {
+pub(super) fn stealing_policy(instance: &InstrumentInstance) -> StealingPolicy {
     let fade = perty_engine::time::FrameCount::new(128);
-    Ok(match instance.performance.stealing_strategy {
+    match instance.performance.stealing_strategy {
         StealingStrategy::None => StealingPolicy::None,
-        // ADR-0058: releasing indices are already free. Among held voices
-        // these three strategies take the earliest admitted onset.
-        StealingStrategy::Oldest
-        | StealingStrategy::Quietest
-        | StealingStrategy::LowestPriority => StealingPolicy::Oldest { fade },
+        StealingStrategy::Oldest => StealingPolicy::Oldest { fade },
         StealingStrategy::SameNote => StealingPolicy::SameNote { fade },
-    })
+    }
 }
 
 pub(super) fn voice_allocation(

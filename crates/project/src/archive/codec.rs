@@ -191,7 +191,7 @@ fn legacy_dispatch(json: String, limits: ArchiveLimits) -> Result<DecodedArchive
             version,
             project_json: json,
         }),
-        EnvelopeKind::NativeV3 => Err(ArchiveError::Structure(
+        EnvelopeKind::Native => Err(ArchiveError::Structure(
             "native projects require a ZIP container",
         )),
     }

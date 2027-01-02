@@ -35,14 +35,12 @@ pub(crate) fn project_parameters(
         tree.add("", &format!("graph-{}", graph.as_u64()), name.clone());
     }
     let effects = project
-        .dsp_graph_captures()
-        .filter(|capture| graphs.contains_key(&capture.graph().id))
-        .flat_map(|capture| {
-            let graph = capture.graph();
-            graph
-                .nodes
-                .iter()
-                .map(move |node| (graph.id, node.id, ModuleSpec::read(node)))
+        .dsp_effect_chains()
+        .filter(|(chain, _)| graphs.contains_key(&chain.id))
+        .flat_map(|(chain, _)| {
+            chain
+                .nodes()
+                .map(move |node| (chain.id, node.id, ModuleSpec::read(node)))
         });
     let notes = project.note_graphs.iter().flat_map(|grid| {
         grid.nodes.iter().map(move |node| {

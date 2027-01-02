@@ -580,15 +580,6 @@ fn captured_script_and_tempo_keep_their_own_revision_through_later_compilation()
 #[test]
 fn all_current_dsp_graph_locations_share_floor_retention_and_canonicalization() {
     use perty_project::scripts::{ScriptDefinition, ScriptParameterHistory};
-    fn graph(candidate: &mut ProjectCandidate, slot: usize) -> &mut GraphDefinition {
-        match slot {
-            0 => &mut candidate.instruments[0].patch.graph,
-            1 => &mut candidate.instruments[0].channel.inserts,
-            2 => &mut candidate.master.effects,
-            3 => &mut candidate.returns[0].effects,
-            _ => panic!("four current graph locations"),
-        }
-    }
     let mut registry = registry();
     for slot in 0..4 {
         let (mut candidate, assets, node) = saved_script_fixture();
@@ -600,12 +591,24 @@ fn all_current_dsp_graph_locations_share_floor_retention_and_canonicalization() 
             .position(|n| n.id == node)
             .unwrap();
         let script = candidate.instruments[0].patch.graph.nodes.remove(index);
-        graph(&mut candidate, slot).nodes.push(script);
         match slot {
-            0 => {}
-            1 => candidate.instruments[0].channel.insert_order.push(node),
-            2 => candidate.master.effect_order.push(node),
-            3 => candidate.returns[0].effect_order.push(node),
+            0 => candidate.instruments[0].patch.graph.nodes.push(script),
+            1 => candidate.instruments[0]
+                .channel
+                .inserts
+                .effects
+                .push(Effect {
+                    node: script,
+                    bypassed: false,
+                }),
+            2 => candidate.master.effects.effects.push(Effect {
+                node: script,
+                bypassed: false,
+            }),
+            3 => candidate.returns[0].effects.effects.push(Effect {
+                node: script,
+                bypassed: false,
+            }),
             _ => unreachable!(),
         }
         let mut owner = registry
@@ -616,9 +619,48 @@ fn all_current_dsp_graph_locations_share_floor_retention_and_canonicalization() 
             .unwrap();
         let original = owner.snapshot();
         let mut candidate = original.document().candidate();
-        let location = graph(&mut candidate, slot);
-        location.nodes.reverse();
-        let scripted = location.nodes.iter_mut().find(|n| n.id == node).unwrap();
+        let scripted = match slot {
+            0 => {
+                candidate.instruments[0].patch.graph.nodes.reverse();
+                candidate.instruments[0]
+                    .patch
+                    .graph
+                    .nodes
+                    .iter_mut()
+                    .find(|n| n.id == node)
+                    .unwrap()
+            }
+            1 => {
+                &mut candidate.instruments[0]
+                    .channel
+                    .inserts
+                    .effects
+                    .iter_mut()
+                    .find(|e| e.node.id == node)
+                    .unwrap()
+                    .node
+            }
+            2 => {
+                &mut candidate
+                    .master
+                    .effects
+                    .effects
+                    .iter_mut()
+                    .find(|e| e.node.id == node)
+                    .unwrap()
+                    .node
+            }
+            3 => {
+                &mut candidate.returns[0]
+                    .effects
+                    .effects
+                    .iter_mut()
+                    .find(|e| e.node.id == node)
+                    .unwrap()
+                    .node
+            }
+            _ => unreachable!(),
+        };
         let NodeDefinition::Script(definition) = &scripted.definition else {
             panic!("Script fixture")
         };

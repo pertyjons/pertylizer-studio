@@ -1,5 +1,5 @@
 //! Bridge between the Script draft, graph binding choices and YAMS suggestions.
-use super::{Error, GraphDefinition, Offer, script};
+use super::{DspContainer, Error, Offer, script};
 use crate::icons::Icons;
 use pert_ui::{DescribeContext, ReadSignal, Signal, TextArea, TextStyle, prelude::*};
 use pert_ui_extras::document::{CompletionTrigger, Document, DocumentCompletion, TextDocument};
@@ -18,12 +18,12 @@ use std::{
 /// nodes without offers, just as offered does. Only menu entries
 /// that can be spelled in a src binding are completion candidates.
 pub(super) fn addresses(
-    graph: &GraphDefinition,
+    container: DspContainer<'_>,
     offers: &[Offer],
 ) -> Result<Vec<ModuleMember>, Error> {
     let mut counts = BTreeMap::new();
     let mut modules = BTreeMap::new();
-    for node in &graph.nodes {
+    for node in container.nodes() {
         if let Some(prefix) = script::module_name(&node.definition) {
             let count = counts.entry(prefix).or_insert(0usize);
             *count += 1;
@@ -120,7 +120,7 @@ pub(super) fn source(
     cx: &DescribeContext<'_>,
     definition: &ScriptDefinition,
     dialect: Dialect,
-    graph: &GraphDefinition,
+    container: DspContainer<'_>,
     offers: &[Offer],
     name: &str,
     icons: &Rc<Icons>,
@@ -140,7 +140,7 @@ pub(super) fn source(
             draft: draft.read_only(),
         });
     };
-    let addresses = addresses(graph, offers)?;
+    let addresses = addresses(container, offers)?;
     let document = cx.signal(document);
     let draft = document.map(ToString::to_string)?;
     let title = format!("Source of {name} · Ctrl+Space for suggestions");

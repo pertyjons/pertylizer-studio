@@ -64,6 +64,13 @@ pub(super) fn authored_outlet(def: &NodeDefinition, name: &str) -> Option<PortId
     }
 }
 
+pub(super) fn mixer_input_port(port: &str) -> Option<PortId> {
+    match port.as_bytes() {
+        [b'i', b'n', b @ b'1'..=b'8'] => Some(PortId::new(u16::from(b - b'1'))),
+        _ => None,
+    }
+}
+
 pub(super) fn control_mixer_input_port(
     target: &NodeDefinition,
     target_id: NodeId,
@@ -77,17 +84,7 @@ pub(super) fn control_mixer_input_port(
     {
         return None;
     }
-    match port {
-        "in1" => Some(PortId::new(0)),
-        "in2" => Some(PortId::new(1)),
-        "in3" => Some(PortId::new(2)),
-        "in4" => Some(PortId::new(3)),
-        "in5" => Some(PortId::new(4)),
-        "in6" => Some(PortId::new(5)),
-        "in7" => Some(PortId::new(6)),
-        "in8" => Some(PortId::new(7)),
-        _ => None,
-    }
+    mixer_input_port(port)
 }
 
 pub(super) fn oscillator_audio_modulation_port(

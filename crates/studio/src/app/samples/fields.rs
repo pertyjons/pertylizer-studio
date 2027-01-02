@@ -75,6 +75,34 @@ impl Editor {
         Ok(())
     }
 
+    fn begin_slice_edit(
+        &self,
+        snap: &ProjectSnapshot,
+        map: SampleMapId,
+        zone: SampleZone,
+        first_key: MidiNote,
+        regions: Vec<SampleRegion>,
+    ) -> Result<(), Error> {
+        let view = SampleMapEditor::default().view(snap, map)?;
+        let sample_pcm = view.sample(zone.sample())?.pcm();
+        let markers =
+            process::beat_grid::SliceMarkers::from_regions(zone.settings().region(), &regions)?;
+        self.slice_draft.set(Some(SliceDraft {
+            map,
+            original_zone: zone,
+            sample_pcm,
+            first_key,
+            markers,
+            selected: Some(0),
+        }))?;
+        self.selection.set(Selection {
+            sample: Some(zone.sample()),
+            mapping: false,
+            ..self.selection.get()
+        });
+        Ok(())
+    }
+
     pub(super) fn mapping(
         self: &Rc<Self>,
         ui: &Runtime,
@@ -100,6 +128,76 @@ impl Editor {
                     e.check_draft()?;
                     let edit = distribute::slice(snap, id, selected.id(), key(&first)?)?;
                     e.owner.borrow_mut().apply_all(edit)
+                },
+            ));
+            let active_div = self.slice_division.get();
+            let bpm = snap.document().data().transport.default_tempo.as_f64();
+            let div_buttons: Vec<Element> = process::beat_grid::BeatDivision::ALL
+                .into_iter()
+                .map(|div| {
+                    let label = if div == active_div {
+                        format!("[{}]", div.label())
+                    } else {
+                        div.label().to_owned()
+                    };
+                    self.button(
+                        &format!("beat-div-{}", div.label()),
+                        label,
+                        format!("Set beat-grid slice division to {}", div.label()),
+                        move |e, _| {
+                            e.slice_division.set(div);
+                            Ok(())
+                        },
+                    )
+                })
+                .collect();
+            rows.push(Row::new(div_buttons).gap(2).key("beat-divisions"));
+            let first_grid = note.clone();
+            rows.push(self.button(
+                "slice-beat-grid",
+                format!(
+                    "Slice on beat grid ({} @ {:.1} BPM)",
+                    active_div.label(),
+                    bpm
+                ),
+                "Replace the saved zone with beat-grid slices at the project tempo",
+                move |e, snap| {
+                    e.check_draft()?;
+                    let edit = distribute::slice_beat_grid(
+                        snap,
+                        id,
+                        selected.id(),
+                        key(&first_grid)?,
+                        e.slice_division.get(),
+                    )?;
+                    e.owner.borrow_mut().apply_all(edit)
+                },
+            ));
+            let first_edit_tr = note.clone();
+            rows.push(self.button(
+                "edit-transient-slices",
+                "Edit transient markers",
+                "Detect transients and adjust slice boundaries on the waveform before committing",
+                move |e, snap| {
+                    e.check_draft()?;
+                    let regions = distribute::transient_regions(snap, id, selected.id())?;
+                    e.begin_slice_edit(snap, id, selected, key(&first_edit_tr)?, regions)
+                },
+            ));
+            let first_edit_bg = note.clone();
+            rows.push(self.button(
+                "edit-beat-grid-slices",
+                "Edit beat-grid markers",
+                "Seed beat-grid markers and adjust boundaries on the waveform before committing",
+                move |e, snap| {
+                    e.check_draft()?;
+                    let regions = distribute::beat_grid_regions(
+                        snap,
+                        id,
+                        selected.id(),
+                        e.slice_division.get(),
+                    )?;
+                    e.begin_slice_edit(snap, id, selected, key(&first_edit_bg)?, regions)
                 },
             ));
             let key_field = note.clone();

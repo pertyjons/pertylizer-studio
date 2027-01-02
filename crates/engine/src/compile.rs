@@ -352,6 +352,8 @@ fn finish(
     paths: crate::latency::PathLatencies,
 ) -> Result<CompiledPlan, CompileError> {
     let mut plan = lowered.into_plan(profile, ir.declarations(), paths);
+    let tables = crate::tables::prepare_tables(plan.prepared_nodes(), ir.samples())?;
+    plan.install_tables(tables.data, tables.ranges);
     let mut scripts = Vec::with_capacity(ir.scripts().len());
     for program in ir.scripts() {
         scripts.push(program.prepare(ir, &plan)?);
@@ -584,9 +586,14 @@ fn build_rows(
     // the record width unless the tables outweigh every node's records, in which case no
     // single authored object is responsible and the plan is — which is what `IrObject::Plan`
     // means in this report.
-    let prepared_bytes =
-        PreparedBytes::measured(node_prepared_bytes.get().saturating_add(tuning_bytes));
-    let prepared_contributor = if tuning_bytes > node_prepared_bytes.get() {
+    let extra_immutable_bytes = tuning_bytes
+        .saturating_add(ir.immutable_table_bytes(capabilities.sample_rate(), inserted_records));
+    let prepared_bytes = PreparedBytes::measured(
+        node_prepared_bytes
+            .get()
+            .saturating_add(extra_immutable_bytes),
+    );
+    let prepared_contributor = if extra_immutable_bytes > node_prepared_bytes.get() {
         IrObject::Plan
     } else {
         node_contributor
@@ -1997,18 +2004,29 @@ fn lower(
         // count so callers can resolve either instance 0 or any specific voice instance.
         // The region is the lowering's virtual slot here; the arena's mapping resolves it below.
         for tap in crate::node::declaration(kind).map_or(&[][..], |declared| declared.taps) {
+            let Some((out_offset, tap_port)) = descriptor
+                .ports
+                .iter()
+                .filter(|p| p.direction() == crate::validate::PortDirection::Output)
+                .enumerate()
+                .find(|(_, p)| p.id() == tap.port)
+            else {
+                fault = fault.or(Some(CompileError::DestinationWithoutSlot { node: *id }));
+                continue;
+            };
             let slot = crate::plan::TapSlot::new(plan_id, taps.len());
             let instances = crate::quantities::VoiceCount::measured(
                 u32::try_from(outs.len()).unwrap_or(u32::MAX),
             );
+            let tap_layout = tap_port.layout();
             for (instance, out) in outs.iter().enumerate() {
                 taps.push(crate::plan::TapTarget {
                     node: NodeSlot::new(node_slot.index().saturating_add(instance)),
-                    region: *out,
+                    region: BufferSlot::new(out.index().saturating_add(out_offset)),
                     data: tap.data,
                     rate: processing_rate,
                     bytes_per_quantum: crate::quantities::QuantumBytes::measured(
-                        (out_layout.channels() as u64)
+                        (tap_layout.channels() as u64)
                             .saturating_mul(processing_rate.quantum() as u64)
                             .saturating_mul(size_of::<f32>() as u64),
                     ),

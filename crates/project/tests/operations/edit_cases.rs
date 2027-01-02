@@ -36,17 +36,68 @@ fn pair() -> (ApplicationCore, GraphId, NodeId, NodeId) {
     let authority = AllocationAuthority::open(candidate.allocation.clone());
     let mut batch = authority.begin();
     let second = batch.allocate().unwrap();
-    let definition = candidate.master.effects.nodes[0].definition.clone();
-    candidate.master.effects.nodes.push(GraphNode {
-        id: second,
-        description: "Second amplifier".into(),
-        definition,
-    });
-    candidate.master.effect_order.push(second);
+    let definition = candidate.master.effects.effects[0].node.definition.clone();
+    candidate
+        .master
+        .effects
+        .effects
+        .push(perty_project::graph::Effect {
+            node: GraphNode {
+                id: second,
+                description: "Second amplifier".into(),
+                definition,
+            },
+            bypassed: false,
+        });
     candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
     let graph = candidate.master.effects.id;
     let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
         .open(candidate, assets)
+        .unwrap();
+    (
+        ApplicationCore::new(owner, limits()).unwrap(),
+        graph,
+        first,
+        second,
+    )
+}
+fn patch_pair() -> (ApplicationCore, GraphId, NodeId, NodeId) {
+    let f = routed();
+    let before = f.core.snapshot();
+    let graph = before.document().data().instruments[0].patch.graph.id;
+    let amp = NodeDraft {
+        description: "Patch amplifier".into(),
+        factory: NativeNodeFactory::Amplifier(AmplifierDefinition {
+            level: LinearGain::try_from(Gain::UNITY).unwrap(),
+            pan: Pan::CENTER,
+            cv_bipolar: false,
+        }),
+    };
+    let mut candidate = before.document().candidate();
+    let authority = AllocationAuthority::open(candidate.allocation.clone());
+    let mut batch = authority.begin();
+    let first: NodeId = batch.allocate().unwrap();
+    let second: NodeId = batch.allocate().unwrap();
+    let definition = NodeDefinition::Amplifier(AmplifierDefinition {
+        level: LinearGain::try_from(Gain::UNITY).unwrap(),
+        pan: Pan::CENTER,
+        cv_bipolar: false,
+    });
+    candidate.instruments[0].patch.graph.nodes.extend([
+        GraphNode {
+            id: first,
+            description: amp.description.clone(),
+            definition: definition.clone(),
+        },
+        GraphNode {
+            id: second,
+            description: "Second patch amplifier".into(),
+            definition,
+        },
+    ]);
+    candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
+    let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
+        .open(candidate, before.assets().clone())
         .unwrap();
     (
         ApplicationCore::new(owner, limits()).unwrap(),

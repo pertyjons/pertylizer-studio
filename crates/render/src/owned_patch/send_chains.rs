@@ -22,7 +22,7 @@ pub(super) fn copies(data: &ProjectCandidate, owner: &TargetOwner) -> usize {
     let instrument = match owner {
         TargetOwner::Instance(id) => Some(*id),
         TargetOwner::Node(id) => (data.instruments.iter())
-            .find(|instance| (instance.channel.inserts.nodes.iter()).any(|node| node.id == *id))
+            .find(|instance| instance.channel.inserts.node(*id).is_some())
             .map(|instance| instance.id),
         _ => None,
     };
@@ -85,6 +85,7 @@ pub(super) fn emit(
     scope: ExecutionScope,
     next: &mut u32,
     derived: &mut BTreeMap<DerivedNodeIdentity, CoreNode>,
+    chain: effects::PreparedChain,
 ) -> Result<(GraphIrBuilder, CoreNode)> {
     let ns = namespace(snapshot);
     let owner = checked(LogicalTrackIdentity::new(ns, track.id.as_u64()))?;
@@ -94,12 +95,6 @@ pub(super) fn emit(
     let mut previous = *derived
         .get(&mix)
         .ok_or_else(|| unsupported(track.id, "track mix of a send"))?;
-    let chain = effects::PreparedChain::prepare(
-        &instance.channel.inserts,
-        &instance.channel.insert_order,
-        scope,
-        ns,
-    )?;
     let first = IrNodeKind::Trim {
         level: amplitude(instance.trim.as_gain().as_f32())?,
     };

@@ -337,12 +337,14 @@ fn a_setting_without_a_live_edit_can_be_dragged_and_put_back() -> Result<(), cra
     let draft = crate::app::mixer::returns::draft(&song.core.snapshot(), effect)?;
     song.apply(draft)?;
     let before = song.core.snapshot();
-    let node = before.document().data().returns[0].effects.nodes[0].id;
-    song.write_field_json(before.revision().expected(), node, "/mid_gain", "3.5")?;
+    let node = before.document().data().returns[0].effects.effects[0]
+        .node
+        .id;
+    song.write_field_json(before.revision().expected(), node, "/bands/2/gain", "3.5")?;
     let after = song.core.snapshot();
     assert!(classify(&before, &after, Scope::Arrangement).is_none());
     song.dial_preview = Some(std::rc::Rc::new(|_, _, _| {}));
-    let (_, target) = song.patch_preview(node, "/mid_gain").ok_or("preview")?;
+    let (_, target) = song.patch_preview(node, "/bands/2/gain").ok_or("preview")?;
     assert_eq!(
         read_target_value(&after, &target).map(ParameterValue::as_f32),
         Some(3.5)
@@ -365,8 +367,15 @@ fn a_switch_has_a_value_to_restore() -> Result<(), crate::document::Error> {
             },
         })?;
         let data = song.core.snapshot();
-        let nodes = &data.document().data().master.effects.nodes;
-        let node = nodes.last().ok_or("node")?;
+        let node = &data
+            .document()
+            .data()
+            .master
+            .effects
+            .effects
+            .last()
+            .ok_or("node")?
+            .node;
         let target = LiveParameterTarget::node_field(node.id, "/freeze");
         for (written, expected) in [("true", 1.0), ("false", 0.0)] {
             let before = song.core.snapshot();

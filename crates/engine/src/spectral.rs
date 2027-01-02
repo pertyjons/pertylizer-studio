@@ -25,8 +25,17 @@ pub(crate) fn transform(
     real: &mut [f32],
     imag: &mut [f32],
 ) -> bool {
-    let n = size.size();
-    if real.len() != n || imag.len() != n {
+    transform_pow2(size.size(), direction, real, imag)
+}
+
+/// Unnormalized radix-2 FFT for any power-of-two size in `2..=4096`.
+pub(crate) fn transform_pow2(
+    n: usize,
+    direction: Direction,
+    real: &mut [f32],
+    imag: &mut [f32],
+) -> bool {
+    if n.count_ones() != 1 || !(2..=4096).contains(&n) || real.len() != n || imag.len() != n {
         return false;
     }
 
@@ -831,6 +840,6 @@ pub(crate) fn track(
     state.gate = confidence > settings.sensitivity.as_f32();
 }
 mod pad;
-pub(crate) use pad::{PAD_HISTORY, PAD_SIZE, pad_base_bin, prepare_pad};
+pub(crate) use pad::{PAD_SIZE, pad_base_bin, prepare_pad};
 #[cfg(test)]
 mod tests;

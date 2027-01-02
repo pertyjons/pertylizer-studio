@@ -19,7 +19,6 @@ fn round3_review_regressions() {
         voice::{EuclideanSettings, StepCount},
     };
     use perty_project::{
-        mod_grid::ModModuleSeed,
         occurrence::{PlacementPass, TransportPass},
         placement_source::PlacementSourceRequest,
     };
@@ -105,14 +104,8 @@ fn round3_review_regressions() {
         .open(stagger_cand, assets.clone())
         .unwrap()
         .snapshot();
-    let stagger_prog = owned_patch::compile(
-        &stagger_snap,
-        &[req],
-        host,
-        test_limits(host),
-        owned_patch::MixPolicy::FloatHeadroom,
-    )
-    .expect("40 overlapping automation ramps must stagger cleanly within compiled_event_share");
+    let stagger_prog = owned_patch::compile(&stagger_snap, &[req], host, test_limits(host))
+        .expect("40 overlapping automation ramps must stagger cleanly within compiled_event_share");
     let has_staggered_quanta = stagger_prog
         .notes()
         .stream()
@@ -160,14 +153,8 @@ fn round3_review_regressions() {
         .snapshot();
     let mut tight_limits = test_limits(host);
     tight_limits.notes.events = ExactNoteEventCount::new(40);
-    let tight_prog = owned_patch::compile(
-        &tight_snap,
-        &[req],
-        host,
-        tight_limits,
-        owned_patch::MixPolicy::FloatHeadroom,
-    )
-    .expect("automation ramp must reserve note budget under tight limits.notes.events");
+    let tight_prog = owned_patch::compile(&tight_snap, &[req], host, tight_limits)
+        .expect("automation ramp must reserve note budget under tight limits.notes.events");
     assert!(
         tight_prog.notes().stream().events().len() <= 40,
         "total note + automation events must fit within tight limit"
@@ -191,7 +178,6 @@ fn round3_review_regressions() {
     }
     mg_limit_cand.mod_grids.push(
         ModGridDefinition::try_from(ModGridCandidate {
-            version: ModGridVersion,
             id: gid,
             name: "Many macros".into(),
             description: String::new(),
@@ -212,85 +198,13 @@ fn round3_review_regressions() {
     small_graph_limits.graph_nodes = NodeCount::measured(15);
     assert!(
         matches!(
-            owned_patch::compile(
-                &mg_limit_snap,
-                &[req],
-                host,
-                small_graph_limits,
-                owned_patch::MixPolicy::FloatHeadroom,
-            ),
+            owned_patch::compile(&mg_limit_snap, &[req], host, small_graph_limits,),
             Err(owned_patch::Fault::Graph { .. })
         ),
         "Mod Grid expansion exceeding limits.graph_nodes must fail with Fault::Graph"
     );
 
-    // 4. Seeded TuringMachine module inside a Mod Grid must be explicitly refused.
-    let mut tm_cand = base_cand;
-    let auth = AllocationAuthority::open(tm_cand.allocation.clone());
-    let mut batch = auth.begin();
-    let gid = batch.allocate().unwrap();
-    let tm_node = batch.allocate().unwrap();
-    let tgt_node = batch.allocate().unwrap();
-    let edge_id = batch.allocate().unwrap();
-    tm_cand.mod_grids.push(
-        ModGridDefinition::try_from(ModGridCandidate {
-            version: ModGridVersion,
-            id: gid,
-            name: "Seeded TM".into(),
-            description: String::new(),
-            color: None,
-            scope: ModGridScope::Global,
-            assigned_tracks: Vec::new(),
-            nodes: vec![
-                ModGridNode {
-                    id: tm_node,
-                    description: "Seeded TuringMachine".into(),
-                    config: ModGridConfig::Module {
-                        definition: Box::new(NodeDefinition::TuringMachine(
-                            TuringMachineDefinition {
-                                length: TuringLength::try_from(8_u8).unwrap(),
-                                mutation: UnitValue::try_from(0.25).unwrap(),
-                                range: UnitValue::try_from(0.5).unwrap(),
-                                scale: TuringScale::Chromatic,
-                            },
-                        )),
-                        seed: Some(ModModuleSeed::new(42)),
-                    },
-                },
-                ModGridNode {
-                    id: tgt_node,
-                    description: "Master vol".into(),
-                    config: ModGridConfig::Target {
-                        target: ModGridTarget::Absolute(AbsoluteTarget {
-                            owner: TargetOwner::Bus(tm_cand.master.id),
-                            parameter: ParameterSelector::Native(
-                                ParameterKey::try_from("volume".to_owned()).unwrap(),
-                            ),
-                        }),
-                        amount: TargetRelativeDepth::try_from(0.25_f32).unwrap(),
-                        combine: ModCombine::Add,
-                    },
-                },
-            ],
-            edges: vec![ModGridEdge {
-                id: edge_id,
-                from: GraphEndpoint {
-                    node: tm_node,
-                    port: port("pitch"),
-                },
-                to: GraphEndpoint {
-                    node: tgt_node,
-                    port: port("in"),
-                },
-            }],
-        })
-        .unwrap(),
-    );
-    tm_cand.allocation = batch.candidate_snapshot(&auth).unwrap();
-    let tm_snap = registry.open(tm_cand, assets).unwrap().snapshot();
-    plays_without(&tm_snap, "cannot use a grid seed");
-
-    // 5. f64 Euclidean internal clock stays within 1 sample after ~60 seconds at 127 BPM (48 kHz).
+    // 4. f64 Euclidean internal clock stays within 1 sample after ~60 seconds at 127 BPM (48 kHz).
     {
         let bpm = 127.0_f64;
         let sample_rate = 48_000.0_f64;
@@ -407,14 +321,7 @@ fn round3_review_regressions() {
         let mut starved_limits = test_limits(host);
         starved_limits.notes.events = ExactNoteEventCount::new(10);
         assert!(
-            owned_patch::compile(
-                &tight_snap,
-                &[req],
-                host,
-                starved_limits,
-                owned_patch::MixPolicy::FloatHeadroom,
-            )
-            .is_err(),
+            owned_patch::compile(&tight_snap, &[req], host, starved_limits,).is_err(),
             "starved ramp budget must explicitly refuse rather than silently turning curve into step"
         );
     }
@@ -433,7 +340,6 @@ fn round3_review_regressions() {
             let en = batch.allocate().unwrap();
             cand.mod_grids.push(
                 ModGridDefinition::try_from(ModGridCandidate {
-                    version: ModGridVersion,
                     id: gid,
                     name: name.into(),
                     description: String::new(),
@@ -460,7 +366,6 @@ fn round3_review_regressions() {
                                     ),
                                 }),
                                 amount: TargetRelativeDepth::try_from(0.25_f32).unwrap(),
-                                combine: ModCombine::Add,
                             },
                         },
                     ],

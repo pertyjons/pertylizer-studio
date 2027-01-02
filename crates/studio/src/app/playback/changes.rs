@@ -169,7 +169,7 @@ fn follow(
             .map(|()| "Applying settings".into())
             .map_err(|error| error.to_string());
     };
-    let seed = |s: &ProjectSnapshot| s.document().data().effective_seed();
+    let seed = |s: &ProjectSnapshot| s.document().data().seed;
     if seed(before) != seed(after) && instrument_compiles_seed(after, instrument) {
         return Err("The project seed changed for a Script".into());
     }
@@ -213,10 +213,31 @@ pub(super) fn sounds_the_same(before: &ProjectSnapshot, after: &ProjectSnapshot)
         for (old, new) in nodes.zip(&new.patch.graph.nodes) {
             old.description.clone_from(&new.description);
         }
-        let inserts = old.channel.inserts.nodes.iter_mut();
-        for (old, new) in inserts.zip(&new.channel.inserts.nodes) {
-            old.description.clone_from(&new.description);
+        let inserts = old.channel.inserts.effects.iter_mut();
+        for (old, new) in inserts.zip(&new.channel.inserts.effects) {
+            old.node.description.clone_from(&new.node.description);
         }
+    }
+    if prior.returns.len() == data.returns.len() {
+        for (old_bus, new_bus) in prior.returns.iter_mut().zip(&data.returns) {
+            for (old, new) in old_bus
+                .effects
+                .effects
+                .iter_mut()
+                .zip(&new_bus.effects.effects)
+            {
+                old.node.description.clone_from(&new.node.description);
+            }
+        }
+    }
+    for (old, new) in prior
+        .master
+        .effects
+        .effects
+        .iter_mut()
+        .zip(&data.master.effects.effects)
+    {
+        old.node.description.clone_from(&new.node.description);
     }
     &prior == data
 }

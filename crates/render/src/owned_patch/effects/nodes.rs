@@ -12,6 +12,8 @@ pub(super) fn parameter<T, E>(
 
 pub(in super::super) fn kind(
     node: &perty_project::graph::GraphNode,
+    bank: &mut SamplerResourceBank,
+    host: HostProfile,
 ) -> Result<(IrNodeKind, Option<&'static str>)> {
     Ok(match &node.definition {
         NodeDefinition::Waveshaper(fx) => (
@@ -106,7 +108,7 @@ pub(in super::super) fn kind(
                         fx.shift.as_hertz().as_f32(),
                     ))?,
                     mix: fx.mix.as_normalized(),
-                    mode: fx.mode.as_normalized(),
+                    mode: fx.mode,
                 },
             },
             None,
@@ -167,25 +169,31 @@ pub(in super::super) fn kind(
             },
             None,
         ),
-        NodeDefinition::Eq(fx) => (
-            IrNodeKind::Eq {
-                settings: perty_engine::inserts::EqSettings {
-                    low_frequency: fx.low_frequency.as_hertz(),
-                    low_gain: fx.low_gain.as_decibels(),
-                    mid_frequency: fx.mid_frequency.as_hertz(),
-                    mid_gain: fx.mid_gain.as_decibels(),
-                    mid_q: parameter(
+        NodeDefinition::Eq(fx) => {
+            let mut bands = perty_engine::inserts::EqSettings::default().bands;
+            for (dst, src) in bands.iter_mut().zip(&fx.bands) {
+                *dst = perty_engine::inserts::EqBandSettings {
+                    enabled: src.enabled,
+                    shape: src.shape,
+                    frequency: src.frequency.as_hertz(),
+                    gain: src.gain.as_decibels(),
+                    q: parameter(
                         node.id,
-                        "mid_q",
-                        perty_engine::quantities::Resonance::new(fx.mid_q.as_f32()),
+                        "q",
+                        perty_engine::quantities::Resonance::new(src.q.as_f32()),
                     )?,
-                    high_frequency: fx.high_frequency.as_hertz(),
-                    high_gain: fx.high_gain.as_decibels(),
-                    mix: fx.mix.as_normalized(),
+                };
+            }
+            (
+                IrNodeKind::Eq {
+                    settings: perty_engine::inserts::EqSettings {
+                        bands,
+                        output_trim: fx.output_trim.as_decibels(),
+                    },
                 },
-            },
-            None,
-        ),
+                None,
+            )
+        }
         NodeDefinition::Limiter(fx) => (
             IrNodeKind::Limiter {
                 settings: perty_engine::inserts::LimiterSettings {
@@ -240,23 +248,51 @@ pub(in super::super) fn kind(
             },
             None,
         ),
-        NodeDefinition::Convolver(fx) => (
-            IrNodeKind::Convolver {
-                settings: perty_engine::inserts::ConvolverSettings {
-                    ir_type: fx.ir_type,
-                    mix: fx.mix.as_normalized(),
-                    pre_delay: fx.pre_delay.as_milliseconds(),
-                    decay: parameter(
-                        node.id,
-                        "decay",
-                        perty_engine::inserts::ConvolverDecay::new(fx.decay.as_f32()),
-                    )?,
-                    brightness: fx.brightness.as_normalized(),
-                    dynamic: fx.dynamic.as_normalized(),
+        NodeDefinition::Convolver(fx) => {
+            let source = match fx.source {
+                perty_project::native::IrSource::Generated(ir_type) => {
+                    perty_engine::inserts::ConvolverSource::Generated(ir_type)
+                }
+                perty_project::native::IrSource::Sample {
+                    sample,
+                    region,
+                    normalize,
+                } => {
+                    let (sample_ref, channels, frames) = bank
+                        .prepare_sample(sample, region, host, true)
+                        .map_err(|source| Fault::Sampler {
+                            node: node.id,
+                            source,
+                        })?;
+                    perty_engine::inserts::ConvolverSource::Sample {
+                        sample: sample_ref,
+                        frames,
+                        channels,
+                        normalize,
+                    }
+                }
+            };
+            let dormant = (matches!(fx.source, perty_project::native::IrSource::Sample { .. })
+                && fx.dynamic.as_normalized().as_f32() > 0.0)
+                .then_some("dynamic");
+            (
+                IrNodeKind::Convolver {
+                    settings: perty_engine::inserts::ConvolverSettings {
+                        source,
+                        mix: fx.mix.as_normalized(),
+                        pre_delay: fx.pre_delay.as_milliseconds(),
+                        decay: parameter(
+                            node.id,
+                            "decay",
+                            perty_engine::inserts::ConvolverDecay::new(fx.decay.as_f32()),
+                        )?,
+                        brightness: fx.brightness.as_normalized(),
+                        dynamic: fx.dynamic.as_normalized(),
+                    },
                 },
-            },
-            None,
-        ),
+                dormant,
+            )
+        }
         NodeDefinition::PhaseVocoder(fx) => (
             IrNodeKind::PhaseVocoder {
                 settings: perty_engine::inserts::PhaseVocoderSettings {
@@ -283,9 +319,13 @@ pub(in super::super) fn kind(
         NodeDefinition::Vocoder(fx) => (
             IrNodeKind::Vocoder {
                 settings: perty_engine::inserts::VocoderSettings {
-                    order: fx.order.as_normalized(),
+                    order: perty_engine::voice::StepCount::new(fx.order.as_u8()),
                     window_size: fx.window_size.as_milliseconds(),
                     mix: fx.mix.as_normalized(),
+                    sidechain_enabled: matches!(
+                        fx.detector_source,
+                        perty_project::document::DetectorSource::External(_)
+                    ),
                 },
             },
             None,
@@ -351,26 +391,67 @@ pub(in super::super) fn kind(
                     time_right: fx.time_right.as_seconds(),
                     feedback: fx.feedback.as_normalized(),
                     mix: fx.mix.as_normalized(),
-                    high_cut_position: fx.high_cut_position.as_normalized(),
+                    high_cut: fx.high_cut.as_hertz(),
                 },
             },
             (!fx.tempo_sync).then_some("sync_division"),
         ),
-        NodeDefinition::Compressor(fx) => (
-            IrNodeKind::Compressor {
-                settings: perty_engine::inserts::CompressorSettings {
-                    threshold: fx.threshold.as_decibels(),
-                    ratio: fx.ratio.as_ratio(),
-                    attack: fx.attack.as_milliseconds(),
-                    release: fx.release.as_milliseconds(),
-                    makeup: fx.makeup.as_decibels(),
-                    mix: fx.mix.as_normalized(),
-                    sidechain_enabled: fx.sidechain_enabled,
-                    sidechain_filter: fx.sidechain_filter.as_hertz(),
+        NodeDefinition::AudioUtility(fx) => (
+            IrNodeKind::AudioUtility {
+                settings: perty_engine::inserts::AudioUtilitySettings {
+                    gain: fx.gain.as_decibels(),
+                    invert_left: fx.invert_left,
+                    invert_right: fx.invert_right,
+                    swap_lr: fx.swap_lr,
+                    channel_mode: fx.channel_mode,
+                    dc_block: fx.dc_block,
                 },
             },
-            (!fx.sidechain_enabled).then_some("sidechain_filter"),
+            None,
         ),
+        NodeDefinition::Compressor(fx) => {
+            let external = matches!(
+                fx.detector_source,
+                perty_project::document::DetectorSource::External(_)
+            );
+            (
+                IrNodeKind::Compressor {
+                    settings: perty_engine::inserts::CompressorSettings {
+                        threshold: fx.threshold.as_decibels(),
+                        ratio: fx.ratio.as_ratio(),
+                        knee: fx.knee.as_decibels(),
+                        detector: fx.detector,
+                        attack: fx.attack.as_milliseconds(),
+                        release: fx.release.as_milliseconds(),
+                        makeup: fx.makeup.as_decibels(),
+                        mix: fx.mix.as_normalized(),
+                        sidechain_enabled: external,
+                        sidechain_filter: fx.sidechain_filter.as_hertz(),
+                    },
+                },
+                None,
+            )
+        }
+        NodeDefinition::NoiseGate(fx) => {
+            let external = matches!(
+                fx.detector_source,
+                perty_project::document::DetectorSource::External(_)
+            );
+            (
+                IrNodeKind::NoiseGate {
+                    settings: perty_engine::inserts::NoiseGateSettings {
+                        threshold: fx.threshold.as_decibels(),
+                        range: fx.range.as_decibels(),
+                        attack: fx.attack.as_milliseconds(),
+                        hold: fx.hold.as_milliseconds(),
+                        release: fx.release.as_milliseconds(),
+                        hysteresis: fx.hysteresis.as_decibels(),
+                        sidechain_enabled: external,
+                    },
+                },
+                None,
+            )
+        }
         NodeDefinition::Oscilloscope(_)
         | NodeDefinition::SpectrumAnalyzer(_)
         | NodeDefinition::LevelMeter(_) => (IrNodeKind::StereoMonitor, None),

@@ -132,6 +132,5 @@ pub(super) struct RenderRequest {
     pub frames: FrameCount,
     pub source_stop: SongTick,
     pub limits: NativeLimits,
-    pub mix: MixPolicy,
     pub transfers: SessionTransferLimits,
 }

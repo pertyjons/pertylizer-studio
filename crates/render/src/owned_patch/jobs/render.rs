@@ -78,7 +78,7 @@ pub(super) fn render(
     if !keep_going(0) {
         return Ok(None);
     }
-    let program = compile(snapshot, &placements, host, options.limits, options.mix)
+    let program = compile(snapshot, &placements, host, options.limits)
         .map_err(|fault| grid_refusal::compilation(snapshot, &fault))?;
     if !keep_going(0) {
         return Ok(None);

@@ -93,7 +93,7 @@ pub(super) fn setup(configs: &[String], shared: bool) -> (ProjectDocument, Place
 #[test]
 fn note_then_pattern_paths_hold_every_step() {
     let chord =
-        r#"{"chord":{"selection":"all","intervals":[0],"strum":0,"direction":"up"}}"#.to_owned();
+        r#"{"chord":{"selection":"all","intervals":[0],"strum":0,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#.to_owned();
     let (doc, placement) = setup(&[chord.clone(), chord], true);
     let mut cap = limits();
     cap.graph.nodes = 2.try_into().unwrap();
@@ -122,7 +122,7 @@ fn note_then_pattern_paths_hold_every_step() {
 #[test]
 fn material_and_work_limits_refuse_the_preparation() {
     let (doc, placement) = setup(
-        &[r#"{"delay":{"version":2,"delay":5,"repeats":2,"feedback":0.5}}"#.to_owned()],
+        &[r#"{"delay":{"delay":5,"repeats":2,"feedback":0.5}}"#.to_owned()],
         true,
     );
     let window = GeneratorWindow::new(LocalNoteTick::new(0), LocalNoteTick::new(240)).unwrap();

@@ -5,7 +5,7 @@ use perty_engine::{
     node::{NodeKindId, ParameterUnit, driven},
 };
 use perty_project::{
-    authoring::parameter_domains::{self, DialCurve, current_key},
+    authoring::parameter_domains::{self, DialCurve},
     graph::GraphNode,
     mod_matrix::ModMatrixPosition,
     parameter_reference::ParameterSelector,
@@ -40,14 +40,14 @@ fn setting(
     node: &NodeDefinition,
     key: &str,
 ) -> Option<(&'static parameter_domains::ParameterDomain, usize)> {
-    parameter_domains::named(kind(node)?.0, current_key(node, key))
+    parameter_domains::named(kind(node)?.0, key)
 }
 
 pub(super) fn field(node: &NodeDefinition, key: &str) -> Option<(ParameterId, ParameterUnit)> {
     let key = match node {
         // Each row is a node of its own, which has the amount.
         NodeDefinition::ModMatrix(_) => setting(node, key)?.0.path.rsplit('/').next()?,
-        _ => current_key(node, key),
+        _ => key,
     };
     let (_, parameter, unit) = fields(node).find(|(name, ..)| *name == key)?;
     Some((parameter, unit))
@@ -151,8 +151,8 @@ fn travel(node: &NodeDefinition, key: &str) -> Option<ValueMap> {
     if dial.authored_type == "bool" {
         return Some(ValueMap::Bool);
     }
-    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
-    let end = |end: i64| dial.to_native(end as f64) as f32;
+    #[allow(clippy::cast_possible_truncation)]
+    let end = |end: f64| dial.to_native(end) as f32;
     let (min, max) = (end(dial.minimum?), end(dial.maximum?));
     Some(match dial.curve() {
         DialCurve::Logarithmic => ValueMap::LogRange { min, max },

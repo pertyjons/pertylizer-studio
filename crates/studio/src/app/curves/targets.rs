@@ -13,7 +13,7 @@ use perty_project::{
     document::{InstrumentInstance, InstrumentTrack, Track},
     graph::{GraphNode, NodeDefinition},
     identity::{GraphId, NodeId},
-    mod_grid::{ModGridCandidate, ModGridDefinition, ModGridScope, ModGridTarget, ModGridVersion},
+    mod_grid::{ModGridCandidate, ModGridDefinition, ModGridScope, ModGridTarget},
     parameter_reference::ParameterSelector,
     sampling::UnitValue,
     timeline::MixParameter,
@@ -273,7 +273,6 @@ impl<'a> Reach<'a> {
         Ok(Self {
             reach: mod_grid_reach(snapshot)?,
             asker: ModGridCandidate {
-                version: ModGridVersion,
                 id: GraphId::try_from(1)?,
                 name: String::new(),
                 description: String::new(),
@@ -464,10 +463,7 @@ fn instrument_sections(
 
 /// The insert effects in the order that they play, which also numbers their names.
 pub(super) fn inserts(instrument: &InstrumentInstance) -> Vec<&GraphNode> {
-    let channel = &instrument.channel;
-    (channel.insert_order.iter())
-        .filter_map(|id| channel.inserts.nodes.iter().find(|node| node.id == *id))
-        .collect()
+    instrument.channel.inserts.nodes().collect()
 }
 
 /// The modules and effects of an instrument that have something to change.

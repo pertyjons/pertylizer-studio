@@ -259,6 +259,7 @@ fn voice_amplifier_authored_level_and_bipolar_cv_work_and_guard_non_finite() {
         samples: &[],
         scripts: perty_engine::script::ScriptResources::default(),
         history: &mut [],
+        table: &[],
     };
     voice_amplifier(&prepared, &mut state, &mut io);
     assert_eq!(out[0], 0.0);
@@ -298,6 +299,7 @@ fn voice_amplifier_authored_level_and_bipolar_cv_work_and_guard_non_finite() {
         samples: &[],
         scripts: perty_engine::script::ScriptResources::default(),
         history: &mut [],
+        table: &[],
     };
     voice_amplifier(&overflow_prepared, &mut overflow_state, &mut overflow_io);
     for idx in 0..4 {
@@ -690,6 +692,7 @@ fn voice_output_24bit_noise_shaped_dither_quantizes_shapes_noise_and_resets() {
         samples: &[],
         scripts: perty_engine::script::ScriptResources::default(),
         history: &mut [],
+        table: &[],
     };
     voice_output(&prepared, &mut state, &mut io);
     assert_eq!(out[2], 0.25, "non-finite input must not latch NaN error");
@@ -712,6 +715,7 @@ fn voice_output_24bit_noise_shaped_dither_quantizes_shapes_noise_and_resets() {
         samples: &[],
         scripts: perty_engine::script::ScriptResources::default(),
         history: &mut [],
+        table: &[],
     };
     voice_output(&prepared, &mut state, &mut io2);
     assert_ne!(state, NodeState::initial(&prepared));
@@ -737,6 +741,7 @@ fn voice_output_24bit_noise_shaped_dither_quantizes_shapes_noise_and_resets() {
         samples: &[],
         scripts: perty_engine::script::ScriptResources::default(),
         history: &mut [],
+        table: &[],
     };
     voice_output(&prepared, &mut state, &mut io3);
     assert!(matches!(&state, NodeState::VoiceOutput(memory) if memory.is_clear()));
@@ -879,6 +884,7 @@ fn voice_output_limits_by_its_declared_law() {
                     samples: &[],
                     scripts: perty_engine::script::ScriptResources::default(),
                     history: &mut [],
+                    table: &[],
                 },
             );
             for (sample, heard) in samples.iter().zip(out) {

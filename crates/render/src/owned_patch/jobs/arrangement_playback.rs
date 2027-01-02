@@ -20,7 +20,7 @@ use super::live_parameters::{Dial, LiveParameterTable, LiveParameterTarget, Para
 use super::observation::ObservationMap;
 use super::settings::{PreparedSettings, SettingsBase};
 use super::{JobError, JobStage, grid_refusal, offline_export, preparation, selected_sources};
-use crate::owned_patch::{MixPolicy, compile, fault::playback_warnings, sources};
+use crate::owned_patch::{compile, fault::playback_warnings, sources};
 use perty_core::units::DeviceSampleRate;
 use perty_engine::{
     host::{

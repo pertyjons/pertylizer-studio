@@ -157,6 +157,7 @@ fn the_monitor_kernel_passes_its_input_through_in_every_input_state() {
             samples: &[],
             scripts: crate::script::ScriptResources::default(),
             history: &mut [],
+            table: &[],
         };
         monitor(&PreparedNode::Copy, &mut NodeState::Stateless, &mut io);
         out

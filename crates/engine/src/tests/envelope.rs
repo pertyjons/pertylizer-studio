@@ -81,6 +81,7 @@ fn run_block(
         samples: &[],
         scripts: crate::script::ScriptResources::default(),
         history: &mut [],
+        table: &[],
     };
     envelope(prepared, state, &mut io);
     out

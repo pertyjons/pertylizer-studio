@@ -66,11 +66,14 @@ pub(super) fn entities(data: &ProjectCandidate) -> BTreeSet<EditedEntity> {
         EditedEntity::Song,
         EditedEntity::Seed,
     ]);
-    for capture in data.dsp_graph_captures() {
-        let graph = capture.graph();
+    for graph in data.dsp_patch_graphs() {
         all.insert(EditedEntity::Graph(graph.id));
         all.extend(graph.nodes.iter().map(|n| EditedEntity::Node(n.id)));
         all.extend(graph.edges.iter().map(|e| EditedEntity::Edge(e.id)));
+    }
+    for (chain, _) in data.dsp_effect_chains() {
+        all.insert(EditedEntity::Graph(chain.id));
+        all.extend(chain.nodes().map(|n| EditedEntity::Node(n.id)));
     }
     for grid in &data.mod_grids {
         all.insert(EditedEntity::Graph(grid.data().id));

@@ -29,14 +29,20 @@ fn stopping_observed_arrangement_mid_crossfade_succeeds_and_advertises_successor
     let mut batch = authority.begin();
     let meter_id: NodeId = batch.allocate().unwrap();
     edited.allocation = batch.candidate_snapshot(&authority).unwrap();
-    edited.master.effects.nodes.push(GraphNode {
-        id: meter_id,
-        description: "added meter".to_owned(),
-        definition: NodeDefinition::LevelMeter(LevelMeterDefinition {
-            peak_hold: sec(1.0),
-        }),
-    });
-    edited.master.effect_order.push(meter_id);
+    edited
+        .master
+        .effects
+        .effects
+        .push(perty_project::graph::Effect {
+            node: GraphNode {
+                id: meter_id,
+                description: "added meter".to_owned(),
+                definition: NodeDefinition::LevelMeter(LevelMeterDefinition {
+                    peak_hold: sec(1.0),
+                }),
+            },
+            bypassed: false,
+        });
     let snap_b = snapshot_from_candidate(edited, assets);
 
     assert_eq!(

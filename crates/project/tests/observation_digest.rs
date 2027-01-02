@@ -30,15 +30,13 @@ use perty_project::{
     },
     document::ProjectCandidate,
     format::SemanticProjectDigest,
-    graph::{
-        GraphDefinition, GraphEdge, GraphEndpoint, GraphNode, NodeDefinition, OscillatorDefinition,
-    },
+    graph::{Effect, EffectChain, GraphNode, NodeDefinition, OscillatorDefinition},
     identity::{EditorLayoutId, NodeId},
     native::{
         LevelMeterDefinition, OscilloscopeDefinition, SignalMonitorDefinition,
         SpectrumAnalyzerDefinition,
     },
-    values::{LinearGain, PortKey},
+    values::LinearGain,
 };
 use serde_json::json;
 const SOURCE: CoreNode = CoreNode::new(1);
@@ -46,12 +44,6 @@ const MONITOR: CoreNode = CoreNode::new(2);
 const OUTPUT: CoreNode = CoreNode::new(3);
 const Q: usize = QUANTUM_FRAMES as usize;
 const QUANTA: usize = 26;
-fn endpoint(node: NodeId, port: &str) -> GraphEndpoint {
-    GraphEndpoint {
-        node,
-        port: PortKey::try_from(port.to_owned()).unwrap(),
-    }
-}
 fn fixture() -> (ProjectCandidate, CanonicalAssets, NodeId, NodeId) {
     let (mut data, assets) = canonical_fixture::fixture();
     let authority = AllocationAuthority::open(data.allocation.clone());
@@ -59,17 +51,20 @@ fn fixture() -> (ProjectCandidate, CanonicalAssets, NodeId, NodeId) {
     let source = batch.allocate().unwrap();
     let monitor = batch.allocate().unwrap();
     let graph = data.master.effects.id;
-    data.master.effects = GraphDefinition {
+    data.master.effects = EffectChain {
         id: graph,
-        nodes: vec![
-            GraphNode { id: source, description: "Audible source".into(), definition: serde_json::from_value(json!({"oscillator":{"waveform":Waveform::Sine,"frequency":220.0,"detune":0.0,"octave":0.0,"pulse_width":0.5,"level":0.5,"phase":0.0,"fm_mode":FmMode::default(),"fm_amount":0.0,"unison_voices":1,"unison_detune":0.0,"unison_spread":0.0,"unison_phase_random":0.0,"cross_mod_amount":0.0,"anti_alias":AntiAliasMode::default(),"glide_time":0.0}})).unwrap() },
-            GraphNode { id: monitor, description: "Authored monitor".into(), definition: serde_json::from_value(json!({"signal_monitor":{"time_scale":0.25,"gain":0.5,"trigger_level":0.625,"initially_frozen":false}})).unwrap() },
+        effects: vec![
+            Effect {
+                node: GraphNode { id: source, description: "Audible source".into(), definition: serde_json::from_value(json!({"oscillator":{"waveform":Waveform::Sine,"frequency":220.0,"detune":0.0,"octave":0.0,"pulse_width":0.5,"level":0.5,"phase":0.0,"fm_mode":FmMode::default(),"fm_amount":0.0,"unison_voices":1,"unison_detune":0.0,"unison_spread":0.0,"unison_phase_random":0.0,"cross_mod_amount":0.0,"anti_alias":AntiAliasMode::default(),"glide_time":0.0}})).unwrap() },
+                bypassed: false,
+            },
+            Effect {
+                node: GraphNode { id: monitor, description: "Authored monitor".into(), definition: serde_json::from_value(json!({"signal_monitor":{"time_scale":0.25,"gain":0.5,"trigger_level":0.625,"initially_frozen":false}})).unwrap() },
+                bypassed: false,
+            },
         ],
-        edges: vec![GraphEdge { id: batch.allocate().unwrap(), from: endpoint(source, "out"), to: endpoint(monitor, "in") }],
-        output: Some(endpoint(monitor, "out")),
     };
-    data.master.effect_order = vec![source, monitor];
-    data.editor.layouts.push(serde_json::from_value(json!({"id":batch.allocate::<EditorLayoutId>().unwrap(),"version":2,"scope":{"kind":"graph","graph":graph},"nodes":[{"node":source,"position":{"x":0.0,"y":0.0}},{"node":monitor,"position":{"x":100.0,"y":0.0}}],"groups":[],"viewport":null})).unwrap());
+    data.editor.layouts.push(serde_json::from_value(json!({"id":batch.allocate::<EditorLayoutId>().unwrap(),"scope":{"kind":"graph","graph":graph},"nodes":[{"node":source,"position":{"x":0.0,"y":0.0}},{"node":monitor,"position":{"x":100.0,"y":0.0}}],"groups":[],"viewport":null})).unwrap());
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
     (data, assets, source, monitor)
 }
@@ -108,7 +103,7 @@ fn plan(
     host: HostProfile,
 ) -> CompiledPlan {
     let graph = &snapshot.document().data().master.effects;
-    assert_eq!(graph.nodes.len(), 2);
+    assert_eq!(graph.effects.len(), 2);
     let NodeDefinition::Oscillator(OscillatorDefinition {
         waveform,
         frequency,
@@ -126,12 +121,7 @@ fn plan(
         cross_mod_amount,
         anti_alias,
         glide_time,
-    }) = &graph
-        .nodes
-        .iter()
-        .find(|node| node.id == source)
-        .unwrap()
-        .definition
+    }) = &graph.node(source).unwrap().definition
     else {
         panic!("source")
     };
@@ -158,18 +148,9 @@ fn plan(
         );
     }
     assert!(matches!(
-        graph
-            .nodes
-            .iter()
-            .find(|node| node.id == monitor)
-            .unwrap()
-            .definition,
+        graph.node(monitor).unwrap().definition,
         NodeDefinition::SignalMonitor(_)
     ));
-    assert_eq!(graph.edges.len(), 1);
-    assert_eq!(graph.edges[0].from, endpoint(source, "out"));
-    assert_eq!(graph.edges[0].to, endpoint(monitor, "in"));
-    assert_eq!(graph.output, Some(endpoint(monitor, "out")));
     let ir = GraphIr::builder()
         .node(
             SOURCE,
@@ -352,10 +333,11 @@ fn opening_reading_saturating_closing_and_reopening_observation_changes_no_proje
     let NodeDefinition::SignalMonitor(monitor) = &mut changed
         .master
         .effects
-        .nodes
+        .effects
         .iter_mut()
-        .find(|node| node.id == monitor)
+        .find(|effect| effect.node.id == monitor)
         .unwrap()
+        .node
         .definition
     else {
         panic!("monitor")

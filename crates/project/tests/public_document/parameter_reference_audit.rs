@@ -178,7 +178,6 @@ fn fixture() -> (
         definition: NodeDefinition::ModMatrix(Box::new(ModMatrixDefinition::new(slots).unwrap())),
     });
     let grid = perty_project::mod_grid::ModGridCandidate {
-        version: perty_project::mod_grid::ModGridVersion,
         id: mint(&mut batch),
         name: "Explicit Script control".into(),
         description: String::new(),
@@ -194,7 +193,6 @@ fn fixture() -> (
                     parameter: key(),
                 }),
                 amount: perty_project::mod_grid::TargetRelativeDepth::try_from(0.5).unwrap(),
-                combine: perty_project::mod_grid::ModCombine::Add,
             },
         }],
         edges: vec![],
@@ -590,15 +588,15 @@ fn script_ids_are_validated_against_the_explicit_owner_and_failed_publication_is
 }
 
 #[test]
-fn mod_grid_version_two_normal_dependency_preserves_all_sequence_roles_and_rejects_old_input() {
+fn mod_grid_normal_dependency_preserves_all_sequence_roles_and_rejects_old_version_field() {
     use perty_project::mod_grid::ModGridDefinition;
     use serde_json::json;
-    let raw = json!({"version":2,"id":"10","name":"Ordered","description":"Independent consumer","color":null,
+    let raw = json!({"id":"10","name":"Ordered","description":"Independent consumer","color":null,
     "scope":"track","assigned_tracks":["200","100","200"],
     "nodes":[
-        {"id":"50","description":"Later target first","config":{"target":{"target":{"relative":"this_track_pitch"},"amount":1.0,"combine":"add"}}},
+        {"id":"50","description":"Later target first","config":{"target":{"target":{"relative":"this_track_pitch"},"amount":1.0}}},
         {"id":"20","description":"Macro","config":{"macro":{"name":"M","value":0.5}}},
-        {"id":"30","description":"Earlier target last","config":{"target":{"target":{"relative":"this_track_pitch"},"amount":2.0,"combine":"add"}}}
+        {"id":"30","description":"Earlier target last","config":{"target":{"target":{"relative":"this_track_pitch"},"amount":2.0}}}
     ],"edges":[
         {"id":"90","from":{"node":"20","port":"out"},"to":{"node":"50","port":"in"}},
         {"id":"70","from":{"node":"20","port":"out"},"to":{"node":"30","port":"in"}}
@@ -610,13 +608,13 @@ fn mod_grid_version_two_normal_dependency_preserves_all_sequence_roles_and_rejec
             .unwrap(),
         decoded
     );
-    let mut missing = raw.clone();
-    missing.as_object_mut().unwrap().remove("version");
+    let mut legacy = raw.clone();
+    legacy["version"] = json!(2);
     assert!(
-        serde_json::from_str::<ModGridDefinition>(&missing.to_string())
+        serde_json::from_str::<ModGridDefinition>(&legacy.to_string())
             .unwrap_err()
             .to_string()
-            .contains("missing field `version`")
+            .contains("unknown field `version`")
     );
     for value in [
         json!(null),

@@ -2,7 +2,7 @@
 #[path = "support/native_configurations.rs"]
 mod configurations;
 use perty_core::units::{Decibels, Gain, Milliseconds, Ratio, Seconds};
-use perty_project::{graph::NodeDefinition, native::*, values::ValueError};
+use perty_project::{graph::NodeDefinition, native::*};
 use serde_json::{Value, json};
 fn tagged(kind: &str, body: Value) -> String {
     Value::Object([(kind.to_owned(), body)].into_iter().collect()).to_string()
@@ -13,7 +13,7 @@ fn decode(kind: &str, body: Value) -> Result<NodeDefinition, serde_json::Error> 
 #[test]
 fn every_shape_round_trips_and_refuses_each_missing_or_unknown_field() {
     let cases = configurations::cases();
-    assert_eq!(cases.len(), 69);
+    assert_eq!(cases.len(), 77);
     for (kind, body) in cases {
         let definition = decode(kind, body.clone()).unwrap();
         let encoded = serde_json::to_vec(&definition).unwrap();
@@ -54,6 +54,15 @@ fn canonical_domains_preserve_values_outside_legacy_knob_and_array_limits() {
                 assert_eq!(c.ratio.as_ratio().as_f32(), 64.0);
                 assert_eq!(c.attack.as_milliseconds().as_f32(), 0.0);
                 assert_eq!(c.makeup.as_decibels().as_f32(), -3.25);
+            }
+            NodeDefinition::SlewLimiter(s) => assert_eq!(s.rise.as_milliseconds().as_f32(), 25.0),
+            NodeDefinition::SampleHold(s) => assert_eq!(s.seed.as_u32(), 99),
+            NodeDefinition::ClockDivider(c) => assert_eq!(c.factor.as_u8(), 4),
+            NodeDefinition::Attenuverter(a) => assert_eq!(a.scale.as_gain().as_f32(), -1.5),
+            NodeDefinition::CombFilter(c) => assert_eq!(c.feedback.as_normalized().as_f32(), 0.85),
+            NodeDefinition::FmSynth(f) => {
+                assert_eq!(f.index.as_gain().as_f32(), 4.5);
+                assert_eq!(f.ops[1].detune.as_cents().as_f32(), 3.5);
             }
             NodeDefinition::Delay(d) => {
                 assert_eq!(d.time_left.as_seconds().as_f32(), 8.0);
@@ -132,7 +141,7 @@ fn canonical_domains_preserve_values_outside_legacy_knob_and_array_limits() {
                 assert_eq!(v.overshoot.as_normalized().as_f32(), 0.5_f32)
             }
             NodeDefinition::LaSynth(v) => {
-                assert_eq!(v.attack_type.as_normalized().as_f32(), 0.0_f32)
+                assert_eq!(v.attack_type, perty_core::oscillator::LaAttackType::Click)
             }
             NodeDefinition::MathOscillator(v) => {
                 assert_eq!(v.param_a.as_normalized().as_f32(), 0.5_f32)
@@ -164,7 +173,18 @@ fn canonical_domains_preserve_values_outside_legacy_knob_and_array_limits() {
             NodeDefinition::TiltEq(eq) => assert_eq!(eq.center_freq.as_hertz().as_f32(), 1234.5),
             NodeDefinition::Distortion(d) => assert_eq!(d.bit_depth.as_f32(), 12.75),
             NodeDefinition::Envelope(e) => assert_eq!(e.time_scale.as_f32(), 0.005),
-            NodeDefinition::Eq(e) => assert_eq!(e.mid_q.as_f32(), 2.5),
+            NodeDefinition::Eq(e) => {
+                assert_eq!(e.bands[2].q.as_f32(), 2.5);
+                assert_eq!(e.output_trim.as_decibels().as_f32(), -1.5);
+            }
+            NodeDefinition::AudioUtility(u) => {
+                assert_eq!(u.gain.as_decibels().as_f32(), -3.0);
+                assert!(u.invert_left);
+            }
+            NodeDefinition::NoiseGate(g) => {
+                assert_eq!(g.threshold.as_decibels().as_f32(), -36.0);
+                assert_eq!(g.range.as_decibels().as_f32(), 60.0);
+            }
             NodeDefinition::Lfo(l) => {
                 assert_eq!(l.rate.as_hertz().as_f32(), 0.0);
                 assert_eq!(l.sync_division.as_f32(), 8.0);
@@ -488,29 +508,17 @@ fn phase_curve_and_counts_do_not_wrap_saturate_or_substitute_inputs() {
         let value = ChorusVoiceCount::try_from(count).unwrap();
         assert_eq!(value.as_u32(), count);
     }
-    assert!(matches!(
-        MsegSegmentSlot::try_from(16),
-        Err(ValueError::Range)
-    ));
     assert!(MsegActiveCount::try_from(0).is_err());
     assert!(MsegActiveCount::try_from(17).is_err());
 }
 #[test]
-fn mseg_fixed_addresses_survive_storage_reorder_with_inactive_and_inverted_loops() {
+fn mseg_segments_preserve_array_order_with_inactive_and_inverted_loops() {
     let (_, body) = configurations::cases()
         .into_iter()
         .find(|(kind, _)| *kind == "mseg")
         .unwrap();
     let before = decode("mseg", body.clone()).unwrap();
-    let mut reverse = body.clone();
-    reverse["segments"].as_array_mut().unwrap().reverse();
-    let after = decode("mseg", reverse).unwrap();
-    assert_eq!(after, before);
-    assert_eq!(
-        serde_json::to_vec(&after).unwrap(),
-        serde_json::to_vec(&before).unwrap()
-    );
-    let NodeDefinition::Mseg(mseg) = after else {
+    let NodeDefinition::Mseg(mseg) = before else {
         panic!("MSEG case")
     };
     assert_eq!(mseg.active_count().as_u8(), 2);
@@ -520,7 +528,6 @@ fn mseg_fixed_addresses_survive_storage_reorder_with_inactive_and_inverted_loops
     assert!(mseg.loop_enabled());
     for (i, segment) in mseg.segments().iter().enumerate() {
         let slot = u8::try_from(i).unwrap();
-        assert_eq!(segment.slot.as_u8(), slot);
         assert_eq!(segment.time.as_seconds().as_f32(), f32::from(slot) * 0.125);
     }
     for (field, bad) in [
@@ -534,9 +541,6 @@ fn mseg_fixed_addresses_survive_storage_reorder_with_inactive_and_inverted_loops
         invalid[field] = bad;
         assert!(decode("mseg", invalid).is_err(), "{field}");
     }
-    let mut duplicate = body.clone();
-    duplicate["segments"][15]["slot"] = json!(0);
-    assert!(decode("mseg", duplicate).is_err());
     for length in [15, 17] {
         let mut invalid = body.clone();
         let mut segments = invalid["segments"].as_array().unwrap().clone();
@@ -548,7 +552,7 @@ fn mseg_fixed_addresses_survive_storage_reorder_with_inactive_and_inverted_loops
         invalid["segments"] = json!(segments);
         assert!(decode("mseg", invalid).is_err());
     }
-    for field in ["slot", "time", "level", "curve"] {
+    for field in ["time", "level", "curve"] {
         let mut invalid = body.clone();
         invalid["segments"][0]
             .as_object_mut()
@@ -556,6 +560,9 @@ fn mseg_fixed_addresses_survive_storage_reorder_with_inactive_and_inverted_loops
             .remove(field);
         assert!(decode("mseg", invalid).is_err(), "{field}");
     }
+    let mut legacy_slot = body.clone();
+    legacy_slot["segments"][0]["slot"] = json!(0);
+    assert!(decode("mseg", legacy_slot).is_err());
     let mut unknown = body;
     unknown["segments"][0]["unknown"] = json!(true);
     assert!(decode("mseg", unknown).is_err());
@@ -582,7 +589,8 @@ fn fixed_mixer_tuple_and_non_state_aliases_are_refused() {
             "chorus" => &[("delay", None, json!(0.5)), ("feedback", None, json!(0.5))],
             "delay" => &[
                 ("time", Some("time_left"), json!(0.5)),
-                ("damping", Some("high_cut_position"), json!(0.5)),
+                ("damping", Some("high_cut"), json!(0.5)),
+                ("high_cut_position", Some("high_cut"), json!(0.5)),
             ],
             _ => &[],
         };

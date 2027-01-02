@@ -27,8 +27,10 @@ mod tests;
 pub(crate) struct Extras {
     /// The signals of Mod Grids.
     pub(crate) watched: bool,
-    /// Instruments whose external sidechain is not connected.
-    pub(crate) unheard: BTreeSet<InstrumentId>,
+    /// Effect nodes whose external sidechain detector is not connected.
+    pub(crate) unheard: BTreeSet<NodeId>,
+    /// Active effect detector sources captured when this plan compiled.
+    pub(crate) detectors: Vec<(NodeId, perty_project::document::DetectorSource)>,
 }
 
 /// Observation must never cost a project its playback. If the plan does not fit with
@@ -42,25 +44,23 @@ pub(super) fn compile(
     requests: &[PlacementSourceRequest],
     host: HostProfile,
     limits: &NativeLimits,
-    policy: MixPolicy,
 ) -> Result<(GraphProduct<BTreeMap<InstrumentId, NoteSlot>>, Extras)> {
     let mut extras = Extras {
         watched: mod_grids::signals(snapshot).next().is_some(),
         unheard: BTreeSet::new(),
+        detectors: effects::all_detector_sources(snapshot),
     };
-    let compile = |extras: &Extras| compile_with(snapshot, requests, host, limits, policy, extras);
-    let instruments = &snapshot.document().data().instruments;
-    let mut sidechains = instruments
-        .iter()
-        .filter(|entry| effects::listens_outside(entry));
+    let compile = |extras: &Extras| compile_with(snapshot, requests, host, limits, extras);
+    let detector_nodes = effects::external_detector_nodes(snapshot);
+    let mut sidechains = detector_nodes.iter();
     let mut product = loop {
         match compile(&extras) {
             Ok(product) => break product,
             Err(fault) => {
                 if matches!(fault, Fault::Core(CompileError::Cycle { .. }))
-                    && let Some(instance) = sidechains.next()
+                    && let Some((node_id, _)) = sidechains.next()
                 {
-                    extras.unheard.insert(instance.id);
+                    extras.unheard.insert(*node_id);
                 } else if extras.watched {
                     extras.watched = false;
                 } else {
@@ -79,9 +79,8 @@ pub(super) fn compile(
             }
         }
     }
-    for instance in instruments {
-        if extras.unheard.contains(&instance.id) {
-            let name = &instance.name;
+    for (node_id, name) in &detector_nodes {
+        if extras.unheard.contains(node_id) {
             product.dispositions.push(Disposition::LeftOut(format!(
                 "the sidechain of {name}: it listens to something that listens to {name}"
             )));
@@ -97,10 +96,9 @@ fn compile_with(
     requests: &[PlacementSourceRequest],
     host: HostProfile,
     limits: &NativeLimits,
-    policy: MixPolicy,
     extras: &Extras,
 ) -> Result<GraphProduct<BTreeMap<InstrumentId, NoteSlot>>> {
-    let raw = prepare(snapshot, requests, host, limits, policy, extras)?;
+    let raw = prepare(snapshot, requests, host, limits, extras)?;
     let config = RenderConfig::new(host);
     let plan = match compile_core(&raw.ir, &config).into_plan() {
         Ok(plan) => plan,
@@ -108,7 +106,7 @@ fn compile_with(
             // The whole graph does not say which patch is wrong, so ask each alone.
             for binding in ProjectBindings::prepare(snapshot, requests, limits)?.iter() {
                 let binding = binding?;
-                let alone = lower_graph_ir(snapshot, &binding, host, limits, policy)?;
+                let alone = lower_graph_ir(snapshot, &binding, host, limits)?;
                 if let Err(error) = compile_core(&alone.ir, &config).into_plan() {
                     let part = Part::Instrument(binding.instance.id);
                     return Err(Fault::from(error).in_part(part));

@@ -33,11 +33,6 @@ pub(super) fn instrument(present: &[InstrumentInstance]) -> Result<InstrumentDra
         number += 1;
     }
     let unity = LinearGain::try_from(Gain::UNITY)?;
-    let empty = GraphDraft {
-        nodes: Vec::new(),
-        connections: Vec::new(),
-        output: None,
-    };
     Ok(InstrumentDraft {
         name: name.clone(),
         description: String::new(),
@@ -64,8 +59,7 @@ pub(super) fn instrument(present: &[InstrumentInstance]) -> Result<InstrumentDra
                 pan: Pan::CENTER,
                 mute: false,
             },
-            graph: empty,
-            order: Vec::new(),
+            effects: Vec::new(),
         },
         track: Some(BoundTrackDraft {
             metadata: TrackMetadata {
@@ -100,7 +94,6 @@ fn performance() -> Result<PerformanceSettings, Error> {
         tuning: TuningSelection::ProjectDefault {},
         preview_octave: PreviewOctave::new(0),
         glide_override: None,
-        sidechain: None,
     })
 }
 

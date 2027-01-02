@@ -170,7 +170,6 @@ fn matrix_child_parameter_is_local_but_colliding_signal_is_external() {
         graph,
         ModGridConfig::Module {
             definition: Box::new(NodeDefinition::ModMatrix(Box::new(matrix))),
-            seed: None,
         },
     );
     let inserted = apply_grid(&mut core, op);

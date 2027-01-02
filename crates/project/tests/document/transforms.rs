@@ -114,9 +114,9 @@ pub(super) fn transform(
 fn deterministic_graph_transforms_follow_edges_and_ignore_declaration_order() {
     let configs = vec![
         transform_config(
-            r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+            r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
         ),
-        transform_config(r#"{"delay":{"version":2,"delay":10,"repeats":2,"feedback":0.5}}"#),
+        transform_config(r#"{"delay":{"delay":10,"repeats":2,"feedback":0.5}}"#),
     ];
     let (document, assets, placement) = transform_fixture(configs);
     let result = transform(&document, placement, transform_limits()).unwrap();
@@ -195,7 +195,7 @@ fn a_seeded_transform_that_varies_nothing_keeps_the_notes() {
         Err(NoteTransformError::Unsupported { .. })
     ));
     let mut candidate = document.candidate();
-    candidate.seed = Some(ProjectSeed::new(0));
+    candidate.seed = ProjectSeed::new(0);
     let explicit = candidate.validate(&assets).unwrap();
     let result = seeded_transform(&explicit, placement, 0, 0).unwrap();
     assert_eq!(result.notes(), result.sources().ornamented());
@@ -206,20 +206,20 @@ fn a_seeded_transform_that_varies_nothing_keeps_the_notes() {
     );
 }
 
-/// The number is part of how older projects sound.
+/// Different project seeds change seeded transforms deterministically.
 #[test]
-fn a_project_without_a_seed_plays_with_seed_1() {
+fn project_seed_controls_seeded_transforms_deterministically() {
     let (document, assets, placement) = transform_fixture(vec![transform_config(
         r#"{"humanize":{"velocity":0.4,"gate":0.4,"seed":"0"}}"#,
     )]);
-    let play = |seed: Option<u64>| {
+    let play = |seed: u64| {
         let mut candidate = document.candidate();
-        candidate.seed = seed.map(ProjectSeed::new);
+        candidate.seed = ProjectSeed::new(seed);
         let document = candidate.validate(&assets).unwrap();
         seeded_projection(&seeded_transform(&document, placement, 0, 0).unwrap())
     };
-    assert_eq!(play(None), play(Some(1)));
-    assert_ne!(play(None), play(Some(2)));
+    assert_eq!(play(1), play(1));
+    assert_ne!(play(1), play(2));
 }
 
 #[test]
@@ -250,7 +250,7 @@ fn humanize_draws_survive_storage_tie_order_and_pass_changes() {
         seeded_projection(&seeded_transform(&reordered, placement, 1, 2).unwrap())
     );
     let mut changed = document.candidate();
-    changed.seed = Some(ProjectSeed::new(1));
+    changed.seed = ProjectSeed::new(1);
     let changed = changed.validate(&assets).unwrap();
     assert_ne!(
         seeded_projection(&baseline),
@@ -320,7 +320,7 @@ fn humanize_velocity_and_gate_use_independent_draws_and_keep_absence_and_zero() 
 fn per_note_probability_filters_whole_articulations_and_rerolls_passes() {
     use perty_project::occurrence::NoteOrigin;
     let (document, assets, placement) = transform_fixture(vec![transform_config(
-        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
     )]);
     let mut candidate = document.candidate();
     let graph = candidate.note_graphs[0].id;
@@ -384,7 +384,7 @@ fn per_note_probability_filters_whole_articulations_and_rerolls_passes() {
 fn graph_probability_masks_repeat_across_passes_and_thresholds_reuse_draws() {
     let (document, assets, placement) = transform_fixture(vec![
         transform_config(
-            r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+            r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
         ),
         transform_config(r#"{"probability_gate":{"probability":0.5,"seed":"123"}}"#),
     ]);

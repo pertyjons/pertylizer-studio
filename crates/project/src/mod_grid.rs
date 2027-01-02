@@ -7,20 +7,15 @@ use perty_core::midi::MidiCcNumber;
 use serde::{Deserialize, Deserializer, Serialize, de};
 use thiserror::Error;
 
-mod midi;
-pub use midi::{
-    ModMidiCcVersion, ModMidiCcVersionError, ModMidiChannelRequest, ModMidiChannelSelection,
-};
-
 use crate::{
     automation::AbsoluteTarget,
-    document::{AudioTap, TapPosition},
+    document::{AudioTap, MidiChannelSelection, TapPosition},
     graph::{GraphEndpoint, NodeDefinition},
     identity::{EdgeId, EntityOrdinal, GraphId, NodeId, PersistentId, TrackId},
     sampling::UnitValue,
     schema::required_option,
     timeline::RelativeTarget,
-    values::{PortKey, ProjectColor, ProjectSeed, ValueError, scalar},
+    values::{PortKey, ProjectColor, ValueError, scalar},
 };
 
 /// The destination defines the unit: e.g. semitones or normalized gain delta.
@@ -52,20 +47,6 @@ impl Eq for TargetRelativeDepth {}
 impl<'de> Deserialize<'de> for TargetRelativeDepth {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Self::try_from(scalar(deserializer)?).map_err(de::Error::custom)
-    }
-}
-
-/// Explicit hosted-module seed intent; no runtime seed/voice identity is stored.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
-#[must_use]
-pub struct ModModuleSeed(ProjectSeed);
-impl ModModuleSeed {
-    pub const fn new(value: u64) -> Self {
-        Self(ProjectSeed::new(value))
-    }
-    pub const fn as_u64(self) -> u64 {
-        self.0.as_u64()
     }
 }
 
@@ -109,12 +90,6 @@ pub enum ModGridAudioTap {
     /// No position here is a qualified V1 mapping merely by sharing a name.
     Point(AudioTap),
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ModCombine {
-    Add,
-}
-
 /// Externally tagged so nested numeric lexemes reach their checked types intact.
 /// Module storage is not a claim that every retained kind can execute in a grid.
 /// Control Script/ModMatrix references are checked within their containing grid.
@@ -123,8 +98,6 @@ pub enum ModCombine {
 pub enum ModGridConfig {
     Module {
         definition: Box<NodeDefinition>,
-        #[serde(deserialize_with = "required_option")]
-        seed: Option<ModModuleSeed>,
     },
     Macro {
         name: String,
@@ -134,9 +107,8 @@ pub enum ModGridConfig {
         source: ModTransportSource,
     },
     MidiCc {
-        version: ModMidiCcVersion,
         cc: MidiCcNumber,
-        channel: ModMidiChannelSelection,
+        channel: MidiChannelSelection,
     },
     AudioTap {
         source: ModGridAudioTap,
@@ -144,7 +116,6 @@ pub enum ModGridConfig {
     Target {
         target: ModGridTarget,
         amount: TargetRelativeDepth,
-        combine: ModCombine,
     },
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -162,39 +133,12 @@ pub struct ModGridEdge {
     pub to: GraphEndpoint,
 }
 
-/// Version 2 preserves explicit pool, node, cable and assignment sequence order.
-/// Previous unversioned definitions are refused instead of reinterpreted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "u32", into = "u32")]
-#[must_use]
-pub struct ModGridVersion;
-
-#[derive(Debug, Clone, Copy, thiserror::Error)]
-#[error("unsupported Mod Grid version; expected 2")]
-pub struct ModGridVersionError;
-impl TryFrom<u32> for ModGridVersion {
-    type Error = ModGridVersionError;
-    fn try_from(value: u32) -> Result<Self, Self::Error> {
-        if value == 2 {
-            Ok(Self)
-        } else {
-            Err(ModGridVersionError)
-        }
-    }
-}
-impl From<ModGridVersion> for u32 {
-    fn from(_: ModGridVersion) -> Self {
-        2
-    }
-}
-
 /// Boundary input. GraphLayout owns node positions separately; this is DSP intent.
 /// Root pool, node, cable and assignment sequences retain authored order.
 /// Track-scope repeats request distinct invocations; Global assignments are dormant.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModGridCandidate {
-    pub version: ModGridVersion,
     pub id: GraphId,
     pub name: String,
     pub description: String,
@@ -265,11 +209,7 @@ impl ModGridDefinition {
             walk.reference(track, "mod_grid.assigned_track");
         }
         for node in &data.nodes {
-            if let ModGridConfig::Module {
-                definition,
-                seed: _,
-            } = &node.config
-            {
+            if let ModGridConfig::Module { definition } = &node.config {
                 walk.within(node.id, |walk| {
                     definition.walk_in_mod_grid(node.id, data.id, walk);
                 });
@@ -290,11 +230,7 @@ impl ModGridDefinition {
                         AudioTapOwner::Bus(id) => walk.reference(*id, "mod_grid.tap.bus"),
                     },
                 },
-                ModGridConfig::Target {
-                    target,
-                    amount: _,
-                    combine: _,
-                } => match target {
+                ModGridConfig::Target { target, amount: _ } => match target {
                     ModGridTarget::Absolute(target) => target.owner.walk(walk),
                     ModGridTarget::Relative(relative) => match relative {
                         RelativeTarget::Node { slot, parameter: _ } => {
@@ -447,6 +383,7 @@ fn validate_node_context(node: &ModGridNode) -> Result<(), ModGridDataError> {
             | NodeDefinition::RingMod(_)
             | NodeDefinition::LadderFilter(_)
             | NodeDefinition::FormantFilter(_)
+            | NodeDefinition::CombFilter(_)
             | NodeDefinition::BodyResonance(_)
             | NodeDefinition::EnvelopeFollower(_)
             | NodeDefinition::DriftGenerator(_)
@@ -455,6 +392,7 @@ fn validate_node_context(node: &ModGridNode) -> Result<(), ModGridDataError> {
             | NodeDefinition::Convolver(_)
             | NodeDefinition::Euclidean(_)
             | NodeDefinition::Fof(_)
+            | NodeDefinition::FmSynth(_)
             | NodeDefinition::Fooglers(_)
             | NodeDefinition::FractalOsc(_)
             | NodeDefinition::GranularOsc(_)
@@ -475,6 +413,12 @@ fn validate_node_context(node: &ModGridNode) -> Result<(), ModGridDataError> {
             | NodeDefinition::VoiceSynth(_)
             | NodeDefinition::MidSide(_)
             | NodeDefinition::TiltEq(_)
+            | NodeDefinition::AudioUtility(_)
+            | NodeDefinition::NoiseGate(_)
+            | NodeDefinition::SlewLimiter(_)
+            | NodeDefinition::SampleHold(_)
+            | NodeDefinition::ClockDivider(_)
+            | NodeDefinition::Attenuverter(_)
             | NodeDefinition::Distortion(_)
             | NodeDefinition::Envelope(_)
             | NodeDefinition::Eq(_)
@@ -537,4 +481,48 @@ pub enum ModGridDataError {
     },
     #[error("Mod Grid input {node}.{port:?} has more than one binding")]
     RepeatedInput { node: NodeId, port: PortKey },
+}
+
+/// Returns the user-facing name of a YAMS [`perty_script::compile::SourceInput`] if it cannot be
+/// read by a Control Script hosted inside a Mod Grid (which runs at global/track scope with no
+/// voice note context).
+///
+/// Single owner shared by Mod Grid lowering (`perty-render`) and the inline Mod Grid script
+/// editor (`pertylizer-studio`).
+#[must_use]
+pub fn unsupported_script_input(
+    input: &perty_script::compile::SourceInput,
+) -> Option<&'static str> {
+    use perty_script::{compile::SourceInput, symbols};
+    match input {
+        SourceInput::LocalParam(_) | SourceInput::ControlIn(_) => None,
+        SourceInput::Macro(mac) => match mac {
+            symbols::Macro::Velocity => Some("velocity (needs a voice note)"),
+            symbols::Macro::Note => Some("note (needs a voice note)"),
+            symbols::Macro::PolyAt => Some("poly_at (needs a voice note)"),
+            symbols::Macro::ModWheel | symbols::Macro::Aftertouch | symbols::Macro::PitchBend => {
+                None
+            }
+        },
+        SourceInput::Context(ctx) => match ctx {
+            symbols::Context::Gate => Some("gate (needs a voice note)"),
+            symbols::Context::GateOn => Some("gate_on (needs a voice note)"),
+            symbols::Context::Age => Some("age (needs a voice note)"),
+            symbols::Context::NoteHz => Some("note_hz (needs a voice note)"),
+            symbols::Context::Beat
+            | symbols::Context::BarPhase
+            | symbols::Context::Tempo
+            | symbols::Context::Cr
+            | symbols::Context::Sr
+            | symbols::Context::Playing
+            | symbols::Context::FirstSample => None,
+        },
+        SourceInput::AudioIn(_) => Some("audio inputs (Control Scripts only read in1..in4)"),
+        SourceInput::Module { .. } => {
+            Some("named module references (wire inputs via in1..in4 instead)")
+        }
+        SourceInput::NoteField(_) | SourceInput::NoteInput(_) => {
+            Some("note-grid fields (needs a Note Grid)")
+        }
+    }
 }

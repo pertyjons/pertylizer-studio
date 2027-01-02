@@ -17,12 +17,56 @@ pub static MODULES: &[ModulePresentation] = modules! {
         }
     }
     "chord" Utility "Chord" / "Chord"
-    "Builds a chord from ordered semitone offsets." ["pitch", "harmony", "strum"] {
+    "Builds a chord from chromatic semitone or diatonic scale-degree offsets." ["pitch", "harmony", "strum"] {
         Primary "" {
-            "intervals" "Intervals" / "Intervals" "Ordered semitone offsets including any inactive tones.";
+            "mode" "Interval mode" / "Mode" "Treat offsets as chromatic semitones or diatonic scale degrees.";
+            "intervals" "Intervals" / "Intervals" "Ordered offsets including any inactive tones.";
             "selection" "Active intervals" / "Tones" "Use the whole bank or its first requested number of tones.";
+            "inversion" "Inversion" / "Invert" "Shift lowest or highest chord voices by octaves.";
             "strum" "Strum spacing" / "Strum" "Ticks between successive tones. Zero plays the chord together.";
             "direction" "Strum direction" / "Direction" "Start at the lowest or highest pitch.";
+            "out_of_range" "Out of range" / "Range" "Clamp, drop, or octave-fold notes outside MIDI 0–127.";
+        }
+        Advanced "Diatonic scale" {
+            "root" "Scale root" / "Root" "Pitch class from C to B used in diatonic mode.";
+            "mask" "Scale mask" / "Scale" "Enabled semitones above the root used in diatonic mode.";
+        }
+    }
+    "transpose" Utility "Transpose" / "Transpose"
+    "Shifts incoming note pitches by semitones or octaves." ["pitch", "transpose", "octave"] {
+        Primary "" {
+            "semitones" "Semitones" / "Semitones" "Signed pitch shift from -48 to +48 semitones.";
+            "out_of_range" "Out of range" / "Range" "Clamp, drop, or octave-fold notes outside MIDI 0–127.";
+        }
+    }
+    "note_filter" Utility "Note Filter" / "Filter"
+    "Passes or rejects notes by MIDI key and velocity window." ["filter", "key", "velocity", "split"] {
+        Primary "" {
+            "min_key" "Minimum key" / "Min key" "Lowest MIDI note number passed by the window.";
+            "max_key" "Maximum key" / "Max key" "Highest MIDI note number passed by the window.";
+            "min_velocity" "Minimum velocity" / "Min vel" "Lowest normalized velocity passed by the window.";
+            "max_velocity" "Maximum velocity" / "Max vel" "Highest normalized velocity passed by the window.";
+            "invert" "Invert window" / "Invert" "Reject notes inside the window and pass notes outside it.";
+        }
+    }
+    "velocity_mapper" Utility "Velocity Mapper" / "Vel Map"
+    "Scales, shapes, inverts, or fixes incoming note velocity." ["velocity", "dynamics", "curve"] {
+        Primary "" {
+            "mode" "Mapping mode" / "Mode" "Scale into min–max, invert velocity, or output a fixed level.";
+            "min" "Minimum velocity" / "Min" "Output velocity at the bottom of the mapped range.";
+            "max" "Maximum velocity" / "Max" "Output velocity at the top of the mapped range.";
+            "curve" "Response curve" / "Curve" "Shapes velocity response: positive lifts soft notes, negative emphasizes hard notes (0 = linear).";
+            "fixed" "Fixed velocity" / "Fixed" "Constant output velocity used in fixed mode.";
+        }
+    }
+    "note_length" Utility "Note Length" / "Length"
+    "Sets, scales, or clamps note durations in ticks." ["timing", "gate", "duration"] {
+        Primary "" {
+            "mode" "Length mode" / "Mode" "Set a fixed length (including open notes), scale, or clamp finite durations.";
+            "fixed" "Fixed length" / "Fixed" "Duration in ticks assigned in fixed mode.";
+            "scale" "Scale factor" / "Scale" "Multiplier applied to finite note durations in scale mode.";
+            "min" "Minimum length" / "Min" "Lower duration bound in clamp mode (unordered min/max are clamped to their ordered span).";
+            "max" "Maximum length" / "Max" "Upper duration bound in clamp mode (unordered min/max are clamped to their ordered span).";
         }
     }
     "arpeggiator" Utility "Arpeggiator" / "Arpeggiator"
@@ -30,7 +74,7 @@ pub static MODULES: &[ModulePresentation] = modules! {
         Primary "" {
             "mode" "Play order" / "Mode" "Choose the order of held notes or use custom offsets.";
             "rate" "Step rate" / "Rate" "A beat division, ticks per step or millihertz.";
-            "octaves" "Octave span" / "Octaves" "The effective span is one to four octaves.";
+            "octaves" "Octave span" / "Octaves" "Number of octaves from one to four.";
             "gate" "Gate length" / "Gate" "Fraction of a step for which a note sounds.";
             "swing" "Swing amount" / "Swing" "Delay alternating steps.";
             "velocity" "Velocity mode" / "Velocity" "Keep played velocities or apply a ramp.";
@@ -102,7 +146,7 @@ pub static MODULES: &[ModulePresentation] = modules! {
     "delay" Effect "Delay / Echo" / "Delay / Echo"
     "Adds delayed copies of each incoming note." ["timing", "echo"] {
         Primary "" {
-            "delay" "Echo spacing" / "Delay" "Spacing in ticks. Zero or more than 7680 leaves only the original.";
+            "delay" "Echo spacing" / "Delay" "Echo spacing from 0 to 7680 ticks. Zero leaves only the original.";
             "repeats" "Echo count" / "Repeats" "Up to sixteen echoes are rendered.";
             "feedback" "Echo feedback" / "Feedback" "Velocity multiplier for each successive echo.";
         }
@@ -124,6 +168,10 @@ pub fn module(config: &NoteGridConfig) -> Option<&'static ModulePresentation> {
     let key = match config {
         C::ScaleQuantize { .. } => "scale_quantize",
         C::Chord { .. } => "chord",
+        C::Transpose { .. } => "transpose",
+        C::NoteFilter { .. } => "note_filter",
+        C::VelocityMapper { .. } => "velocity_mapper",
+        C::NoteLength { .. } => "note_length",
         C::Arpeggiator(_) => "arpeggiator",
         C::Humanize { .. } => "humanize",
         C::Euclidean { .. } => "euclidean",

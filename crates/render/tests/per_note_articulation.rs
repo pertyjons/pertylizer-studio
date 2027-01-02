@@ -158,12 +158,8 @@ fn build_snapshot(
         }
     }
 
-    candidate.instruments[0].channel.inserts.nodes.clear();
-    candidate.instruments[0].channel.inserts.edges.clear();
-    candidate.instruments[0].channel.insert_order.clear();
-    candidate.master.effects.nodes.clear();
-    candidate.master.effects.edges.clear();
-    candidate.master.effect_order.clear();
+    candidate.instruments[0].channel.inserts.effects.clear();
+    candidate.master.effects.effects.clear();
     candidate.editor.layouts.clear();
     candidate.editor.note_lanes.clear();
 
@@ -193,7 +189,7 @@ fn build_snapshot(
     candidate.transport.default_tempo =
         perty_project::transport::TempoBpm::try_from(120.0).unwrap();
     candidate.transport.tempo_changes.clear();
-    candidate.seed = Some(ProjectSeed::new(42));
+    candidate.seed = ProjectSeed::new(42);
     candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
 
     let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(1));

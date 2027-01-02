@@ -61,8 +61,8 @@ impl<'a> GridSource<'a> {
     pub fn values(self) -> Result<Value, FieldError> {
         let (_, body) = match self {
             Self::Note(c) => encoded_node(c)?,
-            Self::Mod(ModGridConfig::Module { seed, .. }) => {
-                return Ok(serde_json::json!({"grid_seed":seed}));
+            Self::Mod(ModGridConfig::Module { .. }) => {
+                return Ok(serde_json::json!({}));
             }
             Self::Mod(c) => encoded_node(c)?,
         };
@@ -124,10 +124,7 @@ impl<'a> GridSource<'a> {
         if !self.owns(&change.path) {
             return Err(FieldError::Unknown);
         }
-        let key = match self {
-            Self::Mod(ModGridConfig::Module { .. }) => "seed",
-            _ => change.path.trim_start_matches('/'),
-        };
+        let key = change.path.trim_start_matches('/');
         let (variant, body) = encoded_node(config)?;
         change.decode(variant, &body, &[key])
     }

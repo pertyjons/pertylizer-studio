@@ -66,28 +66,20 @@ pub(super) fn saved_script_definition(
     data: &ProjectCandidate,
     id: NodeId,
 ) -> &perty_project::scripts::ScriptDefinition {
-    for graph in data
-        .instruments
-        .iter()
-        .flat_map(|instrument| [&instrument.patch.graph, &instrument.channel.inserts])
-        .chain([&data.master.effects])
-        .chain(data.returns.iter().map(|bus| &bus.effects))
-    {
-        for node in &graph.nodes {
-            match &node.definition {
-                NodeDefinition::Script(script) if node.id == id => return script,
-                NodeDefinition::ModMatrix(matrix) => {
-                    if let Some(child) = matrix
-                        .slots()
-                        .iter()
-                        .filter_map(|slot| slot.script.as_ref())
-                        .find(|child| child.id() == id)
-                    {
-                        return child.definition();
-                    }
+    for node in data.dsp_nodes() {
+        match &node.definition {
+            NodeDefinition::Script(script) if node.id == id => return script,
+            NodeDefinition::ModMatrix(matrix) => {
+                if let Some(child) = matrix
+                    .slots()
+                    .iter()
+                    .filter_map(|slot| slot.script.as_ref())
+                    .find(|child| child.id() == id)
+                {
+                    return child.definition();
                 }
-                _ => {}
             }
+            _ => {}
         }
     }
     panic!("saved Script fixture is absent")
@@ -148,7 +140,7 @@ pub(super) fn prepare_saved_script_probe(
         },
     };
     let definition = saved_script_definition(document.data(), node);
-    let seed = document.data().effective_seed();
+    let seed = document.data().seed;
     let logical = SoundNode::new(document.data().allocation.namespace(), node.as_u64())?;
     let canonical =
         CanonicalScriptIdentity::new(logical, SoundState::new(definition.state().as_u64()))?;

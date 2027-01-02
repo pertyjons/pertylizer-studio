@@ -49,16 +49,22 @@ fn fixture() -> (
     let mut batch = authority.begin();
     let node = batch.allocate().unwrap();
     let clip = batch.allocate().unwrap();
-    candidate.master.effects.nodes.push(GraphNode {
-        id: node,
-        description: "Amplifier".into(),
-        definition: NodeDefinition::Amplifier(AmplifierDefinition {
-            level: LinearGain::try_from(Gain::UNITY).unwrap(),
-            pan: Pan::try_from(0.0).unwrap(),
-            cv_bipolar: false,
-        }),
-    });
-    candidate.master.effect_order.push(node);
+    candidate
+        .master
+        .effects
+        .effects
+        .push(perty_project::graph::Effect {
+            node: GraphNode {
+                id: node,
+                description: "Amplifier".into(),
+                definition: NodeDefinition::Amplifier(AmplifierDefinition {
+                    level: LinearGain::try_from(Gain::UNITY).unwrap(),
+                    pan: Pan::try_from(0.0).unwrap(),
+                    cv_bipolar: false,
+                }),
+            },
+            bypassed: false,
+        });
     candidate.automation_clips.push(AutomationClip {
         id: clip,
         name: "Relative mix".into(),
@@ -248,14 +254,16 @@ fn three_real_edits_commit_one_revision_and_history_unit_with_fresh_ids() {
     assert_eq!(history.after().document(), after.document());
     assert_eq!(history.affected(), result.affected());
     assert_eq!(before.document().data().tracks.len(), 1);
-    let NodeDefinition::Amplifier(config) =
-        &before.document().data().master.effects.nodes[0].definition
+    let NodeDefinition::Amplifier(config) = &before.document().data().master.effects.effects[0]
+        .node
+        .definition
     else {
         panic!()
     };
     assert_eq!(config.level.as_gain(), Gain::UNITY);
-    let NodeDefinition::Amplifier(config) =
-        &after.document().data().master.effects.nodes[0].definition
+    let NodeDefinition::Amplifier(config) = &after.document().data().master.effects.effects[0]
+        .node
+        .definition
     else {
         panic!()
     };
@@ -378,8 +386,9 @@ fn repeated_parameter_edits_report_only_final_changes_and_unique_affected_ids() 
         &[AffectedReference::Entity(EntityIdentity::of(node))]
     );
     let after = core.snapshot();
-    let NodeDefinition::Amplifier(config) =
-        &after.document().data().master.effects.nodes[0].definition
+    let NodeDefinition::Amplifier(config) = &after.document().data().master.effects.effects[0]
+        .node
+        .definition
     else {
         panic!()
     };
@@ -606,17 +615,17 @@ fn a_parameter_of_a_return_effect_changes_only_that_effect() {
         id: bus,
         metadata: metadata(),
         mix: track.mix.clone(),
-        effects: perty_project::graph::GraphDefinition {
+        effects: perty_project::graph::EffectChain {
             id: graph,
-            nodes: vec![GraphNode {
-                id: oscillator,
-                description: "Owned oscillator".into(),
-                definition,
+            effects: vec![perty_project::graph::Effect {
+                node: GraphNode {
+                    id: oscillator,
+                    description: "Owned oscillator".into(),
+                    definition,
+                },
+                bypassed: false,
             }],
-            edges: vec![],
-            output: None,
         },
-        effect_order: vec![oscillator],
         sends: vec![],
     });
     candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
@@ -638,8 +647,9 @@ fn a_parameter_of_a_return_effect_changes_only_that_effect() {
         &[AffectedReference::Entity(EntityIdentity::of(oscillator))]
     );
     let after = core.snapshot();
-    let NodeDefinition::Oscillator(config) =
-        &after.document().data().returns[0].effects.nodes[0].definition
+    let NodeDefinition::Oscillator(config) = &after.document().data().returns[0].effects.effects[0]
+        .node
+        .definition
     else {
         panic!()
     };

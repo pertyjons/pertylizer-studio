@@ -6,7 +6,7 @@ fn native_dependencies_describe_incoming_strum_and_arp_streams_without_global_pi
     use perty_project::note_grid::*;
     let (document, _, _) = transform_fixture(vec![
         transform_config(
-            r#"{"chord":{"selection":"all","intervals":[0,7],"strum":3,"direction":"up"}}"#,
+            r#"{"chord":{"selection":"all","intervals":[0,7],"strum":3,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
         ),
         arp_config("up", json!({"ticks":10})),
     ]);

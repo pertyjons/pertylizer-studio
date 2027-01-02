@@ -16,8 +16,7 @@ fn fixture(variant: &str, configuration: &Value) -> Result<Fixture, Error> {
             let node = candidate
                 .master
                 .effects
-                .nodes
-                .iter()
+                .nodes()
                 .find(|node| matches!(node.definition, NodeDefinition::Sampler(_)))
                 .ok_or("Sampler fixture")?
                 .clone();

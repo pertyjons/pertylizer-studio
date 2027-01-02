@@ -1,11 +1,5 @@
-//! Mix policy and compiler limits.
+//! Compiler limits.
 use super::*;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MixPolicy {
-    FloatHeadroom,
-    V1Saturation,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]

@@ -205,7 +205,7 @@ fn listeners(data: &ProjectCandidate, owner: &TargetOwner) -> usize {
         TargetOwner::Instance(id) => entry.id == *id,
         TargetOwner::Patch(id) => entry.patch.id == *id,
         TargetOwner::Node(id) => (entry.patch.graph.nodes.iter())
-            .chain(&entry.channel.inserts.nodes)
+            .chain(entry.channel.inserts.nodes())
             .any(|node| node.id == *id),
         TargetOwner::Track(_) | TargetOwner::Bus(_) => false,
     });

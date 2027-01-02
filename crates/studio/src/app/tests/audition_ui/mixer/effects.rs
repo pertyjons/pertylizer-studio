@@ -26,11 +26,11 @@ fn with_return(tab: &str) -> Checked<(Lab, StripId)> {
 
 fn chain(lab: &Lab) -> Checked<Vec<(NodeId, &'static str)>> {
     let bus = &buses(lab)[0];
-    (bus.effect_order.iter())
-        .map(|id| {
-            let node = (bus.effects.nodes.iter()).find(|node| node.id == *id);
-            let module = module_type(&node.ok_or("node")?.definition)?;
-            Ok((*id, module.ok_or("type")?.variant))
+    bus.effects
+        .nodes()
+        .map(|node| {
+            let module = module_type(&node.definition)?;
+            Ok((node.id, module.ok_or("type")?.variant))
         })
         .collect()
 }
@@ -222,10 +222,13 @@ fn a_track_and_the_canvas_show_the_same_inserts() -> TestResult {
     let tracks = &s.document().data().tracks;
     let [first, second] = [0, 1].map(|at| tracks[at].id());
     let instrument = s.document().data().instruments[0].id;
-    let inserts = |lab: &Lab| {
-        (lab.snapshot().document().data().instruments[0].channel)
-            .insert_order
-            .clone()
+    let inserts = |lab: &Lab| -> Vec<NodeId> {
+        lab.snapshot().document().data().instruments[0]
+            .channel
+            .inserts
+            .nodes()
+            .map(|node| node.id)
+            .collect()
     };
     press(&mut lab, &format!("mixer-{}", StripId::Track(first).key()))?;
     page(&mut lab, "effects")?;
@@ -266,7 +269,12 @@ fn a_failed_removal_keeps_the_module_selected_on_the_canvas() -> TestResult {
     press(&mut lab, &format!("mixer-{}", StripId::Track(track).key()))?;
     page(&mut lab, "effects")?;
     add(&mut lab, "Tilt")?;
-    let tilt = (lab.snapshot().document().data().instruments[0].channel).insert_order[0];
+    let tilt = lab.snapshot().document().data().instruments[0]
+        .channel
+        .inserts
+        .effects[0]
+        .node
+        .id;
     let module = Some(crate::views::graph::selection_key(tilt));
     let canvases = lab.session.projection.clone();
     canvases.restore_module(module.clone())?;

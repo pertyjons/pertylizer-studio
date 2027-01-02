@@ -49,6 +49,7 @@ fn run_with(
         samples: &[],
         scripts: crate::script::ScriptResources::default(),
         history: &mut [],
+        table: &[],
     };
     kernel(prepared, state, &mut io);
     out
@@ -485,6 +486,7 @@ fn the_widening_writes_every_channel_of_every_frame() {
             samples: &[],
             scripts: crate::script::ScriptResources::default(),
             history: &mut [],
+            table: &[],
         };
         copy(
             &PreparedNode::Copy,
@@ -810,6 +812,7 @@ fn a_latency_reset_invalidates_history_without_clearing_the_line() {
                 controls: &controls,
                 slots: &[],
                 history: &mut history,
+                table: &[],
                 samples: &[],
                 scripts: crate::script::ScriptResources::default(),
             },
@@ -853,6 +856,7 @@ fn a_latency_keeps_stereo_order_in_place_and_resets_at_the_positioned_sample() {
             controls: &controls,
             slots: &[],
             history: &mut history,
+            table: &[],
             samples: &[],
             scripts: crate::script::ScriptResources::default(),
         },
@@ -917,6 +921,7 @@ fn voice_sum_fades_spend_one_step_per_frame_with_identical_channel_gain() {
                             samples: &[],
                             scripts: crate::script::ScriptResources::default(),
                             history: &mut [],
+                            table: &[],
                         }
                     )),
                     0

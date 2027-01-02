@@ -130,8 +130,16 @@ fn unsupported(definition: &NodeDefinition) -> Option<&'static str> {
         NodeDefinition::SignalMonitor(_) => Some("authored observation"),
         NodeDefinition::SpectrumAnalyzer(_) => Some("authored observation"),
         NodeDefinition::AudioInput(_) => Some("audio input"),
+        NodeDefinition::AudioUtility(_) => Some("audio utility"),
         NodeDefinition::Chorus(_) => Some("chorus"),
         NodeDefinition::Compressor(_) => Some("compressor"),
+        NodeDefinition::NoiseGate(_) => Some("noise gate"),
+        NodeDefinition::SlewLimiter(_) => Some("slew limiter"),
+        NodeDefinition::SampleHold(_) => Some("sample hold"),
+        NodeDefinition::ClockDivider(_) => Some("clock divider"),
+        NodeDefinition::Attenuverter(_) => Some("attenuverter"),
+        NodeDefinition::CombFilter(_) => Some("comb filter"),
+        NodeDefinition::FmSynth(_) => Some("FM synth"),
         NodeDefinition::Delay(_) => Some("delay"),
         NodeDefinition::Waveshaper(_) => Some("waveshaper"),
         NodeDefinition::Phaser(_) => Some("phaser"),
@@ -425,17 +433,16 @@ pub(super) fn prepare(
     output: CoreNode,
     profile: HostProfile,
 ) -> Result<AdmittedGraph, Fault> {
-    let capture = document.dsp_graph_capture(graph_id).ok_or(Fault::Graph {
+    let container = document.dsp_container(graph_id).ok_or(Fault::Graph {
         graph: graph_id,
         reason: "requested graph is not captured",
     })?;
-    if capture.processing_order().is_some() {
+    let DspContainer::Patch(graph) = container else {
         return Err(Fault::Ordered {
             graph: graph_id,
-            role: capture.role(),
+            role: container.role(),
         });
-    }
-    let graph = capture.graph();
+    };
     let table = address_table(graph, rows, output)?;
     if let Some(edge) = graph.edges.first() {
         return Err(Fault::Cable {

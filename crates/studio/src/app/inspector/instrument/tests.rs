@@ -91,7 +91,7 @@ fn following_reaches_every_group_and_the_key_range() -> Result<(), Error> {
     let owner: SongOwner = Rc::new(std::cell::RefCell::new(song));
     let status = owner.borrow().editor_status(&ui);
     let settings = Settings::new(&mut ui, &owner, &status, &instance)?;
-    assert_eq!(settings.controls().count(), 34);
+    assert_eq!(settings.controls().count(), 32);
     instance.name = "Followed".to_owned();
     instance.patch.metadata.version = "9.9".to_owned();
     instance.performance.max_voices = VoiceLimit::try_from(3)?;

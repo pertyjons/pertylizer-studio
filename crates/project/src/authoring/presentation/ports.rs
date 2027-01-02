@@ -89,7 +89,81 @@ pub(super) static PORTS: &[(&str, &[PortPresentation])] = sockets! {
         Out "out_y" Control/Bipolar "Y output" / "Y"
             "The attractor's second coordinate.";
     }
+    "audio_utility" {
+        In "in_l" Audio/Audio "Left input" / "In L"
+            "Left channel of the signal to process.";
+        In "in_r" Audio/Audio "Right input" / "In R"
+            "Right channel of the signal to process.";
+        Out "out_l" Audio/Audio "Left output" / "Out L"
+            "Left channel of the result.";
+        Out "out_r" Audio/Audio "Right output" / "Out R"
+            "Right channel of the result.";
+    }
+    "comb_filter" {
+        In "in" Audio/Audio "Audio input" / "In"
+            "Mono audio signal to filter.";
+        In "pitch_cv" Control/Control "Pitch modulation" / "Pitch CV"
+            "Modulates comb frequency in octaves (V/oct)." -> "/frequency";
+        In "feedback_cv" Control/Control "Feedback modulation" / "FB CV"
+            "Modulates comb feedback amount." -> "/feedback";
+        In "damp_cv" Control/Control "Damping modulation" / "Damp CV"
+            "Modulates feedback loop damping." -> "/damping";
+        Out "out" Audio/Audio "Audio output" / "Out"
+            "Filtered mono audio output.";
+    }
+    "fm_synth" {
+        In "pitch_cv" Control/Control "Pitch modulation" / "Pitch CV"
+            "Modulates pitch in octaves (V/oct).";
+        In "index_cv" Control/Control "Index modulation" / "Index CV"
+            "Modulates overall FM index depth (±4 rad at full scale, scaled by index velocity sensitivity)." -> "/index";
+        In "feedback_cv" Control/Control "Feedback modulation" / "FB CV"
+            "Modulates Operator 4 self-feedback." -> "/feedback";
+        Out "out" Audio/Audio "Audio output" / "Out"
+            "Synthesized mono audio output.";
+    }
+    "attenuverter" {
+        In "in" Control/Control "Control input" / "In"
+            "Control signal to scale and offset.";
+        Out "out" Control/Control "Control output" / "Out"
+            "Scaled and offset control signal.";
+    }
+    "clock_divider" {
+        In "clock" Gate/Gate "Clock input" / "Clock"
+            "Rising edges advance the divider counter.";
+        In "reset" Gate/Gate "Reset input" / "Reset"
+            "A rising edge resets the divider phase to zero.";
+        Out "out" Gate/Gate "Divided gate" / "Out"
+            "Divided clock pulse output.";
+    }
+    "sample_hold" {
+        In "in" Control/Control "Signal input" / "In"
+            "External control signal sampled in Input mode.";
+        In "trig" Gate/Gate "Trigger input" / "Trig"
+            "Rising edge samples in S&H mode; high tracks in T&H mode.";
+        Out "out" Control/Control "Held output" / "Out"
+            "Sampled and held control signal.";
+    }
+    "slew_limiter" {
+        In "in" Control/Control "Signal input" / "In"
+            "Control signal to smooth.";
+        In "rise_cv" Control/Control "Rise modulation" / "Rise CV"
+            "Modulates rise time." -> "/rise";
+        In "fall_cv" Control/Control "Fall modulation" / "Fall CV"
+            "Modulates fall time." -> "/fall";
+        Out "out" Control/Control "Slewed output" / "Out"
+            "Smoothed control signal.";
+    }
     "compressor" {
+        In "in_l" Audio/Audio "Left input" / "In L"
+            "Left channel of the signal to process.";
+        In "in_r" Audio/Audio "Right input" / "In R"
+            "Right channel of the signal to process.";
+        Out "out_l" Audio/Audio "Left output" / "Out L"
+            "Left channel of the result.";
+        Out "out_r" Audio/Audio "Right output" / "Out R"
+            "Right channel of the result.";
+    }
+    "noise_gate" {
         In "in_l" Audio/Audio "Left input" / "In L"
             "Left channel of the signal to process.";
         In "in_r" Audio/Audio "Right input" / "In R"

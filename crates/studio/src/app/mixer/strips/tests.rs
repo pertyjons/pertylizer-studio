@@ -1,5 +1,4 @@
 use super::{super::returns, *};
-use crate::components::status::Place;
 use crate::song::Song;
 use perty_project::{authoring::operations::AtomicEdit, sampling::UnitValue};
 
@@ -41,7 +40,7 @@ fn returns_follow_the_tracks_and_get_their_own_names() -> Result<(), Error> {
         names,
         ["Saw", "Sine", "Reverb", "Reverb 2", "Delay", "Return"]
     );
-    let effects = |at: usize| s.document().data().returns[at].effects.nodes.len();
+    let effects = |at: usize| s.document().data().returns[at].effects.effects.len();
     assert_eq!([0, 1, 2, 3].map(effects), [1, 1, 1, 0]);
     Ok(())
 }
@@ -89,24 +88,35 @@ fn removing_a_return_removes_every_send_to_it_and_nothing_else() -> Result<(), E
 
 #[test]
 fn a_return_in_use_is_kept_and_says_why() -> Result<(), Error> {
-    use perty_project::document::{AudioTap, AudioTapOwner, TapPosition};
+    use perty_project::document::{AudioTap, AudioTapOwner, DetectorSource, TapPosition};
     let (mut song, strips) = with_returns(&[None])?;
     let bus = bus_of(strips[2])?;
     let instrument = song.core.snapshot().document().data().instruments[0].id;
-    song.apply(Op::Routing(RoutingEdit::SetSidechain {
-        instrument,
-        tap: Some(AudioTap {
-            owner: AudioTapOwner::Bus(bus),
-            position: TapPosition::PreEffects,
-        }),
-    }))?;
+    let chain = crate::app::mixer::chain::ChainId::Channel(instrument);
+    let ops = chain.read(&song.core.snapshot())?.add("compressor")?;
+    song.apply_all(AtomicEdit::new(ops))?;
+    let comp = song.core.snapshot().document().data().instruments[0]
+        .channel
+        .inserts
+        .effects
+        .last()
+        .ok_or("comp")?
+        .node
+        .id;
+    let source = DetectorSource::External(AudioTap {
+        owner: AudioTapOwner::Bus(bus),
+        position: TapPosition::PreEffects,
+    });
+    let revision = song.core.snapshot().revision().expected();
+    song.write_field_json(
+        revision,
+        comp,
+        "/detector_source",
+        &serde_json::to_string(&source)?,
+    )?;
     let error = returns::removal(&song.core.snapshot(), bus);
     let message = error.err().ok_or("removed")?;
-    assert!(
-        message.contains("This return is used by instrument"),
-        "{message}"
-    );
-    assert_eq!(message.places(), [Place::Instrument(instrument)]);
+    assert!(message.contains("This return is used by"), "{message}");
     assert_eq!(all(&song.core.snapshot()).count(), 3);
     Ok(())
 }

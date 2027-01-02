@@ -39,6 +39,19 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
             "mix" "Mix" / "Mix" "Balance between the input and the result.";
         }
     }
+    "comb_filter" Filter "Comb filter" / "Comb"
+    "Tuned fractional-delay feedback comb filter for metallic resonance and plucked coloration."
+    ["filter", "comb", "resonator", "karplus", "flanger"] {
+        Primary "" {
+            "frequency" "Frequency" / "Freq" "Fundamental resonant frequency of the comb delay.";
+            "feedback" "Feedback" / "Feedback" "Feedback amount (strictly below 100% for stability).";
+            "damping" "Damping" / "Damp" "High-frequency lowpass damping inside the feedback loop.";
+            "polarity" "Polarity" / "Polarity" "Positive excites all harmonics; negative excites odd harmonics.";
+            "feedforward" "Feedforward" / "FF" "Feedforward comb blend for notch and flanger coloration.";
+            "key_tracking" "Key tracking" / "Key track" "Tracks the played note frequency across the keyboard.";
+            "mix" "Mix" / "Mix" "Balance between dry input and comb output.";
+        }
+    }
     "body_resonance" Filter "Body resonance" / "Body"
     "Adds the resonance of an instrument's body."
     ["body", "resonance", "soundboard", "piano"] {

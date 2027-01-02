@@ -20,7 +20,7 @@ pub fn inspect_arrangement(
     let end = arrangement_end(snapshot)?;
     let (host, request) = request(snapshot, rate, end)?;
     let placements = selected_sources(snapshot, &request)?;
-    let program = compile(snapshot, &placements, host, request.limits, request.mix)
+    let program = compile(snapshot, &placements, host, request.limits)
         .map_err(|fault| grid_refusal::compilation(snapshot, &fault))?;
     Ok(missing(program.dispositions()))
 }
@@ -81,7 +81,6 @@ pub(super) fn request(
         frames: FrameCount::new(frames.as_u64()),
         source_stop: end,
         limits,
-        mix: MixPolicy::FloatHeadroom,
         transfers: SessionTransferLimits {
             session: SessionLimits {
                 commands: SessionCommandCapacity::new(4).map_err(preparation)?,

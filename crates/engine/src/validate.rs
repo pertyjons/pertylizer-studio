@@ -578,15 +578,9 @@ fn modulations(ir: &GraphIr, index: &Index<'_>) -> Result<(), CompileError> {
                     let ahead = ir
                         .node(source_node)
                         .and_then(|node| ir.descriptor(node.kind()));
-                    let runs_ahead = ahead.as_ref().is_some_and(|descriptor| {
-                        descriptor.ports.iter().all(|port| {
-                            port.direction() == PortDirection::Output
-                                || port.domain() == SignalDomain::Control
-                        }) && descriptor
-                            .controls
-                            .iter()
-                            .all(|spec| spec.rate == crate::plan::ControlRate::Quantum)
-                    });
+                    let runs_ahead = ahead
+                        .as_ref()
+                        .is_some_and(|descriptor| descriptor.runs_ahead());
                     if !runs_ahead {
                         return Err(CompileError::ModulationSourceNotAhead {
                             modulation: modulation.id(),
@@ -697,14 +691,9 @@ fn modulations(ir: &GraphIr, index: &Index<'_>) -> Result<(), CompileError> {
         .iter()
         .filter(|node| ir.is_modulation_source(node.id()))
     {
-        let ahead = ir.descriptor(node.kind()).is_some_and(|descriptor| {
-            descriptor.ports.iter().all(|port| {
-                port.direction() == PortDirection::Output || port.domain() == SignalDomain::Control
-            }) && descriptor
-                .controls
-                .iter()
-                .all(|spec| spec.rate == crate::plan::ControlRate::Quantum)
-        });
+        let ahead = ir
+            .descriptor(node.kind())
+            .is_some_and(|descriptor| descriptor.runs_ahead());
         let outside = node.scope().is_voice()
             && ir.edges().iter().any(|edge| {
                 edge.from().0 == node.id()

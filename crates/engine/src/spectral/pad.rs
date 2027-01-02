@@ -1,6 +1,5 @@
 use super::{Direction, FftSizeOption, transform};
 pub(crate) const PAD_SIZE: usize = 4096;
-pub(crate) const PAD_HISTORY: usize = 2 * PAD_SIZE;
 
 /// Quantized integer cycle count of harmonic 1 inside the `PAD_SIZE` table.
 ///
@@ -21,18 +20,17 @@ pub(crate) fn pad_base_bin(
 }
 
 /// Construct a real periodic table with the authored Gaussian harmonic bandwidth.
-/// Both Fourier planes are charged at admission and reused for the life of the voice.
+/// Runs cold during plan preparation; only the real table is retained in immutable storage.
 pub(crate) fn prepare_pad(
     settings: crate::voice::PadSynthSettings,
     rate: crate::quantities::SampleRate,
-    buffer: &mut [f32],
+    real: &mut [f32],
 ) -> bool {
-    if buffer.len() != PAD_HISTORY {
+    if real.len() != PAD_SIZE {
         return false;
     }
-    let (real, imag) = buffer.split_at_mut(PAD_SIZE);
+    let mut imag = vec![0.0_f32; PAD_SIZE];
     real.fill(0.0);
-    imag.fill(0.0);
     let base = f64::from(settings.base_freq.as_f32());
     if base <= 0.0 {
         return true;
@@ -78,7 +76,7 @@ pub(crate) fn prepare_pad(
         real[PAD_SIZE - bin] = real[bin];
         imag[PAD_SIZE - bin] = -imag[bin];
     }
-    if !transform(FftSizeOption::Fft4096, Direction::Inverse, real, imag) {
+    if !transform(FftSizeOption::Fft4096, Direction::Inverse, real, &mut imag) {
         return false;
     }
     let peak = real.iter().fold(0.0_f32, |p, x| p.max(x.abs()));

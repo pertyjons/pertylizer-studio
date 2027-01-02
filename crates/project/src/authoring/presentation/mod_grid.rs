@@ -8,11 +8,7 @@ pub(crate) use presets::reset;
 pub static MODULES: &[ModulePresentation] = modules! {
     Grid;
     "module" Utility "Hosted module" / "Module"
-    "Runs a DSP module in a modulation grid." ["control"] {
-        Advanced "Grid" {
-            "grid_seed" "Grid seed" / "Seed" "Optional random seed for this module instance.";
-        }
-    }
+    "Runs a DSP module in a modulation grid." ["control"] {}
     "macro" Modulator "Macro" / "Macro"
     "Provides a named modulation value." ["control"] {
         Primary "" {
@@ -44,7 +40,6 @@ pub static MODULES: &[ModulePresentation] = modules! {
         Primary "" {
             "target" "Target parameter" / "Target" "Project parameter to modulate.";
             "amount" "Relative depth" / "Depth" "Modulation depth relative to the target.";
-            "combine" "Combine mode" / "Mode" "How to combine modulation with the target value.";
         }
     }
 };

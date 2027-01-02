@@ -478,6 +478,7 @@ fn foreign_or_unknown_timed_context_silences_remainder_and_keeps_prior_valid_sta
             samples: plan.prepared_samples(),
             scripts: crate::script::ScriptResources::default(),
             history: &mut [],
+            table: &[],
         };
         sampler(prepared, state, &mut io);
     };

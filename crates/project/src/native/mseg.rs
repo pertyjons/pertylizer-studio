@@ -2,29 +2,25 @@
 use super::*;
 
 definition!(MsegSegment {
-    slot: MsegSegmentSlot,
     time: AuthoredSeconds,
     level: UnitValue,
     curve: CurveShape
 });
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct MsegFields {
-    pub(super) active_count: MsegActiveCount,
-    pub(super) sustain_segment: MsegSegmentSlot,
-    pub(super) loop_start: MsegSegmentSlot,
-    pub(super) loop_end: MsegSegmentSlot,
-    pub(super) loop_enabled: bool,
-    pub(super) time_scale: TimeMultiplier,
-    pub(super) segments: [MsegSegment; 16],
-}
-/// Sixteen predefined node-local parameter addresses, independent of storage order.
+/// Sixteen predefined node-local parameter addresses indexed by array position.
 /// Inactive sustain/loop addresses and inverted loops are valid authored intent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "MsegFields", into = "MsegFields")]
+#[serde(deny_unknown_fields)]
 #[must_use]
-pub struct MsegDefinition(pub(super) MsegFields);
+pub struct MsegDefinition {
+    active_count: MsegActiveCount,
+    sustain_segment: MsegSegmentSlot,
+    loop_start: MsegSegmentSlot,
+    loop_end: MsegSegmentSlot,
+    loop_enabled: bool,
+    time_scale: TimeMultiplier,
+    segments: [MsegSegment; 16],
+}
 impl MsegDefinition {
     pub fn new(
         active_count: MsegActiveCount,
@@ -34,8 +30,8 @@ impl MsegDefinition {
         loop_enabled: bool,
         time_scale: TimeMultiplier,
         segments: [MsegSegment; 16],
-    ) -> Result<Self, NativeConfigurationError> {
-        MsegFields {
+    ) -> Self {
+        Self {
             active_count,
             sustain_segment,
             loop_start,
@@ -44,51 +40,26 @@ impl MsegDefinition {
             time_scale,
             segments,
         }
-        .try_into()
     }
     pub const fn active_count(&self) -> MsegActiveCount {
-        self.0.active_count
+        self.active_count
     }
     pub const fn sustain_segment(&self) -> MsegSegmentSlot {
-        self.0.sustain_segment
+        self.sustain_segment
     }
     pub const fn loop_start(&self) -> MsegSegmentSlot {
-        self.0.loop_start
+        self.loop_start
     }
     pub const fn loop_end(&self) -> MsegSegmentSlot {
-        self.0.loop_end
+        self.loop_end
     }
     pub const fn loop_enabled(&self) -> bool {
-        self.0.loop_enabled
+        self.loop_enabled
     }
     pub const fn time_scale(&self) -> TimeMultiplier {
-        self.0.time_scale
+        self.time_scale
     }
     pub const fn segments(&self) -> &[MsegSegment; 16] {
-        &self.0.segments
+        &self.segments
     }
-}
-impl TryFrom<MsegFields> for MsegDefinition {
-    type Error = NativeConfigurationError;
-    fn try_from(mut fields: MsegFields) -> Result<Self, Self::Error> {
-        fields.segments.sort_by_key(|s| s.slot);
-        for pair in fields.segments.windows(2) {
-            // windows(2) proves both positions exist; all addresses are in 0..16.
-            if pair[0].slot == pair[1].slot {
-                return Err(NativeConfigurationError::DuplicateMsegSlot(pair[0].slot));
-            }
-        }
-        Ok(Self(fields))
-    }
-}
-impl From<MsegDefinition> for MsegFields {
-    fn from(value: MsegDefinition) -> Self {
-        value.0
-    }
-}
-#[derive(Debug, Error)]
-#[non_exhaustive]
-pub enum NativeConfigurationError {
-    #[error("MSEG repeats fixed parameter slot {0:?}")]
-    DuplicateMsegSlot(MsegSegmentSlot),
 }

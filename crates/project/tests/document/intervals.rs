@@ -39,7 +39,7 @@ fn interval_bounds_refuse_reversed_or_incomplete_context_before_source_evaluatio
     ));
     let (document, assets, placement) = transform_fixture(vec![]);
     let mut candidate = document.candidate();
-    candidate.seed = None;
+    candidate.seed = ProjectSeed::DEFAULT;
     let document = candidate.validate(&assets).unwrap();
     for (start, end) in [(-10_001, 10), (0, 10_001)] {
         assert!(matches!(

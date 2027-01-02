@@ -39,14 +39,13 @@ impl<'a> ModGridReach<'a> {
         let mut nodes: BTreeSet<_> = data
             .returns
             .iter()
-            .flat_map(|bus| &bus.effect_order)
-            .chain(&data.master.effect_order)
-            .copied()
+            .flat_map(|bus| bus.effects.active_ids())
+            .chain(data.master.effects.active_ids())
             .collect();
         let mut rows = BTreeSet::new();
         for instrument in &data.instruments {
             if instruments.contains(&instrument.id) {
-                nodes.extend(&instrument.channel.insert_order);
+                nodes.extend(instrument.channel.inserts.active_ids());
                 // A patch that cannot be lowered has no module that plays.
                 let heard = audible(snapshot, instrument, limits).unwrap_or_default();
                 nodes.extend(heard.nodes);
@@ -195,16 +194,16 @@ pub fn mod_grid_channels(
         TargetOwner::Patch(id) => of(&|entry| entry.patch.id == *id),
         TargetOwner::Bus(id) if *id == data.master.id => vec![MixChannel::Master],
         TargetOwner::Bus(id) => vec![MixChannel::Return(*id)],
-        TargetOwner::Node(id) if holds(&data.master.effects.nodes, *id) => {
+        TargetOwner::Node(id) if data.master.effects.node(*id).is_some() => {
             vec![MixChannel::Master]
         }
         TargetOwner::Node(id) => (data.returns.iter())
-            .find(|bus| holds(&bus.effects.nodes, *id))
+            .find(|bus| bus.effects.node(*id).is_some())
             .map_or_else(
                 || {
                     of(&|entry| {
                         holds(&entry.patch.graph.nodes, *id)
-                            || holds(&entry.channel.inserts.nodes, *id)
+                            || entry.channel.inserts.node(*id).is_some()
                     })
                 },
                 |bus| vec![MixChannel::Return(bus.id)],

@@ -1,7 +1,7 @@
 //! How a lane reads, and whether the arrangement plays it. The lane can be one that
 //! Studio does not offer, such as for an instrument that its track no longer plays.
 use super::*;
-use perty_project::{authoring::parameter_domains, graph::NodeDefinition};
+use perty_project::graph::NodeDefinition;
 
 /// What is known of a lane.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -72,26 +72,7 @@ pub(in crate::app::curves) fn reached(
 }
 
 pub(super) fn node(data: &ProjectCandidate, id: NodeId) -> Option<&GraphNode> {
-    let instruments = data
-        .instruments
-        .iter()
-        .flat_map(|entry| (entry.patch.graph.nodes.iter()).chain(&entry.channel.inserts.nodes));
-    let effects = (data.returns.iter())
-        .flat_map(|bus| &bus.effects.nodes)
-        .chain(&data.master.effects.nodes);
-    instruments.chain(effects).find(|node| node.id == id)
-}
-
-/// A module's parameter by the name that Studio shows.
-pub(in crate::app::curves) fn current(
-    definition: &NodeDefinition,
-    parameter: &ParameterSelector,
-) -> Result<ParameterSelector, Error> {
-    let ParameterSelector::Native(key) = parameter else {
-        return Ok(parameter.clone());
-    };
-    let key = parameter_domains::current_key(definition, key.as_str());
-    Ok(ParameterKey::try_from(key.to_owned())?.into())
+    data.dsp_nodes().find(|node| node.id == id)
 }
 
 /// Whether a module has the parameter and can change it during playback. A module that
@@ -100,29 +81,21 @@ pub(in crate::app::curves) fn supports(
     definition: &NodeDefinition,
     parameter: &ParameterSelector,
 ) -> Result<bool, Error> {
-    let parameter = current(definition, parameter)?;
     Ok(addressable(definition)?
         .iter()
-        .any(|known| known.selector == parameter && is_live_candidate(definition, &known.path)))
+        .any(|known| known.selector == *parameter && is_live_candidate(definition, &known.path)))
 }
 
 /// The target by the name that Studio shows. A trim has an older name too.
 pub(in crate::app::curves) fn plain(
-    data: &ProjectCandidate,
+    _data: &ProjectCandidate,
     mut target: AbsoluteTarget,
 ) -> Result<AbsoluteTarget, Error> {
-    match (&target.owner, &target.parameter) {
-        (TargetOwner::Instance(_) | TargetOwner::Patch(_), ParameterSelector::Native(key))
-            if key.as_str() == "volume" =>
-        {
-            target.parameter = ParameterKey::try_from("trim".to_owned())?.into();
-        }
-        (TargetOwner::Node(id), parameter) => {
-            if let Some(node) = node(data, *id) {
-                target.parameter = current(&node.definition, parameter)?;
-            }
-        }
-        _ => {}
+    if let (TargetOwner::Instance(_) | TargetOwner::Patch(_), ParameterSelector::Native(key)) =
+        (&target.owner, &target.parameter)
+        && key.as_str() == "volume"
+    {
+        target.parameter = ParameterKey::try_from("trim".to_owned())?.into();
     }
     Ok(target)
 }

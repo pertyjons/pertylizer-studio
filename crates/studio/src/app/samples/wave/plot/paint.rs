@@ -164,6 +164,20 @@ impl Wave {
                 }
             }
         }
+        if let Some(draft) = &self.slice_draft {
+            for (idx, &boundary) in draft.markers.boundaries().iter().enumerate() {
+                let selected = draft.selected == Some(idx);
+                let role = if selected { Primary } else { Warning };
+                let overview_x = (boundary.as_u64() as f32 * scale).clamp(0., w - 2.);
+                rect(p, overview_x, 0., 2., MAP, role, 0.85)?;
+                if boundary >= self.window.start() && boundary <= self.window.end() {
+                    let x = self.x(boundary, w).clamp(0., w - 2.);
+                    rect(p, x, HEADER, if selected { 2. } else { 1.5 }, h, role, 0.95)?;
+                    let tab = (x - 5.).clamp(0., w - 10.);
+                    rect(p, tab, HEADER, 10., 10., role, 1.)?;
+                }
+            }
+        }
         if let Some(at) = self.head {
             let overview = (at.as_u64() as f32 * scale).clamp(0., w - 2.);
             rect(p, overview, 0., 2., MAP, OnSurface, 1.)?;

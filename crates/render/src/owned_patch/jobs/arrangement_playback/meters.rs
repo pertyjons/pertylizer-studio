@@ -2,8 +2,8 @@
 //! telemetry producer. The renderer starts with one silent quantum of output.
 use super::*;
 use crate::owned_patch::jobs::ObservationTarget;
-use perty_engine::{observe::SubscriptionId, quantities::Amplitude};
-use perty_project::identity::TrackId;
+use perty_engine::{node::TapData, observe::SubscriptionId, quantities::Amplitude};
+use perty_project::identity::{NodeId, TrackId};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[must_use]
@@ -68,6 +68,8 @@ pub struct MixerLevels {
     pub intervals: Vec<MeterInterval>,
     pub master: StereoPeak,
     pub sources: BTreeMap<ObservationTarget, MeterReading>,
+    /// Peak gain reduction in decibels (non-negative) per active dynamics effect node.
+    pub gain_reduction: BTreeMap<NodeId, f32>,
     /// Why channels and returns have no reading. Master is measured apart.
     pub unavailable: Option<String>,
     /// Frames are missing from the master reading as well.
@@ -92,11 +94,18 @@ impl MixerLevels {
                 reading.peak.merge(old.peak);
             }
         }
+        let earlier_gr = std::mem::replace(&mut self.gain_reduction, next.gain_reduction.clone());
+        for (node, gr) in &mut self.gain_reduction {
+            if let Some(&old) = earlier_gr.get(node) {
+                *gr = gr.max(old);
+            }
+        }
     }
 
     /// Keeps the master of a window whose channels belong to a replaced plan.
     pub fn retire_sources(&mut self) {
         self.sources.clear();
+        self.gain_reduction.clear();
         self.unavailable
             .get_or_insert_with(|| TRANSITION.to_owned());
     }
@@ -126,9 +135,18 @@ struct Channel {
     peak: StereoPeak,
 }
 
+struct DynamicsMeter {
+    handle: SubscriptionId,
+    node: NodeId,
+    peak_gr_db: f32,
+    valid: bool,
+    failed: bool,
+}
+
 #[derive(Default)]
 pub(super) struct Meters {
     channels: Vec<Channel>,
+    dynamics: Vec<DynamicsMeter>,
     unavailable: Option<String>,
     /// Why the part of this window before a plan swap has no channels.
     carried: Option<String>,
@@ -214,9 +232,36 @@ impl Meters {
                 peak: StereoPeak::default(),
             });
         }
+        let mut dynamics = Vec::new();
+        for (target, slot) in map.targets() {
+            let ObservationTarget::GainReduction { node } = *target else {
+                continue;
+            };
+            let used = channels.len().saturating_add(dynamics.len());
+            if u32::try_from(used).map_or(true, |n| n >= limit) {
+                break;
+            }
+            if !map.metadata(target).is_some_and(|m| {
+                m.data == TapData::GainReduction
+                    && m.layout == ChannelLayout::Mono
+                    && m.rate.factor() == 1
+            }) {
+                continue;
+            }
+            if let Ok(handle) = store.subscribe(plan, slot) {
+                dynamics.push(DynamicsMeter {
+                    handle,
+                    node,
+                    peak_gr_db: 0.0,
+                    valid: false,
+                    failed: false,
+                });
+            }
+        }
         Ok((
             Self {
                 channels,
+                dynamics,
                 ..Self::default()
             },
             store,
@@ -227,6 +272,11 @@ impl Meters {
         self.master = StereoPeak::default();
         for channel in &mut self.channels {
             channel.peak = StereoPeak::default();
+        }
+        for meter in &mut self.dynamics {
+            meter.peak_gr_db = 0.0;
+            meter.valid = false;
+            meter.failed = false;
         }
         self.intervals.fill(None);
         self.current = 0;
@@ -267,6 +317,27 @@ impl Meters {
                 channel.peak.include(slice);
             }
         }
+        let mut mono_buf = [0.; QUANTUM_FRAMES as usize];
+        for meter in &mut self.dynamics {
+            let Some(slice) = mono_buf.get_mut(..frames) else {
+                meter.failed = true;
+                continue;
+            };
+            if store.read(meter.handle, slice).is_none_or(|read| {
+                read.ended
+                    || read.dropped != FrameCount::ZERO
+                    || read.frames.as_usize() != Some(frames)
+            }) {
+                meter.failed = true;
+            } else if !discard {
+                meter.valid = true;
+                for &sample in slice.iter() {
+                    if sample.is_finite() && sample > meter.peak_gr_db {
+                        meter.peak_gr_db = sample;
+                    }
+                }
+            }
+        }
     }
 
     fn snapshot(&self) -> Option<MixerLevels> {
@@ -283,9 +354,16 @@ impl Meters {
                 );
             }
         }
+        let gain_reduction = self
+            .dynamics
+            .iter()
+            .filter(|meter| meter.valid && !meter.failed)
+            .map(|meter| (meter.node, meter.peak_gr_db))
+            .collect();
         Some(MixerLevels {
             intervals: self.intervals.iter().flatten().cloned().collect(),
             sources,
+            gain_reduction,
             master: self.master,
             unavailable: self
                 .unavailable

@@ -12,10 +12,11 @@ pub(super) fn check_project(
     let mut stealing = StealingPolicy::None;
     let mut nodes = 0usize;
     let mut edges = 0usize;
-    // Each effect adds the cable that joins it to its chain.
-    let mut chain = |effects: &GraphDefinition| {
-        nodes = nodes.saturating_add(effects.nodes.len());
-        edges = edges.saturating_add(effects.edges.len() + effects.nodes.len());
+    // Each active effect adds the cable that joins it to its chain, plus any external detector cable.
+    let mut chain = |effects: &perty_project::graph::EffectChain| {
+        let active = effects.active_nodes().count();
+        nodes = nodes.saturating_add(active);
+        edges = edges.saturating_add(active + effects::detector_edge_count(effects));
     };
     chain(&data.master.effects);
     for bus in &data.returns {
@@ -23,19 +24,16 @@ pub(super) fn check_project(
     }
     for binding in input.iter() {
         let instance = binding?.instance;
-        let policy = stealing_policy(instance)?;
+        let policy = stealing_policy(instance);
         if policy.fade() > stealing.fade() {
             stealing = policy;
         }
         let _edges = effects::source_budget(input.snapshot, instance, limits)?;
         let (graph, inserts) = (&instance.patch.graph, &instance.channel.inserts);
-        nodes = nodes.saturating_add(graph.nodes.len() + inserts.nodes.len());
-        edges = edges.saturating_add(
-            graph.edges.len()
-                + inserts.edges.len()
-                + inserts.nodes.len()
-                + effects::detector_edge_count(instance),
-        );
+        let active = inserts.active_nodes().count();
+        nodes = nodes.saturating_add(graph.nodes.len() + active);
+        edges = edges
+            .saturating_add(graph.edges.len() + active + effects::detector_edge_count(inserts));
     }
     let grids = mod_grids::size(input.snapshot)?;
     nodes = nodes.saturating_add(grids.nodes);

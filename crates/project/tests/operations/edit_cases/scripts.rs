@@ -16,7 +16,7 @@ fn script_bindings_replace_the_table_and_must_name_nodes_of_the_scripts_graph() 
     let before = f.core.snapshot();
     let data = before.document().data();
     let voice = data.instruments[0].patch.graph.id;
-    let elsewhere = data.master.effects.nodes[0].id;
+    let elsewhere = data.master.effects.effects[0].node.id;
     let add = |factory| ProjectOperation::AddNode {
         graph: GraphTarget::Existing(voice),
         draft: NodeDraft {
@@ -349,7 +349,7 @@ fn an_added_mod_matrix_starts_empty_and_its_routes_must_name_nodes_of_its_graph(
     let before = f.core.snapshot();
     let data = before.document().data();
     let voice = data.instruments[0].patch.graph.id;
-    let elsewhere = data.master.effects.nodes[0].id;
+    let elsewhere = data.master.effects.effects[0].node.id;
     let add = |factory| ProjectOperation::AddNode {
         graph: GraphTarget::Existing(voice),
         draft: NodeDraft {
@@ -459,8 +459,7 @@ fn script_factory_and_source_commit_preserve_invalid_text_state_and_reservation_
         .data()
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|n| matches!(n.definition, NodeDefinition::Script(_)))
         .unwrap();
     let id = node.id;
@@ -489,8 +488,7 @@ fn script_factory_and_source_commit_preserve_invalid_text_state_and_reservation_
         .data()
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|n| n.id == id)
         .unwrap();
     let NodeDefinition::Script(actual) = &node.definition else {
@@ -512,17 +510,13 @@ fn script_factory_and_source_commit_preserve_invalid_text_state_and_reservation_
         .unwrap();
     assert_unchanged(&core, &snapshot, &noop);
     assert!(noop.diagnostics().is_empty());
-    let old_order = before.document().data().master.effect_order.clone();
     let deleted = core
         .execute(
             snapshot.revision().expected(),
-            AtomicEdit::new(vec![
-                ProjectOperation::Graph(GraphEdit::SetEffectOrder {
-                    graph,
-                    order: old_order,
-                }),
-                ProjectOperation::Delete(DeleteEntity::Node { graph, node: id }),
-            ]),
+            AtomicEdit::single(ProjectOperation::Delete(DeleteEntity::Node {
+                graph,
+                node: id,
+            })),
         )
         .unwrap();
     assert_eq!(deleted.effect(), OperationEffect::Complete);

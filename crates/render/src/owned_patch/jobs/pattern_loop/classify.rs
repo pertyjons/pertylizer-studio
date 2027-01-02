@@ -1,7 +1,6 @@
 //! Decides how a document change reaches a running loop.
 use super::*;
 use crate::owned_patch::settings::take_instrument_settings;
-use perty_project::graph::GraphDefinition;
 
 /// Classification of a snapshot edit relative to an active pattern loop session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,7 +111,7 @@ pub fn classify_pattern_update(
     // change the module that a pattern lane addresses.
     // Notes draw from the project seed for each pass, so a new one only needs a new
     // schedule. A Script has the seed in its compiled program.
-    let seed_changed = old_doc.effective_seed() != new_doc.effective_seed();
+    let seed_changed = old_doc.seed != new_doc.seed;
     if seed_changed && instrument_compiles_seed(after, instrument_id) {
         return PatternUpdateClassification::RequiresRecompile {
             reason: "project seed changed for a Script",
@@ -170,20 +169,35 @@ pub fn classify_pattern_update(
 pub fn instrument_compiles_seed(snapshot: &ProjectSnapshot, instrument: InstrumentId) -> bool {
     let data = snapshot.document().data();
     let playing = data.instruments.iter().find(|i| i.id == instrument);
-    playing
-        .into_iter()
-        .flat_map(|i| [&i.patch.graph, &i.channel.inserts])
-        .chain([&data.master.effects])
-        .any(has_script)
+    let patch_and_channel = playing.into_iter().flat_map(|i| {
+        i.patch
+            .graph
+            .nodes
+            .iter()
+            .chain(i.channel.inserts.active_nodes())
+    });
+    let mod_grid_scripts = data.mod_grids.iter().any(|grid| {
+        grid.data().nodes.iter().any(|node| {
+            matches!(
+                &node.config,
+                perty_project::mod_grid::ModGridConfig::Module { definition, .. }
+                    if matches!(definition.as_ref(), perty_project::graph::NodeDefinition::Script(_))
+            )
+        })
+    });
+    mod_grid_scripts
+        || patch_and_channel
+            .chain(data.master.effects.active_nodes())
+            .any(has_script)
 }
 
-fn has_script(graph: &GraphDefinition) -> bool {
+fn has_script(node: &perty_project::graph::GraphNode) -> bool {
     use perty_project::graph::NodeDefinition;
-    graph.nodes.iter().any(|node| match &node.definition {
+    match &node.definition {
         NodeDefinition::Script(_) => true,
         NodeDefinition::ModMatrix(matrix) => {
             matrix.slots().iter().any(|slot| slot.script.is_some())
         }
         _ => false,
-    })
+    }
 }

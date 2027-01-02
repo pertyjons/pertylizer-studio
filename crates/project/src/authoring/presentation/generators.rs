@@ -53,11 +53,13 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
         }
     }
     "wavetable_oscillator" Oscillator "Wavetable oscillator" / "Wavetable"
-    "Scans through a bank of single-cycle waveforms."
-    ["oscillator", "wavetable", "source"] {
+    "Scans through a built-in bank or custom PCM wavetable with band-limited warping."
+    ["oscillator", "wavetable", "source", "sample"] {
         Primary "" {
-            "table" "Table" / "Table" "Bank of waveforms to scan.";
-            "position" "Position" / "Position" "Where in the bank to read.";
+            "source" "Source" / "Source" "Built-in wavetable bank or custom PCM wavetable.";
+            "position" "Position" / "Position" "Where in the wavetable to read.";
+            "warp_mode" "Warp mode" / "Warp" "Phase or amplitude warp applied to the cycle.";
+            "warp_amount" "Warp amount" / "Amount" "Depth of the selected warp mode.";
             "octave" "Octave" / "Octave" "Transposition in octaves.";
             "detune" "Detune" / "Detune" "Fine tuning in cents.";
             "level" "Level" / "Level" "Output level.";
@@ -113,16 +115,21 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
         }
     }
     "granular_osc" Oscillator "Granular oscillator" / "Granular"
-    "Builds a texture from many short grains of a source waveform."
-    ["oscillator", "granular", "texture"] {
+    "Builds a texture from many short grains of a waveform or project sample."
+    ["oscillator", "granular", "texture", "sample"] {
         Primary "Grains" {
-            "source" "Source" / "Source" "Waveform the grains are cut from.";
+            "source" "Source" / "Source" "Built-in waveform or project sample grains are cut from.";
             "window" "Window" / "Window" "Loudness shape of each grain.";
             "grain_size" "Grain size" / "Size" "Length of each grain.";
             "density" "Density" / "Density" "How often grains start.";
             "position" "Position" / "Position" "Where in the source grains are read.";
             "level" "Level" / "Level" "Output level.";
             "freeze" "Freeze" / "Freeze" "Stop reading forward through the source.";
+        }
+        Advanced "Playback" {
+            "pitch_tracking" "Pitch tracking" / "Track pitch" "Follow the played note instead of fixed root speed.";
+            "direction" "Direction" / "Direction" "Playback direction of each grain.";
+            "scan_rate" "Scan rate" / "Scan" "Speed and direction the playhead scans through the source.";
         }
         Advanced "Variation" {
             "pos_spread" "Position spread" / "Position" "Random offset of each grain's position.";
@@ -242,6 +249,28 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
             "length" "Tract length" / "Length" "From a short tract to a long, bass one.";
             "breathiness" "Breathiness" / "Breath" "Amount of breath noise.";
             "level" "Level" / "Level" "Output level.";
+        }
+    }
+    "fm_synth" Oscillator "FM synth" / "FM synth"
+    "Four-operator phase-modulation synthesizer with eight topologies and Op 4 feedback."
+    ["fm", "pm", "dx", "operators", "synth"] {
+        Primary "" {
+            "algorithm" "Algorithm" / "Algo" "Selects which operators modulate each other and which feed the output.";
+            "index" "Modulation index" / "Index" "Global phase-modulation depth in radians.";
+            "feedback" "Op 4 feedback" / "Feedback" "Self-modulation amount on Operator 4.";
+            "index_velocity" "Index velocity" / "Vel → Idx" "How strongly note velocity scales modulation index.";
+            "level" "Output level" / "Output" "Master output level.";
+            "glide_time" "Glide" / "Glide" "Portamento glide time between notes.";
+        }
+        Primary "Operators" {
+            "ops/*/ratio" "Ratio" / "Ratio" "Harmonic frequency multiplier relative to note pitch.";
+            "ops/*/detune" "Detune" / "Detune" "Fine pitch offset in cents.";
+            "ops/*/level" "Operator level" / "Level" "Operator output or modulation level.";
+            "ops/*/waveform" "Waveform" / "Wave" "Operator oscillator waveform.";
+            "ops/*/attack" "Attack" / "Attack" "Operator envelope attack time.";
+            "ops/*/decay" "Decay" / "Decay" "Operator envelope decay time.";
+            "ops/*/sustain" "Sustain" / "Sustain" "Operator envelope sustain level.";
+            "ops/*/release" "Release" / "Release" "Operator envelope release time.";
         }
     }
     "fooglers" Oscillator "Fooglers" / "Fooglers"

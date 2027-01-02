@@ -70,13 +70,13 @@ fn grid(first: u32, tracks: &[u32], source: &Value, target: &Value, amount: f32)
     let id = |at: u32| (first + at).to_string();
     let tracks: Vec<_> = tracks.iter().map(ToString::to_string).collect();
     json!({
-        "version": 2, "id": id(0), "name": "Motion", "description": "", "color": null,
+        "id": id(0), "name": "Motion", "description": "", "color": null,
         "scope": if tracks.is_empty() { "global" } else { "track" },
         "assigned_tracks": tracks,
         "nodes": [
             {"id": id(1), "description": "", "config": source},
             {"id": id(2), "description": "", "config": {"target": {
-                "target": target, "amount": amount, "combine": "add"}}},
+                "target": target, "amount": amount}}},
         ],
         "edges": [{"id": id(3),
             "from": {"node": id(1), "port": "out"}, "to": {"node": id(2), "port": "in"}}],
@@ -86,7 +86,7 @@ fn grid(first: u32, tracks: &[u32], source: &Value, target: &Value, amount: f32)
 fn lfo() -> Value {
     json!({"module": {"definition": {"lfo": {
         "waveform": "Sine", "rate": 4.0, "depth": 1.0, "phase": 0.0,
-        "tempo_sync": false, "sync_division": 1.0, "retrigger": false}}, "seed": null}})
+        "tempo_sync": false, "sync_division": 1.0, "retrigger": false, "seed": 42}}}})
 }
 
 fn constant() -> Value {
@@ -94,12 +94,12 @@ fn constant() -> Value {
 }
 
 fn wheel() -> Value {
-    json!({"midi_cc": {"version": 2, "cc": 1, "channel": {"omni": {}}}})
+    json!({"midi_cc": {"cc": 1, "channel": {"omni": {}}}})
 }
 
 /// This one cannot run in a song either.
 fn broken() -> Value {
-    json!({"midi_cc": {"version": 2, "cc": 1, "channel": {"channel_request": 3}}})
+    json!({"midi_cc": {"cc": 1, "channel": {"channel": 3}}})
 }
 
 fn this_track(what: &str) -> Value {
@@ -229,7 +229,7 @@ fn what_is_not_heard_with_a_key_is_left_out_quietly() -> Checked {
 
     let mut both = grid(100, &[], &lfo(), &on_return, -0.9);
     let target = json!({"id": "104", "description": "", "config": {"target": {
-        "target": cutoff("23"), "amount": -0.9, "combine": "add"}}});
+        "target": cutoff("23"), "amount": -0.9}}});
     let edge = json!({"id": "105",
         "from": {"node": "101", "port": "out"}, "to": {"node": "104", "port": "in"}});
     both["nodes"].as_array_mut().ok_or("nodes")?.push(target);

@@ -10,8 +10,8 @@ fn node(data: &ProjectCandidate, id: NodeId) -> Option<&crate::graph::GraphNode>
     data.dsp_nodes().find(|n| n.id == id)
 }
 fn edge(data: &ProjectCandidate, id: EdgeId) -> Option<&crate::graph::GraphEdge> {
-    data.dsp_graph_captures()
-        .flat_map(|g| &g.graph().edges)
+    data.dsp_patch_graphs()
+        .flat_map(|g| &g.edges)
         .find(|e| e.id == id)
 }
 fn instrument(data: &ProjectCandidate, id: InstrumentId) -> Option<&InstrumentInstance> {
@@ -83,7 +83,6 @@ fn grid_changed(old: &ProjectCandidate, new: &ProjectCandidate, id: GraphId) -> 
                 || a.description != b.description
                 || a.color != b.color
                 || a.scope != b.scope
-                || a.version != b.version
                 || a.assigned_tracks != b.assigned_tracks
                 || !a
                     .nodes
@@ -101,25 +100,35 @@ fn grid_changed(old: &ProjectCandidate, new: &ProjectCandidate, id: GraphId) -> 
     }
 }
 fn graph_changed(old: &ProjectCandidate, new: &ProjectCandidate, id: GraphId) -> bool {
-    let a = old.dsp_graph_captures().find(|g| g.graph().id == id);
-    let b = new.dsp_graph_captures().find(|g| g.graph().id == id);
+    let a = old.dsp_containers().find(|c| c.id() == id);
+    let b = new.dsp_containers().find(|c| c.id() == id);
     match (a, b) {
-        (Some(a), Some(b)) => {
-            a.role() != b.role()
-                || a.processing_order() != b.processing_order()
-                || a.graph().output != b.graph().output
+        (
+            Some(crate::document::DspContainer::Patch(a)),
+            Some(crate::document::DspContainer::Patch(b)),
+        ) => {
+            a.output != b.output
                 || !a
-                    .graph()
                     .nodes
                     .iter()
                     .map(|n| n.id)
-                    .eq(b.graph().nodes.iter().map(|n| n.id))
+                    .eq(b.nodes.iter().map(|n| n.id))
                 || !a
-                    .graph()
                     .edges
                     .iter()
                     .map(|e| e.id)
-                    .eq(b.graph().edges.iter().map(|e| e.id))
+                    .eq(b.edges.iter().map(|e| e.id))
+        }
+        (
+            Some(crate::document::DspContainer::Chain(a, ra)),
+            Some(crate::document::DspContainer::Chain(b, rb)),
+        ) => {
+            ra != rb
+                || !a
+                    .effects
+                    .iter()
+                    .map(|e| (e.node.id, e.bypassed))
+                    .eq(b.effects.iter().map(|e| (e.node.id, e.bypassed)))
         }
         (None, None) => grid_changed(old, new, id),
         _ => true,
@@ -180,8 +189,7 @@ pub(in crate::authoring::operations) fn changed(
             old.editor.layouts.iter().find(|l| l.id == id),
             new.editor.layouts.iter().find(|l| l.id == id),
             |a, b| {
-                a.version != b.version
-                    || a.scope != b.scope
+                a.scope != b.scope
                     || a.nodes != b.nodes
                     || a.viewport != b.viewport
                     || !a

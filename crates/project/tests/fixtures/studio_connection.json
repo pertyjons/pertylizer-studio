@@ -303,8 +303,7 @@
             "kind": "project_default"
           },
           "preview_octave": 0,
-          "glide_override": null,
-          "sidechain": null
+          "glide_override": null
         },
         "trim": 1.0,
         "patch": {
@@ -455,11 +454,8 @@
           },
           "inserts": {
             "id": "27",
-            "nodes": [],
-            "edges": [],
-            "output": null
-          },
-          "insert_order": []
+            "effects": []
+          }
         }
       }
     ],
@@ -493,11 +489,8 @@
       "volume": 1.0,
       "effects": {
         "id": "4",
-        "nodes": [],
-        "edges": [],
-        "output": null
-      },
-      "effect_order": []
+        "effects": []
+      }
     },
     "returns": [],
     "automation": [],
@@ -505,7 +498,6 @@
       "focused_instrument": "23",
       "layouts": [
         {
-          "version": 2,
           "id": "52",
           "scope": {
             "kind": "graph",
@@ -595,7 +587,8 @@
           "phase": 0.0,
           "tempo_sync": false,
           "sync_division": 1.0,
-          "retrigger": false
+          "retrigger": false,
+          "seed": 42
         }
       }
     },

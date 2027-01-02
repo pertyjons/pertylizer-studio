@@ -4,7 +4,8 @@ use super::*;
 definition!(DriftGeneratorDefinition {
     rate: DriftRate,
     depth: UnitValue,
-    smoothness: UnitValue
+    smoothness: UnitValue,
+    seed: GateSeed
 });
 definition!(EuclideanDefinition {
     steps: EuclideanSteps,
@@ -50,5 +51,28 @@ definition!(LfoDefinition {
     phase: PhaseCycle,
     tempo_sync: bool,
     sync_division: AuthoredBeatDivision,
-    retrigger: bool
+    retrigger: bool,
+    seed: GateSeed
+});
+definition!(SlewLimiterDefinition {
+    rise: SlewTime,
+    fall: SlewTime,
+    link: bool,
+    shape: SlewShape
+});
+definition!(SampleHoldDefinition {
+    source: SampleHoldSource,
+    mode: SampleHoldMode,
+    slew: SampleHoldSlew,
+    seed: GateSeed
+});
+definition!(ClockDividerDefinition {
+    factor: ClockDivideFactor,
+    phase: ClockDividePhase,
+    pulse_width: ClockPulseWidth
+});
+definition!(AttenuverterDefinition {
+    scale: AttenuverterScale,
+    offset: BipolarAmount,
+    clamp: bool
 });

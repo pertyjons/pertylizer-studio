@@ -9,7 +9,7 @@ pub(super) use classify::classify;
 use lane::lane_error;
 pub(super) use lane::{Lane, Publication, PublicationId, applied, confirm_arrangement};
 pub(super) use messages::{format_applied, format_rejection};
-use nodes::{collect_node_edits, push_if_changed, pv};
+use nodes::{collect_effect_edits, collect_node_edits, push_if_changed, pv};
 use perty_engine::host::live::UpdateVersion;
 use perty_project::{
     authoring::revision::{ProjectRevision, ProjectSnapshot},

@@ -14,9 +14,10 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
 
     // 1. Vocoder scales max window up to 50 ms at 192 kHz (9600 frames, not capped at 2048).
     let voc = VocoderSettings {
-        order: norm(0.5),
+        order: perty_engine::voice::StepCount::new(18),
         window_size: ms(50.0),
         mix: norm(1.0),
+        sidechain_enabled: false,
     };
     assert_eq!(
         timing_of(IrNodeKind::Vocoder { settings: voc }, rate_192)
@@ -27,7 +28,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
 
     // 2. Convolver scales 2 s IR ceiling to 192 kHz (384,000 IR samples, > 4x 48 kHz frames).
     let conv_hall = ConvolverSettings {
-        ir_type: ImpulseResponse::Hall,
+        source: perty_engine::inserts::ConvolverSource::Generated(ImpulseResponse::Hall),
         decay: ConvolverDecay::FULL,
         mix: norm(1.0),
         pre_delay: ms(0.0),
@@ -102,6 +103,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                     inputs,
                     channels: ChannelLayout::Stereo,
                     history: &mut h,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
                     slots: &[],
@@ -170,6 +172,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                 inputs,
                 channels: ChannelLayout::Mono,
                 history: &mut h_sp,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -233,6 +236,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                 inputs,
                 channels: ChannelLayout::Mono,
                 history: &mut h,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -277,6 +281,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                     inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                     channels: ChannelLayout::Mono,
                     history: &mut h,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
                     slots: &[],
@@ -327,6 +332,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
             inputs: [InputBuffer::Unpatched; MAX_INPUTS],
             channels: ChannelLayout::Mono,
             history: &mut h_m,
+            table: &[],
             timeline: QuantumTimeline::linear(None),
             controls: &release_only,
             slots: &[],
@@ -365,6 +371,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
             inputs: [InputBuffer::Unpatched; MAX_INPUTS],
             channels: ChannelLayout::Mono,
             history: &mut h_k,
+            table: &[],
             timeline: QuantumTimeline::linear(None),
             controls: &[],
             slots: &[],
@@ -405,6 +412,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                 channels: ChannelLayout::Mono,
                 history: &mut h_k,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: if b == 0 { &trig } else { &[] },
                 slots: &[],
@@ -426,7 +434,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
     // 8. AmFormant evaluates vowel_cv per sample (mid-quantum step changes sample 32 immediately).
     let am = AmFormantSettings {
         vowel: norm(0.0),
-        carrier_ratio: norm(0.5),
+        carrier_ratio: perty_engine::quantities::Ratio::new(1.0).unwrap(),
         depth: norm(0.5),
         level: norm(1.0),
     };
@@ -469,6 +477,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
             inputs: in_a,
             channels: ChannelLayout::Mono,
             history: &mut h_am_a,
+            table: &[],
             timeline: QuantumTimeline::linear(None),
             controls: &am_trig,
             slots: &[],
@@ -487,6 +496,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
             inputs: in_b,
             channels: ChannelLayout::Mono,
             history: &mut h_am_b,
+            table: &[],
             timeline: QuantumTimeline::linear(None),
             controls: &am_trig,
             slots: &[],
@@ -510,7 +520,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
         carrier_freq: hz(5000.0),
         carrier_wave: Waveform::DsfSaw,
         mix: norm(1.0),
-        freq_ratio: norm(0.5),
+        freq_ratio: perty_engine::quantities::Ratio::new(1.0).unwrap(),
         key_track: norm(0.0),
     };
     let (p_rm, mut s_rm, mut h_rm) = prepare_node(
@@ -534,6 +544,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                 inputs,
                 channels: ChannelLayout::Mono,
                 history: &mut h_rm,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -557,7 +568,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
         carrier_freq: hz(20_000.0),
         carrier_wave: Waveform::DsfSaw,
         mix: norm(1.0),
-        freq_ratio: norm(0.75), // 2.0x -> 40 kHz
+        freq_ratio: perty_engine::quantities::Ratio::new(2.0).unwrap(), // 2.0x -> 40 kHz
         key_track: norm(0.0),
     };
     let (p_rm_hi, mut s_rm_hi, mut h_rm_hi) = prepare_node(
@@ -579,6 +590,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
             inputs: rm_hi_in,
             channels: ChannelLayout::Mono,
             history: &mut h_rm_hi,
+            table: &[],
             timeline: QuantumTimeline::linear(None),
             controls: &[],
             slots: &[],
@@ -636,6 +648,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                     inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                     channels: ChannelLayout::Mono,
                     history: &mut h,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &trig } else { &[] },
                     slots: &[],
@@ -725,6 +738,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                     inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                     channels: ChannelLayout::Mono,
                     history: &mut h_vt,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: ctrl,
                     slots: &[],
@@ -789,6 +803,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                         inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                         channels: ChannelLayout::Mono,
                         history: &mut h,
+                        table: &[],
                         timeline: QuantumTimeline::linear(None),
                         controls: if b == 0 { &trig6k } else { &[] },
                         slots: &[],
@@ -850,6 +865,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_sh,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -924,6 +940,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                 inputs,
                 channels: ChannelLayout::Mono,
                 history: &mut h_sub,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &trig,
                 slots: &[],
@@ -954,7 +971,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
             let rm_settings = RingModSettings {
                 carrier_freq: hz(8_000.0),
                 carrier_wave: wave,
-                freq_ratio: norm(0.5),
+                freq_ratio: perty_engine::quantities::Ratio::new(1.0).unwrap(),
                 key_track: norm(0.0),
                 mix: norm(1.0),
             };
@@ -982,6 +999,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_rm,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
                     slots: &[],
@@ -1004,7 +1022,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
             carrier_freq: hz(0.1),
             carrier_wave: perty_engine::voice::Waveform::Sine,
             mix: norm(1.0),
-            freq_ratio: norm(0.0), // carrier_ratio(0.0) = 0.5
+            freq_ratio: perty_engine::quantities::Ratio::new(0.25).unwrap(), // 0.25x
             key_track: norm(0.0),
         };
         let (p_slow, mut s_slow, mut h_slow) = prepare_node(
@@ -1030,6 +1048,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_slow,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
                     slots: &[],
@@ -1055,6 +1074,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_slow,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
                     slots: &[],
@@ -1115,6 +1135,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_add,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &set_1hz } else { &[] },
                     slots: &[],
@@ -1138,6 +1159,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_add,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
                     slots: &[],
@@ -1186,6 +1208,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_fr,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &set_1hz } else { &[] },
                     slots: &[],
@@ -1209,6 +1232,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_fr,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
                     slots: &[],
@@ -1233,7 +1257,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
     {
         let am_settings = perty_engine::voice::AmFormantSettings {
             vowel: norm(0.0),
-            carrier_ratio: norm(0.5), // 1.0x formant carrier
+            carrier_ratio: perty_engine::quantities::Ratio::new(1.0).unwrap(), // 1.0x formant carrier
             depth: norm(1.0),
             level: norm(1.0),
         };
@@ -1272,6 +1296,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_am,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &trig } else { &[] },
                     slots: &[],
@@ -1298,7 +1323,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
         let extreme_rate = SampleRate::new(f32::MAX).unwrap();
         let conv_kind = IrNodeKind::Convolver {
             settings: ConvolverSettings {
-                ir_type: ImpulseResponse::Hall,
+                source: perty_engine::inserts::ConvolverSource::Generated(ImpulseResponse::Hall),
                 decay: ConvolverDecay::new(1.0).unwrap(),
                 mix: norm(1.0),
                 pre_delay: ms(200.0),
@@ -1319,9 +1344,10 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
         };
         let voc_kind = IrNodeKind::Vocoder {
             settings: VocoderSettings {
-                order: norm(0.5),
+                order: perty_engine::voice::StepCount::new(18),
                 window_size: ms(50.0),
                 mix: norm(1.0),
+                sidechain_enabled: false,
             },
         };
         for kind in [conv_kind, shim_kind, voc_kind] {

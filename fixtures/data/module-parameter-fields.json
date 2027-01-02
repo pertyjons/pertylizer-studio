@@ -134,6 +134,36 @@
       "generated_fields": [],
       "outside_static_keys": []
     },
+    "attenuverter": {
+      "disposition": "retained",
+      "decision": "2B",
+      "v2_variant": "attenuverter",
+      "parameters": {
+        "clamp": {
+          "role": "value",
+          "targets": [
+            "/clamp"
+          ],
+          "note": "Authored Attenuverter parameter."
+        },
+        "offset": {
+          "role": "value",
+          "targets": [
+            "/offset"
+          ],
+          "note": "Authored Attenuverter parameter."
+        },
+        "scale": {
+          "role": "value",
+          "targets": [
+            "/scale"
+          ],
+          "note": "Authored Attenuverter parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
     "audio_input": {
       "disposition": "retained",
       "decision": "0B-07",
@@ -157,13 +187,63 @@
       "parameters": {},
       "generated_fields": [],
       "outside_static_keys": [
-        "/version",
         "/domain",
         "/source",
         "/state",
         "/parameter_state",
         "/bindings"
       ]
+    },
+    "audio_utility": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "audio_utility",
+      "parameters": {
+        "channel_mode": {
+          "role": "value",
+          "targets": [
+            "/channel_mode"
+          ],
+          "note": "Authored AudioUtility parameter."
+        },
+        "dc_block": {
+          "role": "value",
+          "targets": [
+            "/dc_block"
+          ],
+          "note": "Authored AudioUtility parameter."
+        },
+        "gain": {
+          "role": "value",
+          "targets": [
+            "/gain"
+          ],
+          "note": "Authored AudioUtility parameter."
+        },
+        "invert_left": {
+          "role": "value",
+          "targets": [
+            "/invert_left"
+          ],
+          "note": "Authored AudioUtility parameter."
+        },
+        "invert_right": {
+          "role": "value",
+          "targets": [
+            "/invert_right"
+          ],
+          "note": "Authored AudioUtility parameter."
+        },
+        "swap_lr": {
+          "role": "value",
+          "targets": [
+            "/swap_lr"
+          ],
+          "note": "Authored AudioUtility parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "bbd_delay": {
       "disposition": "retained",
@@ -364,6 +444,94 @@
       "generated_fields": [],
       "outside_static_keys": []
     },
+    "clock_divider": {
+      "disposition": "retained",
+      "decision": "2B",
+      "v2_variant": "clock_divider",
+      "parameters": {
+        "factor": {
+          "role": "value",
+          "targets": [
+            "/factor"
+          ],
+          "note": "Authored ClockDivider parameter."
+        },
+        "phase": {
+          "role": "value",
+          "targets": [
+            "/phase"
+          ],
+          "note": "Authored ClockDivider parameter."
+        },
+        "pulse_width": {
+          "role": "value",
+          "targets": [
+            "/pulse_width"
+          ],
+          "note": "Authored ClockDivider parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "comb_filter": {
+      "disposition": "retained",
+      "decision": "3",
+      "v2_variant": "comb_filter",
+      "parameters": {
+        "damping": {
+          "role": "value",
+          "targets": [
+            "/damping"
+          ],
+          "note": "Authored CombFilter parameter."
+        },
+        "feedback": {
+          "role": "value",
+          "targets": [
+            "/feedback"
+          ],
+          "note": "Authored CombFilter parameter."
+        },
+        "feedforward": {
+          "role": "value",
+          "targets": [
+            "/feedforward"
+          ],
+          "note": "Authored CombFilter parameter."
+        },
+        "frequency": {
+          "role": "value",
+          "targets": [
+            "/frequency"
+          ],
+          "note": "Authored CombFilter parameter."
+        },
+        "key_tracking": {
+          "role": "value",
+          "targets": [
+            "/key_tracking"
+          ],
+          "note": "Authored CombFilter parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored CombFilter parameter."
+        },
+        "polarity": {
+          "role": "value",
+          "targets": [
+            "/polarity"
+          ],
+          "note": "Authored CombFilter parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
     "compressor": {
       "disposition": "retained",
       "decision": "0B-07",
@@ -375,6 +543,20 @@
             "/attack"
           ],
           "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "detector": {
+          "role": "value",
+          "targets": [
+            "/detector"
+          ],
+          "note": "Peak or RMS detector law."
+        },
+        "knee": {
+          "role": "value",
+          "targets": [
+            "/knee"
+          ],
+          "note": "Soft knee width in decibels."
         },
         "makeup": {
           "role": "value",
@@ -414,9 +596,9 @@
         "sidechain": {
           "role": "value",
           "targets": [
-            "/sidechain_enabled"
+            "/detector_source"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Effect-local detector source (internal or external channel/return tap)."
         },
         "threshold": {
           "role": "value",
@@ -434,10 +616,10 @@
       "decision": "0B-07",
       "v2_variant": "convolver",
       "parameters": {
-        "ir_type": {
+        "source": {
           "role": "value",
           "targets": [
-            "/ir_type"
+            "/source"
           ],
           "note": "Authored Convolver parameter."
         },
@@ -582,7 +764,7 @@
         "tone": {
           "role": "value",
           "targets": [
-            "/high_cut_position"
+            "/high_cut"
           ],
           "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
         }
@@ -652,6 +834,13 @@
             "/rate"
           ],
           "note": "Authored DriftGenerator parameter."
+        },
+        "seed": {
+          "role": "value",
+          "targets": [
+            "/seed"
+          ],
+          "note": "Authored DriftGenerator seed."
         },
         "smoothness": {
           "role": "value",
@@ -836,61 +1025,222 @@
       "decision": "0B-07",
       "v2_variant": "eq",
       "parameters": {
-        "high_freq": {
+        "band_1_enabled": {
           "role": "value",
           "targets": [
-            "/high_frequency"
+            "/bands/0/enabled"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Six-band parametric EQ band field."
         },
-        "high_gain": {
+        "band_1_frequency": {
           "role": "value",
           "targets": [
-            "/high_gain"
+            "/bands/0/frequency"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Six-band parametric EQ band field."
         },
-        "low_freq": {
+        "band_1_gain": {
           "role": "value",
           "targets": [
-            "/low_frequency"
+            "/bands/0/gain"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Six-band parametric EQ band field."
         },
-        "low_gain": {
+        "band_1_q": {
           "role": "value",
           "targets": [
-            "/low_gain"
+            "/bands/0/q"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Six-band parametric EQ band field."
         },
-        "mid_freq": {
+        "band_1_shape": {
           "role": "value",
           "targets": [
-            "/mid_frequency"
+            "/bands/0/shape"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Six-band parametric EQ band field."
         },
-        "mid_gain": {
+        "band_2_enabled": {
           "role": "value",
           "targets": [
-            "/mid_gain"
+            "/bands/1/enabled"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Six-band parametric EQ band field."
         },
-        "mid_q": {
+        "band_2_frequency": {
           "role": "value",
           "targets": [
-            "/mid_q"
+            "/bands/1/frequency"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Six-band parametric EQ band field."
         },
-        "mix": {
+        "band_2_gain": {
           "role": "value",
           "targets": [
-            "/mix"
+            "/bands/1/gain"
           ],
-          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_2_q": {
+          "role": "value",
+          "targets": [
+            "/bands/1/q"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_2_shape": {
+          "role": "value",
+          "targets": [
+            "/bands/1/shape"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_3_enabled": {
+          "role": "value",
+          "targets": [
+            "/bands/2/enabled"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_3_frequency": {
+          "role": "value",
+          "targets": [
+            "/bands/2/frequency"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_3_gain": {
+          "role": "value",
+          "targets": [
+            "/bands/2/gain"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_3_q": {
+          "role": "value",
+          "targets": [
+            "/bands/2/q"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_3_shape": {
+          "role": "value",
+          "targets": [
+            "/bands/2/shape"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_4_enabled": {
+          "role": "value",
+          "targets": [
+            "/bands/3/enabled"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_4_frequency": {
+          "role": "value",
+          "targets": [
+            "/bands/3/frequency"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_4_gain": {
+          "role": "value",
+          "targets": [
+            "/bands/3/gain"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_4_q": {
+          "role": "value",
+          "targets": [
+            "/bands/3/q"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_4_shape": {
+          "role": "value",
+          "targets": [
+            "/bands/3/shape"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_5_enabled": {
+          "role": "value",
+          "targets": [
+            "/bands/4/enabled"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_5_frequency": {
+          "role": "value",
+          "targets": [
+            "/bands/4/frequency"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_5_gain": {
+          "role": "value",
+          "targets": [
+            "/bands/4/gain"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_5_q": {
+          "role": "value",
+          "targets": [
+            "/bands/4/q"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_5_shape": {
+          "role": "value",
+          "targets": [
+            "/bands/4/shape"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_6_enabled": {
+          "role": "value",
+          "targets": [
+            "/bands/5/enabled"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_6_frequency": {
+          "role": "value",
+          "targets": [
+            "/bands/5/frequency"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_6_gain": {
+          "role": "value",
+          "targets": [
+            "/bands/5/gain"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_6_q": {
+          "role": "value",
+          "targets": [
+            "/bands/5/q"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "band_6_shape": {
+          "role": "value",
+          "targets": [
+            "/bands/5/shape"
+          ],
+          "note": "Six-band parametric EQ band field."
+        },
+        "output_trim": {
+          "role": "value",
+          "targets": [
+            "/output_trim"
+          ],
+          "note": "Post-EQ output gain trim in decibels."
         }
       },
       "generated_fields": [],
@@ -1044,6 +1394,281 @@
             "/rate"
           ],
           "note": "Authored Flanger parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "fm_synth": {
+      "disposition": "retained",
+      "decision": "3",
+      "v2_variant": "fm_synth",
+      "parameters": {
+        "algorithm": {
+          "role": "value",
+          "targets": [
+            "/algorithm"
+          ],
+          "note": "Authored FmSynth parameter."
+        },
+        "feedback": {
+          "role": "value",
+          "targets": [
+            "/feedback"
+          ],
+          "note": "Authored FmSynth parameter."
+        },
+        "glide_time": {
+          "role": "value",
+          "targets": [
+            "/glide_time"
+          ],
+          "note": "Authored FmSynth parameter."
+        },
+        "index": {
+          "role": "value",
+          "targets": [
+            "/index"
+          ],
+          "note": "Authored FmSynth parameter."
+        },
+        "index_velocity": {
+          "role": "value",
+          "targets": [
+            "/index_velocity"
+          ],
+          "note": "Authored FmSynth parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored FmSynth parameter."
+        },
+        "op_1_attack": {
+          "role": "value",
+          "targets": [
+            "/ops/0/attack"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_1_decay": {
+          "role": "value",
+          "targets": [
+            "/ops/0/decay"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_1_detune": {
+          "role": "value",
+          "targets": [
+            "/ops/0/detune"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_1_level": {
+          "role": "value",
+          "targets": [
+            "/ops/0/level"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_1_ratio": {
+          "role": "value",
+          "targets": [
+            "/ops/0/ratio"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_1_release": {
+          "role": "value",
+          "targets": [
+            "/ops/0/release"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_1_sustain": {
+          "role": "value",
+          "targets": [
+            "/ops/0/sustain"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_1_waveform": {
+          "role": "value",
+          "targets": [
+            "/ops/0/waveform"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_2_attack": {
+          "role": "value",
+          "targets": [
+            "/ops/1/attack"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_2_decay": {
+          "role": "value",
+          "targets": [
+            "/ops/1/decay"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_2_detune": {
+          "role": "value",
+          "targets": [
+            "/ops/1/detune"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_2_level": {
+          "role": "value",
+          "targets": [
+            "/ops/1/level"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_2_ratio": {
+          "role": "value",
+          "targets": [
+            "/ops/1/ratio"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_2_release": {
+          "role": "value",
+          "targets": [
+            "/ops/1/release"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_2_sustain": {
+          "role": "value",
+          "targets": [
+            "/ops/1/sustain"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_2_waveform": {
+          "role": "value",
+          "targets": [
+            "/ops/1/waveform"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_3_attack": {
+          "role": "value",
+          "targets": [
+            "/ops/2/attack"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_3_decay": {
+          "role": "value",
+          "targets": [
+            "/ops/2/decay"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_3_detune": {
+          "role": "value",
+          "targets": [
+            "/ops/2/detune"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_3_level": {
+          "role": "value",
+          "targets": [
+            "/ops/2/level"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_3_ratio": {
+          "role": "value",
+          "targets": [
+            "/ops/2/ratio"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_3_release": {
+          "role": "value",
+          "targets": [
+            "/ops/2/release"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_3_sustain": {
+          "role": "value",
+          "targets": [
+            "/ops/2/sustain"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_3_waveform": {
+          "role": "value",
+          "targets": [
+            "/ops/2/waveform"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_4_attack": {
+          "role": "value",
+          "targets": [
+            "/ops/3/attack"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_4_decay": {
+          "role": "value",
+          "targets": [
+            "/ops/3/decay"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_4_detune": {
+          "role": "value",
+          "targets": [
+            "/ops/3/detune"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_4_level": {
+          "role": "value",
+          "targets": [
+            "/ops/3/level"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_4_ratio": {
+          "role": "value",
+          "targets": [
+            "/ops/3/ratio"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_4_release": {
+          "role": "value",
+          "targets": [
+            "/ops/3/release"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_4_sustain": {
+          "role": "value",
+          "targets": [
+            "/ops/3/sustain"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_4_waveform": {
+          "role": "value",
+          "targets": [
+            "/ops/3/waveform"
+          ],
+          "note": "Four-operator FM synth operator field."
         }
       },
       "generated_fields": [],
@@ -1450,6 +2075,27 @@
             "/glide_time"
           ],
           "note": "Authored GranularOsc parameter."
+        },
+        "pitch_tracking": {
+          "role": "value",
+          "targets": [
+            "/pitch_tracking"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "direction": {
+          "role": "value",
+          "targets": [
+            "/direction"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "scan_rate": {
+          "role": "value",
+          "targets": [
+            "/scan_rate"
+          ],
+          "note": "Authored GranularOsc parameter."
         }
       },
       "generated_fields": [],
@@ -1665,6 +2311,13 @@
             "/retrigger"
           ],
           "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seed": {
+          "role": "value",
+          "targets": [
+            "/seed"
+          ],
+          "note": "Authored LFO seed for random waveforms."
         },
         "sync_division": {
           "role": "value",
@@ -2887,24 +3540,7 @@
           "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
         }
       },
-      "generated_fields": [
-        "/segments/0/slot",
-        "/segments/1/slot",
-        "/segments/2/slot",
-        "/segments/3/slot",
-        "/segments/4/slot",
-        "/segments/5/slot",
-        "/segments/6/slot",
-        "/segments/7/slot",
-        "/segments/8/slot",
-        "/segments/9/slot",
-        "/segments/10/slot",
-        "/segments/11/slot",
-        "/segments/12/slot",
-        "/segments/13/slot",
-        "/segments/14/slot",
-        "/segments/15/slot"
-      ],
+      "generated_fields": [],
       "outside_static_keys": []
     },
     "noise": {
@@ -2925,6 +3561,64 @@
             "/noise_type"
           ],
           "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "noise_gate": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "noise_gate",
+      "parameters": {
+        "attack": {
+          "role": "value",
+          "targets": [
+            "/attack"
+          ],
+          "note": "Authored NoiseGate parameter."
+        },
+        "detector_source": {
+          "role": "value",
+          "targets": [
+            "/detector_source"
+          ],
+          "note": "Authored NoiseGate parameter."
+        },
+        "hold": {
+          "role": "value",
+          "targets": [
+            "/hold"
+          ],
+          "note": "Authored NoiseGate parameter."
+        },
+        "hysteresis": {
+          "role": "value",
+          "targets": [
+            "/hysteresis"
+          ],
+          "note": "Authored NoiseGate parameter."
+        },
+        "range": {
+          "role": "value",
+          "targets": [
+            "/range"
+          ],
+          "note": "Authored NoiseGate parameter."
+        },
+        "release": {
+          "role": "value",
+          "targets": [
+            "/release"
+          ],
+          "note": "Authored NoiseGate parameter."
+        },
+        "threshold": {
+          "role": "value",
+          "targets": [
+            "/threshold"
+          ],
+          "note": "Authored NoiseGate parameter."
         }
       },
       "generated_fields": [],
@@ -3447,6 +4141,43 @@
       "generated_fields": [],
       "outside_static_keys": []
     },
+    "sample_hold": {
+      "disposition": "retained",
+      "decision": "2B",
+      "v2_variant": "sample_hold",
+      "parameters": {
+        "mode": {
+          "role": "value",
+          "targets": [
+            "/mode"
+          ],
+          "note": "Authored SampleHold parameter."
+        },
+        "seed": {
+          "role": "value",
+          "targets": [
+            "/seed"
+          ],
+          "note": "Authored SampleHold parameter."
+        },
+        "slew": {
+          "role": "value",
+          "targets": [
+            "/slew"
+          ],
+          "note": "Authored SampleHold parameter."
+        },
+        "source": {
+          "role": "value",
+          "targets": [
+            "/source"
+          ],
+          "note": "Authored SampleHold parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
     "sampler": {
       "disposition": "retained",
       "decision": "0B-07",
@@ -3519,7 +4250,6 @@
       "parameters": {},
       "generated_fields": [],
       "outside_static_keys": [
-        "/version",
         "/domain",
         "/source",
         "/state",
@@ -4002,6 +4732,43 @@
         }
       }
     },
+    "slew_limiter": {
+      "disposition": "retained",
+      "decision": "2B",
+      "v2_variant": "slew_limiter",
+      "parameters": {
+        "fall": {
+          "role": "value",
+          "targets": [
+            "/fall"
+          ],
+          "note": "Authored SlewLimiter parameter."
+        },
+        "link": {
+          "role": "value",
+          "targets": [
+            "/link"
+          ],
+          "note": "Authored SlewLimiter parameter."
+        },
+        "rise": {
+          "role": "value",
+          "targets": [
+            "/rise"
+          ],
+          "note": "Authored SlewLimiter parameter."
+        },
+        "shape": {
+          "role": "value",
+          "targets": [
+            "/shape"
+          ],
+          "note": "Authored SlewLimiter parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
     "spatial_panner": {
       "disposition": "retained",
       "decision": "0B-07",
@@ -4449,6 +5216,13 @@
       "decision": "0B-07",
       "v2_variant": "vocoder",
       "parameters": {
+        "detector_source": {
+          "role": "value",
+          "targets": [
+            "/detector_source"
+          ],
+          "note": "Authored Vocoder parameter."
+        },
         "mix": {
           "role": "value",
           "targets": [
@@ -4644,12 +5418,26 @@
           ],
           "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
         },
-        "table": {
+        "source": {
           "role": "value",
           "targets": [
-            "/table"
+            "/source"
           ],
           "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "warp_mode": {
+          "role": "value",
+          "targets": [
+            "/warp_mode"
+          ],
+          "note": "Authored WavetableOscillator parameter."
+        },
+        "warp_amount": {
+          "role": "value",
+          "targets": [
+            "/warp_amount"
+          ],
+          "note": "Authored WavetableOscillator parameter."
         }
       },
       "generated_fields": [],

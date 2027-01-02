@@ -169,11 +169,6 @@ pub enum Disposition {
     /// native timing/history; no V1 gain/product/depth/tick-buffer truncation.
     /// Explicit source and exact-note capacities refuse the whole program.
     NativeConfiguredNoteResources,
-    /// This native selection resolves to the oldest eligible voice.
-    OldestEligibleStealing {
-        instrument: InstrumentId,
-        authored: StealingStrategy,
-    },
     /// Admitted native full-window timing; V1 single-note timing is dry-only.
     NativeNoteScopeTiming {
         note: NoteId,

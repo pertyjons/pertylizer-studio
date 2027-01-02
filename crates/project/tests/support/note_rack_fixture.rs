@@ -66,7 +66,7 @@ pub fn fixture() -> (ProjectCandidate, CanonicalAssets) {
         "transport":{"default_tempo":120.0,"tempo_changes":[],"default_meter":{"numerator":4,"denominator":4},"meter_changes":[],"loop_region":null,"sections":[]},
         "instruments":[],"tracks":[{"instrument":{"id":track,"metadata":{"name":"Track","description":"","color":[1,2,3,255]},"instrument":null,
             "mix":{"volume":1.0,"pan":0.0,"mute":false},"sends":[],"automation":[]}}],
-        "master":{"id":master,"volume":1.0,"effects":{"id":master_graph,"nodes":[],"edges":[],"output":null},"effect_order":[]},
+        "master":{"id":master,"volume":1.0,"effects":{"id":master_graph,"effects":[]}},
         "returns":[],"automation":[],
         "editor":{"focused_instrument":null,"layouts":[],"row_grid":{"rows":64,"ticks_per_row":240},"note_lanes":[]}
     })).unwrap();

@@ -67,7 +67,8 @@ fn delay(time_left: f32, time_right: f32, feedback: f32, mix: f32, tone: f32) ->
             time_right: Seconds::new(time_right).expect("in range"),
             feedback: NormalizedValue::new(feedback).expect("in range"),
             mix: level(mix),
-            high_cut_position: level(tone),
+            high_cut: perty_engine::quantities::Hertz::new(200.0 + tone * 19_800.0)
+                .expect("in range"),
         },
     }
 }
@@ -869,6 +870,7 @@ fn tilt_eq_reset_and_in_place_processing_preserve_the_stereo_split() {
             controls: &reset,
             slots: &[],
             history: &mut [],
+            table: &[],
             samples: &[],
             scripts: Default::default(),
             sampler_maps: Default::default(),
@@ -917,6 +919,7 @@ fn mid_side_rotates_stereo_without_allocation_in_place_and_out_of_place() {
             controls: &[],
             slots: &[],
             history: &mut [],
+            table: &[],
             samples: &[],
             scripts: Default::default(),
             sampler_maps: Default::default(),

@@ -325,7 +325,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 102] = [
+    const DECLARED: [(&str, &str); 110] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("Lfo { .. }", "LFO"),
@@ -425,6 +425,14 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("StereoToMono { .. }", "STEREO_TO_MONO"),
         ("StereoVelocityScaler { .. }", "STEREO_VELOCITY_SCALER"),
         ("LaneGate { .. }", "LANE_GATE"),
+        ("AudioUtility { .. }", "AUDIO_UTILITY"),
+        ("NoiseGate { .. }", "NOISE_GATE"),
+        ("SlewLimiter { .. }", "SLEW_LIMITER"),
+        ("SampleHold { .. }", "SAMPLE_HOLD"),
+        ("ClockDivider { .. }", "CLOCK_DIVIDER"),
+        ("Attenuverter { .. }", "ATTENUVERTER"),
+        ("CombFilter { .. }", "COMB_FILTER"),
+        ("FmSynth { .. }", "FM_SYNTH"),
         ("Monitor", "MONITOR"),
         ("Gain { .. }", "GAIN"),
         ("Filter { .. }", "FILTER"),
@@ -723,7 +731,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                 settings: perty_engine::inserts::FrequencyShifterSettings {
                     shift: perty_engine::quantities::FrequencyOffset::new(0.0).unwrap(),
                     mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
-                    mode: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
+                    mode: perty_engine::inserts::FrequencyShifterMode::Up,
                 },
             },
             NodeKindId::ModalResonator => IrNodeKind::ModalResonator {
@@ -767,16 +775,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                 },
             },
             NodeKindId::Eq => IrNodeKind::Eq {
-                settings: perty_engine::inserts::EqSettings {
-                    low_frequency: perty_engine::quantities::Hertz::new(200.0).unwrap(),
-                    low_gain: perty_engine::quantities::Decibels::new(0.0).unwrap(),
-                    mid_frequency: perty_engine::quantities::Hertz::new(1000.0).unwrap(),
-                    mid_gain: perty_engine::quantities::Decibels::new(0.0).unwrap(),
-                    mid_q: perty_engine::quantities::Resonance::new(1.0).unwrap(),
-                    high_frequency: perty_engine::quantities::Hertz::new(4000.0).unwrap(),
-                    high_gain: perty_engine::quantities::Decibels::new(0.0).unwrap(),
-                    mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
-                },
+                settings: perty_engine::inserts::EqSettings::default(),
             },
             NodeKindId::Limiter => IrNodeKind::Limiter {
                 settings: perty_engine::inserts::LimiterSettings {
@@ -822,7 +821,9 @@ fn discovery_and_validation_describe_the_same_ports() {
             },
             NodeKindId::Convolver => IrNodeKind::Convolver {
                 settings: perty_engine::inserts::ConvolverSettings {
-                    ir_type: perty_engine::inserts::ImpulseResponse::Plate,
+                    source: perty_engine::inserts::ConvolverSource::Generated(
+                        perty_engine::inserts::ImpulseResponse::Plate,
+                    ),
                     mix: perty_engine::quantities::NormalizedValue::new(0.3).unwrap(),
                     pre_delay: perty_engine::quantities::Milliseconds::new(0.0).unwrap(),
                     decay: perty_engine::inserts::ConvolverDecay::FULL,
@@ -849,9 +850,10 @@ fn discovery_and_validation_describe_the_same_ports() {
             },
             NodeKindId::Vocoder => IrNodeKind::Vocoder {
                 settings: perty_engine::inserts::VocoderSettings {
-                    order: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
+                    order: perty_engine::voice::StepCount::new(18),
                     window_size: perty_engine::quantities::Milliseconds::new(20.0).unwrap(),
                     mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
+                    sidechain_enabled: false,
                 },
             },
             NodeKindId::BodyResonance => IrNodeKind::BodyResonance {
@@ -914,7 +916,7 @@ fn discovery_and_validation_describe_the_same_ports() {
             NodeKindId::AmFormant => IrNodeKind::AmFormant {
                 settings: perty_engine::voice::AmFormantSettings {
                     vowel: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
-                    carrier_ratio: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
+                    carrier_ratio: perty_engine::quantities::Ratio::new(1.0).unwrap(),
                     depth: perty_engine::quantities::NormalizedValue::new(0.8).unwrap(),
                     level: perty_engine::quantities::NormalizedValue::new(0.8).unwrap(),
                 },
@@ -924,7 +926,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                     carrier_freq: perty_engine::quantities::Hertz::new(440.0).unwrap(),
                     carrier_wave: perty_engine::voice::Waveform::Sine,
                     mix: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
-                    freq_ratio: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
+                    freq_ratio: perty_engine::quantities::Ratio::new(1.0).unwrap(),
                     key_track: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
                 },
             },
@@ -958,8 +960,12 @@ fn discovery_and_validation_describe_the_same_ports() {
             },
             NodeKindId::Wavetable => IrNodeKind::Wavetable {
                 settings: perty_engine::voice::WavetableSettings {
-                    bank: perty_engine::voice::WavetableSelect::Basic,
+                    source: perty_engine::voice::WavetableSource::Bank(
+                        perty_engine::voice::WavetableSelect::Basic,
+                    ),
                     position: perty_engine::quantities::NormalizedValue::ZERO,
+                    warp_mode: perty_engine::voice::WavetableWarp::None,
+                    warp_amount: perty_engine::quantities::NormalizedValue::ZERO,
                     detune: perty_engine::quantities::PitchCents::new(0.0).unwrap(),
                     octave: perty_engine::quantities::Octaves::ZERO,
                     level: perty_engine::quantities::Gain::new(1.0).unwrap(),
@@ -1012,7 +1018,7 @@ fn discovery_and_validation_describe_the_same_ports() {
             },
             NodeKindId::LaSynth => IrNodeKind::LaSynth {
                 settings: perty_engine::voice::LaSynthSettings {
-                    attack_type: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
+                    attack_type: perty_engine::voice::LaAttackType::Click,
                     attack_time: perty_engine::quantities::Milliseconds::new(30.0).unwrap(),
                     attack_level: perty_engine::quantities::NormalizedValue::new(0.7).unwrap(),
                     x_fade_time: perty_engine::quantities::Milliseconds::new(50.0).unwrap(),
@@ -1117,9 +1123,14 @@ fn discovery_and_validation_describe_the_same_ports() {
                     pan_spread: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
                     freeze: false,
                     window: perty_engine::voice::GrainWindow::Hann,
-                    source: perty_engine::voice::GrainSource::Saw,
+                    source: perty_engine::voice::GrainSourceKind::Waveform(
+                        perty_engine::voice::GrainSource::Saw,
+                    ),
                     level: perty_engine::quantities::Gain::new(1.0).unwrap(),
                     glide_time: perty_engine::quantities::Seconds::new(0.0).unwrap(),
+                    pitch_tracking: true,
+                    direction: perty_engine::voice::PlayDirection::Forward,
+                    scan_rate: perty_engine::quantities::Gain::UNITY,
                 },
             },
             NodeKindId::VocalTract => IrNodeKind::VocalTract {
@@ -1155,7 +1166,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                     breathiness: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
                     vibrato_rate: perty_engine::quantities::Hertz::new(5.5).unwrap(),
                     vibrato_depth: perty_engine::quantities::PitchCents::new(0.0).unwrap(),
-                    unison_voices: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
+                    unison_voices: perty_engine::voice::StepCount::new(1),
                     unison_detune: perty_engine::quantities::PitchCents::new(15.0).unwrap(),
                     unison_spread: perty_engine::quantities::NormalizedValue::new(0.7).unwrap(),
                     level: perty_engine::quantities::NormalizedValue::new(0.8).unwrap(),
@@ -1170,7 +1181,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                     tilt: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
                     vibrato_rate: perty_engine::quantities::Hertz::new(5.5).unwrap(),
                     vibrato_depth: perty_engine::quantities::PitchCents::new(0.0).unwrap(),
-                    unison_voices: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
+                    unison_voices: perty_engine::voice::StepCount::new(1),
                     unison_detune: perty_engine::quantities::PitchCents::new(15.0).unwrap(),
                     unison_spread: perty_engine::quantities::NormalizedValue::new(0.7).unwrap(),
                     level: perty_engine::quantities::NormalizedValue::new(0.8).unwrap(),
@@ -1294,8 +1305,32 @@ fn discovery_and_validation_describe_the_same_ports() {
                 play_mode: perty_engine::sample::SamplerPlayMode::Sustain,
                 direction: perty_engine::sample::PlayDirection::Forward,
             },
+            NodeKindId::AudioUtility => IrNodeKind::AudioUtility {
+                settings: perty_engine::inserts::AudioUtilitySettings::default(),
+            },
             NodeKindId::Compressor => IrNodeKind::Compressor {
                 settings: perty_engine::inserts::CompressorSettings::default(),
+            },
+            NodeKindId::NoiseGate => IrNodeKind::NoiseGate {
+                settings: perty_engine::inserts::NoiseGateSettings::default(),
+            },
+            NodeKindId::SlewLimiter => IrNodeKind::SlewLimiter {
+                settings: perty_engine::voice::SlewLimiterSettings::default(),
+            },
+            NodeKindId::SampleHold => IrNodeKind::SampleHold {
+                settings: perty_engine::voice::SampleHoldSettings::default(),
+            },
+            NodeKindId::ClockDivider => IrNodeKind::ClockDivider {
+                settings: perty_engine::voice::ClockDividerSettings::default(),
+            },
+            NodeKindId::Attenuverter => IrNodeKind::Attenuverter {
+                settings: perty_engine::voice::AttenuverterSettings::default(),
+            },
+            NodeKindId::CombFilter => IrNodeKind::CombFilter {
+                settings: perty_engine::voice::CombFilterSettings::default(),
+            },
+            NodeKindId::FmSynth => IrNodeKind::FmSynth {
+                settings: perty_engine::voice::FmSynthSettings::default(),
             },
             NodeKindId::Monitor => IrNodeKind::Monitor,
             NodeKindId::VoiceAmplifier => IrNodeKind::VoiceAmplifier {
@@ -1356,7 +1391,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        112,
+        120,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

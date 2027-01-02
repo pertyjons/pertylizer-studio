@@ -22,16 +22,16 @@ fn standalone_mod_vocabulary_uses_typed_arrays_and_named_payloads() {
     // This checks local definition shape, not root bindings or execution.
     let fixture = json!({
         "id":"1","name":"Shape controls","description":"Inert","color":null,
-        "version":2,"scope":"track","assigned_tracks":["200","100"],
+        "scope":"track","assigned_tracks":["200","100"],
         "nodes":[
-            {"id":"2","description":"Hosted","config":{"module":{"definition":{"lfo":{"waveform":"Triangle","rate":0.5,"depth":0.625,"phase":0.125,"tempo_sync":false,"sync_division":0.25,"retrigger":true}},"seed":"18446744073709551615"}}},
+            {"id":"2","description":"Hosted","config":{"module":{"definition":{"lfo":{"waveform":"Triangle","rate":0.5,"depth":0.625,"phase":0.125,"tempo_sync":false,"sync_division":0.25,"retrigger":true,"seed":42}}}}},
             {"id":"3","description":"Macro","config":{"macro":{"name":"Amount","value":0.375}}},
             {"id":"4","description":"Clock","config":{"transport":{"source":"beat_phase"}}},
-            {"id":"5","description":"CC","config":{"midi_cc":{"version":2,"cc":127,"channel":{"channel_request":255}}}},
-            {"id":"6","description":"Source tap","config":{"audio_tap":{"source":{"track_source_channel":{"track":"300","position":"pre_fader"}}}}},
-            {"id":"7","description":"Pitch","config":{"target":{"target":{"relative":"this_track_pitch"},"amount":12.5,"combine":"add"}}},
-            {"id":"8","description":"Bus tap","config":{"audio_tap":{"source":{"point":{"owner":{"bus":"400"},"position":"pre_fader"}}}}},
-            {"id":"9","description":"Omni","config":{"midi_cc":{"version":2,"cc":0,"channel":{"omni":{}}}}}
+            {"id":"5","description":"CC","config":{"midi_cc":{"cc":127,"channel":{"channel":16}}}},
+            {"id":"6","description":"Source tap","config":{"audio_tap":{"source":{"track_source_channel":{"track":"300","position":"post_effects"}}}}},
+            {"id":"7","description":"Pitch","config":{"target":{"target":{"relative":"this_track_pitch"},"amount":12.5}}},
+            {"id":"8","description":"Bus tap","config":{"audio_tap":{"source":{"point":{"owner":{"bus":"400"},"position":"post_effects"}}}}},
+            {"id":"9","description":"Omni","config":{"midi_cc":{"cc":0,"channel":{"omni":{}}}}}
         ],
         "edges":[{"id":"20","from":{"node":"2","port":"out"},"to":{"node":"7","port":"in"}},{"id":"21","from":{"node":"3","port":"out"},"to":{"node":"2","port":"rate_cv"}}]
     });

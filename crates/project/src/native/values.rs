@@ -5,7 +5,8 @@ use crate::{
 };
 pub use perty_core::units::Octaves;
 use perty_core::units::{
-    BipolarValue, Decibels, Gain, Hertz, Milliseconds, NormalizedValue, Ratio, Seconds, Semitones,
+    BipolarValue, Cents, Decibels, Gain, Hertz, Milliseconds, NormalizedValue, Ratio, Seconds,
+    Semitones,
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
@@ -93,6 +94,8 @@ macro_rules! bounded_effect_value {
 bounded_effect_value!(TransientGain, Decibels, as_decibels, -24.0, 24.0);
 bounded_effect_value!(TransientWindow, Milliseconds, as_milliseconds, 1.0, 50.0);
 bounded_effect_value!(CrossoverFrequency, Hertz, as_hertz, 20.0, 20000.0);
+bounded_effect_value!(DelayHighCut, Hertz, as_hertz, 200.0, 20000.0);
+bounded_effect_value!(CarrierRatio, Ratio, as_ratio, 0.25, 4.0);
 bounded_effect_value!(ShiftFrequency, Hertz, as_hertz, -1000.0, 1000.0);
 bounded_effect_value!(VocoderWindow, Milliseconds, as_milliseconds, 5.0, 50.0);
 // JSON Value may widen binary32 before serialization. Encode the decimal minimum
@@ -386,7 +389,7 @@ impl<'de> Deserialize<'de> for ContinuousBitDepth {
     }
 }
 
-fn bounded_scalar<'de, D: Deserializer<'de>>(
+pub(crate) fn bounded_scalar<'de, D: Deserializer<'de>>(
     deserializer: D,
     lower: &[u8],
     upper: &[u8],
@@ -513,6 +516,29 @@ bounded_effect_value!(
     serialize_bbd_seconds
 );
 bounded_effect_value!(AttackTransient, Milliseconds, as_milliseconds, 1.0, 200.0);
+bounded_effect_value!(SlewTime, Milliseconds, as_milliseconds, 0.0, 10000.0);
+bounded_effect_value!(SampleHoldSlew, Milliseconds, as_milliseconds, 0.0, 1000.0);
+bounded_effect_value!(
+    ClockPulseWidth,
+    NormalizedValue,
+    as_normalized,
+    0.01,
+    0.99,
+    serialize_fooglers_fraction
+);
+bounded_effect_value!(AttenuverterScale, Gain, as_gain, -2.0, 2.0);
+bounded_effect_value!(GranularScanRate, Gain, as_gain, -4.0, 4.0);
+bounded_effect_value!(FmIndex, Gain, as_gain, 0.0, 16.0);
+bounded_effect_value!(FmOperatorRatio, Ratio, as_ratio, 0.125, 32.0);
+bounded_effect_value!(FmOperatorDetune, Cents, as_cents, -100.0, 100.0);
+bounded_effect_value!(
+    CombFeedback,
+    NormalizedValue,
+    as_normalized,
+    0.0,
+    0.99,
+    serialize_fooglers_fraction
+);
 bounded_effect_value!(TrackerMinimum, Hertz, as_hertz, 20.0, 500.0);
 bounded_effect_value!(TrackerMaximum, Hertz, as_hertz, 200.0, 8000.0);
 fn serialize_fooglers_fraction_f32<S: Serializer>(
@@ -549,6 +575,9 @@ impl FooglersFractionToken {
 checked_integer!(EuclideanSteps, u8, "u8", as_u8, |v: u8| (1..=32)
     .contains(&v));
 checked_integer!(EuclideanRotation, u8, "u8", as_u8, |v: u8| v <= 31);
+checked_integer!(ClockDivideFactor, u8, "u8", as_u8, |v: u8| (1..=32)
+    .contains(&v));
+checked_integer!(ClockDividePhase, u8, "u8", as_u8, |v: u8| v <= 31);
 checked_integer!(EuclideanPulses, u8, "u8", as_u8, |v: u8| v <= 32);
 checked_integer!(KeyboardCenter, u8, "u8", as_u8, |v: u8| v <= 127);
 
@@ -559,9 +588,14 @@ checked_integer!(MsegActiveCount, u8, "u8", as_u8, |v: u8| (1..=16)
     .contains(&v));
 checked_integer!(ModalNote, u8, "u8", as_u8, |v: u8| (24..=96).contains(&v));
 checked_integer!(ModalModes, u8, "u8", as_u8, |v: u8| (4..=16).contains(&v));
+checked_integer!(VocoderOrder, u8, "u8", as_u8, |v: u8| (4..=32).contains(&v));
+checked_integer!(ChoirVoices, u8, "u8", as_u8, |v: u8| (1..=16).contains(&v));
 checked_integer!(EnsembleVoices, u8, "u8", as_u8, |v: u8| (2..=3)
     .contains(&v));
 checked_integer!(ChorusVoiceCount, u32, "u32", as_u32, |v: u32| v > 0);
+checked_integer!(WavetableFrameSize, u16, "u16", as_u16, |v: u16| (64..=2048)
+    .contains(&v)
+    && v.is_power_of_two());
 
 /// An authored compressor ratio, checked against exact decimal one before rounding.
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -193,7 +193,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
             settings: crate::inserts::FrequencyShifterSettings {
                 shift: crate::quantities::FrequencyOffset::new(0.0).unwrap(),
                 mix: crate::quantities::NormalizedValue::new(1.0).unwrap(),
-                mode: crate::quantities::NormalizedValue::new(0.0).unwrap(),
+                mode: crate::inserts::FrequencyShifterMode::Up,
             },
         },
         IrNodeKind::ModalResonator {
@@ -237,16 +237,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
             },
         },
         IrNodeKind::Eq {
-            settings: crate::inserts::EqSettings {
-                low_frequency: crate::quantities::Hertz::new(200.0).unwrap(),
-                low_gain: crate::quantities::Decibels::new(0.0).unwrap(),
-                mid_frequency: crate::quantities::Hertz::new(1000.0).unwrap(),
-                mid_gain: crate::quantities::Decibels::new(0.0).unwrap(),
-                mid_q: crate::quantities::Resonance::new(1.0).unwrap(),
-                high_frequency: crate::quantities::Hertz::new(4000.0).unwrap(),
-                high_gain: crate::quantities::Decibels::new(0.0).unwrap(),
-                mix: crate::quantities::NormalizedValue::new(1.0).unwrap(),
-            },
+            settings: crate::inserts::EqSettings::default(),
         },
         IrNodeKind::Limiter {
             settings: crate::inserts::LimiterSettings {
@@ -292,7 +283,9 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         },
         IrNodeKind::Convolver {
             settings: crate::inserts::ConvolverSettings {
-                ir_type: crate::inserts::ImpulseResponse::Plate,
+                source: crate::inserts::ConvolverSource::Generated(
+                    crate::inserts::ImpulseResponse::Plate,
+                ),
                 mix: crate::quantities::NormalizedValue::new(0.3).unwrap(),
                 pre_delay: crate::quantities::Milliseconds::new(0.0).unwrap(),
                 decay: crate::inserts::ConvolverDecay::FULL,
@@ -319,9 +312,10 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         },
         IrNodeKind::Vocoder {
             settings: crate::inserts::VocoderSettings {
-                order: crate::quantities::NormalizedValue::new(0.5).unwrap(),
+                order: crate::voice::StepCount::new(18),
                 window_size: crate::quantities::Milliseconds::new(20.0).unwrap(),
                 mix: crate::quantities::NormalizedValue::new(1.0).unwrap(),
+                sidechain_enabled: false,
             },
         },
         IrNodeKind::BodyResonance {
@@ -384,7 +378,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         IrNodeKind::AmFormant {
             settings: crate::voice::AmFormantSettings {
                 vowel: crate::quantities::NormalizedValue::new(0.0).unwrap(),
-                carrier_ratio: crate::quantities::NormalizedValue::new(0.5).unwrap(),
+                carrier_ratio: crate::quantities::Ratio::new(1.0).unwrap(),
                 depth: crate::quantities::NormalizedValue::new(0.8).unwrap(),
                 level: crate::quantities::NormalizedValue::new(0.8).unwrap(),
             },
@@ -394,7 +388,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
                 carrier_freq: crate::quantities::Hertz::new(440.0).unwrap(),
                 carrier_wave: crate::voice::Waveform::Sine,
                 mix: crate::quantities::NormalizedValue::new(0.5).unwrap(),
-                freq_ratio: crate::quantities::NormalizedValue::new(0.5).unwrap(),
+                freq_ratio: crate::quantities::Ratio::new(1.0).unwrap(),
                 key_track: crate::quantities::NormalizedValue::new(0.0).unwrap(),
             },
         },
@@ -428,8 +422,10 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         },
         IrNodeKind::Wavetable {
             settings: crate::voice::WavetableSettings {
-                bank: crate::voice::WavetableSelect::Basic,
+                source: crate::voice::WavetableSource::Bank(crate::voice::WavetableSelect::Basic),
                 position: crate::quantities::NormalizedValue::ZERO,
+                warp_mode: crate::voice::WavetableWarp::None,
+                warp_amount: crate::quantities::NormalizedValue::ZERO,
                 detune: crate::quantities::PitchCents::new(0.0).unwrap(),
                 octave: crate::quantities::Octaves::ZERO,
                 level: crate::quantities::Gain::new(1.0).unwrap(),
@@ -482,7 +478,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         },
         IrNodeKind::LaSynth {
             settings: crate::voice::LaSynthSettings {
-                attack_type: crate::quantities::NormalizedValue::new(0.0).unwrap(),
+                attack_type: crate::voice::LaAttackType::Click,
                 attack_time: crate::quantities::Milliseconds::new(30.0).unwrap(),
                 attack_level: crate::quantities::NormalizedValue::new(0.7).unwrap(),
                 x_fade_time: crate::quantities::Milliseconds::new(50.0).unwrap(),
@@ -587,9 +583,12 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
                 pan_spread: crate::quantities::NormalizedValue::new(0.0).unwrap(),
                 freeze: false,
                 window: crate::voice::GrainWindow::Hann,
-                source: crate::voice::GrainSource::Saw,
+                source: crate::voice::GrainSourceKind::Waveform(crate::voice::GrainSource::Saw),
                 level: crate::quantities::Gain::new(1.0).unwrap(),
                 glide_time: crate::quantities::Seconds::new(0.0).unwrap(),
+                pitch_tracking: true,
+                direction: crate::voice::PlayDirection::Forward,
+                scan_rate: crate::quantities::Gain::UNITY,
             },
         },
         IrNodeKind::VocalTract {
@@ -625,7 +624,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
                 breathiness: crate::quantities::NormalizedValue::new(0.0).unwrap(),
                 vibrato_rate: crate::quantities::Hertz::new(5.5).unwrap(),
                 vibrato_depth: crate::quantities::PitchCents::new(0.0).unwrap(),
-                unison_voices: crate::quantities::NormalizedValue::new(0.0).unwrap(),
+                unison_voices: crate::voice::StepCount::new(1),
                 unison_detune: crate::quantities::PitchCents::new(15.0).unwrap(),
                 unison_spread: crate::quantities::NormalizedValue::new(0.7).unwrap(),
                 level: crate::quantities::NormalizedValue::new(0.8).unwrap(),
@@ -640,7 +639,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
                 tilt: crate::quantities::NormalizedValue::new(0.0).unwrap(),
                 vibrato_rate: crate::quantities::Hertz::new(5.5).unwrap(),
                 vibrato_depth: crate::quantities::PitchCents::new(0.0).unwrap(),
-                unison_voices: crate::quantities::NormalizedValue::new(0.0).unwrap(),
+                unison_voices: crate::voice::StepCount::new(1),
                 unison_detune: crate::quantities::PitchCents::new(15.0).unwrap(),
                 unison_spread: crate::quantities::NormalizedValue::new(0.7).unwrap(),
                 level: crate::quantities::NormalizedValue::new(0.8).unwrap(),
@@ -743,8 +742,32 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         IrNodeKind::Latency {
             frames: FrameCount::new(7),
         },
+        IrNodeKind::AudioUtility {
+            settings: crate::inserts::AudioUtilitySettings::default(),
+        },
         IrNodeKind::Compressor {
             settings: crate::inserts::CompressorSettings::default(),
+        },
+        IrNodeKind::NoiseGate {
+            settings: crate::inserts::NoiseGateSettings::default(),
+        },
+        IrNodeKind::SlewLimiter {
+            settings: crate::voice::SlewLimiterSettings::default(),
+        },
+        IrNodeKind::SampleHold {
+            settings: crate::voice::SampleHoldSettings::default(),
+        },
+        IrNodeKind::ClockDivider {
+            settings: crate::voice::ClockDividerSettings::default(),
+        },
+        IrNodeKind::Attenuverter {
+            settings: crate::voice::AttenuverterSettings::default(),
+        },
+        IrNodeKind::CombFilter {
+            settings: crate::voice::CombFilterSettings::default(),
+        },
+        IrNodeKind::FmSynth {
+            settings: crate::voice::FmSynthSettings::default(),
         },
         IrNodeKind::Amplifier,
         IrNodeKind::Monitor,

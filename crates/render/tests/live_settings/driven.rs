@@ -35,14 +35,22 @@ pub(crate) fn song() -> Result<Value, Failure> {
         "vowel": 0.2, "cutoff": 1000.0, "resonance": 0.3, "mix": 0.4,
     }});
     route(nodes, "20", "cutoff", 0.0);
-    song["instruments"][0]["channel"]["inserts"]["nodes"] = json!([{
-        "id": "39", "description": "", "definition": {"eq": {
-            "low_frequency": 100.0, "low_gain": 0.0,
-            "mid_frequency": 440.0, "mid_gain": 6.0, "mid_q": 2.0,
-            "high_frequency": 6000.0, "high_gain": 0.0, "mix": 1.0,
-        }},
+    song["instruments"][0]["channel"]["inserts"]["effects"] = json!([{
+        "node": {
+            "id": "39", "description": "", "definition": {"eq": {
+                "bands": [
+                    {"enabled": false, "shape": "LowCut12", "frequency": 30.0, "gain": 0.0, "q": 0.75},
+                    {"enabled": true, "shape": "LowShelf", "frequency": 100.0, "gain": 0.0, "q": 0.75},
+                    {"enabled": true, "shape": "Bell", "frequency": 440.0, "gain": 6.0, "q": 2.0},
+                    {"enabled": false, "shape": "Bell", "frequency": 2000.0, "gain": 0.0, "q": 0.75},
+                    {"enabled": true, "shape": "HighShelf", "frequency": 6000.0, "gain": 0.0, "q": 0.75},
+                    {"enabled": false, "shape": "HighCut12", "frequency": 18000.0, "gain": 0.0, "q": 0.75}
+                ],
+                "output_trim": 0.0
+            }},
+        },
+        "bypassed": false,
     }]);
-    song["instruments"][0]["channel"]["insert_order"] = json!(["39"]);
     song["editor"]["note_lanes"] = json!([]);
     Ok(song)
 }
@@ -90,7 +98,7 @@ fn every_kind_of_source_moves_a_setting() -> Test {
     let mut automated = still.clone();
     automated["automation"] = json!([{
         "id": "40",
-        "target": {"owner": {"node": "39"}, "parameter": {"native": "mid_gain"}},
+        "target": {"owner": {"node": "39"}, "parameter": {"native": "band_3_gain"}},
         "points": [
             {"at": 0, "value": 0.0, "curve": "linear"},
             {"at": 3840, "value": 1.0, "curve": "linear"},
@@ -102,15 +110,15 @@ fn every_kind_of_source_moves_a_setting() -> Test {
 
     let mut grid = still.clone();
     grid["mod_grids"] = json!([{
-        "version": 2, "id": "41", "name": "", "description": "", "color": null,
+        "id": "41", "name": "", "description": "", "color": null,
         "scope": "global", "assigned_tracks": [],
         "nodes": [
             {"id": "42", "description": "", "config": {"transport": {"source": "beat_phase"}}},
             {"id": "43", "description": "", "config": {"target": {
                 "target": {"absolute": {
-                    "owner": {"node": "39"}, "parameter": {"native": "mid_q"},
+                    "owner": {"node": "39"}, "parameter": {"native": "band_3_q"},
                 }},
-                "amount": 1.0, "combine": "add",
+                "amount": 1.0,
             }}},
         ],
         "edges": [{
@@ -136,7 +144,7 @@ fn a_dragged_dial_is_heard_before_the_project_has_it() -> Test {
     for (node, path, value) in [
         (filter, "/vowel", 0.9),
         (filter, "/cutoff", 3_000.0),
-        (NodeId::try_from(39)?, "/mid_gain", -12.0),
+        (NodeId::try_from(39)?, "/bands/2/gain", -12.0),
     ] {
         for (song, without) in [(&still, &resting), (&lfo, &wobbling)] {
             let mut playback = ArrangementPlayback::prepare(&open(song)?, RATE)?;
@@ -163,7 +171,7 @@ fn a_dial_that_moves_while_a_plan_waits_is_heard_in_that_plan() -> Test {
     let snapshot = open(&song()?)?;
     let target = LiveParameterTarget::NodeField {
         node: NodeId::try_from(39)?,
-        path: "/mid_gain".into(),
+        path: "/bands/2/gain".into(),
     };
     let (first, last) = (ParameterValue::new(0.0)?, ParameterValue::new(-12.0)?);
     let play = |prepared_with| -> Result<Vec<f32>, Failure> {
@@ -218,7 +226,7 @@ fn a_script_reads_the_setting_and_its_new_value_while_it_plays() -> Test {
     slot["amount"] = json!(1.0);
     slot["destination"] = json!({"node": "16", "parameter": {"native": "level"}});
     slot["script"] = json!({"id": "50", "description": "", "definition": {
-        "version": 2, "domain": "control",
+        "domain": "control",
         "source": "src vowel = tone.vowel\nout = -vowel", "state": "51",
         "parameter_state": {"history": {"next": "0", "entries": []}, "values": []},
         "bindings": {"rows": [{
@@ -268,7 +276,7 @@ fn what_moving_a_setting_costs() -> Test {
     route(nodes, "20", "vowel", 0.8);
     moved["automation"] = json!([{
         "id": "40",
-        "target": {"owner": {"node": "39"}, "parameter": {"native": "mid_frequency"}},
+        "target": {"owner": {"node": "39"}, "parameter": {"native": "band_3_frequency"}},
         "points": [
             {"at": 0, "value": 0.2, "curve": "linear"},
             {"at": 3840, "value": 0.8, "curve": "linear"},

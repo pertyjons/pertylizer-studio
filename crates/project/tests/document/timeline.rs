@@ -217,7 +217,7 @@ fn placement_bindings_are_total_owned_maps_and_unavailable_nodes_are_never_guess
         Err(DocumentError::Reference { .. })
     ));
     let mut unavailable = document.candidate();
-    let bus_node = unavailable.master.effects.nodes[0].id;
+    let bus_node = unavailable.master.effects.effects[0].node.id;
     let Placement::Pattern(placement) = &mut unavailable.placements[0] else {
         panic!()
     };
@@ -309,14 +309,7 @@ fn one_pattern_can_bind_two_instruments_without_capture_or_retargeting() {
     second.patch.id = mint(&mut batch);
     second.patch.graph = graph(&mut batch);
     second.channel.id = mint(&mut batch);
-    second.channel.inserts = graph(&mut batch);
-    second.channel.insert_order = second
-        .channel
-        .inserts
-        .nodes
-        .iter()
-        .map(|node| node.id)
-        .collect();
+    second.channel.inserts = chain(&mut batch);
     let second_node = second.patch.graph.nodes[0].id;
     let second_id = second.id;
     candidate.instruments.push(second);

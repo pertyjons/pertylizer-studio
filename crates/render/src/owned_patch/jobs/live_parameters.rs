@@ -177,17 +177,17 @@ impl LiveParameterTable {
             for node in &inst.patch.graph.nodes {
                 table.collect_node(plan, players, node, &[]);
             }
-            for node in &inst.channel.inserts.nodes {
+            for node in inst.channel.inserts.active_nodes() {
                 let copies = send_chains::inserts(snapshot, derived, node.id).unwrap_or_default();
                 table.collect_node(plan, players, node, &copies);
             }
         }
         for bus in &data.returns {
-            for node in &bus.effects.nodes {
+            for node in bus.effects.active_nodes() {
                 table.collect_node(plan, players, node, &[]);
             }
         }
-        for node in &data.master.effects.nodes {
+        for node in data.master.effects.active_nodes() {
             table.collect_node(plan, players, node, &[]);
         }
 
@@ -209,8 +209,8 @@ impl LiveParameterTable {
         let plan = &graph.plan;
         let players = Players::new(snapshot, &graph.authored, &graph.derived);
         let nodes = (instance.patch.graph.nodes.iter())
-            .chain(&instance.channel.inserts.nodes)
-            .chain(&snapshot.document().data().master.effects.nodes);
+            .chain(instance.channel.inserts.active_nodes())
+            .chain(snapshot.document().data().master.effects.active_nodes());
         for node in nodes {
             table.collect_node(plan, players, node, &[]);
         }

@@ -9,6 +9,7 @@ use serde_json::Value;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::views::module) enum Widget {
     Scale,
+    Transpose,
     Intervals,
     Steps,
     Offsets,
@@ -17,11 +18,13 @@ pub(in crate::views::module) enum Widget {
     Name,
     Target,
     Tap,
+    Detector,
 }
 impl Widget {
     fn key(self) -> &'static str {
         match self {
             Self::Scale => "mask",
+            Self::Transpose => "semitones",
             Self::Intervals => "intervals",
             Self::Steps => "steps",
             Self::Offsets => "custom",
@@ -30,6 +33,7 @@ impl Widget {
             Self::Name => "name",
             Self::Target => "target",
             Self::Tap => "source",
+            Self::Detector => "detector_source",
         }
     }
 
@@ -37,6 +41,7 @@ impl Widget {
         match kind {
             Exact::Reference if key == Self::Target.key() => Some(Self::Target),
             Exact::Reference if key == Self::Tap.key() => Some(Self::Tap),
+            Exact::Reference if key == Self::Detector.key() => Some(Self::Detector),
             Exact::Name => Some(Self::Name),
             Exact::Source => Some(Self::Source),
             Exact::Steps => Some(Self::Steps),
@@ -58,6 +63,7 @@ pub(in crate::views::module) fn registered(
         .filter_map(|field| match field.kind {
             FieldKind::Reference(kind) => Widget::exact(kind, field.key()),
             FieldKind::Step { .. } if field.key() == Scale.key() => Some(Scale),
+            FieldKind::Step { .. } if field.key() == Transpose.key() => Some(Transpose),
             _ => None,
         })
         .map(|widget| Registered {
@@ -65,6 +71,7 @@ pub(in crate::views::module) fn registered(
             anchor: widget.key(),
             hides: match widget {
                 Scale => |k| k == Scale.key(),
+                Transpose => |_| false,
                 Intervals => |k| k == Intervals.key(),
                 Steps => |k| k == Steps.key(),
                 Offsets => |k| k == Offsets.key(),
@@ -73,12 +80,14 @@ pub(in crate::views::module) fn registered(
                 Name => |k| k == Name.key(),
                 Target => |k| k == Target.key(),
                 Tap => |k| k == Tap.key(),
+                Detector => |k| k == Detector.key(),
             },
         })
         .collect()
 }
 
 mod entry;
+pub(in crate::views::module) mod mod_script;
 pub(crate) mod reference;
 mod script;
 mod sequence;
@@ -135,10 +144,48 @@ pub(super) fn build(
             .key(key),
         ));
     }
+    if let (Widget::Transpose, Control::Step(semitones)) = (widget, control) {
+        return Ok(Some(
+            Dynamic::new(semitones.parameter.snapshot(), move |_, state| {
+                let min = i64::from(perty_project::note_grid::TransposeSemitones::MIN);
+                let max = i64::from(perty_project::note_grid::TransposeSemitones::MAX);
+                let current = state.base;
+                let can_down = current - 12 >= min;
+                let can_up = current + 12 <= max;
+                let down_val = (current - 12).to_string();
+                let up_val = (current + 12).to_string();
+                let down = target.clone();
+                let zero = target.clone();
+                let up = target.clone();
+                let down_btn = if can_down {
+                    Button::new("-1 Oct", move |_| write(&down, &down_val)).key("octave-down")
+                } else {
+                    Button::new("-1 Oct", move |_| Ok(()))
+                        .disabled()
+                        .key("octave-down")
+                };
+                let up_btn = if can_up {
+                    Button::new("+1 Oct", move |_| write(&up, &up_val)).key("octave-up")
+                } else {
+                    Button::new("+1 Oct", move |_| Ok(()))
+                        .disabled()
+                        .key("octave-up")
+                };
+                Row::new([
+                    down_btn,
+                    Button::new("0", move |_| write(&zero, "0")).key("octave-reset"),
+                    up_btn,
+                ])
+                .gap(4)
+                .key("octave-shortcuts")
+            })
+            .key(key),
+        ));
+    }
     let Control::Reference(token, _) = control else {
         return Ok(None);
     };
-    if matches!(widget, Widget::Target | Widget::Tap) {
+    if matches!(widget, Widget::Target | Widget::Tap | Widget::Detector) {
         let picker = reference::element(widget, token, &target)?;
         return Ok(Some(Row::new([picker]).key(key)));
     }
@@ -171,7 +218,9 @@ fn structured(
     let draft = Draft::new(&target, token);
 
     match widget {
-        Widget::Scale | Widget::Target | Widget::Tap => Err("Unexpected structured field".into()),
+        Widget::Scale | Widget::Transpose | Widget::Target | Widget::Tap | Widget::Detector => {
+            Err("Unexpected structured field".into())
+        }
         Widget::Source => {
             script::editor(ui, value.as_str().ok_or("Expected note script")?, &target)
         }
@@ -231,10 +280,13 @@ fn rate(
         ("1/32", ThirtySecond),
         ("1/32 dotted", ThirtySecondDotted),
         ("1/32 triplet", ThirtySecondTriplet),
-        ("Ticks", Ticks(perty_project::notes::TickSpan::new(240))),
+        (
+            "Ticks",
+            Ticks(perty_project::note_grid::ArpTicks::try_from(240)?),
+        ),
         (
             "mHz",
-            MilliHertz(perty_project::note_grid::ArpMilliHertz::new(1000)),
+            MilliHertz(perty_project::note_grid::ArpMilliHertz::try_from(1000)?),
         ),
     ];
     let mut items = Vec::new();

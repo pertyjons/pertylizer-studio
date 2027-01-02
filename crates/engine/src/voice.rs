@@ -10,9 +10,11 @@ pub use perty_core::{
     filter::{FilterMode, FilterModel},
     modulation::{EasingCurve, KineticLoopMode, Polarity, TuringScale},
     oscillator::{
-        AntiAliasMode, ChaoticSystem, FmMode, GrainSource, GrainWindow, MathAlgo,
-        MechanicalNoiseType, NoiseType, SubOscOctave, SubOscWaveform, Waveform, WavetableSelect,
+        AntiAliasMode, ChaoticSystem, FmAlgorithm, FmMode, FmWaveform, GrainSource, GrainWindow,
+        LaAttackType, MathAlgo, MechanicalNoiseType, NoiseType, SubOscOctave, SubOscWaveform,
+        Waveform, WavetableSelect,
     },
+    sampler::PlayDirection,
     sid::{
         SidClock, SidFrequencyMask, SidFrequencyRegister, SidModel, SidPulseWidthRegister,
         SidQuality, SidSeed, SidSequenceLength, SidSequenceRate, SidWaveformMask,
@@ -100,7 +102,7 @@ impl VoiceNoiseSeed {
 /// Authored DriftGenerator settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DriftGeneratorSettings {
-    /// Seed from the stable authored identity.
+    /// Authored deterministic seed for the drift random walk.
     pub seed: VoiceNoiseSeed,
     /// Rate.
     pub rate: crate::quantities::Hertz,
@@ -120,7 +122,7 @@ pub struct DriftGeneratorState {
     pub(crate) seed: u32,
     pub(crate) current: f32,
     pub(crate) target: f32,
-    pub(crate) phase: crate::dsp::Phase,
+    pub(crate) phase: f64,
     pub(crate) random: u32,
 }
 impl Default for DriftGeneratorState {
@@ -129,7 +131,7 @@ impl Default for DriftGeneratorState {
             seed: 0x9E37_79B9,
             current: 0.0,
             target: 0.0,
-            phase: crate::dsp::Phase::ZERO,
+            phase: 0.0,
             random: 0x9E37_79B9,
         }
     }
@@ -186,7 +188,7 @@ pub struct AmFormantSettings {
     /// Vowel.
     pub vowel: crate::quantities::NormalizedValue,
     /// Carrier ratio.
-    pub carrier_ratio: crate::quantities::NormalizedValue,
+    pub carrier_ratio: crate::quantities::Ratio,
     /// Depth.
     pub depth: crate::quantities::NormalizedValue,
     /// Level.
@@ -203,7 +205,7 @@ pub struct RingModSettings {
     /// Mix.
     pub mix: crate::quantities::NormalizedValue,
     /// Freq ratio.
-    pub freq_ratio: crate::quantities::NormalizedValue,
+    pub freq_ratio: crate::quantities::Ratio,
     /// Key track.
     pub key_track: crate::quantities::NormalizedValue,
 }
@@ -434,10 +436,6 @@ pub(crate) fn dsf_sawtooth(
     sum * (2.0 / std::f32::consts::PI)
 }
 
-pub(crate) fn carrier_ratio(value: crate::quantities::NormalizedValue) -> f32 {
-    0.25 * 16.0_f32.powf(value.as_f32())
-}
-
 pub(crate) fn mechanical_envelope(
     noise_type: MechanicalNoiseType,
     position: usize,
@@ -492,9 +490,19 @@ impl MechanicalNoiseState {
 }
 impl DriftGeneratorState {
     pub(crate) fn for_seed(seed: u32) -> Self {
+        let mut random = seed.wrapping_mul(0x9E37_79B1) ^ 0x85EB_CA6B;
+        if random == 0 {
+            random = 1;
+        }
+        random ^= random << 13;
+        random ^= random >> 17;
+        random ^= random << 5;
+        let r = (random as f32 / u32::MAX as f32) * 2.0 - 1.0;
+        let target = (r * std::f32::consts::FRAC_PI_2).sin();
         Self {
             seed,
-            random: seed.max(1),
+            target,
+            random,
             ..Self::default()
         }
     }
@@ -536,7 +544,7 @@ pub struct FooglersSettings {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LaSynthSettings {
     /// Attack type.
-    pub attack_type: crate::quantities::NormalizedValue,
+    pub attack_type: LaAttackType,
     /// Attack time.
     pub attack_time: crate::quantities::Milliseconds,
     /// Attack level.
@@ -653,9 +661,9 @@ pub struct ChaoticOscState {
 impl Default for ChaoticOscState {
     fn default() -> Self {
         Self {
-            x: 0.1,
+            x: 3.0,
             y: 0.0,
-            z: 0.0,
+            z: 0.1,
             previous_reset: 0.0,
         }
     }
@@ -932,6 +940,20 @@ impl Default for TuringMachineState {
     }
 }
 
+/// Waveform or PCM sample source for [`GranularOscSettings`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GrainSourceKind {
+    /// Synthesized 2-second 110 Hz periodic or noise grain table.
+    Waveform(GrainSource),
+    /// Loaded PCM sample grain source with explicit MIDI root key.
+    Sample {
+        /// Plan sample reference.
+        sample: crate::sample::SampleRef,
+        /// MIDI root key for pitch tracking (`0..=127`).
+        root_key: crate::quantities::MidiNote,
+    },
+}
+
 /// Authored GranularOsc controls.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GranularOscSettings {
@@ -947,12 +969,18 @@ pub struct GranularOscSettings {
     pub pitch_spread: crate::quantities::NormalizedValue,
     /// Pan spread.
     pub pan_spread: crate::quantities::NormalizedValue,
+    /// Whether grains transpose with incoming MIDI pitch.
+    pub pitch_tracking: bool,
+    /// Playback direction of spawned grains.
+    pub direction: crate::sample::PlayDirection,
+    /// Independent playhead scan rate multiplier (`-4.0..=4.0`).
+    pub scan_rate: crate::quantities::Gain,
     /// Freeze.
     pub freeze: bool,
     /// Window.
     pub window: GrainWindow,
-    /// Source.
-    pub source: GrainSource,
+    /// Waveform preset or loaded PCM sample source.
+    pub source: GrainSourceKind,
     /// Level.
     pub level: crate::quantities::Gain,
     /// Glide time.
@@ -969,19 +997,19 @@ pub(crate) fn grain_table_samples(rate: f32) -> usize {
     ((rate * 2.0) as usize).min(96_000)
 }
 pub(crate) fn prepare_grain_table(
-    settings: GranularOscSettings,
+    source: GrainSource,
     rate: crate::quantities::SampleRate,
     buffer: &mut [f32],
 ) -> bool {
     let count = grain_table_samples(rate.as_f32());
-    if count < 32 || buffer.len() != count + GRAIN_POOL_SAMPLES {
+    if count < 32 || buffer.len() != count {
         return false;
     }
     let mut random = 12345u32;
     let mut phase = 0.0;
     let increment = 110.0 / rate.as_f32();
     for v in &mut buffer[..count] {
-        *v = match settings.source {
+        *v = match source {
             GrainSource::Saw => 2.0 * phase - 1.0,
             GrainSource::Triangle => {
                 if phase < 0.5 {
@@ -1007,6 +1035,28 @@ pub(crate) fn prepare_grain_table(
     }
     true
 }
+
+/// Downmix a prepared PCM sample into a mono grain table buffer.
+pub(crate) fn prepare_grain_sample(
+    sample: &crate::sample::PreparedSample,
+    buffer: &mut [f32],
+) -> bool {
+    let count = sample.frame_count.as_u32() as usize;
+    if count < 32 || buffer.len() != count {
+        return false;
+    }
+    match sample.channels {
+        crate::quantities::ChannelLayout::Mono => {
+            buffer.copy_from_slice(&sample.frames[..count]);
+        }
+        crate::quantities::ChannelLayout::Stereo => {
+            for (dst, pair) in buffer.iter_mut().zip(sample.frames.as_chunks::<2>().0) {
+                *dst = (pair[0] + pair[1]) * 0.5;
+            }
+        }
+    }
+    true
+}
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GranularOscState {
     pub(crate) pitch: crate::quantities::Hertz,
@@ -1014,6 +1064,7 @@ pub struct GranularOscState {
     pub(crate) next: f32,
     pub(crate) playhead: f64,
     pub(crate) rng: u32,
+    pub(crate) ping_pong: bool,
 }
 impl Default for GranularOscState {
     fn default() -> Self {
@@ -1023,6 +1074,7 @@ impl Default for GranularOscState {
             next: 0.0,
             playhead: 0.0,
             rng: 42,
+            ping_pong: false,
         }
     }
 }
@@ -1093,7 +1145,7 @@ pub struct FofSettings {
     /// Vibrato depth.
     pub vibrato_depth: crate::quantities::PitchCents,
     /// Unison voices.
-    pub unison_voices: crate::quantities::NormalizedValue,
+    pub unison_voices: StepCount,
     /// Unison detune.
     pub unison_detune: crate::quantities::PitchCents,
     /// Unison spread.
@@ -1120,7 +1172,7 @@ pub struct VoiceSynthSettings {
     /// Vibrato depth.
     pub vibrato_depth: crate::quantities::PitchCents,
     /// Unison voices.
-    pub unison_voices: crate::quantities::NormalizedValue,
+    pub unison_voices: StepCount,
     /// Unison detune.
     pub unison_detune: crate::quantities::PitchCents,
     /// Unison spread.
@@ -1326,7 +1378,209 @@ pub struct ModulationAmountSettings {
 }
 
 pub(crate) mod wavetable;
-pub use wavetable::{WavetableSettings, WavetableState};
+pub use wavetable::{WavetableSettings, WavetableSource, WavetableState, WavetableWarp};
 
 pub(crate) mod mseg;
 pub use mseg::{MsegSegment, MsegSettings, MsegSlot, MsegState};
+
+pub(crate) mod cv_utilities;
+pub(crate) use cv_utilities::slew_time_ms;
+pub use cv_utilities::{
+    AttenuverterSettings, ClockDividerSettings, ClockDividerState, SampleHoldMode,
+    SampleHoldSettings, SampleHoldSource, SampleHoldState, SlewLimiterSettings, SlewLimiterState,
+    SlewShape,
+};
+
+/// Authored CombFilter voice controls.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CombFilterSettings {
+    /// Base resonant frequency in Hz (`20.0..=20000.0`).
+    pub frequency: crate::quantities::Hertz,
+    /// Pitch key-tracking amount (`0.0..=1.0`, referenced to MIDI 60 / C4).
+    pub key_tracking: crate::quantities::NormalizedValue,
+    /// Positive (all harmonics) or negative (odd harmonics) comb polarity.
+    pub polarity: Polarity,
+    /// Feedback gain (`0.0..=0.99`, strictly passive with linear fractional delay).
+    pub feedback: crate::quantities::NormalizedValue,
+    /// One-pole lowpass damping inside the feedback loop (`0.0..=1.0`).
+    pub damping: crate::quantities::NormalizedValue,
+    /// Feedforward comb blend (`0.0..=1.0`).
+    pub feedforward: crate::quantities::NormalizedValue,
+    /// Dry/wet mix (`0.0..=1.0`).
+    pub mix: crate::quantities::NormalizedValue,
+}
+
+impl Default for CombFilterSettings {
+    fn default() -> Self {
+        Self {
+            frequency: crate::quantities::Hertz::new(220.0).unwrap_or(crate::quantities::Hertz::A4),
+            key_tracking: crate::quantities::NormalizedValue::ZERO,
+            polarity: Polarity::Normal,
+            feedback: crate::quantities::NormalizedValue::new(0.7)
+                .unwrap_or(crate::quantities::NormalizedValue::ZERO),
+            damping: crate::quantities::NormalizedValue::new(0.25)
+                .unwrap_or(crate::quantities::NormalizedValue::ZERO),
+            feedforward: crate::quantities::NormalizedValue::ZERO,
+            mix: crate::quantities::NormalizedValue::FULL,
+        }
+    }
+}
+
+/// Per-voice state for [`CombFilterSettings`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CombFilterState {
+    pub(crate) write: usize,
+    pub(crate) lp: f32,
+    pub(crate) key_number: f32,
+}
+
+impl Default for CombFilterState {
+    fn default() -> Self {
+        Self {
+            write: 0,
+            lp: 0.0,
+            key_number: 60.0,
+        }
+    }
+}
+
+/// Authored per-operator controls for [`FmSynthSettings`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FmOperatorSettings {
+    /// Frequency ratio relative to the voice pitch (`0.125..=32.0`).
+    pub ratio: crate::quantities::Ratio,
+    /// Fine pitch offset in cents (`-100.0..=100.0`).
+    pub detune: crate::quantities::PitchCents,
+    /// Operator output or modulation depth (`0.0..=1.0`).
+    pub level: crate::quantities::NormalizedValue,
+    /// Operator waveform (`Sine` or `Triangle`).
+    pub waveform: FmWaveform,
+    /// Envelope attack time in seconds.
+    pub attack: crate::quantities::Seconds,
+    /// Envelope decay time in seconds.
+    pub decay: crate::quantities::Seconds,
+    /// Envelope sustain level (`0.0..=1.0`).
+    pub sustain: crate::quantities::NormalizedValue,
+    /// Envelope release time in seconds.
+    pub release: crate::quantities::Seconds,
+}
+
+impl FmOperatorSettings {
+    fn default_op(ratio: f32, detune: f32, level: f32, a: f32, d: f32, s: f32, r: f32) -> Self {
+        Self {
+            ratio: crate::quantities::Ratio::new(ratio).unwrap_or(crate::quantities::Ratio::UNITY),
+            detune: crate::quantities::PitchCents::new(detune)
+                .unwrap_or(crate::quantities::PitchCents::ZERO),
+            level: crate::quantities::NormalizedValue::new(level)
+                .unwrap_or(crate::quantities::NormalizedValue::FULL),
+            waveform: FmWaveform::Sine,
+            attack: crate::quantities::Seconds::new(a).unwrap_or(crate::quantities::Seconds::ZERO),
+            decay: crate::quantities::Seconds::new(d).unwrap_or(crate::quantities::Seconds::ZERO),
+            sustain: crate::quantities::NormalizedValue::new(s)
+                .unwrap_or(crate::quantities::NormalizedValue::ZERO),
+            release: crate::quantities::Seconds::new(r).unwrap_or(crate::quantities::Seconds::ZERO),
+        }
+    }
+}
+
+impl Default for FmOperatorSettings {
+    fn default() -> Self {
+        Self::default_op(1.0, 0.0, 1.0, 0.005, 0.4, 0.8, 0.25)
+    }
+}
+
+/// Authored 4-operator FM synthesizer controls.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FmSynthSettings {
+    /// Routing topology shared by DSP and Studio card diagram.
+    pub algorithm: FmAlgorithm,
+    /// Operator 4 self-feedback amount (`0.0..=1.0`, scaled up to 4 rad).
+    pub feedback: crate::quantities::NormalizedValue,
+    /// Global inter-operator phase modulation index (`0.0..=16.0` rad).
+    pub index: crate::quantities::Gain,
+    /// Velocity sensitivity scaling modulation index (`0.0..=1.0`).
+    pub index_velocity: crate::quantities::NormalizedValue,
+    /// Master output level (`0.0..=1.0`).
+    pub level: crate::quantities::NormalizedValue,
+    /// Local portamento glide time in seconds (`0.0` inherits instrument glide).
+    pub glide_time: crate::quantities::Seconds,
+    /// Fixed four FM operators (`ops[0]` = Op 1 .. `ops[3]` = Op 4 with self-feedback).
+    pub ops: [FmOperatorSettings; 4],
+}
+
+impl Default for FmSynthSettings {
+    fn default() -> Self {
+        Self {
+            algorithm: FmAlgorithm::DualStack,
+            feedback: crate::quantities::NormalizedValue::ZERO,
+            index: crate::quantities::Gain::new(2.0).unwrap_or(crate::quantities::Gain::UNITY),
+            index_velocity: crate::quantities::NormalizedValue::new(0.5)
+                .unwrap_or(crate::quantities::NormalizedValue::ZERO),
+            level: crate::quantities::NormalizedValue::new(0.8)
+                .unwrap_or(crate::quantities::NormalizedValue::FULL),
+            glide_time: crate::quantities::Seconds::ZERO,
+            ops: [
+                FmOperatorSettings::default_op(1.0, 0.0, 1.0, 0.005, 0.4, 0.8, 0.25),
+                FmOperatorSettings::default_op(2.0, 0.0, 0.6, 0.002, 0.35, 0.2, 0.2),
+                FmOperatorSettings::default_op(1.0, 4.0, 0.7, 0.01, 0.6, 0.6, 0.3),
+                FmOperatorSettings::default_op(3.0, -4.0, 0.4, 0.002, 0.25, 0.1, 0.15),
+            ],
+        }
+    }
+}
+
+/// Per-operator linear ADSR state reusing [`crate::node::kernels::Segment`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FmOperatorEnvState {
+    pub(crate) segment: crate::node::kernels::Segment,
+    pub(crate) level: f32,
+    pub(crate) start: f32,
+    pub(crate) target: f32,
+    pub(crate) step: f32,
+    pub(crate) remaining: crate::quantities::SegmentFrames,
+    pub(crate) total: crate::quantities::SegmentFrames,
+}
+
+impl Default for FmOperatorEnvState {
+    fn default() -> Self {
+        Self {
+            segment: crate::node::kernels::Segment::Idle,
+            level: 0.0,
+            start: 0.0,
+            target: 0.0,
+            step: 0.0,
+            remaining: crate::quantities::SegmentFrames::NONE,
+            total: crate::quantities::SegmentFrames::NONE,
+        }
+    }
+}
+
+/// Per-voice state for [`FmSynthSettings`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FmSynthState {
+    pub(crate) phases: [f64; 4],
+    pub(crate) envs: [FmOperatorEnvState; 4],
+    pub(crate) fb0: f32,
+    pub(crate) fb1: f32,
+    pub(crate) pitch: crate::quantities::Hertz,
+    pub(crate) glide: PitchGlideState,
+    pub(crate) velocity: f32,
+    pub(crate) held: bool,
+    pub(crate) active: bool,
+}
+
+impl Default for FmSynthState {
+    fn default() -> Self {
+        Self {
+            phases: [0.0; 4],
+            envs: [FmOperatorEnvState::default(); 4],
+            fb0: 0.0,
+            fb1: 0.0,
+            pitch: crate::quantities::Hertz::A4,
+            glide: PitchGlideState::default(),
+            velocity: 1.0,
+            held: false,
+            active: false,
+        }
+    }
+}

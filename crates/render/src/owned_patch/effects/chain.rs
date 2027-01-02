@@ -1,5 +1,6 @@
-//! Prepares and emits an effect chain.
+//! Prepares and emits an ordered effect chain with structural bypass.
 use super::*;
+use perty_project::graph::EffectChain;
 
 pub(in super::super) fn source_budget(
     snapshot: &ProjectSnapshot,
@@ -9,25 +10,21 @@ pub(in super::super) fn source_budget(
     let voice = &instance.patch.graph;
     let channel = &instance.channel.inserts;
     let master = &snapshot.document().data().master.effects;
-    let required = NodeCount::measured(count(&[
-        voice.nodes.len(),
-        channel.nodes.len(),
-        master.nodes.len(),
-    ])?);
+    let channel_active = channel.active_nodes().count();
+    let master_active = master.active_nodes().count();
+    let required = NodeCount::measured(count(&[voice.nodes.len(), channel_active, master_active])?);
     if required > limits.graph_nodes {
         return Err(Fault::Graph {
             required,
             limit: limits.graph_nodes,
         });
     }
-    // Each ordered effect introduces one input edge in addition to the original
-    // derived chain. Authored effect cables also count, even though unqualified.
+    // Each active effect introduces one input edge in addition to its optional external detector.
     let extra = EdgeCount::measured(count(&[
-        channel.edges.len(),
-        detector_edge_count(instance),
-        master.edges.len(),
-        channel.nodes.len(),
-        master.nodes.len(),
+        detector_edge_count(channel),
+        detector_edge_count(master),
+        channel_active,
+        master_active,
     ])?);
     let required = EdgeCount::measured(count(&[
         voice.edges.len(),
@@ -59,41 +56,29 @@ pub(in super::super) struct PreparedChain {
 
 impl PreparedChain {
     pub(in super::super) fn prepare(
-        graph: &GraphDefinition,
-        order: &[NodeId],
+        chain: &EffectChain,
         scope: ExecutionScope,
         ns: ProjectNamespace,
+        bank: &mut SamplerResourceBank,
+        host: HostProfile,
     ) -> Result<Self> {
-        if !graph.edges.is_empty() || graph.output.is_some() {
-            return Err(unsupported(graph.id, "effect graph topology"));
-        }
-        if order
-            .iter()
-            .enumerate()
-            .any(|(i, id)| order.iter().take(i).any(|old| old == id))
-            || order
-                .iter()
-                .any(|id| !graph.nodes.iter().any(|node| node.id == *id))
-            || graph.nodes.iter().any(|node| !order.contains(&node.id))
-        {
-            return Err(unsupported(graph.id, "effect order"));
-        }
         let mut effects = Vec::new();
         let mut dormant = Vec::new();
-        for id in order {
-            let node = graph
-                .nodes
-                .iter()
-                .rev()
-                .find(|node| node.id == *id)
-                .ok_or_else(|| unsupported(*id, "effect binding"))?;
-            let (kind, fields) = kind(node)?;
+        for effect in &chain.effects {
+            if effect.bypassed {
+                continue;
+            }
+            let node = &effect.node;
+            let (kind, fields) = kind(node, bank, host)?;
             if let Some(field) = fields {
-                dormant.push(Disposition::DormantEffectField { node: *id, field });
+                dormant.push(Disposition::DormantEffectField {
+                    node: node.id,
+                    field,
+                });
             }
             effects.push(ReadyEffect {
-                source: *id,
-                identity: checked(LogicalNodeIdentity::new(ns, id.as_u64()))?,
+                source: node.id,
+                identity: checked(LogicalNodeIdentity::new(ns, node.id.as_u64()))?,
                 kind,
             });
         }
@@ -108,6 +93,22 @@ impl PreparedChain {
     }
     pub(in super::super) fn kinds(&self) -> impl Iterator<Item = (NodeId, IrNodeKind)> + '_ {
         (self.effects.iter()).map(|effect| (effect.source, effect.kind))
+    }
+    pub(in super::super) fn remap_samples(
+        &mut self,
+        remap: &BTreeMap<perty_engine::sample::SampleRef, perty_engine::sample::SampleRef>,
+    ) -> Result<()> {
+        for effect in &mut self.effects {
+            if let IrNodeKind::Convolver { settings } = &mut effect.kind
+                && let perty_engine::inserts::ConvolverSource::Sample { sample, .. } =
+                    &mut settings.source
+            {
+                *sample = *remap
+                    .get(sample)
+                    .ok_or(Fault::ProjectGraph("project convolver sample relocation"))?;
+            }
+        }
+        Ok(())
     }
     pub(in super::super) fn emit(
         &self,

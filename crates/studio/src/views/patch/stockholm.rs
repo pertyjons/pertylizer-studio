@@ -109,18 +109,7 @@ pub(crate) fn instrument(
     let selection = navigation.selection.clone();
     let voice = &instrument.patch.graph;
     let inserts = &instrument.channel.inserts;
-    let ordered_inserts = instrument
-        .channel
-        .insert_order
-        .iter()
-        .map(|id| {
-            inserts
-                .nodes
-                .iter()
-                .find(|n| n.id == *id)
-                .ok_or("Missing ordered insert")
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let ordered_inserts: Vec<_> = inserts.nodes().collect();
     let all_nodes = voice.nodes.iter().chain(ordered_inserts.iter().copied());
     let names = PatchNames::for_patch(voice, ordered_inserts.iter().copied())?;
     let mut sockets = BTreeMap::new();
@@ -133,7 +122,7 @@ pub(crate) fn instrument(
                 .sockets()?,
         );
     }
-    let edges: Vec<&GraphEdge> = voice.edges.iter().chain(&inserts.edges).collect();
+    let edges: Vec<&GraphEdge> = voice.edges.iter().collect();
     let signals = signals(&sockets, &edges);
     let mut scene = Scene::default();
     for (edge, signal) in edges.iter().zip(signals) {
@@ -163,12 +152,7 @@ pub(crate) fn instrument(
     // The matrices' routes follow their slot fields, so marks on other
     // cards change with each edit rather than at the next rebuild.
     let order: Rc<[NodeId]> = all_nodes.clone().map(|n| n.id).collect();
-    let routes = ui.signal(
-        crate::scripting::matrix::routes(voice)
-            .into_iter()
-            .chain(crate::scripting::matrix::routes(inserts))
-            .collect::<Vec<_>>(),
-    );
+    let routes = ui.signal(crate::scripting::matrix::routes(voice));
     for node in all_nodes.clone() {
         let NodeDefinition::ModMatrix(matrix) = &node.definition else {
             continue;
@@ -195,11 +179,10 @@ pub(crate) fn instrument(
     for node in all_nodes.clone() {
         let id = node.id;
         let name = names.module(node.id)?;
-        let order = instrument
-            .channel
-            .insert_order
+        let order = inserts
+            .effects
             .iter()
-            .position(|id| *id == node.id);
+            .position(|effect| effect.node.id == node.id);
         let spec = ModuleSpec::read(node)?;
         let node_sockets = sockets.remove(&id).unwrap_or_default();
         let mut links = scene.links(id, &node_sockets, navigation, |node| {
@@ -208,7 +191,11 @@ pub(crate) fn instrument(
                 .and_then(|kind| kind.info)
                 .map(|m| m.category)
         });
-        let graph = if order.is_some() { inserts } else { voice };
+        let graph_id = if order.is_some() {
+            inserts.id
+        } else {
+            voice.id
+        };
         let variant = spec.kind.variant().to_owned();
         links.routed = Some(routes.read_only().map(move |list| {
             list.iter()
@@ -229,8 +216,9 @@ pub(crate) fn instrument(
                     selection.set_active(Some(card.clone()))
                 }) as module::ShowRoute
             });
+        // Insert chains have no ModMatrix or Mixer nodes; `voice` is only read for those.
         let scope = module::Scope {
-            graph,
+            graph: voice,
             names: &names,
             show,
             edit: edit.clone(),
@@ -246,7 +234,7 @@ pub(crate) fn instrument(
         for socket in &node_sockets {
             addresses.push((
                 Endpoint::new(id, socket.port),
-                graph.id,
+                graph_id,
                 GraphEndpoint {
                     node: node.id,
                     port: socket.name.clone().try_into()?,

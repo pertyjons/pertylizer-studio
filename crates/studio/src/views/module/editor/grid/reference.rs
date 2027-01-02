@@ -8,8 +8,10 @@ use pert_ui::{
 };
 use perty_project::{
     authoring::revision::ProjectSnapshot,
-    document::Track,
+    document::{DetectorSource, Track},
+    graph::NodeDefinition,
     mod_grid::{ModGridAudioTap, ModGridDefinition, ModGridTarget},
+    native::{GranularSource, IrSource, WavetableSource},
 };
 use perty_render::owned_patch::{MixChannel, mod_grid_channels};
 
@@ -47,6 +49,57 @@ pub(super) fn element(
     })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TapKind {
+    AudioTap,
+    Granular,
+    Convolver,
+    Wavetable,
+}
+
+fn tap_kind(snapshot: &ProjectSnapshot, target: &Target) -> TapKind {
+    match snapshot
+        .document()
+        .data()
+        .dsp_nodes()
+        .find(|node| node.id == target.node)
+        .map(|node| &node.definition)
+    {
+        Some(NodeDefinition::GranularOsc(_)) => TapKind::Granular,
+        Some(NodeDefinition::Convolver(_)) => TapKind::Convolver,
+        Some(NodeDefinition::WavetableOscillator(_)) => TapKind::Wavetable,
+        _ => TapKind::AudioTap,
+    }
+}
+
+/// Custom sample-backed caption when a saved `GranularSource::Sample` or `IrSource::Sample`
+/// carries a non-default region, root key, or normalization flag.
+fn custom_sample_caption(snapshot: &ProjectSnapshot, kind: TapKind, token: &str) -> Option<String> {
+    let sample_id = match kind {
+        TapKind::Granular => match serde_json::from_str::<GranularSource>(token).ok()? {
+            GranularSource::Sample { sample, .. } => sample,
+            GranularSource::Waveform(_) => return None,
+        },
+        TapKind::Convolver => match serde_json::from_str::<IrSource>(token).ok()? {
+            IrSource::Sample { sample, .. } => sample,
+            IrSource::Generated(_) => return None,
+        },
+        TapKind::Wavetable => match serde_json::from_str::<WavetableSource>(token).ok()? {
+            WavetableSource::Sample { sample, .. } => sample,
+            WavetableSource::Bank(_) => return None,
+        },
+        TapKind::AudioTap => return None,
+    };
+    let sample = snapshot
+        .document()
+        .data()
+        .sampling
+        .samples()
+        .iter()
+        .find(|s| s.id() == sample_id)?;
+    Some(sample.name().to_owned())
+}
+
 /// The button that names the current choice, and why it does not play.
 fn picker(
     ui: &impl StateOwner,
@@ -54,19 +107,27 @@ fn picker(
     token: &str,
     target: &Target,
 ) -> Result<Element, Error> {
-    let current = canonical(widget, token)?;
-    let shown = entries(widget, target)?;
+    let snapshot = target.owner.borrow().core.snapshot();
+    let kind = tap_kind(&snapshot, target);
+    let current = canonical(widget, kind, token)?;
+    let shown = entries_for(widget, &snapshot, kind, target, &current)?;
     let (caption, refusal) = match choices::find(&shown, &current) {
-        Some((path, choice)) => (path, choice.refusal.as_ref().map(ToString::to_string)),
-        None => (
-            "Unlisted parameter".to_owned(),
-            Some("points at something that Studio does not list".to_owned()),
-        ),
+        Some((path, choice)) => (path, choice.refusal.clone()),
+        None => match custom_sample_caption(&snapshot, kind, &current) {
+            Some(name) => (name, None),
+            None => (
+                "Unlisted parameter".to_owned(),
+                Some("points at something that Studio does not list".to_owned()),
+            ),
+        },
     };
-    let help = if widget == Widget::Tap {
-        format!("Where the module listens: {caption}")
-    } else {
-        format!("What the module changes: {caption}")
+    let help = match (widget, kind) {
+        (Widget::Tap, TapKind::Granular) => format!("Granular sound source: {caption}"),
+        (Widget::Tap, TapKind::Convolver) => format!("Impulse response source: {caption}"),
+        (Widget::Tap, TapKind::Wavetable) => format!("Wavetable source: {caption}"),
+        (Widget::Tap, TapKind::AudioTap) => format!("Where the module listens: {caption}"),
+        (Widget::Detector, _) => format!("Sidechain detector source: {caption}"),
+        _ => format!("What the module changes: {caption}"),
     };
     let open = ui.signal(false);
     let (state, base, at) = (open.clone(), token.to_owned(), target.clone());
@@ -74,7 +135,7 @@ fn picker(
     let name = shortened(&caption);
     let menu = Dynamic::new(open.read_only(), move |ui, open| {
         let rows = if *open {
-            entries(widget, &at).map(|rows| items(ui, &rows, &current, &at, &base))
+            entries(widget, &at, &current).map(|rows| items(ui, &rows, &current, &at, &base))
         } else {
             Ok(vec![MenuItem::new("closed", "Loading", |_| Ok(()))])
         };
@@ -285,20 +346,57 @@ fn plays(rows: &[Entry]) -> bool {
 }
 
 /// The token as `choices` writes it, whatever order the document's keys have.
-fn canonical(widget: Widget, token: &str) -> Result<String, Error> {
-    Ok(if widget == Widget::Tap {
-        serde_json::to_string(&serde_json::from_str::<ModGridAudioTap>(token)?)?
-    } else {
-        serde_json::to_string(&serde_json::from_str::<ModGridTarget>(token)?)?
+fn canonical(widget: Widget, kind: TapKind, token: &str) -> Result<String, Error> {
+    Ok(match (widget, kind) {
+        (Widget::Tap, TapKind::Granular) => {
+            serde_json::to_string(&serde_json::from_str::<GranularSource>(token)?)?
+        }
+        (Widget::Tap, TapKind::Convolver) => {
+            serde_json::to_string(&serde_json::from_str::<IrSource>(token)?)?
+        }
+        (Widget::Tap, TapKind::Wavetable) => {
+            serde_json::to_string(&serde_json::from_str::<WavetableSource>(token)?)?
+        }
+        (Widget::Tap, TapKind::AudioTap) => {
+            serde_json::to_string(&serde_json::from_str::<ModGridAudioTap>(token)?)?
+        }
+        (Widget::Detector, _) => {
+            serde_json::to_string(&serde_json::from_str::<DetectorSource>(token)?)?
+        }
+        _ => serde_json::to_string(&serde_json::from_str::<ModGridTarget>(token)?)?,
     })
 }
 
-fn entries(widget: Widget, target: &Target) -> Result<Vec<Entry>, Error> {
-    let snapshot = target.owner.borrow().core.snapshot();
-    if widget == Widget::Tap {
-        return choices::taps(&snapshot);
+fn entries_for(
+    widget: Widget,
+    snapshot: &ProjectSnapshot,
+    kind: TapKind,
+    target: &Target,
+    current_token: &str,
+) -> Result<Vec<Entry>, Error> {
+    match (widget, kind) {
+        (Widget::Tap, TapKind::Granular) => {
+            choices::granular_sources(snapshot, serde_json::from_str(current_token).ok())
+        }
+        (Widget::Tap, TapKind::Convolver) => {
+            choices::ir_sources(snapshot, serde_json::from_str(current_token).ok())
+        }
+        (Widget::Tap, TapKind::Wavetable) => choices::wavetable_sources(snapshot),
+        (Widget::Tap, TapKind::AudioTap) => choices::taps(snapshot),
+        (Widget::Detector, _) => choices::detectors(snapshot, target.node),
+        _ => choices::targets(snapshot, grid(snapshot, target)?),
     }
-    choices::targets(&snapshot, grid(&snapshot, target)?)
+}
+
+fn entries(widget: Widget, target: &Target, current_token: &str) -> Result<Vec<Entry>, Error> {
+    let snapshot = target.owner.borrow().core.snapshot();
+    entries_for(
+        widget,
+        &snapshot,
+        tap_kind(&snapshot, target),
+        target,
+        current_token,
+    )
 }
 
 /// The grid that holds the module.

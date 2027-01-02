@@ -144,14 +144,13 @@ pub(super) fn compile(
     requests: &[PlacementSourceRequest],
     host: HostProfile,
     limits: NativeLimits,
-    policy: MixPolicy,
 ) -> Result<NativeProgram> {
     let data = snapshot.document().data();
     let mut requests = requests.to_vec();
     let mut left_out = Vec::new();
     let mut first = None;
     loop {
-        let (part, fault) = match compile_all(snapshot, &requests, host, limits, policy) {
+        let (part, fault) = match compile_all(snapshot, &requests, host, limits) {
             Ok(mut program) => {
                 program.dispositions.extend(left_out);
                 return Ok(program);
@@ -195,21 +194,19 @@ fn compile_all(
     requests: &[PlacementSourceRequest],
     host: HostProfile,
     limits: NativeLimits,
-    policy: MixPolicy,
 ) -> Result<NativeProgram> {
     check_pcm_profile(host, &limits)?;
     let bindings = compiler_bindings(snapshot, requests, &limits)?;
     let (mut graph, recipe) = match bindings {
         CompilerBindings::Single(binding) => {
             let instrument = binding.instance.id;
-            let graph = lower_graph(snapshot, &binding, host, &limits, policy)
+            let graph = lower_graph(snapshot, &binding, host, &limits)
                 .map_err(|fault| fault.in_part(Part::Instrument(instrument)))?
                 .map_target(|slot| InstrumentTargets::Single { instrument, slot });
             (graph, settings::Recipe::Placed(instrument))
         }
         CompilerBindings::Project => {
-            let (graph, extras) =
-                project_graph::compile(snapshot, requests, host, &limits, policy)?;
+            let (graph, extras) = project_graph::compile(snapshot, requests, host, &limits)?;
             let requests = requests.to_vec();
             (
                 graph.map_target(InstrumentTargets::Project),

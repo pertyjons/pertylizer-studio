@@ -33,80 +33,45 @@ fn relocated_map(map: &SampleMap, samples: &BTreeMap<SampleRef, SampleRef>) -> R
     })
 }
 
-/// Builds one IR only. No Core compilation, renderer, minter or source execution.
-pub(crate) fn prepare(
-    snapshot: &ProjectSnapshot,
-    requests: &[PlacementSourceRequest],
-    host: HostProfile,
-    limits: &NativeLimits,
-    policy: MixPolicy,
-    extras: &Extras,
-) -> Result<ProjectGraphIr> {
-    check_pcm_profile(host, limits)?;
-    if host.capabilities().channel_layout() != ChannelLayout::Stereo {
-        return Err(Fault::Project {
-            namespace: snapshot.document().data().allocation.namespace(),
-            field: "stereo program layout",
-        });
+struct ProjectSamples {
+    samples: Vec<perty_engine::sample::PreparedSample>,
+    payload_bytes: u64,
+    limit: PreparedBytes,
+}
+
+impl ProjectSamples {
+    fn new(limit: PreparedBytes) -> Self {
+        Self {
+            samples: Vec::new(),
+            payload_bytes: 0,
+            limit,
+        }
     }
-    let input = ProjectBindings::prepare(snapshot, requests, limits)?;
-    let stealing = check_project(input, limits)?;
-    let mut builder = GraphIr::builder();
-    let mut authored = BTreeMap::new();
-    let mut derived = BTreeMap::new();
-    let mut gates = BTreeMap::new();
-    let mut groups = Vec::new();
-    let mut grants = Vec::new();
-    let mut outputs = Vec::new();
-    let mut samples = Vec::new();
-    let mut modulations = Vec::new();
-    let mut dispositions = Vec::new();
-    let mut next = 1u32;
-    let mut map_base = 0usize;
-    let mut master_input = None;
-    let mut voices = 0u32;
-    let mut maximum = VoiceCount::NONE;
-    let mut payload_bytes = 0u64;
-    for (ordinal, binding) in input.iter().enumerate() {
-        let binding = binding?;
-        let part = lower_graph_ir(snapshot, &binding, host, limits, policy)
-            .map_err(|fault| fault.in_part(Part::Instrument(binding.instance.id)))?;
-        let instrument =
-            LogicalInstrumentIdentity::new(namespace(snapshot), binding.instance.id.as_u64())?;
-        let scope = ExecutionScope::InstrumentVoice(instrument);
-        let channel = ChannelTag::new(
-            u16::try_from(ordinal).map_err(|_| Fault::Overflow("project channel grouping key"))?,
-        );
-        let group_voices = VoiceCount::measured(binding.instance.performance.max_voices.as_u32());
-        maximum = maximum.max(group_voices);
-        voices = voices
-            .checked_add(group_voices.get())
-            .ok_or(Fault::Overflow("project voices"))?;
-        groups.push(VoiceGroup::new(instrument, group_voices)?);
-        grants.push(
-            VoiceGroupGrant::new(
-                instrument,
-                ProducerId::new(0),
-                HeldNoteCount::measured(group_voices.get()),
-            )?
-            .with_stealing(stealing_policy(binding.instance)?),
-        );
-        let mut remap = BTreeMap::new();
+
+    fn merge(
+        &mut self,
+        mut builder: perty_engine::ir::GraphIrBuilder,
+        incoming: &[perty_engine::sample::PreparedSample],
+    ) -> Result<(
+        perty_engine::ir::GraphIrBuilder,
+        BTreeMap<SampleRef, SampleRef>,
+    )> {
         let mut sample_remap = BTreeMap::new();
-        for (index, sample) in part.ir.samples().iter().enumerate() {
-            let existing = samples
-                .iter()
-                .position(|old: &perty_engine::sample::PreparedSample| {
-                    old.digest() == sample.digest()
-                        && old.channels() == sample.channels()
-                        && old.rate() == sample.rate()
-                        && old.frames().len() == sample.frames().len()
-                        && old
-                            .frames()
-                            .iter()
-                            .zip(sample.frames())
-                            .all(|(a, b)| a.to_bits() == b.to_bits())
-                });
+        for (index, sample) in incoming.iter().enumerate() {
+            let existing =
+                self.samples
+                    .iter()
+                    .position(|old: &perty_engine::sample::PreparedSample| {
+                        old.digest() == sample.digest()
+                            && old.channels() == sample.channels()
+                            && old.rate() == sample.rate()
+                            && old.frames().len() == sample.frames().len()
+                            && old
+                                .frames()
+                                .iter()
+                                .zip(sample.frames())
+                                .all(|(a, b)| a.to_bits() == b.to_bits())
+                    });
             let global = match existing {
                 Some(index) => index,
                 None => {
@@ -116,17 +81,18 @@ pub(crate) fn prepare(
                         .checked_mul(size_of::<f32>())
                         .and_then(|n| u64::try_from(n).ok())
                         .ok_or(Fault::Overflow("project decoded PCM"))?;
-                    payload_bytes = payload_bytes
+                    self.payload_bytes = self
+                        .payload_bytes
                         .checked_add(bytes)
                         .ok_or(Fault::Overflow("project decoded PCM"))?;
-                    if payload_bytes > limits.pcm.get() {
+                    if self.payload_bytes > self.limit.get() {
                         return Err(Fault::ProjectPcmLimit {
-                            required: PreparedBytes::measured(payload_bytes),
-                            limit: limits.pcm,
+                            required: PreparedBytes::measured(self.payload_bytes),
+                            limit: self.limit,
                         });
                     }
-                    let index = samples.len();
-                    samples.push(sample.clone());
+                    let index = self.samples.len();
+                    self.samples.push(sample.clone());
                     builder = builder.sample(sample.clone());
                     index
                 }
@@ -146,6 +112,124 @@ pub(crate) fn prepare(
                 return Err(Fault::ProjectGraph("duplicate part sample index"));
             }
         }
+        Ok((builder, sample_remap))
+    }
+
+    fn prepare_chain(
+        &mut self,
+        builder: perty_engine::ir::GraphIrBuilder,
+        effects_chain: &perty_project::graph::EffectChain,
+        scope: ExecutionScope,
+        snapshot: &ProjectSnapshot,
+        host: HostProfile,
+    ) -> Result<(perty_engine::ir::GraphIrBuilder, effects::PreparedChain)> {
+        let mut chain_bank = SamplerResourceBank::new(snapshot, self.limit);
+        let mut chain = effects::PreparedChain::prepare(
+            effects_chain,
+            scope,
+            namespace(snapshot),
+            &mut chain_bank,
+            host,
+        )?;
+        let (builder, chain_remap) = self.merge(builder, chain_bank.samples())?;
+        chain.remap_samples(&chain_remap)?;
+        Ok((builder, chain))
+    }
+}
+
+fn remap_kind_samples(kind: &mut IrNodeKind, map: &BTreeMap<SampleRef, SampleRef>) -> Result<()> {
+    match kind {
+        IrNodeKind::GranularOsc { settings } => {
+            if let perty_engine::voice::GrainSourceKind::Sample { sample, .. } =
+                &mut settings.source
+            {
+                *sample = *map
+                    .get(sample)
+                    .ok_or(Fault::ProjectGraph("project granular sample relocation"))?;
+            }
+        }
+        IrNodeKind::Wavetable { settings } => {
+            if let perty_engine::voice::WavetableSource::Sample { sample, .. } =
+                &mut settings.source
+            {
+                *sample = *map
+                    .get(sample)
+                    .ok_or(Fault::ProjectGraph("project wavetable sample relocation"))?;
+            }
+        }
+        IrNodeKind::Convolver { settings } => {
+            if let perty_engine::inserts::ConvolverSource::Sample { sample, .. } =
+                &mut settings.source
+            {
+                *sample = *map
+                    .get(sample)
+                    .ok_or(Fault::ProjectGraph("project convolver sample relocation"))?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Builds one IR only. No Core compilation, renderer, minter or source execution.
+pub(crate) fn prepare(
+    snapshot: &ProjectSnapshot,
+    requests: &[PlacementSourceRequest],
+    host: HostProfile,
+    limits: &NativeLimits,
+    extras: &Extras,
+) -> Result<ProjectGraphIr> {
+    check_pcm_profile(host, limits)?;
+    if host.capabilities().channel_layout() != ChannelLayout::Stereo {
+        return Err(Fault::Project {
+            namespace: snapshot.document().data().allocation.namespace(),
+            field: "stereo program layout",
+        });
+    }
+    let input = ProjectBindings::prepare(snapshot, requests, limits)?;
+    let stealing = check_project(input, limits)?;
+    let mut builder = GraphIr::builder();
+    let mut authored = BTreeMap::new();
+    let mut derived = BTreeMap::new();
+    let mut gates = BTreeMap::new();
+    let mut groups = Vec::new();
+    let mut grants = Vec::new();
+    let mut outputs = Vec::new();
+    let mut samples = ProjectSamples::new(limits.pcm);
+    let mut modulations = Vec::new();
+    let mut dispositions = Vec::new();
+    let mut next = 1u32;
+    let mut map_base = 0usize;
+    let mut master_input = None;
+    let mut voices = 0u32;
+    let mut maximum = VoiceCount::NONE;
+    for (ordinal, binding) in input.iter().enumerate() {
+        let binding = binding?;
+        let part = lower_project_part(snapshot, &binding, host, limits)
+            .map_err(|fault| fault.in_part(Part::Instrument(binding.instance.id)))?;
+        let instrument =
+            LogicalInstrumentIdentity::new(namespace(snapshot), binding.instance.id.as_u64())?;
+        let scope = ExecutionScope::InstrumentVoice(instrument);
+        let channel = ChannelTag::new(
+            u16::try_from(ordinal).map_err(|_| Fault::Overflow("project channel grouping key"))?,
+        );
+        let group_voices = VoiceCount::measured(binding.instance.performance.max_voices.as_u32());
+        maximum = maximum.max(group_voices);
+        voices = voices
+            .checked_add(group_voices.get())
+            .ok_or(Fault::Overflow("project voices"))?;
+        groups.push(VoiceGroup::new(instrument, group_voices)?);
+        grants.push(
+            VoiceGroupGrant::new(
+                instrument,
+                ProducerId::new(0),
+                HeldNoteCount::measured(group_voices.get()),
+            )?
+            .with_stealing(stealing_policy(binding.instance)),
+        );
+        let mut remap = BTreeMap::new();
+        let (next_builder, sample_remap) = samples.merge(builder, part.ir.samples())?;
+        builder = next_builder;
         for map in part.ir.maps() {
             builder = builder.sample_map(relocated_map(map, &sample_remap)?);
         }
@@ -183,6 +267,7 @@ pub(crate) fn prepare(
                         .map_err(|_| Fault::Overflow("project sampler map address"))?,
                 );
             }
+            remap_kind_samples(&mut kind, &sample_remap)?;
             builder = match (node.logical_identity(), node.derived_identity()) {
                 (Some(logical), None) => builder.logical_node(id, logical, kind, scope),
                 (None, Some(logical)) => builder.derived_node(id, logical, kind, scope),
@@ -365,9 +450,10 @@ pub(crate) fn prepare(
         let sum_node = *return_sums
             .get(&bus.id)
             .ok_or_else(|| unsupported(bus.id, "missing return bus sum"))?;
-        let chain =
-            effects::PreparedChain::prepare(&bus.effects, &bus.effect_order, bus_scope, ns)?;
-        let (next_builder, previous) = chain.emit(builder, sum_node, &mut next, &mut authored)?;
+        let (next_builder, chain) =
+            samples.prepare_chain(builder, &bus.effects, bus_scope, snapshot, host)?;
+        let (next_builder, previous) =
+            chain.emit(next_builder, sum_node, &mut next, &mut authored)?;
         builder = next_builder;
         for item in chain.dispositions() {
             if !dispositions.contains(item) {
@@ -398,32 +484,7 @@ pub(crate) fn prepare(
         if derived.insert(mix_identity, mix_node).is_some() {
             return Err(unsupported(bus.id, "duplicate return bus mix identity"));
         }
-        let terminal = if policy == MixPolicy::V1Saturation {
-            let limiter_identity =
-                DerivedNodeIdentity::new(DerivedNodeRole::ReturnLimiter { owner })?;
-            let limiter_node = CoreNode::new(next);
-            next = next
-                .checked_add(1)
-                .ok_or(Fault::Overflow("return bus limiter node address"))?;
-            builder = builder
-                .derived_node(
-                    limiter_node,
-                    limiter_identity,
-                    IrNodeKind::SoftClip,
-                    bus_scope,
-                )
-                .connect(
-                    (mix_node, PortId::FIRST),
-                    (limiter_node, PortId::FIRST),
-                    SignalDomain::Audio,
-                );
-            if derived.insert(limiter_identity, limiter_node).is_some() {
-                return Err(unsupported(bus.id, "duplicate return bus limiter identity"));
-            }
-            limiter_node
-        } else {
-            mix_node
-        };
+        let terminal = mix_node;
         outputs.push(terminal);
         for send in &bus.sends {
             let target_sum = *return_sums
@@ -482,20 +543,28 @@ pub(crate) fn prepare(
                     .map_err(|_| Fault::Overflow("project channel grouping key"))?,
             ));
             let pre_strip = if binding.shares_instrument() {
-                let (next_builder, tap) = send_chains::emit(
+                let (next_builder, send_chain) = samples.prepare_chain(
                     builder,
+                    &instance.channel.inserts,
+                    scope,
+                    snapshot,
+                    host,
+                )?;
+                let (next_builder, tap) = send_chains::emit(
+                    next_builder,
                     snapshot,
                     (instance, track),
                     scope,
                     &mut next,
                     &mut derived,
+                    send_chain,
                 )?;
                 builder = next_builder;
                 tap
-            } else if let Some(last) = instance.channel.insert_order.last() {
+            } else if let Some(last) = instance.channel.inserts.last_active_id() {
                 *authored
-                    .get(last)
-                    .ok_or_else(|| unsupported(*last, "send pre-fader channel insert"))?
+                    .get(&last)
+                    .ok_or_else(|| unsupported(last, "send pre-fader channel insert"))?
             } else {
                 let owner = LogicalInstrumentIdentity::new(ns, instance.id.as_u64())?;
                 let identity = DerivedNodeIdentity::new(DerivedNodeRole::InstanceTrim { owner })?;
@@ -548,31 +617,38 @@ pub(crate) fn prepare(
             }
         }
     }
+    let wiring = effects::DetectorWiring {
+        snapshot,
+        authored: &authored,
+        derived: &derived,
+        unheard: &extras.unheard,
+    };
     for binding in input.iter() {
         let instance = binding?.instance;
-        if extras.unheard.contains(&instance.id) {
-            continue;
-        }
-        if instance.performance.sidechain.as_ref().is_some_and(|tap| {
-            tap.owner != perty_project::document::AudioTapOwner::Channel(instance.channel.id)
-        }) {
-            builder = effects::connect_detectors(
-                builder,
-                snapshot,
-                instance,
-                &authored,
-                &derived,
-                effects::Detectors::Instrument,
-                &mut dispositions,
-            )?;
-        }
-        builder = effects::connect_detectors(
+        builder = effects::connect_instrument_detectors(
             builder,
-            snapshot,
+            wiring,
             instance,
-            &authored,
-            &derived,
+            effects::Detectors::Instrument,
+            effects::DetectorScope::ExternalOnly,
+            &mut dispositions,
+        )?;
+        builder = effects::connect_instrument_detectors(
+            builder,
+            wiring,
+            instance,
             effects::Detectors::Sends,
+            effects::DetectorScope::All,
+            &mut dispositions,
+        )?;
+    }
+    for bus in &data.returns {
+        builder = effects::connect_chain_detectors(
+            builder,
+            wiring,
+            &bus.effects,
+            effects::DetectorListener::Return(bus.id),
+            &bus.metadata.name,
             &mut dispositions,
         )?;
     }
@@ -609,8 +685,8 @@ pub(crate) fn prepare(
             builder,
             sum_node,
             &mut next,
-            snapshot,
-            policy,
+            (snapshot, host),
+            &mut samples,
             (&mut authored, &mut derived),
             &mut dispositions,
         )?;
@@ -618,10 +694,24 @@ pub(crate) fn prepare(
     if derived.insert(sum_identity, sum_node).is_some() {
         return Err(Fault::ProjectGraph("duplicate project master sum"));
     }
+    let master_wiring = effects::DetectorWiring {
+        snapshot,
+        authored: &authored,
+        derived: &derived,
+        unheard: &extras.unheard,
+    };
+    builder = effects::connect_chain_detectors(
+        builder,
+        master_wiring,
+        &data.master.effects,
+        effects::DetectorListener::Master(data.master.id),
+        "Master",
+        &mut dispositions,
+    )?;
     builder = mod_grids::emit(
         builder,
         &mut next,
-        snapshot,
+        (snapshot, host.capabilities().sample_rate()),
         &authored,
         &mut derived,
         (&mut modulations, &mut dispositions),
@@ -681,22 +771,24 @@ fn empty_master(
     builder: perty_engine::ir::GraphIrBuilder,
     input: CoreNode,
     next: &mut u32,
-    snapshot: &ProjectSnapshot,
-    policy: MixPolicy,
+    context: (&ProjectSnapshot, HostProfile),
+    samples: &mut ProjectSamples,
     bindings: (
         &mut BTreeMap<NodeId, CoreNode>,
         &mut BTreeMap<DerivedNodeIdentity, CoreNode>,
     ),
     dispositions: &mut Vec<Disposition>,
 ) -> Result<perty_engine::ir::GraphIrBuilder> {
+    let (snapshot, host) = context;
     let (authored, derived) = bindings;
     let data = snapshot.document().data();
     let owner = LogicalBusIdentity::new(namespace(snapshot), data.master.id.as_u64())?;
-    let chain = effects::PreparedChain::prepare(
+    let (builder, chain) = samples.prepare_chain(
+        builder,
         &data.master.effects,
-        &data.master.effect_order,
         ExecutionScope::Global,
-        namespace(snapshot),
+        snapshot,
+        host,
     )?;
     let (mut builder, mut previous) = chain.emit(builder, input, next, authored)?;
     let gain = master_gain(snapshot)?;
@@ -704,15 +796,11 @@ fn empty_master(
     for item in chain.dispositions() {
         dispositions.push(item.clone());
     }
-    for stage in performance_stages(policy) {
+    for stage in performance_stages() {
         let (role, kind) = match stage {
             PerformanceStage::MasterFader => (
                 DerivedNodeRole::MasterFader { owner },
                 mod_grids::master_fader(snapshot, gain),
-            ),
-            PerformanceStage::MasterLimiter => (
-                DerivedNodeRole::MasterLimiter { owner },
-                IrNodeKind::HardClamp,
             ),
             PerformanceStage::MasterMonitor => (
                 DerivedNodeRole::MasterMonitor { owner },

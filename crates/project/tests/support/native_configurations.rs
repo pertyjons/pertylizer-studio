@@ -7,7 +7,11 @@ use perty_core::{
 };
 use serde_json::{Value, json};
 pub fn cases() -> Vec<(&'static str, Value)> {
-    let segments:Vec<_>=(0..16).map(|slot|json!({"slot":slot,"time":f64::from(slot)*0.125,"level":f64::from(slot)/16.0,"curve":(f64::from(slot)-8.0)/8.0})).collect();
+    let segments: Vec<_> = (0..16)
+        .map(|slot| {
+            json!({"time":f64::from(slot)*0.125,"level":f64::from(slot)/16.0,"curve":(f64::from(slot)-8.0)/8.0})
+        })
+        .collect();
     vec![
         (
             "beat_detector",
@@ -19,7 +23,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "convolver",
-            json!({"ir_type": "Plate", "mix": 0.30000001192092896, "pre_delay": 0.0, "decay": 1.0, "brightness": 0.800000011920929, "dynamic": 0.0}),
+            json!({"source": {"generated": "Plate"}, "mix": 0.30000001192092896, "pre_delay": 0.0, "decay": 1.0, "brightness": 0.800000011920929, "dynamic": 0.0}),
         ),
         (
             "euclidean",
@@ -27,7 +31,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "fof",
-            json!({"vowel": 0.0, "formant_shift": 0.5, "skirt": 0.30000001192092896, "bandwidth": 0.5, "breathiness": 0.0, "vibrato_rate": 5.5, "vibrato_depth": 0.0, "unison_voices": 0.0, "unison_detune": 15.0, "unison_spread": 0.699999988079071, "level": 0.800000011920929}),
+            json!({"vowel": 0.0, "formant_shift": 0.5, "skirt": 0.30000001192092896, "bandwidth": 0.5, "breathiness": 0.0, "vibrato_rate": 5.5, "vibrato_depth": 0.0, "unison_voices": 1, "unison_detune": 15.0, "unison_spread": 0.699999988079071, "level": 0.800000011920929}),
         ),
         (
             "fooglers",
@@ -39,7 +43,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "granular_osc",
-            json!({"grain_size": 50.0, "density": 0.5, "position": 0.0, "pos_spread": 0.10000000149011612, "pitch_spread": 0.0, "pan_spread": 0.0, "freeze": false, "window": "Hann", "source": "Saw", "level": 1.0, "glide_time": 0.0}),
+            json!({"grain_size": 50.0, "density": 0.5, "position": 0.0, "pos_spread": 0.10000000149011612, "pitch_spread": 0.0, "pan_spread": 0.0, "freeze": false, "window": "Hann", "source": {"waveform": "Saw"}, "level": 1.0, "glide_time": 0.0, "pitch_tracking": true, "direction": "Forward", "scan_rate": 1.0}),
         ),
         (
             "keyboard_panner",
@@ -51,7 +55,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "la_synth",
-            json!({"attack_type": 0.0, "attack_time": 30.0, "attack_level": 0.699999988079071, "x_fade_time": 50.0, "brightness": 0.5}),
+            json!({"attack_type": "Click", "attack_time": 30.0, "attack_level": 0.699999988079071, "x_fade_time": 50.0, "brightness": 0.5}),
         ),
         (
             "math_oscillator",
@@ -96,7 +100,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "voice_synth",
-            json!({"vowel": 0.0, "formant_shift": 0.5, "breathiness": 0.0, "open_quotient": 0.5, "tilt": 0.0, "vibrato_rate": 5.5, "vibrato_depth": 0.0, "unison_voices": 0.0, "unison_detune": 15.0, "unison_spread": 0.699999988079071, "level": 0.800000011920929}),
+            json!({"vowel": 0.0, "formant_shift": 0.5, "breathiness": 0.0, "open_quotient": 0.5, "tilt": 0.0, "vibrato_rate": 5.5, "vibrato_depth": 0.0, "unison_voices": 1, "unison_detune": 15.0, "unison_spread": 0.699999988079071, "level": 0.800000011920929}),
         ),
         ("level_meter", json!({"peak_hold":1.5})),
         (
@@ -141,7 +145,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "frequency_shifter",
-            json!({"shift": 0.0, "mix": 0.65, "mode": 0.0}),
+            json!({"shift": 0.0, "mix": 0.65, "mode": "Up"}),
         ),
         (
             "modal_resonator",
@@ -165,7 +169,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "vocoder",
-            json!({"order": 0.5, "window_size": 20.0, "mix": 0.65}),
+            json!({"order": 16, "window_size": 20.0, "mix": 0.65, "detector_source": "internal"}),
         ),
         (
             "sub_oscillator",
@@ -177,7 +181,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "am_formant",
-            json!({"vowel": 0.0, "carrier_ratio": 0.5, "depth": 0.800000011920929, "level": 0.800000011920929}),
+            json!({"vowel": 0.0, "carrier_ratio": 1.0, "depth": 0.800000011920929, "level": 0.800000011920929}),
         ),
         (
             "mechanical_noise",
@@ -185,7 +189,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "ring_mod",
-            json!({"carrier_freq": 440.0, "carrier_wave": "Sine", "mix": 0.5, "freq_ratio": 0.5, "key_track": 0.0}),
+            json!({"carrier_freq": 440.0, "carrier_wave": "Sine", "mix": 0.5, "freq_ratio": 1.0, "key_track": 0.0}),
         ),
         (
             "ladder_filter",
@@ -205,7 +209,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "drift_generator",
-            json!({"rate": 0.20000000298023224, "depth": 0.5, "smoothness": 0.699999988079071}),
+            json!({"rate": 0.20000000298023224, "depth": 0.5, "smoothness": 0.699999988079071, "seed": 42}),
         ),
         ("spectrum_analyzer", json!({"gain":1.75})),
         (
@@ -214,16 +218,61 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         ("audio_input", json!({"level":0.25})),
         (
+            "audio_utility",
+            json!({"gain":-3.0,"invert_left":true,"invert_right":false,"swap_lr":true,"channel_mode":"Mono","dc_block":true}),
+        ),
+        (
             "chorus",
             json!({"rate":0.25,"depth":0.75,"mix":0.5,"voices":9}),
         ),
         (
             "compressor",
-            json!({"threshold":-18.5,"ratio":64.0,"attack":0.0,"release":12.5,"makeup":-3.25,"mix":0.75,"sidechain_enabled":true,"sidechain_filter":173.5}),
+            json!({"threshold":-18.5,"ratio":64.0,"knee":6.0,"detector":"Rms","attack":0.0,"release":12.5,"makeup":-3.25,"mix":0.75,"detector_source":"internal","sidechain_filter":173.5}),
+        ),
+        (
+            "noise_gate",
+            json!({"threshold":-36.0,"range":60.0,"attack":2.5,"hold":40.0,"release":150.0,"hysteresis":6.0,"detector_source":"internal"}),
+        ),
+        (
+            "slew_limiter",
+            json!({"rise":25.0,"fall":80.0,"link":false,"shape":"Linear"}),
+        ),
+        (
+            "sample_hold",
+            json!({"source":"Noise","mode":"SampleAndHold","slew":5.0,"seed":99}),
+        ),
+        (
+            "clock_divider",
+            json!({"factor":4,"phase":1,"pulse_width":0.25}),
+        ),
+        (
+            "attenuverter",
+            json!({"scale":-1.5,"offset":0.25,"clamp":true}),
+        ),
+        (
+            "comb_filter",
+            json!({"frequency":330.0,"key_tracking":0.5,"polarity":"Inverted","feedback":0.85,"damping":0.4,"feedforward":0.25,"mix":0.75}),
+        ),
+        (
+            "fm_synth",
+            json!({
+                "algorithm": "Stack",
+                "feedback": 0.35,
+                "index": 4.5,
+                "index_velocity": 0.6,
+                "level": 0.9,
+                "glide_time": 0.05,
+                "ops": [
+                    {"ratio": 1.0, "detune": 0.0, "level": 1.0, "waveform": "Sine", "attack": 0.005, "decay": 0.4, "sustain": 0.8, "release": 0.25},
+                    {"ratio": 2.0, "detune": 3.5, "level": 0.7, "waveform": "Triangle", "attack": 0.002, "decay": 0.3, "sustain": 0.2, "release": 0.2},
+                    {"ratio": 1.5, "detune": -5.0, "level": 0.5, "waveform": "Sine", "attack": 0.01, "decay": 0.5, "sustain": 0.6, "release": 0.3},
+                    {"ratio": 3.0, "detune": 7.0, "level": 0.4, "waveform": "Triangle", "attack": 0.001, "decay": 0.2, "sustain": 0.1, "release": 0.15}
+                ]
+            }),
         ),
         (
             "delay",
-            json!({"mode":DelayMode::default(),"time_left":8.0,"time_right":0.0,"feedback":0.99,"mix":0.375,"high_cut_position":0.625,"tempo_sync":true,"sync_division":0.0625}),
+            json!({"mode":DelayMode::default(),"time_left":8.0,"time_right":0.0,"feedback":0.99,"mix":0.375,"high_cut":3200.0,"tempo_sync":true,"sync_division":0.0625}),
         ),
         (
             "distortion",
@@ -235,7 +284,17 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "eq",
-            json!({"low_frequency":90.5,"low_gain":-7.25,"mid_frequency":1234.5,"mid_gain":2.25,"mid_q":2.5,"high_frequency":12345.5,"high_gain":-1.75,"mix":0.875}),
+            json!({
+                "bands": [
+                    {"enabled": true, "shape": "LowCut24", "frequency": 35.0, "gain": 0.0, "q": 0.75},
+                    {"enabled": true, "shape": "LowShelf", "frequency": 90.5, "gain": -7.25, "q": 0.75},
+                    {"enabled": true, "shape": "Bell", "frequency": 1234.5, "gain": 2.25, "q": 2.5},
+                    {"enabled": false, "shape": "Notch", "frequency": 3000.0, "gain": 0.0, "q": 4.0},
+                    {"enabled": true, "shape": "HighShelf", "frequency": 12345.5, "gain": -1.75, "q": 0.75},
+                    {"enabled": false, "shape": "HighCut12", "frequency": 18000.0, "gain": 0.0, "q": 0.75}
+                ],
+                "output_trim": -1.5
+            }),
         ),
         (
             "filter",
@@ -243,7 +302,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "lfo",
-            json!({"waveform":LfoWaveform::default(),"rate":0.0,"depth":0.625,"phase":0.875,"tempo_sync":true,"sync_division":8.0,"retrigger":false}),
+            json!({"waveform":LfoWaveform::default(),"rate":0.0,"depth":0.625,"phase":0.875,"tempo_sync":true,"sync_division":8.0,"retrigger":false,"seed":42}),
         ),
         (
             "limiter",
@@ -271,7 +330,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "wavetable_oscillator",
-            json!({"table":WavetableSelect::default(),"position":0.875,"detune":-0.0,"octave":7,"level":0.625,"glide_time":0.375}),
+            json!({"source": {"bank": WavetableSelect::default()}, "position": 0.875, "warp_mode": "None", "warp_amount": 0.0, "detune": -0.0, "octave": 7, "level": 0.625, "glide_time": 0.375}),
         ),
     ]
 }

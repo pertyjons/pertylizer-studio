@@ -10,8 +10,8 @@ use perty_project::{
         parameter_fields::ParameterOwner,
         presentation,
     },
-    document::InstrumentInstance,
-    graph::{GraphDefinition, NodeDefinition},
+    document::{DspContainer, InstrumentInstance},
+    graph::{DspGraphRole, NodeDefinition},
     identity::NodeId,
     script_bindings::{
         ScriptBinding, ScriptBindingTable, ScriptBindingTarget, ScriptModuleInstance,
@@ -63,27 +63,28 @@ pub(crate) struct Check {
     pub references: Vec<ScriptModuleSelector>,
 }
 
-/// What a Script of a graph can use. One in a row of a Mod Matrix has no inputs and one
-/// output.
-pub(crate) fn dialect(graph: &GraphDefinition, node: NodeId, domain: ScriptDomain) -> Dialect {
+/// What a Script of a graph or effect chain can use. One in a row of a Mod Matrix has no
+/// inputs and one output.
+pub(crate) fn dialect(container: DspContainer<'_>, node: NodeId, domain: ScriptDomain) -> Dialect {
     match domain {
-        ScriptDomain::Control if graph.nodes.iter().any(|entry| entry.id == node) => {
-            Dialect::Control
-        }
+        ScriptDomain::Control if container.has_node(node) => Dialect::Control,
         ScriptDomain::Control => Dialect::ModMatrix,
         ScriptDomain::AudioMono => Dialect::AudioMono,
         ScriptDomain::AudioStereo => Dialect::AudioStereo,
     }
 }
 
-/// A Script of an instrument, as a module or in a Mod Matrix row, after the graph that has it.
+/// A Script of an instrument, as a module or in a Mod Matrix row, after the container that has it.
 pub(crate) fn find(
     instance: &InstrumentInstance,
     node: NodeId,
-) -> Option<(&GraphDefinition, &ScriptDefinition)> {
-    [&instance.patch.graph, &instance.channel.inserts]
-        .into_iter()
-        .find_map(|graph| Some((graph, graph.script(node)?)))
+) -> Option<(DspContainer<'_>, &ScriptDefinition)> {
+    [
+        DspContainer::Patch(&instance.patch.graph),
+        DspContainer::Chain(&instance.channel.inserts, DspGraphRole::Channel),
+    ]
+    .into_iter()
+    .find_map(|container| Some((container, container.script(node)?)))
 }
 
 /// Compiles a draft as the document's declaration reader does for the dialect.
@@ -234,13 +235,13 @@ fn module_name_of(variant: &str) -> Option<&'static str> {
 /// binding table when it changed. A binding the draft no longer uses is kept,
 /// as the table holds authored rows.
 pub(crate) fn operations(
-    graph: &GraphDefinition,
+    container: DspContainer<'_>,
     node: NodeId,
     definition: &ScriptDefinition,
     draft: &str,
     bindings: &BTreeMap<ScriptModuleSelector, ScriptBindingTarget>,
 ) -> Result<Vec<ProjectOperation>, Error> {
-    let check = check(dialect(graph, node, definition.domain()), draft);
+    let check = check(dialect(container, node, definition.domain()), draft);
     let mut operations = Vec::new();
     if draft != definition.source().as_str() {
         let reserve_names = check
@@ -249,7 +250,7 @@ pub(crate) fn operations(
             .filter(|name| definition.parameters().get(name).is_none())
             .collect();
         operations.push(ProjectOperation::SetScriptSource {
-            graph: GraphTarget::Existing(graph.id),
+            graph: GraphTarget::Existing(container.id()),
             node: NodeTarget::Existing(node),
             source: draft.to_owned().into(),
             reserve_names,
@@ -266,7 +267,7 @@ pub(crate) fn operations(
     )?;
     if &table != definition.bindings() {
         operations.push(ProjectOperation::SetScriptBindings {
-            graph: GraphTarget::Existing(graph.id),
+            graph: GraphTarget::Existing(container.id()),
             node: NodeTarget::Existing(node),
             bindings: table,
         });

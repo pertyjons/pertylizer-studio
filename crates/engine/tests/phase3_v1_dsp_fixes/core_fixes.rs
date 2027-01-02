@@ -34,6 +34,7 @@ fn a3_10_compressor_has_zero_gain_reduction_on_quiet_audio_after_startup_and_res
             inputs,
             channels: ChannelLayout::Stereo,
             history: &mut history,
+            table: &[],
             timeline: QuantumTimeline::linear(None),
             controls: &[],
             slots: &[],
@@ -63,6 +64,7 @@ fn a3_10_compressor_has_zero_gain_reduction_on_quiet_audio_after_startup_and_res
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut history,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -88,6 +90,7 @@ fn a3_10_compressor_has_zero_gain_reduction_on_quiet_audio_after_startup_and_res
             inputs,
             channels: ChannelLayout::Stereo,
             history: &mut history,
+            table: &[],
             timeline: QuantumTimeline::linear(None),
             controls: &reset,
             slots: &[],
@@ -119,6 +122,8 @@ fn compressor_follows_its_gain_law_with_both_detectors() {
         let settings = CompressorSettings {
             threshold: Decibels::new(threshold).unwrap(),
             ratio: Ratio::new(ratio).unwrap(),
+            knee: Decibels::ZERO,
+            detector: perty_engine::inserts::CompressorDetector::Peak,
             attack: ms(attack),
             release: ms(release),
             makeup: Decibels::new(makeup).unwrap(),
@@ -135,7 +140,9 @@ fn compressor_follows_its_gain_law_with_both_detectors() {
         let step = 1.0 / 48_000.0_f64;
         let pole = |ms: f32| (-step / (f64::from(ms) / 1000.0)).exp();
         let rc = 1.0 / (std::f64::consts::TAU * f64::from(cutoff));
-        let (mut envelope, mut filtered, mut previous) = (-120.0_f64, 0.0_f64, 0.0_f64);
+        let mut envelope = -120.0_f64;
+        let mut filtered = [0.0_f64; 2];
+        let mut previous = [0.0_f64; 2];
         let mut reduced = 0.0_f64;
         for block in 0..15 {
             let mut main = [0.0_f32; 128];
@@ -150,16 +157,18 @@ fn compressor_follows_its_gain_law_with_both_detectors() {
             inputs[0] = InputBuffer::Patched(&main);
             inputs[1] = InputBuffer::Patched(&side);
             let mut out = [0.0_f32; 128];
+            let mut gr = [0.0_f32; 64];
             kernels::compressor(
                 &prepared,
                 &mut state,
                 &mut NodeIo {
                     assignments: Default::default(),
-                    auxiliary: [None, None, None],
+                    auxiliary: [Some(&mut gr), None, None],
                     out: &mut out,
                     inputs,
                     channels: ChannelLayout::Stereo,
                     history: &mut history,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
                     slots: &[],
@@ -170,17 +179,24 @@ fn compressor_follows_its_gain_law_with_both_detectors() {
             );
             for frame in 0..64 {
                 let heard = if external { &side } else { &main };
-                let mut peak = f64::from(heard[frame * 2].abs().max(heard[frame * 2 + 1].abs()));
-                if external {
-                    let next = rc / (rc + step) * (filtered + peak - previous);
-                    (previous, filtered) = (peak, next);
-                    peak = next.abs();
+                let mut det = [f64::from(heard[frame * 2]), f64::from(heard[frame * 2 + 1])];
+                for ch in 0..2 {
+                    let next = rc / (rc + step) * (filtered[ch] + det[ch] - previous[ch]);
+                    previous[ch] = det[ch];
+                    filtered[ch] = next;
+                    det[ch] = next;
                 }
+                let peak = det[0].abs().max(det[1].abs());
                 let peak_db = 20.0 * peak.max(1e-6).log10();
                 let kept = pole(if peak_db > envelope { attack } else { release });
                 envelope = kept * envelope + (1.0 - kept) * peak_db;
                 let over = (envelope - f64::from(threshold)).max(0.0);
                 let reduction = over * (1.0 - 1.0 / f64::from(ratio));
+                assert!(
+                    (f64::from(gr[frame]) - reduction).abs() < 2e-3,
+                    "GR tap mismatch external {external}, block {block}, frame {frame}: {} vs {reduction}",
+                    gr[frame]
+                );
                 reduced = reduced.max(reduction);
                 let gain = 10.0_f64.powf((f64::from(makeup) - reduction) / 20.0);
                 let gain = 1.0 - f64::from(mix) + f64::from(mix) * gain;
@@ -247,6 +263,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_gfx,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -280,6 +297,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_gfx,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: if idx == 0 { &reset } else { &[] },
                 slots: &[],
@@ -328,6 +346,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_gs,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -397,6 +416,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_gf,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -452,6 +472,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_gm,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -513,6 +534,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_gf2,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -570,6 +592,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_g1,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -639,6 +662,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_bbd,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -666,6 +690,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_bbd,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: if q == 0 { &reset } else { &[] },
                 slots: &[],
@@ -710,6 +735,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                 channels: ChannelLayout::Mono,
                 history: &mut h_log,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -756,6 +782,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_mod,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
                     slots: &[],
@@ -805,6 +832,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_fp,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
                     slots: &[],
@@ -854,6 +882,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                 channels: ChannelLayout::Mono,
                 history: &mut h_ss,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -907,6 +936,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                     channels: ChannelLayout::Mono,
                     history: &mut h_oob,
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &trig_oob } else { &[] },
                     slots: &[],
@@ -927,7 +957,9 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
     // starting at high table index (position = 0.75 -> sample 72,000 @ 48 kHz) must continue
     // advancing smoothly rather than stalling under f32 ULP quantization.
     {
-        use perty_engine::voice::{GrainSource, GrainWindow, GranularOscSettings};
+        use perty_engine::voice::{
+            GrainSource, GrainSourceKind, GrainWindow, GranularOscSettings, PlayDirection,
+        };
         let g_settings = GranularOscSettings {
             grain_size: ms(500.0),
             density: norm(0.0),
@@ -937,11 +969,14 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
             pan_spread: norm(0.0),
             freeze: true,
             window: GrainWindow::Trapezoid,
-            source: GrainSource::Saw,
+            source: GrainSourceKind::Waveform(GrainSource::Saw),
             level: gain(1.0),
             glide_time: sec(0.0),
+            pitch_tracking: true,
+            direction: PlayDirection::Forward,
+            scan_rate: gain(1.0),
         };
-        let (p_gr, mut s_gr, mut h_gr) = prepare_node(
+        let (p_gr, mut s_gr, t_gr, mut h_gr) = prepare_node_with_table(
             IrNodeKind::GranularOsc {
                 settings: g_settings,
             },
@@ -976,6 +1011,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_gr,
+                    table: &t_gr,
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &trig_gr } else { &[] },
                     slots: &[],
@@ -1000,10 +1036,10 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         // Above-Nyquist grains under extended pitch CV (440 Hz + 7 oct = 56,320 Hz @ 48 kHz)
         // must be suppressed instead of aliasing back into the audible band at 8,320 Hz.
         let g_nyq = GranularOscSettings {
-            source: GrainSource::Sine,
+            source: GrainSourceKind::Waveform(GrainSource::Sine),
             ..g_settings
         };
-        let (p_nyq, mut s_nyq, mut h_nyq) = prepare_node(
+        let (p_nyq, mut s_nyq, t_nyq, mut h_nyq) = prepare_node_with_table(
             IrNodeKind::GranularOsc { settings: g_nyq },
             rate,
             ExecutionScope::Voice,
@@ -1036,6 +1072,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_nyq,
+                    table: &t_nyq,
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &trig_nyq } else { &[] },
                     slots: &[],
@@ -1053,10 +1090,10 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
 
         // Noise source has no 110 Hz fundamental and must remain audible even at 440 Hz + 7 oct.
         let g_noise = GranularOscSettings {
-            source: GrainSource::Noise,
+            source: GrainSourceKind::Waveform(GrainSource::Noise),
             ..g_settings
         };
-        let (p_gn, mut s_gn, mut h_gn) = prepare_node(
+        let (p_gn, mut s_gn, t_gn, mut h_gn) = prepare_node_with_table(
             IrNodeKind::GranularOsc { settings: g_noise },
             rate,
             ExecutionScope::Voice,
@@ -1076,6 +1113,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_gn,
+                    table: &t_gn,
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &trig_nyq } else { &[] },
                     slots: &[],
@@ -1151,6 +1189,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                 channels: ChannelLayout::Mono,
                 history: &mut h_sid,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: if b == 0 { &sid_trig } else { &[] },
                 slots: &[],
@@ -1207,6 +1246,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_fl,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -1257,6 +1297,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_ws,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -1305,6 +1346,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
             inputs,
             channels: ChannelLayout::Stereo,
             history: &mut h_fb,
+            table: &[],
             timeline: QuantumTimeline::linear(None),
             controls: &[],
             slots: &[],
@@ -1347,6 +1389,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_big,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -1364,7 +1407,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
 
     // 8. Convolver dynamic mode responds to hard-right audio (D4 linked stereo RMS).
     let conv = ConvolverSettings {
-        ir_type: ImpulseResponse::Room,
+        source: perty_engine::inserts::ConvolverSource::Generated(ImpulseResponse::Room),
         decay: ConvolverDecay::new(0.15).unwrap(),
         mix: norm(1.0),
         pre_delay: ms(0.0),
@@ -1372,7 +1415,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         dynamic: norm(1.0),
     };
     let run_right_only = |amp: f32| -> f64 {
-        let (p, mut st, mut h) = prepare_node(
+        let (p, mut st, t, mut h) = prepare_node_with_table(
             IrNodeKind::Convolver { settings: conv },
             rate,
             ExecutionScope::Global,
@@ -1396,6 +1439,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                     inputs,
                     channels: ChannelLayout::Stereo,
                     history: &mut h,
+                    table: &t,
                     timeline: QuantumTimeline::linear(None),
                     controls: &[],
                     slots: &[],
@@ -1423,14 +1467,14 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
     );
     // Small nonzero brightness (0.0001 -> 1e-8 at 48 kHz) must NOT cancel to exact 0.0 silence.
     let conv_dark = ConvolverSettings {
-        ir_type: ImpulseResponse::Room,
+        source: perty_engine::inserts::ConvolverSource::Generated(ImpulseResponse::Room),
         decay: ConvolverDecay::new(0.15).unwrap(),
         mix: norm(1.0),
         pre_delay: ms(0.0),
         brightness: norm(0.0001),
         dynamic: norm(0.0),
     };
-    let (p_cd, mut s_cd, mut h_cd) = prepare_node(
+    let (p_cd, mut s_cd, t_cd, mut h_cd) = prepare_node_with_table(
         IrNodeKind::Convolver {
             settings: conv_dark,
         },
@@ -1452,6 +1496,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut h_cd,
+                table: &t_cd,
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],

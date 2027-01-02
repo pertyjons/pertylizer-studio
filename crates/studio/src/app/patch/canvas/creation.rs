@@ -16,6 +16,34 @@ pub(in crate::app) fn factory(kind: &str, map: Option<SampleMapId>) -> Result<Fa
     build(kind, map, None)
 }
 
+/// Assign a distinct deterministic seed from `ordinal` for stochastic modules created from the UI
+/// so two added Drift Generators, random LFOs, or Sample & Hold modules do not move identically.
+pub(in crate::app) fn seed_factory(factory: &mut Factory, ordinal: u64) {
+    let seed = perty_project::native::GateSeed::new((ordinal as u32).max(1));
+    match factory {
+        Factory::DriftGenerator(d) => d.seed = seed,
+        Factory::Lfo(l) => l.seed = seed,
+        Factory::SampleHold(s) => s.seed = seed,
+        _ => {}
+    }
+}
+
+/// Same per-instance seeding for Mod Grid hosted modules created from the palette.
+pub(in crate::app) fn seed_mod_config(
+    config: &mut perty_project::mod_grid::ModGridConfig,
+    ordinal: u64,
+) {
+    let seed = perty_project::native::GateSeed::new((ordinal as u32).max(1));
+    if let perty_project::mod_grid::ModGridConfig::Module { definition, .. } = config {
+        match definition.as_mut() {
+            perty_project::graph::NodeDefinition::DriftGenerator(d) => d.seed = seed,
+            perty_project::graph::NodeDefinition::Lfo(l) => l.seed = seed,
+            perty_project::graph::NodeDefinition::SampleHold(s) => s.seed = seed,
+            _ => {}
+        }
+    }
+}
+
 /// An effect that passes only its own sound, if it can mix in the sound it gets.
 pub(in crate::app) fn wet(kind: &str) -> Result<Factory, Error> {
     let full = serde_json::to_value(UnitValue::MAX)?;
@@ -70,7 +98,6 @@ fn build(
             let entry = &mut list[position];
             if let Some(member) = member.strip_prefix('/') {
                 entry[member] = value;
-                entry["slot"] = json!(position);
             } else {
                 *entry = value;
             }
@@ -103,8 +130,14 @@ fn build(
         "signal_monitor" => SignalMonitor,
         "spectrum_analyzer" => SpectrumAnalyzer,
         "audio_input" => AudioInput,
+        "audio_utility" => AudioUtility,
+        "attenuverter" => Attenuverter,
+        "clock_divider" => ClockDivider,
+        "sample_hold" => SampleHold,
+        "slew_limiter" => SlewLimiter,
         "chorus" => Chorus,
         "compressor" => Compressor,
+        "noise_gate" => NoiseGate,
         "delay" => Delay,
         "waveshaper" => Waveshaper,
         "phaser" => Phaser,
@@ -127,6 +160,7 @@ fn build(
         "ring_mod" => RingMod,
         "ladder_filter" => LadderFilter,
         "formant_filter" => FormantFilter,
+        "comb_filter" => CombFilter,
         "body_resonance" => BodyResonance,
         "envelope_follower" => EnvelopeFollower,
         "drift_generator" => DriftGenerator,
@@ -135,6 +169,7 @@ fn build(
         "convolver" => Convolver,
         "euclidean" => Euclidean,
         "fof" => Fof,
+        "fm_synth" => FmSynth,
         "fooglers" => Fooglers,
         "fractal_osc" => FractalOsc,
         "granular_osc" => GranularOsc,

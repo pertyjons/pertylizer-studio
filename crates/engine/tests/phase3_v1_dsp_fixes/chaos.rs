@@ -43,6 +43,7 @@ fn ranges(
                 inputs,
                 channels: ChannelLayout::Mono,
                 history: &mut history,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],

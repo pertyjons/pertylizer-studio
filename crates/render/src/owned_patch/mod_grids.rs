@@ -3,6 +3,7 @@ mod alone;
 mod modules;
 mod reach;
 mod refusal;
+mod scripts;
 mod signals;
 mod size;
 mod targets;
@@ -22,8 +23,8 @@ use perty_project::{
     graph::{GraphNode, NodeDefinition},
     identity::{BusId, ChannelId, NodeId, TrackId},
     mod_grid::{
-        ModCombine, ModGridAudioTap, ModGridCandidate, ModGridConfig, ModGridDefinition,
-        ModGridNode, ModGridScope, ModGridTarget, ModMidiChannelSelection, ModTransportSource,
+        ModGridAudioTap, ModGridCandidate, ModGridConfig, ModGridDefinition, ModGridNode,
+        ModGridScope, ModGridTarget, ModTransportSource,
     },
     parameter_reference::ParameterSelector,
     timeline::{MixParameter, RelativeTarget},
@@ -89,20 +90,6 @@ fn inlet(node: &ModGridNode, port: &PortKey) -> Lowered<(PortId, SignalDomain)> 
         .ok_or_else(|| ModGridRefusal::Input(port.clone()).into())
 }
 
-/// Whether a source can be evaluated before the quantum's timed controls are placed.
-fn runs_ahead(config: &ModGridConfig) -> bool {
-    match config {
-        ModGridConfig::Module { .. } => is_lfo(config),
-        ModGridConfig::AudioTap { .. } => false,
-        _ => true,
-    }
-}
-
-fn is_lfo(config: &ModGridConfig) -> bool {
-    matches!(config, ModGridConfig::Module { definition, .. }
-        if matches!(definition.as_ref(), NodeDefinition::Lfo(_)))
-}
-
 fn target_inlet(port: &PortKey) -> Lowered<()> {
     if port.as_str() == "in" {
         return Ok(());
@@ -110,9 +97,9 @@ fn target_inlet(port: &PortKey) -> Lowered<()> {
     Err(ModGridRefusal::Input(port.clone()).into())
 }
 
-fn require_omni(channel: &ModMidiChannelSelection) -> Lowered<()> {
+fn require_omni(channel: &perty_project::document::MidiChannelSelection) -> Lowered<()> {
     if matches!(
-        channel.effective(),
+        channel,
         perty_project::document::MidiChannelSelection::Omni {}
     ) {
         return Ok(());
@@ -143,7 +130,7 @@ fn invocations(grid: &ModGridDefinition) -> GridInvocations<'_> {
     }
 }
 
-/// Whether a signal from one module arrives at the other.
+/// Whether a signal from one module arrives at the other (including `from == to`).
 fn leads_to(cables: &[(NodeId, NodeId)], from: NodeId, to: NodeId) -> bool {
     let mut reached = vec![from];
     let mut at = 0;
@@ -157,6 +144,26 @@ fn leads_to(cables: &[(NodeId, NodeId)], from: NodeId, to: NodeId) -> bool {
             }
         }
         at += 1;
+    }
+    false
+}
+
+/// Whether `from` has a non-empty directed path to `to` in `adj` (O(V + E)).
+fn has_directed_path(adj: &BTreeMap<NodeId, Vec<NodeId>>, from: NodeId, to: NodeId) -> bool {
+    let Some(starts) = adj.get(&from) else {
+        return false;
+    };
+    let mut stack: Vec<NodeId> = starts.clone();
+    let mut visited = BTreeSet::new();
+    while let Some(node) = stack.pop() {
+        if node == to {
+            return true;
+        }
+        if visited.insert(node)
+            && let Some(next) = adj.get(&node)
+        {
+            stack.extend_from_slice(next);
+        }
     }
     false
 }
@@ -204,10 +211,9 @@ fn module(
             };
             (IrNodeKind::EnvelopeFollower { settings }, Some(tapped))
         }
-        ModGridConfig::Module { definition, seed } => (
-            lower_module_kind(snapshot, definition, *seed, node.id)?,
-            None,
-        ),
+        ModGridConfig::Module { definition } => {
+            (lower_module_kind(snapshot, definition, node.id)?, None)
+        }
         ModGridConfig::Target { .. } => return Ok(None),
     }))
 }
@@ -223,16 +229,18 @@ pub(super) enum Plan<'a> {
 pub(super) fn emit(
     mut builder: perty_engine::ir::GraphIrBuilder,
     next: &mut u32,
-    snapshot: &ProjectSnapshot,
+    (snapshot, rate): (&ProjectSnapshot, perty_engine::quantities::SampleRate),
     authored: &BTreeMap<NodeId, CoreNode>,
     derived: &mut BTreeMap<DerivedNodeIdentity, CoreNode>,
     (modulations, dispositions): (&mut Vec<NativeModulationIdentity>, &mut Vec<Disposition>),
     plan: Plan<'_>,
 ) -> Result<perty_engine::ir::GraphIrBuilder> {
     let data = snapshot.document().data();
+    let is_song = matches!(plan, Plan::Song { .. });
     let mut local_nodes: Vec<LocalNode> = Vec::new();
     let mut delayed: Vec<NodeId> = Vec::new();
     let mut targets: ResolvedTargetList = Vec::new();
+    let mut global_shared = scripts::GlobalShared::new();
     // A module or a cable that cannot run is left out, and so is what it feeds.
     let mut skip = |fault: &Fault| {
         let item = Disposition::left_out(snapshot, "a part of a Mod Grid", fault);
@@ -249,7 +257,17 @@ pub(super) fn emit(
             let plays = |id| kept.as_ref().is_none_or(|kept| kept.contains(&id));
             local_nodes.clear();
             delayed.clear();
+            let mut prepared_scripts: Vec<scripts::PreparedModScript<'_>> = Vec::new();
             for node in candidate.nodes.iter().filter(|node| plays(node.id)) {
+                if let ModGridConfig::Module { definition } = &node.config
+                    && let NodeDefinition::Script(script_def) = definition.as_ref()
+                {
+                    match scripts::prepare_hosted_script(node, script_def, rate) {
+                        Ok(staged) => prepared_scripts.push(staged),
+                        Err(error) => skip(&error.at(candidate.id, node.id)),
+                    }
+                    continue;
+                }
                 let (kind, tap_source) = match module(snapshot, node, authored, derived) {
                     Ok(Some(module)) => module,
                     Ok(None) => continue,
@@ -295,12 +313,131 @@ pub(super) fn emit(
                     id: node.id,
                     core: core_id,
                     heard,
-                    runs_ahead: runs_ahead(&node.config),
+                    runs_ahead: perty_engine::node::runs_ahead(kind),
                 });
             }
 
-            // A source that runs in the main walk, and everything after it, is read one
-            // quantum later. Patches follow the same rule for their own modulators.
+            // Build the effective dependency graph once: non-script cables plus ONLY script
+            // cables targeting an input (`in1..in4`) that the script actually reads.
+            let mut effective_adj: BTreeMap<NodeId, Vec<NodeId>> = BTreeMap::new();
+            let mut effective_edges: Vec<(NodeId, NodeId)> = Vec::new();
+            for edge in candidate
+                .edges
+                .iter()
+                .filter(|e| plays(e.from.node) && plays(e.to.node))
+            {
+                let dst_script = prepared_scripts.iter().find(|s| s.node.id == edge.to.node);
+                let active = match dst_script {
+                    Some(staged) => staged.consumes_port(edge.to.port.as_str()),
+                    None => true,
+                };
+                if active {
+                    effective_adj
+                        .entry(edge.from.node)
+                        .or_default()
+                        .push(edge.to.node);
+                    effective_edges.push((edge.from.node, edge.to.node));
+                }
+            }
+
+            // Bind prepared Control YAMS scripts in effective topological order. When a cycle
+            // blocks progress, only actual cycle members are refused with `Circle`; downstream
+            // non-cyclic scripts are then cleanly omitted via missing-upstream propagation while
+            // independent scripts still compile.
+            let mut cables = Vec::new();
+            let mut bad_cable_reports = Vec::new();
+            while !prepared_scripts.is_empty() {
+                let pending_ids: Vec<NodeId> = prepared_scripts.iter().map(|s| s.node.id).collect();
+                let ready_pos = prepared_scripts.iter().position(|staged| {
+                    !pending_ids
+                        .iter()
+                        .any(|&pending| has_directed_path(&effective_adj, pending, staged.node.id))
+                });
+                let Some(pos) = ready_pos else {
+                    let cyclic_ids: BTreeSet<NodeId> = pending_ids
+                        .iter()
+                        .copied()
+                        .filter(|&id| has_directed_path(&effective_adj, id, id))
+                        .collect();
+                    if cyclic_ids.is_empty() {
+                        for staged in prepared_scripts.drain(..) {
+                            skip(
+                                &LowerError::from(ModGridRefusal::Circle)
+                                    .at(candidate.id, staged.node.id),
+                            );
+                        }
+                        break;
+                    }
+                    let mut i = 0;
+                    while i < prepared_scripts.len() {
+                        if cyclic_ids.contains(&prepared_scripts[i].node.id) {
+                            let staged = prepared_scripts.remove(i);
+                            skip(
+                                &LowerError::from(ModGridRefusal::Circle)
+                                    .at(candidate.id, staged.node.id),
+                            );
+                        } else {
+                            i += 1;
+                        }
+                    }
+                    continue;
+                };
+                let staged = prepared_scripts.remove(pos);
+                let node = staged.node;
+                let core_id = take_address(next, "mod grid script node address")?;
+                let ctx = scripts::ScriptEmitContext {
+                    snapshot,
+                    candidate,
+                    assigned_track,
+                    is_song,
+                    local_nodes: &local_nodes,
+                };
+                bad_cable_reports.clear();
+                let compiled = match scripts::bind_hosted_script(
+                    &ctx,
+                    staged,
+                    core_id,
+                    next,
+                    &global_shared,
+                    &mut bad_cable_reports,
+                ) {
+                    Ok(Some(ok)) => ok,
+                    Ok(None) => {
+                        for (bad_node, err) in bad_cable_reports.drain(..) {
+                            skip(&err.at(candidate.id, bad_node));
+                        }
+                        continue;
+                    }
+                    Err(error) => {
+                        skip(&error.at(candidate.id, node.id));
+                        continue;
+                    }
+                };
+                for (bad_node, err) in bad_cable_reports.drain(..) {
+                    skip(&err.at(candidate.id, bad_node));
+                }
+                for (source, shared_id, kind) in compiled.new_shared {
+                    builder = builder.node(shared_id, kind, ExecutionScope::Global);
+                    global_shared.insert(source, shared_id);
+                }
+                for src_id in compiled.incoming {
+                    cables.push((src_id, node.id));
+                }
+                builder = builder.script(compiled.program, ExecutionScope::Global);
+                for (_, port) in module_outlets(&node.config).iter().filter(|_| observed) {
+                    let signal = signals::identity(snapshot, node.id, *port, assigned_track)?;
+                    builder = signals::watch(builder, next, (core_id, *port), signal, derived)?;
+                }
+                local_nodes.push(LocalNode {
+                    id: node.id,
+                    core: core_id,
+                    heard: None,
+                    runs_ahead: compiled.runs_ahead,
+                });
+            }
+
+            // A source that runs in the main walk, and everything after it along effective cables,
+            // is read one quantum later. Patches follow the same rule for their own modulators.
             for node in &local_nodes {
                 if !node.runs_ahead {
                     delayed.push(node.id);
@@ -309,15 +446,14 @@ pub(super) fn emit(
             let mut changed = true;
             while changed {
                 changed = false;
-                for edge in &candidate.edges {
-                    if delayed.contains(&edge.from.node) && !delayed.contains(&edge.to.node) {
-                        delayed.push(edge.to.node);
+                for &(from, to) in &effective_edges {
+                    if delayed.contains(&from) && !delayed.contains(&to) {
+                        delayed.push(to);
                         changed = true;
                     }
                 }
             }
 
-            let mut cables = Vec::new();
             for edge in (candidate.edges.iter()).filter(|edge| plays(edge.to.node)) {
                 let src = endpoint(candidate, edge.from.node)?;
                 let dst = endpoint(candidate, edge.to.node)?;
@@ -333,11 +469,7 @@ pub(super) fn emit(
                 };
                 let src_core = source.core;
                 match &dst.config {
-                    ModGridConfig::Target {
-                        target,
-                        amount,
-                        combine: ModCombine::Add,
-                    } => {
+                    ModGridConfig::Target { target, amount } => {
                         let resolved = target_inlet(&edge.to.port)
                             .and_then(|()| {
                                 size::target_slot_count(snapshot, target, assigned_track)
@@ -393,6 +525,15 @@ pub(super) fn emit(
                                 continue;
                             }
                         };
+                        // Hosted Control YAMS scripts already connect their `in1..in4` signal
+                        // bindings inside `builder.script(...)`; skip duplicate raw cables.
+                        if matches!(
+                            &dst.config,
+                            ModGridConfig::Module { definition }
+                                if matches!(definition.as_ref(), NodeDefinition::Script(_))
+                        ) {
+                            continue;
+                        }
                         // An audio input hears the tapped signal itself, not its level.
                         let (src_core, src_port, src_domain) = match source.heard {
                             Some(heard) if dst_domain == SignalDomain::Audio => {

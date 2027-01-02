@@ -48,29 +48,6 @@ pub struct ModuleGroup {
     pub inputs: Vec<ExposedPort>,
     pub outputs: Vec<ExposedPort>,
 }
-/// Checked component format. Unversioned single-graph layouts are refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "u32", into = "u32")]
-#[must_use]
-pub struct EditorLayoutVersion;
-#[derive(Debug, Clone, Copy, thiserror::Error)]
-#[error("unsupported editor layout version; expected 2")]
-pub struct EditorLayoutVersionError;
-impl TryFrom<u32> for EditorLayoutVersion {
-    type Error = EditorLayoutVersionError;
-    fn try_from(value: u32) -> Result<Self, Self::Error> {
-        if value == 2 {
-            Ok(Self)
-        } else {
-            Err(EditorLayoutVersionError)
-        }
-    }
-}
-impl From<EditorLayoutVersion> for u32 {
-    fn from(_: EditorLayoutVersion) -> Self {
-        2
-    }
-}
 
 /// An instrument surface spans precisely its owned patch and channel insert graphs.
 /// Graph scope also supports Note Grids and bus graphs.
@@ -106,7 +83,6 @@ impl EditorLayoutScope {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GraphLayout {
-    pub version: EditorLayoutVersion,
     pub id: EditorLayoutId,
     pub scope: EditorLayoutScope,
     pub nodes: Vec<NodeLayout>,

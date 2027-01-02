@@ -102,40 +102,15 @@ fn cards_edit_the_document_and_the_tree_follows() -> Result<(), Error> {
     Ok(())
 }
 
-/// A normalized selector has a list of settings and exact entry on one field.
+/// Vocoder order is a bounded integer control (`4..=32`) synced across card and tree.
 #[test]
-fn two_controls_on_one_field_stay_together() -> Result<(), Error> {
+fn vocoder_order_syncs_integer_values_across_card_and_tree() -> Result<(), Error> {
     let (song, node) = document("vocoder", &configuration("vocoder")?)?;
     let mut mounted = mount(&song, &node)?;
-    mounted.enter("tree", "order", "100")?;
-    assert_eq!(read_back(&song, &node, "/order")?, 1.0);
-    let anchor = mounted.part("content", "order", "select")?;
-    let shown = Driver::new(&mut mounted.ui).semantics(&anchor)?.value;
-    assert!(
-        matches!(&shown, Some(SemanticValue::Choice { label: Some(label), .. }) if label == "32"),
-        "{shown:?}"
-    );
-    // A value between the settings is shown as itself.
-    mounted.enter("tree", "order", "51.25")?;
-    assert_eq!(read_back(&song, &node, "/order")?, 0.5125);
-    let shown = Driver::new(&mut mounted.ui).semantics(&anchor)?.value;
-    assert!(
-        matches!(&shown, Some(SemanticValue::Choice { label: Some(label), .. }) if label == "0.5125"),
-        "{shown:?}"
-    );
-    // Values the field has left do not pile up. A switch holds the value
-    // shown and the one arriving, so one left value may linger.
-    let offered = |mounted: &mut Mounted| -> Result<usize, Error> {
-        match Driver::new(&mut mounted.ui).semantics(&anchor)?.value {
-            Some(SemanticValue::Choice { count, .. }) => Ok(count),
-            other => Err(format!("{other:?}").into()),
-        }
-    };
-    let count = offered(&mut mounted)?;
-    for typed in ["60.5", "70.25", "80.75"] {
-        mounted.enter("tree", "order", typed)?;
-        assert!(offered(&mut mounted)? <= count + 1, "{typed}");
-    }
+    mounted.enter("tree", "order", "32")?;
+    assert_eq!(read_back(&song, &node, "/order")?, 32.0);
+    mounted.enter("tree", "order", "12")?;
+    assert_eq!(read_back(&song, &node, "/order")?, 12.0);
     Ok(())
 }
 

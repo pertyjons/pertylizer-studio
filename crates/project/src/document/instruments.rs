@@ -60,8 +60,6 @@ pub enum AllocationMode {
 pub enum StealingStrategy {
     None,
     Oldest,
-    Quietest,
-    LowestPriority,
     SameNote,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,7 +74,6 @@ pub enum Oversampling {
 pub enum TapPosition {
     PreEffects,
     PostEffects,
-    PreFader,
     PostFader,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,6 +87,14 @@ pub enum AudioTapOwner {
 pub struct AudioTap {
     pub owner: AudioTapOwner,
     pub position: TapPosition,
+}
+
+/// Detector input source for sidechain-capable effects (compressor, noise gate, vocoder).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum DetectorSource {
+    Internal,
+    External(AudioTap),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -111,8 +116,6 @@ pub struct PerformanceSettings {
     pub preview_octave: PreviewOctave,
     #[serde(deserialize_with = "required_option")]
     pub glide_override: Option<GlideTime>,
-    #[serde(deserialize_with = "required_option")]
-    pub sidechain: Option<AudioTap>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -135,9 +138,7 @@ pub struct ChannelMix {
 pub struct ChannelStrip {
     pub id: ChannelId,
     pub mix: ChannelMix,
-    pub inserts: GraphDefinition,
-    /// Explicit processing order; graph node declaration order has no such meaning.
-    pub insert_order: Vec<crate::identity::NodeId>,
+    pub inserts: crate::graph::EffectChain,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -159,7 +160,7 @@ impl InstrumentInstance {
     #[must_use]
     pub fn has_module(&self, node: crate::identity::NodeId) -> bool {
         (self.patch.graph.nodes.iter())
-            .chain(&self.channel.inserts.nodes)
+            .chain(self.channel.inserts.nodes())
             .any(|entry| entry.id == node)
     }
 
@@ -171,21 +172,8 @@ impl InstrumentInstance {
         self.patch.graph.walk(self.patch.id, walk);
         walk.owned(self.channel.id, self.id);
         self.channel.inserts.walk(self.channel.id, walk);
-        for id in &self.channel.insert_order {
-            walk.owned_reference(
-                *id,
-                EntityOwner::Entity(EntityIdentity::of(self.channel.inserts.id)),
-                "channel.insert_order",
-            );
-        }
         if let TuningSelection::Definition { tuning } = self.performance.tuning {
             walk.reference(tuning, "instrument.tuning");
-        }
-        if let Some(tap) = self.performance.sidechain {
-            match tap.owner {
-                AudioTapOwner::Channel(id) => walk.reference(id, "sidechain.channel"),
-                AudioTapOwner::Bus(id) => walk.reference(id, "sidechain.bus"),
-            }
         }
     }
 }

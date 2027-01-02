@@ -73,7 +73,7 @@ impl Patch {
         let Some(node) = graph
             .nodes
             .iter()
-            .chain(&instrument.channel.inserts.nodes)
+            .chain(instrument.channel.inserts.nodes())
             .find(|n| n.id == id)
         else {
             return Ok(false);

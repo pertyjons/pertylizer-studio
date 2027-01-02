@@ -65,8 +65,7 @@ impl<'a> Alone<'a> {
             TargetOwner::Patch(id) => *id == self.instrument.patch.id,
             TargetOwner::Bus(id) => *id == self.data.master.id,
             TargetOwner::Node(id) => {
-                self.instrument.has_module(*id)
-                    || (self.data.master.effects.nodes.iter()).any(|node| node.id == *id)
+                self.instrument.has_module(*id) || self.data.master.effects.node(*id).is_some()
             }
         }
     }

@@ -2,7 +2,7 @@
 use super::*;
 
 #[test]
-fn arpeggiator_integer_swing_gate_and_zero_rate_are_exact() {
+fn arpeggiator_integer_swing_gate_and_minimum_rate_are_exact() {
     use perty_project::note_grid::NoteGridConfig;
     let mut config = arp_config("up", json!({"ticks":5}));
     let NoteGridConfig::Arpeggiator(ref mut arp) = config else {
@@ -19,7 +19,14 @@ fn arpeggiator_integer_swing_gate_and_zero_rate_are_exact() {
             .collect::<Vec<_>>(),
         vec![(0, 5), (7, 3), (10, 5), (17, 3)]
     );
-    let mut config = arp_config("up", json!({"ticks":0}));
+    assert!(
+        serde_json::from_value::<NoteGridConfig>(json!({"arpeggiator": {
+            "mode":"up","rate":{"ticks":0},"octaves":1,"gate":0.0,"swing":0.0,
+            "velocity":"as_played","latch":false,"legato":false,"continuous_phase":false,"custom":[]
+        }}))
+        .is_err()
+    );
+    let mut config = arp_config("up", json!({"ticks":1}));
     let NoteGridConfig::Arpeggiator(ref mut arp) = config else {
         panic!()
     };
@@ -242,26 +249,24 @@ fn arpeggiator_physical_swing_and_half_tick_ties_have_one_owner() {
 }
 
 #[test]
-fn arpeggiator_zero_physical_rate_keeps_the_one_millihertz_alias() {
-    use perty_project::note_grid::{ArpMilliHertz, ArpRate, NoteGridConfig};
-    let mut config = arp_config("up", json!({"milli_hertz":0}));
+fn arpeggiator_refuses_zero_physical_rate_and_accepts_one_millihertz() {
+    use perty_project::note_grid::NoteGridConfig;
+    assert!(
+        serde_json::from_value::<NoteGridConfig>(json!({"arpeggiator": {
+            "mode":"up","rate":{"milli_hertz":0},"octaves":1,"gate":0.0,"swing":0.0,
+            "velocity":"as_played","latch":false,"legato":false,"continuous_phase":false,"custom":[]
+        }}))
+        .is_err()
+    );
+    let mut config = arp_config("up", json!({"milli_hertz":1}));
     let NoteGridConfig::Arpeggiator(arp) = &mut config else {
         panic!()
     };
     arp.gate = UnitValue::MIN;
-    let (document, assets, placement) = arp_fixture(vec![config]);
-    let zero = arpeggiate(&document, placement, 0, 100).unwrap();
-    assert_eq!(zero.notes().len(), 1);
-    assert_eq!(zero.notes()[0].duration(), Some(TickSpan::new(1)));
-    let mut candidate = document.candidate();
-    let NoteGridConfig::Arpeggiator(arp) = &mut candidate.note_graphs[0].nodes[0].config else {
-        panic!()
-    };
-    arp.rate = ArpRate::MilliHertz(ArpMilliHertz::new(1));
-    assert_eq!(
-        zero,
-        arpeggiate(&candidate.validate(&assets).unwrap(), placement, 0, 100).unwrap()
-    );
+    let (document, _, placement) = arp_fixture(vec![config]);
+    let one = arpeggiate(&document, placement, 0, 100).unwrap();
+    assert_eq!(one.notes().len(), 1);
+    assert_eq!(one.notes()[0].duration(), Some(TickSpan::new(1)));
 }
 
 #[test]
@@ -418,7 +423,7 @@ fn arpeggiator_tick_and_inactive_physical_nodes_do_not_read_tempo() {
         panic!()
     };
     arp.rate = perty_project::note_grid::ArpRate::MilliHertz(
-        perty_project::note_grid::ArpMilliHertz::new(50_000),
+        perty_project::note_grid::ArpMilliHertz::try_from(50_000).unwrap(),
     );
     assert!(prepare(&candidate.validate(&assets).unwrap()).is_err());
 }

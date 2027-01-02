@@ -71,7 +71,7 @@ pub(super) fn enrich(
     let instance = &candidate.instruments[0];
     let module: NodeDefinition = serde_json::from_value(
         json!({"lfo":{"waveform":"Triangle","rate":0.5,"depth":0.625,
-        "phase":0.125,"tempo_sync":false,"sync_division":0.25,"retrigger":false}}),
+        "phase":0.125,"tempo_sync":false,"sync_division":0.25,"retrigger":false,"seed":42}}),
     )
     .unwrap();
     let sampler_definition = instance
@@ -93,21 +93,18 @@ pub(super) fn enrich(
             parameter: ParameterKey::try_from(parameter.to_owned()).unwrap().into(),
         }),
         amount: TargetRelativeDepth::try_from(-12.5).unwrap(),
-        combine: ModCombine::Add,
     };
     let configs = vec![
         (
             lfo,
             ModGridConfig::Module {
                 definition: Box::new(module),
-                seed: Some(ModModuleSeed::new(u64::MAX)),
             },
         ),
         (
             sampler,
             ModGridConfig::Module {
                 definition: Box::new(sampler_definition),
-                seed: None,
             },
         ),
         (
@@ -126,9 +123,10 @@ pub(super) fn enrich(
         (
             midi,
             ModGridConfig::MidiCc {
-                version: ModMidiCcVersion,
                 cc: perty_core::midi::MidiCcNumber::new(127).unwrap(),
-                channel: ModMidiChannelSelection::ChannelRequest(ModMidiChannelRequest::new(255)),
+                channel: MidiChannelSelection::Channel(
+                    perty_core::midi::MidiChannel::new(16).unwrap(),
+                ),
             },
         ),
         (
@@ -136,7 +134,7 @@ pub(super) fn enrich(
             ModGridConfig::AudioTap {
                 source: ModGridAudioTap::TrackSourceChannel {
                     track: tracks[1],
-                    position: TapPosition::PreFader,
+                    position: TapPosition::PostEffects,
                 },
             },
         ),
@@ -154,7 +152,7 @@ pub(super) fn enrich(
             ModGridConfig::AudioTap {
                 source: ModGridAudioTap::Point(AudioTap {
                     owner: AudioTapOwner::Bus(candidate.returns[0].id),
-                    position: TapPosition::PreFader,
+                    position: TapPosition::PostEffects,
                 }),
             },
         ),
@@ -185,7 +183,6 @@ pub(super) fn enrich(
                     MixParameter::Pan,
                 )),
                 amount: TargetRelativeDepth::try_from(0.25).unwrap(),
-                combine: ModCombine::Add,
             },
         ),
     ];
@@ -198,7 +195,6 @@ pub(super) fn enrich(
         })
         .collect();
     let layout = GraphLayout {
-        version: perty_project::editor::EditorLayoutVersion,
         id: mint(&mut batch),
         scope: perty_project::editor::EditorLayoutScope::Graph { graph: grid },
         nodes: (0_i16..)
@@ -232,7 +228,6 @@ pub(super) fn enrich(
     ];
     candidate.mod_grids.push(
         ModGridDefinition::try_from(ModGridCandidate {
-            version: perty_project::mod_grid::ModGridVersion,
             id: grid,
             name: "Canonical modulation".to_owned(),
             description: "Every reference role".to_owned(),
@@ -267,10 +262,9 @@ fn saved_root_pool_is_required_round_trips_and_joins_global_identity_and_editor_
     assert!(grid.data().nodes.iter().any(|node| matches!(
         node.config,
         ModGridConfig::MidiCc {
-            version: ModMidiCcVersion,
-            channel: ModMidiChannelSelection::ChannelRequest(request),
+            channel: MidiChannelSelection::Channel(ch),
             ..
-        } if request.as_u8() == 255
+        } if ch == perty_core::midi::MidiChannel::new(16).unwrap()
     )));
     let census = restored.identity_table().unwrap();
     census
@@ -583,13 +577,12 @@ fn mod_grid_nodes_do_not_allow_script_bindings_to_escape_their_dsp_graph() {
     let mut batch = authority.begin();
     let node: NodeId = mint(&mut batch);
     let state: ScriptStateId = mint(&mut batch);
-    let definition = serde_json::from_value(
-        json!({"version":2,"domain":"control","source":"out = 0","state":state,
+    let definition =
+        serde_json::from_value(json!({"domain":"control","source":"out = 0","state":state,
         "parameter_state":{"history":{"next":"0","entries":[]},"values":[]},
         "bindings":{"rows":[{"selector":{"module":"outside","instance":1,"member":"out"},
-            "target":{"signal":{"node":target,"port":"out"}}}]}}),
-    )
-    .unwrap();
+            "target":{"signal":{"node":target,"port":"out"}}}]}}))
+        .unwrap();
     candidate.instruments[0].patch.graph.nodes.push(GraphNode {
         id: node,
         description: String::new(),

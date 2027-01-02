@@ -59,8 +59,13 @@ impl ProjectCandidate {
                 self.validate_placed_parameter(placement, lane)?;
             }
         }
-        for capture in self.dsp_graph_captures() {
-            capture.graph.validate_parameter_selectors()?;
+        for graph in self.dsp_patch_graphs() {
+            let nodes: Vec<_> = graph.nodes.iter().collect();
+            validate_node_parameter_selectors(&nodes)?;
+        }
+        for (chain, _) in self.dsp_effect_chains() {
+            let nodes: Vec<_> = chain.nodes().collect();
+            validate_node_parameter_selectors(&nodes)?;
         }
         for grid in &self.mod_grids {
             for node in &grid.data().nodes {
@@ -125,14 +130,13 @@ impl ProjectCandidate {
         field: &'static str,
     ) -> Result<(), DocumentError> {
         let script = if let TargetOwner::Node(id) = owner {
-            let node = self
-                .dsp_graph_captures()
-                .flat_map(|capture| &capture.graph.nodes)
-                .find(|node| node.id == *id)
-                .ok_or(DocumentError::Reference {
-                    field,
-                    error: IdentityTableError::Missing(EntityIdentity::of(*id)),
-                })?;
+            let node =
+                self.dsp_nodes()
+                    .find(|node| node.id == *id)
+                    .ok_or(DocumentError::Reference {
+                        field,
+                        error: IdentityTableError::Missing(EntityIdentity::of(*id)),
+                    })?;
             script_definition(&node.definition)
         } else {
             None
@@ -221,6 +225,7 @@ fn script_definition(definition: &NodeDefinition) -> Option<&crate::scripts::Scr
         | NodeDefinition::RingMod(_)
         | NodeDefinition::LadderFilter(_)
         | NodeDefinition::FormantFilter(_)
+        | NodeDefinition::CombFilter(_)
         | NodeDefinition::BodyResonance(_)
         | NodeDefinition::EnvelopeFollower(_)
         | NodeDefinition::DriftGenerator(_)
@@ -229,6 +234,7 @@ fn script_definition(definition: &NodeDefinition) -> Option<&crate::scripts::Scr
         | NodeDefinition::Convolver(_)
         | NodeDefinition::Euclidean(_)
         | NodeDefinition::Fof(_)
+        | NodeDefinition::FmSynth(_)
         | NodeDefinition::Fooglers(_)
         | NodeDefinition::FractalOsc(_)
         | NodeDefinition::GranularOsc(_)
@@ -249,6 +255,12 @@ fn script_definition(definition: &NodeDefinition) -> Option<&crate::scripts::Scr
         | NodeDefinition::VoiceSynth(_)
         | NodeDefinition::MidSide(_)
         | NodeDefinition::TiltEq(_)
+        | NodeDefinition::AudioUtility(_)
+        | NodeDefinition::NoiseGate(_)
+        | NodeDefinition::SlewLimiter(_)
+        | NodeDefinition::SampleHold(_)
+        | NodeDefinition::ClockDivider(_)
+        | NodeDefinition::Attenuverter(_)
         | NodeDefinition::Distortion(_)
         | NodeDefinition::Envelope(_)
         | NodeDefinition::Eq(_)
@@ -268,47 +280,43 @@ fn script_definition(definition: &NodeDefinition) -> Option<&crate::scripts::Scr
     }
 }
 
-impl crate::graph::GraphDefinition {
-    /// Called after the shared census has checked graph-local address ownership.
-    pub(crate) fn validate_parameter_selectors(&self) -> Result<(), DocumentError> {
-        for node in &self.nodes {
-            if let NodeDefinition::ModMatrix(matrix) = &node.definition {
-                for slot in matrix.slots() {
-                    let source = match &slot.source {
-                        Some(ModulationSource::Parameter { address, .. }) => Some(address),
-                        _ => None,
-                    };
-                    for (address, field) in source
-                        .into_iter()
-                        .map(|address| (address, "mod_matrix.source.parameter"))
-                        .chain(
-                            slot.destination
-                                .as_ref()
-                                .map(|address| (address, "mod_matrix.destination.parameter")),
-                        )
-                    {
-                        let target = self
-                            .nodes
-                            .iter()
-                            .find(|target| target.id == address.node)
-                            .ok_or(DocumentError::Reference {
-                                field,
-                                error: IdentityTableError::Missing(EntityIdentity::of(
-                                    address.node,
-                                )),
-                            })?;
-                        address
-                            .parameter
-                            .validate_concrete(script_definition(&target.definition))
-                            .map_err(|cause| DocumentError::ParameterReference {
-                                field,
-                                owner: TargetOwner::Node(address.node),
-                                cause,
-                            })?;
-                    }
+fn validate_node_parameter_selectors(
+    nodes: &[&crate::graph::GraphNode],
+) -> Result<(), DocumentError> {
+    for node in nodes {
+        if let NodeDefinition::ModMatrix(matrix) = &node.definition {
+            for slot in matrix.slots() {
+                let source = match &slot.source {
+                    Some(ModulationSource::Parameter { address, .. }) => Some(address),
+                    _ => None,
+                };
+                for (address, field) in source
+                    .into_iter()
+                    .map(|address| (address, "mod_matrix.source.parameter"))
+                    .chain(
+                        slot.destination
+                            .as_ref()
+                            .map(|address| (address, "mod_matrix.destination.parameter")),
+                    )
+                {
+                    let target = nodes
+                        .iter()
+                        .find(|target| target.id == address.node)
+                        .ok_or(DocumentError::Reference {
+                            field,
+                            error: IdentityTableError::Missing(EntityIdentity::of(address.node)),
+                        })?;
+                    address
+                        .parameter
+                        .validate_concrete(script_definition(&target.definition))
+                        .map_err(|cause| DocumentError::ParameterReference {
+                            field,
+                            owner: TargetOwner::Node(address.node),
+                            cause,
+                        })?;
                 }
             }
         }
-        Ok(())
     }
+    Ok(())
 }

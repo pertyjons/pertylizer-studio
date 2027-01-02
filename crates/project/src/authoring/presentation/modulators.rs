@@ -52,6 +52,7 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
             "sync_division" "Sync division" / "Div" "Length of one modulation cycle in beats (displayed in 1/64 beat steps) when tempo sync is on.";
             "tempo_sync" "Tempo sync" / "Sync" "Synchronize the modulation cycle to the transport tempo and sync division.";
             "retrigger" "Retrigger" / "Retrig" "Restart the LFO cycle at each voice note assignment.";
+            "seed" "Seed" / "Seed" "Deterministic seed for random LFO waveforms (Sample & Hold and Smooth Random).";
         }
     }
     "drift_generator" Modulator "Drift generator" / "Drift"
@@ -61,6 +62,7 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
             "rate" "Rate" / "Rate" "How fast the signal wanders.";
             "depth" "Depth" / "Depth" "Strength of the signal.";
             "smoothness" "Smoothness" / "Smooth" "How gently it moves between values.";
+            "seed" "Seed" / "Seed" "Deterministic seed for the random drift trajectory.";
         }
     }
     "chaotic_osc" Modulator "Chaotic oscillator" / "Chaos"
@@ -113,6 +115,44 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
             "length" "Length" / "Length" "Number of bits in the register.";
             "mutation" "Mutation" / "Mutation" "Low locks the melody, high makes it random.";
             "range" "Range" / "Range" "Pitch range of the melody.";
+        }
+    }
+    "slew_limiter" Modulator "Slew limiter" / "Slew"
+    "Smooths abrupt control changes with separate rise and fall times."
+    ["slew", "glide", "portamento", "cv", "utility"] {
+        Primary "" {
+            "rise" "Rise time" / "Rise" "Time to rise toward a higher value.";
+            "fall" "Fall time" / "Fall" "Time to fall toward a lower value (follows rise when linked).";
+            "link" "Link rise & fall" / "Link" "Lock fall time to rise time.";
+            "shape" "Curve shape" / "Shape" "Linear ramp or analog RC exponential response.";
+        }
+    }
+    "sample_hold" Modulator "Sample & Hold" / "S&H"
+    "Captures and holds a control signal or internal random value on each trigger."
+    ["sample", "hold", "random", "cv", "utility"] {
+        Primary "" {
+            "source" "Input source" / "Source" "Sample the external input socket or internal deterministic noise.";
+            "mode" "Hold mode" / "Mode" "Sample on trigger rising edge or track continuously while trigger is high.";
+            "slew" "Output slew" / "Slew" "Optional smoothing time applied to stepped output transitions.";
+            "seed" "Seed" / "Seed" "Deterministic seed for internal Noise mode.";
+        }
+    }
+    "clock_divider" Modulator "Clock divider" / "Divider"
+    "Divides an incoming clock or trigger train by an integer factor."
+    ["clock", "divider", "rhythm", "gate", "utility"] {
+        Primary "" {
+            "factor" "Divide factor" / "Divide" "Emit one output gate for every N incoming clock edges.";
+            "phase" "Phase offset" / "Phase" "Step offset within the division cycle before firing.";
+            "pulse_width" "Pulse width" / "Width" "Output gate duration as a fraction of the divided period.";
+        }
+    }
+    "attenuverter" Modulator "Attenuverter" / "Atten"
+    "Scales, inverts, offsets, and optionally clamps a control signal."
+    ["attenuverter", "scale", "offset", "invert", "cv", "utility"] {
+        Primary "" {
+            "scale" "Scale" / "Scale" "Bipolar gain multiplier from -2x (inverted) to +2x.";
+            "offset" "Offset" / "Offset" "Constant DC offset added after scaling.";
+            "clamp" "Clamp ±1" / "Clamp" "Limit output to the normalized [-1, +1] range.";
         }
     }
     "envelope_follower" Modulator "Envelope follower" / "Follower"

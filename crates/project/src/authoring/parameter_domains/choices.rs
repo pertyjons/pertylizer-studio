@@ -1,5 +1,4 @@
-//! Native wire identities for choices, including representative settings of
-//! normalized selectors. Other authored normalized values remain valid.
+//! Native wire identities and labels for typed choice parameters.
 use super::ParameterDomain;
 use perty_core::{effects::*, filter::*, modulation::*, oscillator::*, sampler::*, sid::*};
 use serde::Serialize;
@@ -10,18 +9,25 @@ macro_rules! with_choice_types {
     ($then:ident) => {
         $then!(
             AntiAliasMode,
+            ChannelMode,
             ChaoticSystem,
+            CompressorDetector,
             DelayMode,
             DistortionMode,
             EasingCurve,
+            EqShape,
             FftSizeOption,
             FilterMode,
             FilterModel,
+            FmAlgorithm,
             FmMode,
+            FmWaveform,
+            FrequencyShifterMode,
             GrainSource,
             GrainWindow,
             ImpulseResponse,
             KineticLoopMode,
+            LaAttackType,
             LfoWaveform,
             MathAlgo,
             MechanicalNoiseType,
@@ -30,16 +36,20 @@ macro_rules! with_choice_types {
             Polarity,
             ReverseGateMode,
             ReverseGateTrigger,
+            SampleHoldMode,
+            SampleHoldSource,
             SamplerPlayMode,
             SidClock,
             SidModel,
             SidQuality,
+            SlewShape,
             SubOscOctave,
             SubOscWaveform,
             TuringScale,
             Waveform,
             WaveshaperCurve,
-            WavetableSelect
+            WavetableSelect,
+            WavetableWarp
         )
     };
 }
@@ -87,7 +97,7 @@ impl ParameterDomain {
                     $(stringify!($ty) => encoded(&$ty::ALL),)+
                     "TuringLength" => encoded(&[8_u8, 16]),
                     "bool" => encoded(&[false, true]),
-                    _ => self.normalized_choices(),
+                    _ => Ok(Vec::new()),
                 }
             };
         }
@@ -109,45 +119,5 @@ impl ParameterDomain {
             };
         }
         with_choice_types!(named)
-    }
-
-    fn normalized_choices(&self) -> Result<Choices, serde_json::Error> {
-        let choices: Vec<(f32, String)> = match (self.variant, self.path) {
-            ("frequency_shifter", "/mode") => vec![
-                (0.0, "Up".into()),
-                (0.5, "Down".into()),
-                (1.0, "Stereo".into()),
-            ],
-            ("la_synth", "/attack_type") => vec![
-                (0.0, "Click".into()),
-                (0.33, "Noise burst".into()),
-                (0.66, "Pluck".into()),
-                (1.0, "Hammer".into()),
-            ],
-            ("fof" | "voice_synth", "/unison_voices") => (1_u8..=16)
-                .map(|n| (f32::from(n - 1) / 15.0, n.to_string()))
-                .collect(),
-            // Interior points avoid binary32 rounding below a truncation threshold.
-            ("vocoder", "/order") => (4_u8..=32)
-                .map(|n| {
-                    let value = match n {
-                        4 => 0.0,
-                        32 => 1.0,
-                        _ => (f32::from(n - 4) + 0.5) / 28.0,
-                    };
-                    (value, n.to_string())
-                })
-                .collect(),
-            _ => Vec::new(),
-        };
-        choices
-            .into_iter()
-            .map(|(value, label)| {
-                Ok((
-                    serde_json::from_str(&serde_json::to_string(&value)?)?,
-                    label,
-                ))
-            })
-            .collect()
     }
 }

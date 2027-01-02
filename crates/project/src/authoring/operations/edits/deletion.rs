@@ -22,11 +22,13 @@ pub(in super::super) fn delete(
                 EditedEntity::Patch(instrument.patch.id),
                 EditedEntity::Channel(instrument.channel.id),
             ]);
-            for graph in [&instrument.patch.graph, &instrument.channel.inserts] {
-                touched.insert(EditedEntity::Graph(graph.id));
-                touched.extend(graph.nodes.iter().map(|n| EditedEntity::Node(n.id)));
-                touched.extend(graph.edges.iter().map(|e| EditedEntity::Edge(e.id)));
-            }
+            let patch = &instrument.patch.graph;
+            touched.insert(EditedEntity::Graph(patch.id));
+            touched.extend(patch.nodes.iter().map(|n| EditedEntity::Node(n.id)));
+            touched.extend(patch.edges.iter().map(|e| EditedEntity::Edge(e.id)));
+            let inserts = &instrument.channel.inserts;
+            touched.insert(EditedEntity::Graph(inserts.id));
+            touched.extend(inserts.nodes().map(|n| EditedEntity::Node(n.id)));
             candidate.instruments.retain(|i| i.id != id);
         }
         DeleteEntity::Pattern(id) => {
@@ -139,10 +141,9 @@ pub(in super::super) fn delete(
                 .iter()
                 .find(|bus| bus.id == id)
                 .ok_or(EditError::Missing(EntityIdentity::of(id)))?;
-            let graph = &bus.effects;
-            touched.extend([EditedEntity::Bus(id), EditedEntity::Graph(graph.id)]);
-            touched.extend(graph.nodes.iter().map(|n| EditedEntity::Node(n.id)));
-            touched.extend(graph.edges.iter().map(|e| EditedEntity::Edge(e.id)));
+            let chain = &bus.effects;
+            touched.extend([EditedEntity::Bus(id), EditedEntity::Graph(chain.id)]);
+            touched.extend(chain.nodes().map(|n| EditedEntity::Node(n.id)));
             candidate.returns.retain(|bus| bus.id != id);
         }
         DeleteEntity::Placement(id) => {
@@ -163,7 +164,13 @@ pub(in super::super) fn delete(
         DeleteEntity::Node { graph, node } => {
             require_node(base.data(), graph, node)?;
             require_node(candidate, graph, node)?;
-            graph_mut(candidate, graph)?.nodes.retain(|n| n.id != node);
+            if let Some(patch) = candidate.dsp_patch_graphs_mut().find(|g| g.id == graph) {
+                patch.nodes.retain(|n| n.id != node);
+            } else if let Some(chain) = candidate.dsp_effect_chains_mut().find(|c| c.id == graph) {
+                chain.effects.retain(|e| e.node.id != node);
+            } else {
+                return Err(EditError::Missing(EntityIdentity::of(graph)));
+            }
             touched.insert(EditedEntity::Node(node));
             touched.insert(EditedEntity::Graph(graph));
         }

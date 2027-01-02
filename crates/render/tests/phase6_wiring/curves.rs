@@ -82,14 +82,7 @@ fn review_reread_filter_resonance_curves_and_tick_ramps() {
         ChannelLayout::Stereo,
     )
     .unwrap();
-    let res_prog = owned_patch::compile(
-        &res_snap,
-        &[req],
-        host,
-        test_limits(host),
-        owned_patch::MixPolicy::FloatHeadroom,
-    )
-    .unwrap();
+    let res_prog = owned_patch::compile(&res_snap, &[req], host, test_limits(host)).unwrap();
     let res_vals: Vec<f32> = res_prog
         .notes()
         .stream()
@@ -116,7 +109,6 @@ fn review_reread_filter_resonance_curves_and_tick_ramps() {
     let en = batch.allocate().unwrap();
     mod_res_cand.mod_grids.push(
         ModGridDefinition::try_from(ModGridCandidate {
-            version: ModGridVersion,
             id: gid,
             name: "Filter Res Mod".into(),
             description: String::new(),
@@ -143,7 +135,6 @@ fn review_reread_filter_resonance_curves_and_tick_ramps() {
                             ),
                         }),
                         amount: TargetRelativeDepth::try_from(0.5_f32).unwrap(),
-                        combine: ModCombine::Add,
                     },
                 },
             ],
@@ -234,14 +225,7 @@ fn review_reread_filter_resonance_curves_and_tick_ramps() {
         .open(scurve_cand, assets.clone())
         .unwrap()
         .snapshot();
-    let scurve_prog = owned_patch::compile(
-        &scurve_snap,
-        &[req],
-        host,
-        test_limits(host),
-        owned_patch::MixPolicy::FloatHeadroom,
-    )
-    .unwrap();
+    let scurve_prog = owned_patch::compile(&scurve_snap, &[req], host, test_limits(host)).unwrap();
     // At 120 BPM & 48kHz, tick 240 = 0.125 s = frame 6000. Nearest quantum sample (~6016) must
     // be close to TrimGain(0.15625) = 0.3125 (NOT TrimGain(0.25) = 0.5).
     let near_6000 = scurve_prog
@@ -300,14 +284,7 @@ fn review_reread_filter_resonance_curves_and_tick_ramps() {
         .open(tempo_auto, assets.clone())
         .unwrap()
         .snapshot();
-    let tempo_prog = owned_patch::compile(
-        &tempo_snap,
-        &[req],
-        host,
-        test_limits(host),
-        owned_patch::MixPolicy::FloatHeadroom,
-    )
-    .unwrap();
+    let tempo_prog = owned_patch::compile(&tempo_snap, &[req], host, test_limits(host)).unwrap();
     // At 120 BPM & 48kHz, tick 480 = 0.25 s = frame 12000; TrimGain(0.5) = 1.0 (not TrimGain(1/3) = 0.667).
     let at_tempo_change = tempo_prog
         .notes()

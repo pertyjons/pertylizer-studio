@@ -19,8 +19,7 @@ fn fixture() -> (ProjectDocument, CanonicalAssets) {
     let amp = candidate
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|node| matches!(node.definition, NodeDefinition::Amplifier(_)))
         .unwrap()
         .definition
@@ -28,8 +27,7 @@ fn fixture() -> (ProjectDocument, CanonicalAssets) {
     let delay = candidate
         .master
         .effects
-        .nodes
-        .iter()
+        .nodes()
         .find(|node| matches!(node.definition, NodeDefinition::Delay(_)))
         .unwrap()
         .definition
@@ -42,18 +40,24 @@ fn fixture() -> (ProjectDocument, CanonicalAssets) {
         description: "Voice amp".into(),
         definition: amp,
     });
-    instance.channel.inserts.nodes.push(GraphNode {
-        id: effect,
-        description: "Channel delay".into(),
-        definition: delay,
-    });
-    instance.channel.insert_order.push(effect);
+    instance
+        .channel
+        .inserts
+        .effects
+        .push(perty_project::graph::Effect {
+            node: GraphNode {
+                id: effect,
+                description: "Channel delay".into(),
+                definition: delay,
+            },
+            bypassed: false,
+        });
     candidate
         .editor
         .layouts
         .retain(|layout| layout.scope.graph() != Some(instance.patch.graph.id));
     let surface: GraphLayout = serde_json::from_value(json!({
-        "version":2,"id":mint::<EditorLayoutId>(&mut batch),"scope":{"kind":"instrument","instrument":instance.id},
+        "id":mint::<EditorLayoutId>(&mut batch),"scope":{"kind":"instrument","instrument":instance.id},
         "nodes":[{"node":effect,"position":{"x":17.0,"y":-29.0}},{"node":voice,"position":{"x":-100.0,"y":300.0}}],
         "groups":[{"id":mint::<GroupId>(&mut batch),"name":"One mixed group\u{0} Ω","color":[1,2,3,128],"position":{"x":-19.0,"y":41.0},"collapsed":true,
             "members":[effect,voice],"inputs":[{"label":"Delay left","node":effect,"port":"in_l"},{"label":"Amp CV","node":voice,"port":"cv"}],"outputs":[{"label":"Amp output","node":voice,"port":"out"},{"label":"Delay right","node":effect,"port":"out_r"}]}],
@@ -88,7 +92,7 @@ fn mixed_surface_roundtrip_preserves_one_group_and_all_presentation_intent() {
 fn instrument_scope_refuses_foreign_graphs_in_positions_members_and_exposed_ports() {
     let (document, assets) = fixture();
     let foreign = [
-        document.data().master.effects.nodes[0].id,
+        document.data().master.effects.effects[0].node.id,
         document.data().instruments[1].patch.graph.nodes[0].id,
     ];
     for node in foreign {
@@ -151,11 +155,11 @@ fn scope_graph_coverage_is_unique_across_graph_and_instrument_layouts() {
     ));
 }
 #[test]
-fn required_version_and_closed_scope_refuse_old_or_ambiguous_input() {
+fn closed_scope_refuses_legacy_version_or_ambiguous_input() {
     let (document, _) = fixture();
     let layout = surface(document.data());
     let wire = serde_json::to_value(layout).unwrap();
-    for field in ["version", "scope", "viewport"] {
+    for field in ["scope", "viewport"] {
         let mut value = wire.clone();
         value.as_object_mut().unwrap().remove(field);
         assert!(
@@ -166,6 +170,7 @@ fn required_version_and_closed_scope_refuse_old_or_ambiguous_input() {
     for version in [
         json!(0),
         json!(1),
+        json!(2),
         json!(3),
         json!(null),
         json!(2.0),
@@ -176,7 +181,6 @@ fn required_version_and_closed_scope_refuse_old_or_ambiguous_input() {
         assert!(serde_json::from_value::<GraphLayout>(value).is_err());
     }
     let mut old = wire.clone();
-    old.as_object_mut().unwrap().remove("version");
     old.as_object_mut().unwrap().remove("scope");
     old["graph"] = json!(document.data().instruments[0].patch.graph.id);
     assert!(serde_json::from_value::<GraphLayout>(old).is_err());
@@ -192,7 +196,7 @@ fn required_version_and_closed_scope_refuse_old_or_ambiguous_input() {
         assert!(serde_json::from_value::<GraphLayout>(value).is_err());
     }
     let bytes = serde_json::to_string(layout).unwrap();
-    let duplicate = bytes.replacen("\"version\":2", "\"version\":2,\"version\":2", 1);
+    let duplicate = bytes.replacen("\"id\":", "\"id\":\"1\",\"id\":", 1);
     assert!(serde_json::from_str::<GraphLayout>(&duplicate).is_err());
 }
 #[test]
@@ -202,7 +206,7 @@ fn source_collection_order_does_not_change_instrument_scope_ownership() {
     candidate.instruments.reverse();
     for instance in &mut candidate.instruments {
         instance.patch.graph.nodes.reverse();
-        instance.channel.inserts.nodes.reverse();
+        instance.channel.inserts.effects.reverse();
     }
     candidate.editor.layouts.reverse();
     assert!(candidate.validate(&assets).is_ok());

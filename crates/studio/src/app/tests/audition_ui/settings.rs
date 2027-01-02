@@ -409,7 +409,7 @@ fn dragged_modules_are_saved_undone_and_reopened_in_place() -> TestResult {
     assert!(shared.width() == 0. || shared.height() == 0.);
     assert!(!near(dragged[1], opened[1]));
     let modules = lab.instrument()?;
-    let modules = modules.patch.graph.nodes.len() + modules.channel.inserts.nodes.len();
+    let modules = modules.patch.graph.nodes.len() + modules.channel.inserts.effects.len();
     assert_eq!(lab.saved()?, modules);
 
     lab.history(KeyChord::primary('z'))?;

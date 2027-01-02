@@ -28,6 +28,9 @@ fn extreme_retained_grain_gain_and_vibrato_render_finite_audio_and_history() {
                         settings,
                         rate,
                         glide: crate::voice::PreparedPitchGlide::SNAP,
+                        sample_meta: None,
+                        sample_rate_scale: 1.0,
+                        root_hz: 110.0,
                     },
                     kernels::GRANULAR_OSC,
                 )
@@ -35,13 +38,11 @@ fn extreme_retained_grain_gain_and_vibrato_render_finite_audio_and_history() {
             _ => continue,
         };
         let mut state = NodeState::initial(&node);
+        let mut table = prepare_table(&node).expect("valid derived table");
         let mut history = vec![0.0; kernels::history_frames(&node)];
-        assert!(initialize_history(&node, &mut history));
         if matches!(node, PreparedNode::GranularOsc { .. }) {
-            let (table, slots) =
-                history.split_at_mut(crate::voice::grain_table_samples(rate.as_f32()));
             table.fill(1.0);
-            for slot in slots
+            for slot in history
                 .as_chunks_mut::<{ crate::voice::GRAIN_RECORD_SAMPLES }>()
                 .0
             {
@@ -66,6 +67,7 @@ fn extreme_retained_grain_gain_and_vibrato_render_finite_audio_and_history() {
                     inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                     channels: crate::quantities::ChannelLayout::Mono,
                     history: &mut history,
+                    table: &table,
                     timeline: QuantumTimeline::linear(None),
                     controls: if block == 0 { &trigger } else { &[] },
                     slots: &[],
@@ -127,6 +129,7 @@ fn stochastic_nodes_keep_their_instance_stream_across_a_reset() {
                     inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                     channels: crate::quantities::ChannelLayout::Mono,
                     history: &mut [],
+                    table: &[],
                     timeline: QuantumTimeline::linear(None),
                     controls: &[TimedControl::parameter(
                         QuantumOffset::ZERO,
@@ -174,6 +177,10 @@ fn all_stateful_voice_and_insert_kernels_survive_nonfinite_and_extreme_inputs() 
         let (name, layout, require_recovery) = match &mut kind {
             IrNodeKind::Filter { .. } => ("Filter", ChannelLayout::Mono, true),
             IrNodeKind::LadderFilter { .. } => ("LadderFilter", ChannelLayout::Mono, true),
+            IrNodeKind::CombFilter { settings } => {
+                settings.mix = NormalizedValue::FULL;
+                ("CombFilter", ChannelLayout::Mono, true)
+            }
             IrNodeKind::BodyResonance { settings } => {
                 settings.mix = NormalizedValue::FULL;
                 ("BodyResonance", ChannelLayout::Mono, true)
@@ -200,10 +207,7 @@ fn all_stateful_voice_and_insert_kernels_survive_nonfinite_and_extreme_inputs() 
                 settings.mix = NormalizedValue::FULL;
                 ("Reverb", ChannelLayout::Stereo, true)
             }
-            IrNodeKind::Eq { settings } => {
-                settings.mix = NormalizedValue::FULL;
-                ("Eq", ChannelLayout::Stereo, true)
-            }
+            IrNodeKind::Eq { .. } => ("Eq", ChannelLayout::Stereo, true),
             IrNodeKind::TransientShaper { settings } => {
                 settings.mix = NormalizedValue::FULL;
                 ("TransientShaper", ChannelLayout::Stereo, true)
@@ -254,7 +258,13 @@ fn all_stateful_voice_and_insert_kernels_survive_nonfinite_and_extreme_inputs() 
                 settings.mix = NormalizedValue::FULL;
                 ("TiltEq", ChannelLayout::Stereo, true)
             }
+            IrNodeKind::AudioUtility { .. } => ("AudioUtility", ChannelLayout::Stereo, true),
             IrNodeKind::Compressor { .. } => ("Compressor", ChannelLayout::Stereo, true),
+            IrNodeKind::NoiseGate { .. } => ("NoiseGate", ChannelLayout::Stereo, true),
+            IrNodeKind::SlewLimiter { .. } => ("SlewLimiter", ChannelLayout::Mono, false),
+            IrNodeKind::SampleHold { .. } => ("SampleHold", ChannelLayout::Mono, false),
+            IrNodeKind::ClockDivider { .. } => ("ClockDivider", ChannelLayout::Mono, false),
+            IrNodeKind::Attenuverter { .. } => ("Attenuverter", ChannelLayout::Mono, false),
             IrNodeKind::Convolver { settings } => {
                 settings.pre_delay = crate::quantities::Milliseconds::ZERO;
                 settings.mix = NormalizedValue::FULL;
@@ -321,10 +331,10 @@ fn all_stateful_voice_and_insert_kernels_survive_nonfinite_and_extreme_inputs() 
             .unwrap_or_else(|| panic!("declaration {name}"))
             .kernel;
 
+        let table = prepare_table(&prepared).expect("valid derived table");
         for fault in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1e35_f32] {
             let mut state = NodeState::initial(&prepared);
             let mut history = vec![0.0_f32; kernels::history_frames(&prepared) * channels];
-            assert!(initialize_history(&prepared, &mut history));
 
             let mut recovered_nonzero = false;
             let blocks = if matches!(name, "ReverseGateReverb" | "ShimmerReverb") {
@@ -384,6 +394,7 @@ fn all_stateful_voice_and_insert_kernels_survive_nonfinite_and_extreme_inputs() 
                         inputs,
                         channels: layout,
                         history: &mut history,
+                        table: &table,
                         timeline: QuantumTimeline::linear(None),
                         controls: &controls,
                         slots: &[],
@@ -447,7 +458,6 @@ fn spatial_panner_snaps_all_smoothers_on_cold_start_and_reset() {
     };
     let mut state = NodeState::initial(&node);
     let mut history = vec![0.0_f32; kernels::history_frames(&node)];
-    assert!(initialize_history(&node, &mut history));
 
     let mut impulse = [0.0_f32; 64];
     impulse[0] = 1.0;
@@ -468,6 +478,7 @@ fn spatial_panner_snaps_all_smoothers_on_cold_start_and_reset() {
                 inputs,
                 channels: ChannelLayout::Mono,
                 history: &mut history,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -519,6 +530,7 @@ fn spatial_panner_snaps_all_smoothers_on_cold_start_and_reset() {
                         inputs,
                         channels: ChannelLayout::Mono,
                         history: &mut hist,
+                        table: &[],
                         timeline: QuantumTimeline::linear(None),
                         controls: if reset_first && block == 0 {
                             &reset_ev
@@ -538,13 +550,11 @@ fn spatial_panner_snaps_all_smoothers_on_cold_start_and_reset() {
         };
 
     let cold_state = NodeState::initial(&node_direct);
-    let mut cold_hist = vec![0.0_f32; kernels::history_frames(&node_direct)];
-    assert!(initialize_history(&node_direct, &mut cold_hist));
+    let cold_hist = vec![0.0_f32; kernels::history_frames(&node_direct)];
     let (cold_l, cold_r) = run_blocks(cold_state, cold_hist, false);
 
     let mut warm_state = NodeState::initial(&node_direct);
     let mut warm_hist = vec![0.0_f32; kernels::history_frames(&node_direct)];
-    assert!(initialize_history(&node_direct, &mut warm_hist));
     let loud = [0.7_f32; 64];
     let cv_left = [-1.0_f32; 64];
     for _ in 0..8 {
@@ -564,6 +574,7 @@ fn spatial_panner_snaps_all_smoothers_on_cold_start_and_reset() {
                 inputs,
                 channels: ChannelLayout::Mono,
                 history: &mut warm_hist,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -600,7 +611,7 @@ fn voice_synth_updates_block_norm_on_mid_quantum_vowel_cv() {
         breathiness: NormalizedValue::ZERO,
         vibrato_rate: crate::quantities::Hertz::new(5.0).unwrap(),
         vibrato_depth: crate::quantities::PitchCents::ZERO,
-        unison_voices: NormalizedValue::ZERO,
+        unison_voices: crate::voice::StepCount::new(1),
         unison_detune: crate::quantities::PitchCents::ZERO,
         unison_spread: NormalizedValue::ZERO,
         level: NormalizedValue::FULL,
@@ -626,7 +637,6 @@ fn voice_synth_updates_block_norm_on_mid_quantum_vowel_cv() {
     // Single 64-frame quantum where vowel_cv steps from 0.0 -> 1.0 at frame 32.
     let mut state_a = NodeState::initial(&node);
     let mut hist_a = vec![0.0_f32; kernels::history_frames(&node)];
-    assert!(initialize_history(&node, &mut hist_a));
     let mut cv_step = [0.0_f32; 64];
     cv_step[32..].fill(1.0);
     let mut out_a = [0.0_f32; 64];
@@ -642,6 +652,7 @@ fn voice_synth_updates_block_norm_on_mid_quantum_vowel_cv() {
             inputs: inputs_a,
             channels: ChannelLayout::Mono,
             history: &mut hist_a,
+            table: &[],
             timeline: QuantumTimeline::linear(None),
             controls: &trigger,
             slots: &[],
@@ -657,7 +668,6 @@ fn voice_synth_updates_block_norm_on_mid_quantum_vowel_cv() {
     // `block_norm` stale after frame 32 in the unsplit quantum), frames 33..64 diverge.
     let mut state_b = NodeState::initial(&node);
     let mut hist_b = vec![0.0_f32; kernels::history_frames(&node)];
-    assert!(initialize_history(&node, &mut hist_b));
     let mut out_b0 = [0.0_f32; 33];
     let mut out_b1 = [0.0_f32; 31];
     let mut inputs_b0 = [InputBuffer::Unpatched; MAX_INPUTS];
@@ -672,6 +682,7 @@ fn voice_synth_updates_block_norm_on_mid_quantum_vowel_cv() {
             inputs: inputs_b0,
             channels: ChannelLayout::Mono,
             history: &mut hist_b,
+            table: &[],
             timeline: QuantumTimeline::linear(None),
             controls: &trigger,
             slots: &[],
@@ -692,6 +703,7 @@ fn voice_synth_updates_block_norm_on_mid_quantum_vowel_cv() {
             inputs: inputs_b1,
             channels: ChannelLayout::Mono,
             history: &mut hist_b,
+            table: &[],
             timeline: QuantumTimeline::linear(None),
             controls: &[],
             slots: &[],
@@ -739,6 +751,7 @@ fn voice_amplifier_kernel_reads_in_place_cv_with_stereo_inlets() {
         inputs,
         channels: ChannelLayout::Mono,
         history: &mut hist,
+        table: &[],
         timeline: crate::time::QuantumTimeline::linear(None),
         controls: &[],
         slots: &[],
@@ -778,6 +791,7 @@ fn a_taken_amplifier_starts_at_the_level_of_its_new_note() {
                 inputs,
                 channels: ChannelLayout::Mono,
                 history: &mut [],
+                table: &[],
                 timeline: crate::time::QuantumTimeline::linear(None),
                 controls: if level == 1.0 { controls } else { &[] },
                 slots: &[],

@@ -89,7 +89,7 @@ pub(super) fn binding_fixture() -> BindingFixture {
     candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
     let graph = candidate.instruments[0].patch.graph.id;
     let native = candidate.instruments[0].patch.graph.nodes[0].id;
-    let foreign = candidate.master.effects.nodes[0].id;
+    let foreign = candidate.master.effects.effects[0].node.id;
     let note_node = candidate.note_graphs[0].nodes[0].id;
     let note_script = candidate.note_graphs[0]
         .nodes
@@ -264,8 +264,14 @@ fn dynamic_child_target_scope_follows_its_real_parents_graph() {
         .position(|node| matches!(node.definition, NodeDefinition::ModMatrix(_)))
         .unwrap();
     let parent = patch.nodes.remove(index);
-    candidate.master.effect_order.push(parent.id);
-    candidate.master.effects.nodes.push(parent);
+    candidate
+        .master
+        .effects
+        .effects
+        .push(perty_project::graph::Effect {
+            node: parent,
+            bypassed: false,
+        });
     let moved = candidate.validate(&f.assets).unwrap();
     assert!(bindings.validate_targets(&moved, f.graph).is_err());
     bindings.validate_targets(&moved, foreign_graph).unwrap();
@@ -440,14 +446,13 @@ fn persisted_root_and_hidden_child_bindings_are_required_closed_and_versioned() 
     definitions(&value, String::new(), &mut paths);
     assert_eq!(paths.len(), 2);
     for path in paths {
-        assert_eq!(value.pointer(&path).unwrap()["version"], json!(2));
+        assert!(value.pointer(&path).unwrap().get("version").is_none());
         for alteration in 0..5 {
             let mut bad = value.clone();
             let definition = bad.pointer_mut(&path).unwrap();
             match alteration {
                 0 => {
-                    definition["version"] = json!(1);
-                    definition.as_object_mut().unwrap().remove("bindings");
+                    definition["version"] = json!(2);
                 }
                 1 => {
                     definition.as_object_mut().unwrap().remove("bindings");

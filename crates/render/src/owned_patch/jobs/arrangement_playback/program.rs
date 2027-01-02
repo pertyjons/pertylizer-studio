@@ -28,14 +28,8 @@ impl PreparedArrangementProgram {
         let end_tick = offline_export::arrangement_end(snapshot)?;
         let (host, request) = offline_export::request(snapshot, rate, end_tick)?;
         let placements = selected_sources(snapshot, &request)?;
-        let program = compile(
-            snapshot,
-            &placements,
-            host,
-            request.limits,
-            MixPolicy::FloatHeadroom,
-        )
-        .map_err(|fault| grid_refusal::compilation(snapshot, &fault))?;
+        let program = compile(snapshot, &placements, host, request.limits)
+            .map_err(|fault| grid_refusal::compilation(snapshot, &fault))?;
         let clock = sources::tempo(snapshot, host, request.limits.clock).map_err(preparation)?;
         let end_frame = FrameCount::new(
             clock

@@ -116,16 +116,8 @@ pub(crate) fn sampler_bindings(
             result.entry(sampler.map).or_default().push(node);
         }
     };
-    for graph in data
-        .instruments
-        .iter()
-        .flat_map(|instrument| [&instrument.patch.graph, &instrument.channel.inserts])
-        .chain(std::iter::once(&data.master.effects))
-        .chain(data.returns.iter().map(|bus| &bus.effects))
-    {
-        for node in &graph.nodes {
-            record(node.id, &node.definition);
-        }
+    for node in data.dsp_nodes() {
+        record(node.id, &node.definition);
     }
     for graph in &data.mod_grids {
         for node in &graph.data().nodes {

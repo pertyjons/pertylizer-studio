@@ -179,53 +179,19 @@ pub struct ModMatrixDefinition {
     /// The number of the next row.
     next_slot: ModMatrixPosition,
 }
-/// How many rows a card showed before rows could be added.
-#[derive(Deserialize)]
-enum OldGridSize {
-    Grid1x1,
-    Grid2x2,
-    Grid3x3,
-    Grid4x4,
-}
-/// A project from before rows could be added has `grid_size`, all sixteen rows and no
-/// `next_slot`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ModMatrixFields {
-    #[serde(default, deserialize_with = "present")]
-    grid_size: Option<OldGridSize>,
     slots: Vec<ModMatrixSlot>,
-    #[serde(default, deserialize_with = "present")]
-    next_slot: Option<ModMatrixPosition>,
-}
-/// A field that may be left out, but not null.
-fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
-    deserializer: D,
-) -> Result<Option<T>, D::Error> {
-    T::deserialize(deserializer).map(Some)
+    next_slot: ModMatrixPosition,
 }
 impl<'de> Deserialize<'de> for ModMatrixDefinition {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let fields = ModMatrixFields::deserialize(deserializer)?;
-        match (fields.grid_size, fields.next_slot) {
-            (Some(_), None) => {
-                let mut rows: Vec<_> = (fields.slots.iter())
-                    .map(|slot| slot.position.index())
-                    .collect();
-                rows.sort_unstable();
-                if rows.into_iter().eq(0..16) {
-                    Self::new(fields.slots)
-                } else {
-                    Err(ModMatrixDataError::OldRows)
-                }
-            }
-            (None, Some(_)) if fields.slots.iter().any(ModMatrixSlot::is_empty) => {
-                Err(ModMatrixDataError::Empty)
-            }
-            (None, Some(next)) => Self::numbered(fields.slots, next),
-            _ => Err(ModMatrixDataError::NextSlot),
+        if fields.slots.iter().any(ModMatrixSlot::is_empty) {
+            return Err(de::Error::custom(ModMatrixDataError::Empty));
         }
-        .map_err(de::Error::custom)
+        Self::numbered(fields.slots, fields.next_slot).map_err(de::Error::custom)
     }
 }
 impl ModMatrixDefinition {
@@ -367,8 +333,6 @@ pub enum ModMatrixDataError {
     Repeated,
     #[error("a saved row of a Mod Matrix must have something in it")]
     Empty,
-    #[error("a Mod Matrix with a grid size must have the rows 0 to 15")]
-    OldRows,
     #[error("a Mod Matrix can have {MAX_SLOTS} rows")]
     TooMany,
     #[error("the next row of a Mod Matrix must have a number of its own")]

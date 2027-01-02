@@ -11,7 +11,7 @@ fn mounted() -> Result<Mounted, crate::document::Error> {
     let mut project = Song::fixture()?;
     let graph = &mut project["instruments"][0]["patch"]["graph"];
     let segments: Vec<_> = (0..16)
-        .map(|slot| json!({"slot":slot,"time":0.1,"level":0.5,"curve":0.0}))
+        .map(|_| json!({"time":0.1,"level":0.5,"curve":0.0}))
         .collect();
     let nodes = graph["nodes"].as_array_mut().ok_or("nodes")?;
     for (id, definition) in [

@@ -217,15 +217,19 @@ impl SampleState {
         let map = self.resolve_map(base, map)?;
         if !base
             .data()
-            .dsp_graph_captures()
-            .any(|g| g.graph().id == graph && g.graph().nodes.iter().any(|n| n.id == node))
+            .dsp_containers()
+            .any(|c| c.id() == graph && c.has_node(node))
         {
             return Err(EditError::Missing(EntityIdentity::of(node)));
         }
-        let target = candidate
-            .dsp_graphs_mut()
-            .find(|g| g.id == graph)
-            .and_then(|g| g.nodes.iter_mut().find(|n| n.id == node))
+        let target =
+            if let Some(patch) = candidate.dsp_patch_graphs_mut().find(|g| g.id == graph) {
+                patch.nodes.iter_mut().find(|n| n.id == node)
+            } else if let Some(chain) = candidate.dsp_effect_chains_mut().find(|c| c.id == graph) {
+                chain.node_mut(node)
+            } else {
+                None
+            }
             .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
         let NodeDefinition::Sampler(definition) = &mut target.definition else {
             return Err(EditError::ParameterKind);

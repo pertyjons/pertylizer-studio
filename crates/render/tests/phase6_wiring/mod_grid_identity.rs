@@ -28,7 +28,6 @@ fn review_regression_mod_grid_master_law_disabled_sends_midi_channel_and_identit
     let master_id = static_cand.master.id;
     static_cand.mod_grids.push(
         ModGridDefinition::try_from(ModGridCandidate {
-            version: ModGridVersion,
             id: g1,
             name: "Master Macro".into(),
             description: String::new(),
@@ -55,7 +54,6 @@ fn review_regression_mod_grid_master_law_disabled_sends_midi_channel_and_identit
                             ),
                         }),
                         amount: TargetRelativeDepth::try_from(0.5_f32).unwrap(),
-                        combine: ModCombine::Add,
                     },
                 },
             ],
@@ -91,7 +89,6 @@ fn review_regression_mod_grid_master_law_disabled_sends_midi_channel_and_identit
     let g2 = batch2.allocate().unwrap();
     general_cand.mod_grids.push(
         ModGridDefinition::try_from(ModGridCandidate {
-            version: ModGridVersion,
             id: g2,
             name: "Unrelated Grid".into(),
             description: String::new(),
@@ -118,7 +115,7 @@ fn review_regression_mod_grid_master_law_disabled_sends_midi_channel_and_identit
         "static fold and runtime general Mod Grid must render bit-identical master gain"
     );
 
-    // 2. MidiCc with ChannelRequest must be explicitly refused (never silently coerced to Omni).
+    // 2. MidiCc with specific Channel must be explicitly refused (never silently coerced to Omni).
     let mut cc_cand = base_cand.clone();
     let auth = AllocationAuthority::open(cc_cand.allocation.clone());
     let mut batch = auth.begin();
@@ -128,7 +125,6 @@ fn review_regression_mod_grid_master_law_disabled_sends_midi_channel_and_identit
     let cc_edge = batch.allocate().unwrap();
     cc_cand.mod_grids.push(
         ModGridDefinition::try_from(ModGridCandidate {
-            version: ModGridVersion,
             id: gid,
             name: "Channel CC".into(),
             description: String::new(),
@@ -140,10 +136,9 @@ fn review_regression_mod_grid_master_law_disabled_sends_midi_channel_and_identit
                     id: cc_node,
                     description: "CC74 ch2".into(),
                     config: ModGridConfig::MidiCc {
-                        version: ModMidiCcVersion,
                         cc: perty_core::midi::MidiCcNumber::new(74).unwrap(),
-                        channel: ModMidiChannelSelection::ChannelRequest(
-                            perty_project::mod_grid::ModMidiChannelRequest::new(2),
+                        channel: MidiChannelSelection::Channel(
+                            perty_core::midi::MidiChannel::new(2).unwrap(),
                         ),
                     },
                 },
@@ -158,7 +153,6 @@ fn review_regression_mod_grid_master_law_disabled_sends_midi_channel_and_identit
                             ),
                         }),
                         amount: TargetRelativeDepth::try_from(0.25_f32).unwrap(),
-                        combine: ModCombine::Add,
                     },
                 },
             ],
@@ -211,7 +205,6 @@ fn review_regression_mod_grid_master_law_disabled_sends_midi_channel_and_identit
     let en = batch.allocate().unwrap();
     send_cand.mod_grids.push(
         ModGridDefinition::try_from(ModGridCandidate {
-            version: ModGridVersion,
             id: gid,
             name: "Neg Mute".into(),
             description: String::new(),
@@ -238,7 +231,6 @@ fn review_regression_mod_grid_master_law_disabled_sends_midi_channel_and_identit
                             ),
                         }),
                         amount: TargetRelativeDepth::try_from(-1.0_f32).unwrap(),
-                        combine: ModCombine::Add,
                     },
                 },
             ],
@@ -280,9 +272,7 @@ fn review_regression_mod_grid_master_law_disabled_sends_midi_channel_and_identit
     inst2.id = batch.allocate().unwrap();
     inst2.channel.id = batch.allocate().unwrap();
     inst2.channel.inserts.id = batch.allocate().unwrap();
-    inst2.channel.inserts.nodes.clear();
-    inst2.channel.inserts.edges.clear();
-    inst2.channel.insert_order.clear();
+    inst2.channel.inserts.effects.clear();
     inst2.patch.id = batch.allocate().unwrap();
     inst2.patch.graph.id = batch.allocate().unwrap();
     let mut node_map = std::collections::BTreeMap::new();
@@ -337,7 +327,6 @@ fn review_regression_mod_grid_master_law_disabled_sends_midi_channel_and_identit
     let en = batch.allocate().unwrap();
     two_cand.mod_grids.push(
         ModGridDefinition::try_from(ModGridCandidate {
-            version: ModGridVersion,
             id: gid,
             name: "Shared Track Grid".into(),
             description: String::new(),
@@ -361,7 +350,6 @@ fn review_regression_mod_grid_master_law_disabled_sends_midi_channel_and_identit
                             MixParameter::Volume,
                         )),
                         amount: TargetRelativeDepth::try_from(0.25_f32).unwrap(),
-                        combine: ModCombine::Add,
                     },
                 },
             ],
@@ -404,14 +392,7 @@ fn review_regression_mod_grid_master_law_disabled_sends_midi_channel_and_identit
             Placement::Automation(_) => None,
         })
         .collect();
-    let prog = owned_patch::compile(
-        &two_snap,
-        &pat_reqs,
-        host,
-        test_limits(host),
-        owned_patch::MixPolicy::FloatHeadroom,
-    )
-    .unwrap();
+    let prog = owned_patch::compile(&two_snap, &pat_reqs, host, test_limits(host)).unwrap();
     let ids: Vec<_> = prog.modulations().iter().map(|m| m.identity()).collect();
     assert_eq!(ids.len(), 2);
     assert_ne!(

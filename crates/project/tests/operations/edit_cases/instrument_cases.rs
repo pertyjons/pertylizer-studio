@@ -8,7 +8,7 @@ use perty_project::{
     document::{
         AllocationMode, InstrumentCategory, MidiChannelSelection, Oversampling, StealingStrategy,
     },
-    editor::{CanvasPosition, EditorLayoutScope, EditorLayoutVersion, GraphLayout},
+    editor::{CanvasPosition, EditorLayoutScope, GraphLayout},
     sampling::KeyRange,
     tuning::TuningSelection,
     values::{AuthoredCents, GlideTime, PreviewOctave, VoiceLimit},
@@ -179,13 +179,9 @@ fn optional_instrument_settings_can_be_cleared() {
 }
 
 #[test]
-fn properties_and_sidechain_in_one_edit_keep_each_other() {
+fn properties_in_one_edit_keep_each_other() {
     let mut f = routed();
     let before = f.core.snapshot();
-    let tap = perty_project::document::AudioTap {
-        owner: perty_project::document::AudioTapOwner::Bus(f.bus),
-        position: perty_project::document::TapPosition::PreEffects,
-    };
     let property = |property| {
         ProjectOperation::Instrument(InstrumentEdit::SetProperty {
             instrument: f.instrument,
@@ -194,10 +190,6 @@ fn properties_and_sidechain_in_one_edit_keep_each_other() {
     };
     let edit = AtomicEdit::new(vec![
         property(InstrumentProperty::AllocationMode(AllocationMode::Mono)),
-        ProjectOperation::Routing(RoutingEdit::SetSidechain {
-            instrument: f.instrument,
-            tap: Some(tap),
-        }),
         property(InstrumentProperty::Oversampling(Oversampling::Two)),
     ]);
     let result = f.core.execute(before.revision().expected(), edit).unwrap();
@@ -205,7 +197,6 @@ fn properties_and_sidechain_in_one_edit_keep_each_other() {
     let after = f.core.snapshot();
     let performance = &after.document().data().instruments[0].performance;
     assert_eq!(performance.allocation_mode, AllocationMode::Mono);
-    assert_eq!(performance.sidechain, Some(tap));
     assert_eq!(performance.oversampling, Oversampling::Two);
     assert_eq!(f.core.history().len(), 1);
 }
@@ -423,9 +414,8 @@ fn positions_respect_an_existing_single_graph_layout() {
     let patch = candidate.instruments[0].patch.graph.id;
     let inserts = candidate.instruments[0].channel.inserts.id;
     let master = candidate.master.effects.id;
-    let effect = candidate.master.effects.nodes[0].id;
+    let effect = candidate.master.effects.effects[0].node.id;
     candidate.editor.layouts = vec![GraphLayout {
-        version: EditorLayoutVersion,
         id: batch.allocate().unwrap(),
         scope: EditorLayoutScope::Graph { graph: patch },
         nodes: vec![],

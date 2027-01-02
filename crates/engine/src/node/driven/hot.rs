@@ -2,7 +2,6 @@
 use super::Quantity;
 use crate::{
     controller::BipolarValue,
-    inserts::{EqSections, EqSettings},
     node::kernels::{ControlIndex, PreparedNode},
     quantities::{
         BitDepth, Decibels, FrequencyOffset, Gain, Hertz, MidiNote, Milliseconds, NormalizedValue,
@@ -61,7 +60,7 @@ macro_rules! driven {
         /// The record for this quantum, or `None` while every slot rests on its setting.
         pub(crate) fn record(
             prepared: &PreparedNode,
-            rate: SampleRate,
+            _rate: SampleRate,
             slots: impl Iterator<Item = (ControlIndex, ParameterValue)>,
         ) -> Option<PreparedNode> {
             let mut moved = *prepared;
@@ -83,7 +82,7 @@ macro_rules! driven {
                 })+
                 _ => return None,
             }
-            derive(&mut moved, rate);
+            derive(&mut moved);
             Some(moved)
         }
 
@@ -119,9 +118,8 @@ macro_rules! driven {
 include!("table.rs");
 
 /// What else a record holds that follows from its settings.
-fn derive(node: &mut PreparedNode, rate: SampleRate) {
+fn derive(node: &mut PreparedNode) {
     match node {
-        PreparedNode::Eq { settings, sections } => *sections = eq_sections(*settings, rate),
         PreparedNode::Oscillator(prepared) => prepared.derive(),
         PreparedNode::MultimodeFilter(prepared) => prepared.derive(),
         PreparedNode::Euclidean {
@@ -131,40 +129,5 @@ fn derive(node: &mut PreparedNode, rate: SampleRate) {
             settings, gains, ..
         } => *gains = crate::dsp_math::pan_gains(settings.pan.as_f32()),
         _ => {}
-    }
-}
-
-pub(crate) fn eq(settings: EqSettings, rate: SampleRate) -> PreparedNode {
-    PreparedNode::Eq {
-        settings,
-        sections: eq_sections(settings, rate),
-    }
-}
-
-fn eq_sections(settings: EqSettings, rate: SampleRate) -> EqSections {
-    let rate = f64::from(rate.as_f32());
-    // A corner that the sample rate cannot hold stops just below it.
-    let warped = |hz: Hertz| {
-        let turns = (f64::from(hz.as_f32()) / rate).min(0.499);
-        (std::f64::consts::PI * turns).tan()
-    };
-    let shelf = |hz: Hertz, db: Decibels, high: bool| {
-        let k = warped(hz);
-        let gain = 10.0_f64.powf(f64::from(db.as_f32()) / 20.0);
-        let (lo, hi) = if high { (1.0, gain) } else { (gain, 1.0) };
-        [
-            (hi + k * lo) / (1.0 + k),
-            (k * lo - hi) / (1.0 + k),
-            (k - 1.0) / (k + 1.0),
-        ]
-    };
-    let gain = 10.0_f64.powf(f64::from(settings.mid_gain.as_f32()) / 40.0);
-    let g = warped(settings.mid_frequency);
-    let k = 1.0 / (f64::from(settings.mid_q.as_f32()) * gain);
-    let a1 = 1.0 / (1.0 + g * (g + k));
-    EqSections {
-        low: shelf(settings.low_frequency, settings.low_gain, false),
-        mid: [a1, g * a1, g * g * a1, k * (gain * gain - 1.0)],
-        high: shelf(settings.high_frequency, settings.high_gain, true),
     }
 }

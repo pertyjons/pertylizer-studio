@@ -9,7 +9,7 @@ fn compact_associations_must_be_exact_and_bijective_and_output_is_separate() {
         (audio, CoreNode::new(20)),
         (sink, CoreNode::new(30)),
     ];
-    let extra = f.document.data().master.effects.nodes[0].id;
+    let extra = f.document.data().master.effects.effects[0].node.id;
     for (rows, output, message) in [
         (base[..2].to_vec(), CoreNode::new(44), "missing compact"),
         (
@@ -446,12 +446,11 @@ fn every_ordered_owner_role_refuses_before_any_processing_order_can_be_dropped()
         .collect();
     let mut roles = Vec::new();
     for graph in ordered {
-        let capture = f.document.dsp_graph_capture(graph.id).unwrap();
-        assert!(capture.processing_order().is_some());
+        let container = f.document.dsp_container(graph.id).unwrap();
+        assert!(container.as_chain().is_some());
         let mut next = 100_u32;
         let rows: Vec<_> = graph
-            .nodes
-            .iter()
+            .nodes()
             .map(|node| {
                 let address = CoreNode::new(next);
                 next += 17;
@@ -467,9 +466,9 @@ fn every_ordered_owner_role_refuses_before_any_processing_order_can_be_dropped()
         )
         .unwrap_err();
         assert!(
-            matches!(error, Fault::Ordered { graph: id, role } if id == graph.id && role == capture.role())
+            matches!(error, Fault::Ordered { graph: id, role } if id == graph.id && role == container.role())
         );
-        roles.push(capture.role());
+        roles.push(container.role());
     }
     for role in [
         DspGraphRole::Channel,

@@ -131,7 +131,7 @@ fn instrument(data: &ProjectCandidate, instrument: &InstrumentInstance) -> Vec<E
             _ => None,
         })
         .collect();
-    let modules = instrument.patch.graph.nodes.len() + instrument.channel.inserts.nodes.len();
+    let modules = instrument.patch.graph.nodes.len() + instrument.channel.inserts.effects.len();
     let facts = [
         (
             "category",

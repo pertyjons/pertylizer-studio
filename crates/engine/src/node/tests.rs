@@ -87,6 +87,8 @@ fn only_the_latency_kind_declares_a_latency_and_it_is_its_authored_frames() {
             | IrNodeKind::BodyResonance { .. }
             | IrNodeKind::VectorMixer { .. }
             | IrNodeKind::LadderFilter { .. }
+            | IrNodeKind::CombFilter { .. }
+            | IrNodeKind::FmSynth { .. }
             | IrNodeKind::FormantFilter { .. }
             | IrNodeKind::DriftGenerator { .. }
             | IrNodeKind::SubOscillator { .. }
@@ -109,6 +111,9 @@ fn only_the_latency_kind_declares_a_latency_and_it_is_its_authored_frames() {
             | IrNodeKind::Euclidean { .. }
             | IrNodeKind::RandomGates { .. }
             | IrNodeKind::TuringMachine { .. }
+            | IrNodeKind::SlewLimiter { .. }
+            | IrNodeKind::SampleHold { .. }
+            | IrNodeKind::ClockDivider { .. }
             | IrNodeKind::GranularOsc { .. }
             | IrNodeKind::VocalTract { .. }
             | IrNodeKind::SpatialPanner { .. }
@@ -152,12 +157,11 @@ fn only_the_latency_kind_declares_a_latency_and_it_is_its_authored_frames() {
                 | IrNodeKind::Fof { .. }
                 | IrNodeKind::VoiceSynth { .. }
                 | IrNodeKind::VocalTract { .. }
-                | IrNodeKind::Wavetable { .. }
                 | IrNodeKind::GranularOsc { .. }
                 | IrNodeKind::FractalOsc { .. }
                 | IrNodeKind::PitchTracker { .. }
-                | IrNodeKind::PadSynth { .. }
                 | IrNodeKind::Fooglers { .. }
+                | IrNodeKind::CombFilter { .. }
                 | IrNodeKind::AdditiveOsc { .. }
         );
         assert_eq!(timing.history > FrameCount::ZERO, keeps_history, "{kind:?}");
@@ -305,6 +309,8 @@ fn only_the_monitor_declares_a_tap_and_a_tap_names_an_output_port() {
                 | NodeKindId::StereoMonitor
                 | NodeKindId::Channel
                 | NodeKindId::VoiceOutput
+                | NodeKindId::Compressor
+                | NodeKindId::NoiseGate
         ) {
             1
         } else {

@@ -19,13 +19,8 @@ pub(super) enum Scale {
 
 impl Readout {
     fn units(domain: &'static ParameterDomain) -> (Scale, &'static str) {
-        // Units that only exist to make travel ends whole numbers read better
-        // as the native quantity they subdivide.
         match domain.display_unit {
             _ if domain.authored_type == "MsegSegmentSlot" => (Scale::Entry, ""),
-            "hundredths of native value" => (Scale::Native, "×"),
-            "tenths of Q" => (Scale::Native, "Q"),
-            "mHz" => (Scale::Native, "Hz"),
             "% of unity gain" => (Scale::Register(domain), "%"),
             "integer" | "integer seed" => (Scale::Native, ""),
             "degrees" => (Scale::Register(domain), "°"),
@@ -69,10 +64,14 @@ impl Readout {
     /// One display step in native units. Shift gives a tenth of this.
     pub fn inspector_step(&self) -> f64 {
         match self.scale {
-            Scale::Percent => 0.01,
-            Scale::Register(domain) if domain.display_unit == "s" => 0.01,
+            Scale::Percent | Scale::Native | Scale::Entry => 0.01,
+            Scale::Register(domain)
+                if domain.display_unit == "s"
+                    || domain.minimum.is_some_and(|min| min.fract() != 0.0) =>
+            {
+                domain.to_native(0.01)
+            }
             Scale::Register(domain) => domain.to_native(1.0),
-            Scale::Native | Scale::Entry => 0.01,
         }
     }
 
@@ -86,6 +85,16 @@ impl Readout {
             Scale::Percent => parameter_domains::display_percent(native),
             Scale::Register(domain) => domain.display_text(native),
         }
+    }
+
+    /// A travel bound in display units.
+    pub fn bound(&self, value: f64) -> String {
+        let shifted = if matches!(self.scale, Scale::Entry) {
+            value + 1.0
+        } else {
+            value
+        };
+        shifted.to_string()
     }
 
     /// A whole number.

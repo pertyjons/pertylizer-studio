@@ -1,6 +1,6 @@
 //! Actual authored patch -> captured source -> exact admission -> rendered audio.
 use super::*;
-use owned_patch::{MixPolicy, NativeLimits, SourcePassCount};
+use owned_patch::{NativeLimits, SourcePassCount};
 use perty_core::{
     oscillator::Waveform,
     units::{DeviceSampleRate, Gain},
@@ -43,9 +43,7 @@ pub(crate) fn fixture() -> (ProjectCandidate, perty_project::assets::CanonicalAs
     let (mut data, mut assets) = sample_map_fixture::fixture();
     let authority = AllocationAuthority::open(data.allocation.clone());
     let mut batch = authority.begin();
-    let sampler = data.master.effects.nodes.remove(0);
-    data.master.effects.output = None;
-    data.master.effect_order.clear();
+    let sampler = data.master.effects.effects.remove(0).node;
     let envelope=GraphNode{id:mint(&mut batch),description:"Same displayed name".into(),definition:serde_json::from_value(json!({"envelope":{"attack":0.0,"decay":0.0,"sustain":1.0,"release":0.0,"time_scale":1.0,"attack_curve":0.0,"decay_curve":0.0,"release_curve":0.0,"velocity_sensitivity":0.0}})).unwrap()};
     let amp = GraphNode {
         id: mint(&mut batch),
@@ -74,9 +72,9 @@ pub(crate) fn fixture() -> (ProjectCandidate, perty_project::assets::CanonicalAs
     };
     let instance:InstrumentInstance=serde_json::from_value(json!({
         "id":mint::<InstrumentId>(&mut batch),"name":"Same displayed name","description":"Actually rendered owned patch","category":"keys","color":null,
-        "performance":{"midi_channel":{"omni":{}},"key_range":{"low":0,"high":127},"transpose":0.0,"max_voices":2,"allocation_mode":"polyphonic","stealing_strategy":"none","oversampling":"one","unison_detune":0.0,"unison_spread":0.0,"velocity_amp_sensitivity":1.0,"velocity_filter_sensitivity":0.0,"tuning":{"kind":"project_default"},"preview_octave":0,"glide_override":null,"sidechain":null},
+        "performance":{"midi_channel":{"omni":{}},"key_range":{"low":0,"high":127},"transpose":0.0,"max_voices":2,"allocation_mode":"polyphonic","stealing_strategy":"none","oversampling":"one","unison_detune":0.0,"unison_spread":0.0,"velocity_amp_sensitivity":1.0,"velocity_filter_sensitivity":0.0,"tuning":{"kind":"project_default"},"preview_octave":0,"glide_override":null},
         "trim":1.0,"patch":{"id":mint::<PatchId>(&mut batch),"metadata":{"name":"Owned sampler","version":"1","description":null,"notes":null,"author":null,"color":null,"tags":[]},"graph":graph,"output_trim":1.0},
-        "channel":{"id":mint::<ChannelId>(&mut batch),"mix":{"volume":1.0,"pan":0.0,"mute":false},"inserts":{"id":mint::<GraphId>(&mut batch),"nodes":[],"edges":[],"output":null},"insert_order":[]}
+        "channel":{"id":mint::<ChannelId>(&mut batch),"mix":{"volume":1.0,"pan":0.0,"mute":false},"inserts":{"id":mint::<GraphId>(&mut batch),"effects":[]}}
     })).unwrap();
     for layout in &mut data.editor.layouts {
         if layout.scope.graph() == Some(data.master.effects.id) {
@@ -223,9 +221,9 @@ pub(crate) fn requests(snapshot: &ProjectSnapshot) -> Vec<PlacementSourceRequest
         })
         .collect()
 }
-pub(crate) fn compile(snapshot: &ProjectSnapshot, policy: MixPolicy) -> owned_patch::NativeProgram {
+pub(crate) fn compile(snapshot: &ProjectSnapshot) -> owned_patch::NativeProgram {
     let requests = requests(snapshot);
-    owned_patch::compile(snapshot, &requests, profile(), limits(), policy).unwrap()
+    owned_patch::compile(snapshot, &requests, profile(), limits()).unwrap()
 }
 pub(crate) fn render(program: &owned_patch::NativeProgram, frames: usize) -> Vec<f32> {
     render_at(program, frames, profile())
@@ -302,7 +300,7 @@ pub(crate) fn render_partitioned_input(
 fn actual_owned_nodes_edges_and_source_reach_audio_with_full_identity_and_no_callback_allocation() {
     let (data, assets) = fixture();
     let snapshot = capture(data, assets);
-    let program = compile(&snapshot, MixPolicy::FloatHeadroom);
+    let program = compile(&snapshot);
     let audio = render(&program, 256);
     assert!(audio.iter().any(|sample| *sample > 0.1));
     assert_eq!(program.contexts().len(), 1);
@@ -378,7 +376,7 @@ fn actual_owned_nodes_edges_and_source_reach_audio_with_full_identity_and_no_cal
     };
     env.sustain = perty_project::sampling::UnitValue::try_from(0.0).unwrap();
     let quiet = capture(changed, snapshot.assets().clone());
-    let quiet = compile(&quiet, MixPolicy::FloatHeadroom);
+    let quiet = compile(&quiet);
     assert!(
         render(&quiet, 256).iter().all(|sample| *sample == 0.0),
         "a synthetic fixture envelope would ignore the saved sustain"
@@ -388,37 +386,19 @@ fn actual_owned_nodes_edges_and_source_reach_audio_with_full_identity_and_no_cal
 fn mapped_velocity_is_independent_of_sampler_velocity_and_saturation_is_an_explicit_request() {
     let (data, assets) = fixture();
     let snapshot = capture(data, assets);
-    let original = compile(&snapshot, MixPolicy::FloatHeadroom);
+    let original = compile(&snapshot);
     let reference = render(&original, 256);
     let mut changed = snapshot.document().candidate();
     changed.patterns[0].notes[0].velocity =
         NoteVelocity::new(perty_project::sampling::UnitValue::try_from(0.5).unwrap());
     let half = capture(changed, snapshot.assets().clone());
-    let half = compile(&half, MixPolicy::FloatHeadroom);
+    let half = compile(&half);
     let half = render(&half, 256);
     assert_eq!(
         half[0],
         reference[0] * 0.25,
         "sampler and independent instance velocity each contribute half"
     );
-    let parity = compile(&snapshot, MixPolicy::V1Saturation);
-    assert_eq!(render(&parity, 256), reference);
-    assert!(
-        parity
-            .derived()
-            .keys()
-            .any(|id| matches!(id.role(), DerivedNodeRole::ChannelLimiter { .. }))
-    );
-    assert!(
-        parity
-            .derived()
-            .keys()
-            .any(|id| matches!(id.role(), DerivedNodeRole::MasterLimiter { .. }))
-    );
-    assert!(!original.derived().keys().any(|id| matches!(
-        id.role(),
-        DerivedNodeRole::ChannelLimiter { .. } | DerivedNodeRole::MasterLimiter { .. }
-    )));
 }
 #[test]
 fn explicit_voice_filter_dispositions_keep_source_bodies_and_do_not_mint_note_edges() {
@@ -429,7 +409,7 @@ fn explicit_voice_filter_dispositions_keep_source_bodies_and_do_not_mint_note_ed
     )
     .unwrap();
     let snapshot = capture(data, assets);
-    let program = compile(&snapshot, MixPolicy::FloatHeadroom);
+    let program = compile(&snapshot);
     assert!(program.notes().stream().events().is_empty());
     assert!(program.notes().projection().dispositions().iter().any(|value|matches!(value,perty_engine::tempo::projection::IntervalProjectionDisposition::Omitted(intent) if intent.voice_filter()==Some(owned_patch::VoiceFilter::KeyRange))));
     assert!(render(&program, 256).iter().all(|sample| *sample == 0.0));
@@ -460,7 +440,7 @@ fn shared_instance_tracks_compose_distinct_exact_occurrences_and_keep_stage_iden
     let (mut data, assets) = fixture();
     add_placement(&mut data, true);
     let snapshot = capture(data, assets);
-    let program = compile(&snapshot, MixPolicy::FloatHeadroom);
+    let program = compile(&snapshot);
     assert_eq!(program.contexts().len(), 2);
     assert_eq!(program.notes().references().len(), 2);
     assert_ne!(
@@ -479,14 +459,14 @@ fn shared_instance_tracks_compose_distinct_exact_occurrences_and_keep_stage_iden
     reordered.instruments[0].patch.graph.nodes.reverse();
     reordered.instruments[0].patch.graph.edges.reverse();
     let reordered = capture(reordered, snapshot.assets().clone());
-    let reordered = compile(&reordered, MixPolicy::FloatHeadroom);
+    let reordered = compile(&reordered);
     assert_eq!(program.authored(), reordered.authored());
     assert_eq!(program.derived(), reordered.derived());
     assert_eq!(audio, render(&reordered, 256));
     let mut single = snapshot.document().candidate();
     single.placements.truncate(1);
     let single = capture(single, snapshot.assets().clone());
-    let single = render(&compile(&single, MixPolicy::FloatHeadroom), 256);
+    let single = render(&compile(&single), 256);
     assert_eq!(audio[0], single[0] + single[0]);
     let mut differing = snapshot.document().candidate();
     let Track::Instrument(track) = &mut differing.tracks[1] else {
@@ -494,7 +474,7 @@ fn shared_instance_tracks_compose_distinct_exact_occurrences_and_keep_stage_iden
     };
     track.mix.mute = true;
     let differing = capture(differing, snapshot.assets().clone());
-    let differing = render(&compile(&differing, MixPolicy::FloatHeadroom), 256);
+    let differing = render(&compile(&differing), 256);
     assert_eq!(differing, single);
 }
 
@@ -504,8 +484,7 @@ fn combined_source_limits_refuse_two_individually_admissible_passes_and_duplicat
     add_placement(&mut data, false);
     let snapshot = capture(data, assets);
     let requests = requests(&snapshot);
-    let policy = MixPolicy::FloatHeadroom;
-    let complete = compile(&snapshot, policy);
+    let complete = compile(&snapshot);
     let one = &complete.contexts()[0];
     let material = one.source().source_intent().raw().len()
         + one.source().source_intent().ornamented().len()
@@ -523,10 +502,9 @@ fn combined_source_limits_refuse_two_individually_admissible_passes_and_duplicat
             _ => unreachable!(),
         }
         for request in &requests {
-            owned_patch::compile(&snapshot, &[*request], profile(), cap, policy).unwrap();
+            owned_patch::compile(&snapshot, &[*request], profile(), cap).unwrap();
         }
-        let failure =
-            owned_patch::compile(&snapshot, &requests, profile(), cap, policy).unwrap_err();
+        let failure = owned_patch::compile(&snapshot, &requests, profile(), cap).unwrap_err();
         match kind {
             0 => assert!(matches!(failure, owned_patch::Fault::Sources { .. })),
             1 => assert!(matches!(failure, owned_patch::Fault::Material { .. })),
@@ -535,18 +513,13 @@ fn combined_source_limits_refuse_two_individually_admissible_passes_and_duplicat
             _ => assert!(matches!(failure, owned_patch::Fault::Notes(_))),
         }
     }
-    let duplicate = owned_patch::compile(
-        &snapshot,
-        &[requests[0], requests[0]],
-        profile(),
-        limits(),
-        policy,
-    )
-    .unwrap_err();
+    let duplicate =
+        owned_patch::compile(&snapshot, &[requests[0], requests[0]], profile(), limits())
+            .unwrap_err();
     assert!(matches!(duplicate, owned_patch::Fault::Notes(_)));
     assert_eq!(
         render(&complete, 256)[0],
-        render(&compile(&snapshot, policy), 256)[0]
+        render(&compile(&snapshot), 256)[0]
     );
 }
 
@@ -555,7 +528,7 @@ fn actual_map_growth_uses_a_nonzero_zone_and_respects_the_unchanged_host_selecto
     use perty_project::sampling::{ZoneGain, ZoneSelection};
     let (mut data, assets) = fixture();
     let original = capture(data.clone(), assets.clone());
-    let audio = render(&compile(&original, MixPolicy::FloatHeadroom), 256);
+    let audio = render(&compile(&original), 256);
     let authority = AllocationAuthority::open(data.allocation.clone());
     let mut batch = authority.begin();
     let map = &data.sampling.maps()[0];
@@ -596,7 +569,7 @@ fn actual_map_growth_uses_a_nonzero_zone_and_respects_the_unchanged_host_selecto
     .unwrap();
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
     let snapshot = capture(data, assets);
-    let program = compile(&snapshot, MixPolicy::FloatHeadroom);
+    let program = compile(&snapshot);
     assert_eq!(program.plan().prepared_sampler_maps()[0].zones().len(), 2);
     assert_eq!(program.plan().prepared_samples().len(), 1);
     assert_eq!(render(&program, 256)[0], audio[0] * 0.5);
@@ -610,31 +583,16 @@ fn actual_map_growth_uses_a_nonzero_zone_and_respects_the_unchanged_host_selecto
         .unwrap(),
     );
     assert!(matches!(
-        owned_patch::compile(
-            &snapshot,
-            &requests(&snapshot),
-            low,
-            limits(),
-            MixPolicy::FloatHeadroom
-        ),
+        owned_patch::compile(&snapshot, &requests(&snapshot), low, limits(),),
         Err(owned_patch::Fault::Preflight { .. })
     ));
     let mut cap = limits();
     cap.pcm = PreparedBytes::measured(16_383);
     assert!(matches!(
-        owned_patch::compile(
-            &snapshot,
-            &requests(&snapshot),
-            profile(),
-            cap,
-            MixPolicy::FloatHeadroom
-        ),
+        owned_patch::compile(&snapshot, &requests(&snapshot), profile(), cap,),
         Err(owned_patch::Fault::Sampler { .. })
     ));
-    assert_eq!(
-        audio,
-        render(&compile(&original, MixPolicy::FloatHeadroom), 256)
-    );
+    assert_eq!(audio, render(&compile(&original), 256));
 }
 
 #[test]
@@ -654,7 +612,7 @@ fn saved_delay_runs_through_the_owned_patch_and_projects_through_the_captured_te
             id: processor,
             description: String::new(),
             config: serde_json::from_value(
-                json!({"delay":{"version":2,"delay":10,"repeats":1,"feedback":1.0}}),
+                json!({"delay":{"delay":10,"repeats":1,"feedback":1.0}}),
             )
             .unwrap(),
         }],
@@ -664,7 +622,7 @@ fn saved_delay_runs_through_the_owned_patch_and_projects_through_the_captured_te
     data.patterns[0].note_graph = Some(graph);
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
     let snapshot = capture(data, assets);
-    let program = compile(&snapshot, MixPolicy::FloatHeadroom);
+    let program = compile(&snapshot);
     assert_eq!(program.notes().stream().events().len(), 4);
     assert_eq!(program.notes().references().len(), 2);
     assert_ne!(
@@ -675,12 +633,12 @@ fn saved_delay_runs_through_the_owned_patch_and_projects_through_the_captured_te
     let mut dry = snapshot.document().candidate();
     dry.patterns[0].note_graph = None;
     let dry = capture(dry, snapshot.assets().clone());
-    let dry = render(&compile(&dry, MixPolicy::FloatHeadroom), 1024);
+    let dry = render(&compile(&dry), 1024);
     assert!(audio.iter().zip(&dry).any(|(wet, dry)| *wet > *dry));
     let mut slower = snapshot.document().candidate();
     slower.transport.default_tempo = serde_json::from_value(json!(60.0)).unwrap();
     let slower = capture(slower, snapshot.assets().clone());
-    let slower = compile(&slower, MixPolicy::FloatHeadroom);
+    let slower = compile(&slower);
     let fast_events = program.notes().stream().events();
     let slow_events = slower.notes().stream().events();
     for (fast, slow) in fast_events.iter().zip(slow_events) {
@@ -713,7 +671,7 @@ fn authored_output_cables_and_sampler_oversampling_execute_within_the_edge_budge
     }
     candidate.instruments[0].patch.graph.output = Some(endpoint(sampler, "out"));
     let direct = capture(candidate, original.assets().clone());
-    assert!(render(&compile(&direct, MixPolicy::FloatHeadroom), 256)[0] > 0.1);
+    assert!(render(&compile(&direct), 256)[0] > 0.1);
     let mut candidate = original.document().candidate();
     candidate.instruments[0]
         .patch
@@ -721,7 +679,7 @@ fn authored_output_cables_and_sampler_oversampling_execute_within_the_edge_budge
         .edges
         .retain(|edge| edge.from.node != sampler);
     let unplugged = capture(candidate, original.assets().clone());
-    let unplugged = compile(&unplugged, MixPolicy::FloatHeadroom);
+    let unplugged = compile(&unplugged);
     assert!(
         unplugged
             .dispositions()
@@ -731,7 +689,7 @@ fn authored_output_cables_and_sampler_oversampling_execute_within_the_edge_budge
     let mut candidate = original.document().candidate();
     candidate.instruments[0].performance.oversampling = perty_project::document::Oversampling::Two;
     let doubled = capture(candidate, original.assets().clone());
-    let doubled = compile(&doubled, MixPolicy::FloatHeadroom);
+    let doubled = compile(&doubled);
     assert_eq!(
         doubled.plan().path_latencies().output(),
         FrameCount::new(23)
@@ -744,16 +702,10 @@ fn authored_output_cables_and_sampler_oversampling_execute_within_the_edge_budge
     let mut small = limits();
     small.graph_edges = EdgeCount::measured(1);
     assert!(matches!(
-        owned_patch::compile(
-            &original,
-            &requests(&original),
-            profile(),
-            small,
-            MixPolicy::FloatHeadroom
-        ),
+        owned_patch::compile(&original, &requests(&original), profile(), small,),
         Err(owned_patch::Fault::GraphEdges { .. })
     ));
-    assert!(render(&compile(&original, MixPolicy::FloatHeadroom), 256)[0] > 0.1);
+    assert!(render(&compile(&original), 256)[0] > 0.1);
 }
 
 #[test]
@@ -767,7 +719,7 @@ fn old_program_keeps_the_captured_patch_and_pcm_after_owner_commit_and_drop() {
         })
         .unwrap();
     let snapshot = owner.snapshot();
-    let old = compile(&snapshot, MixPolicy::FloatHeadroom);
+    let old = compile(&snapshot);
     let expected = render(&old, 256);
     let mut candidate = snapshot.document().candidate();
     candidate.master.volume = serde_json::from_value(json!(0.0)).unwrap();
@@ -779,7 +731,7 @@ fn old_program_keeps_the_captured_patch_and_pcm_after_owner_commit_and_drop() {
         )
         .unwrap();
     let changed = owner.commit(prepared).unwrap().snapshot().clone();
-    let new = compile(&changed, MixPolicy::FloatHeadroom);
+    let new = compile(&changed);
     assert_ne!(old.contexts()[0].revision(), new.contexts()[0].revision());
     assert!(render(&new, 256).iter().all(|sample| *sample == 0.0));
     drop(owner);
@@ -793,7 +745,7 @@ fn old_program_keeps_the_captured_patch_and_pcm_after_owner_commit_and_drop() {
 fn full_namespace_and_high_authored_ordinal_reach_the_lowered_graph_without_audio_changes() {
     let (data, assets) = fixture();
     let snapshot = capture(data, assets);
-    let original = compile(&snapshot, MixPolicy::FloatHeadroom);
+    let original = compile(&snapshot);
     let high = (1_u64 << 60) + 17;
     let sampler = snapshot.document().data().instruments[0]
         .patch
@@ -827,7 +779,7 @@ fn full_namespace_and_high_authored_ordinal_reach_the_lowered_graph_without_audi
         serde_json::from_value(value).unwrap(),
         snapshot.assets().clone(),
     );
-    let changed = compile(&changed, MixPolicy::FloatHeadroom);
+    let changed = compile(&changed);
     let identity = LogicalNodeIdentity::new(ProjectNamespace::from_bytes([77; 16]), high).unwrap();
     assert!(
         changed
@@ -864,7 +816,7 @@ fn separate_saved_gains_keep_the_declared_float_order_across_the_voice_sum() {
     };
     track.mix.volume = serde_json::from_value(json!(0.7)).unwrap();
     let snapshot = capture(data, assets);
-    let program = compile(&snapshot, MixPolicy::FloatHeadroom);
+    let program = compile(&snapshot);
     let coefficient = std::f32::consts::FRAC_PI_4.cos();
     let voice = ((0.25_f32 * coefficient) * 0.3) * 0.7;
     let expected = (((voice + voice) * 0.9) * (coefficient * 0.8)) * 0.6;
@@ -892,7 +844,7 @@ fn unequal_same_key_releases_keep_the_longer_occurrence_and_excess_combined_hold
     let (mut data, assets) = fixture();
     data.patterns[0].notes[0].duration = Some(TickSpan::new(24));
     let long = capture(data.clone(), assets.clone());
-    let reference = render(&compile(&long, MixPolicy::FloatHeadroom), 1024);
+    let reference = render(&compile(&long), 1024);
     add_placement(&mut data, false);
     let authority = AllocationAuthority::open(data.allocation.clone());
     let mut batch = authority.begin();
@@ -909,7 +861,7 @@ fn unequal_same_key_releases_keep_the_longer_occurrence_and_excess_combined_hold
     data.patterns.push(pattern);
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
     let snapshot = capture(data, assets);
-    let program = compile(&snapshot, MixPolicy::FloatHeadroom);
+    let program = compile(&snapshot);
     let audio = render(&program, 1024);
     assert!(audio[100 * 2] > reference[100 * 2]);
     assert_eq!(&audio[300 * 2..500 * 2], &reference[300 * 2..500 * 2]);
@@ -918,23 +870,10 @@ fn unequal_same_key_releases_keep_the_longer_occurrence_and_excess_combined_hold
     add_placement(&mut over, false);
     let over = capture(over, snapshot.assets().clone());
     for request in requests(&over) {
-        owned_patch::compile(
-            &over,
-            &[request],
-            profile(),
-            limits(),
-            MixPolicy::FloatHeadroom,
-        )
-        .unwrap();
+        owned_patch::compile(&over, &[request], profile(), limits()).unwrap();
     }
     assert!(matches!(
-        owned_patch::compile(
-            &over,
-            &requests(&over),
-            profile(),
-            limits(),
-            MixPolicy::FloatHeadroom
-        ),
+        owned_patch::compile(&over, &requests(&over), profile(), limits(),),
         Err(owned_patch::Fault::Notes(
             perty_engine::schedule::exact::notes::ExactNoteBuildError::Admission(_)
         ))
@@ -958,7 +897,7 @@ fn monophonic_projection_retriggers_the_last_held_velocity_on_one_voice() {
     pattern.note_order.push(soft.id);
     pattern.notes.push(soft);
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
-    let program = compile(&capture(data, assets), MixPolicy::FloatHeadroom);
+    let program = compile(&capture(data, assets));
     let events = program.notes().stream().events();
     assert_eq!(events.len(), 6);
     let sample = |event: usize| usize::try_from(events[event].position().as_u64()).unwrap() * 2;
@@ -983,10 +922,7 @@ fn legato_preserves_attack_on_overlap_and_changes_pitch_until_fallback() {
     data.patterns[0].notes[0].duration = Some(TickSpan::new(32));
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
     let run = |data: &ProjectCandidate| {
-        let program = compile(
-            &capture(data.clone(), assets.clone()),
-            MixPolicy::FloatHeadroom,
-        );
+        let program = compile(&capture(data.clone(), assets.clone()));
         render(&program, 1024)
     };
     let single = run(&data);
@@ -1008,15 +944,8 @@ fn legato_preserves_attack_on_overlap_and_changes_pitch_until_fallback() {
 fn unison_uses_all_granted_voices_and_spreads_the_detuned_pair() {
     let (mut data, assets, _, _, authority, batch) = native_five_node_voice_candidate();
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
-    let run = |data: &ProjectCandidate| {
-        render(
-            &compile(
-                &capture(data.clone(), assets.clone()),
-                MixPolicy::FloatHeadroom,
-            ),
-            512,
-        )
-    };
+    let run =
+        |data: &ProjectCandidate| render(&compile(&capture(data.clone(), assets.clone())), 512);
     let single = run(&data);
     data.instruments[0].performance.allocation_mode =
         perty_project::document::AllocationMode::Unison;
@@ -1048,11 +977,6 @@ fn instrument_stealing_strategies_reach_the_compiled_plan() {
     for (authored, expected) in [
         (StealingStrategy::None, StealingPolicy::None),
         (StealingStrategy::Oldest, StealingPolicy::Oldest { fade }),
-        (StealingStrategy::Quietest, StealingPolicy::Oldest { fade }),
-        (
-            StealingStrategy::LowestPriority,
-            StealingPolicy::Oldest { fade },
-        ),
         (
             StealingStrategy::SameNote,
             StealingPolicy::SameNote { fade },
@@ -1060,21 +984,8 @@ fn instrument_stealing_strategies_reach_the_compiled_plan() {
     ] {
         let (mut data, assets) = fixture();
         data.instruments[0].performance.stealing_strategy = authored;
-        let id = data.instruments[0].id;
-        let program = compile(&capture(data, assets), MixPolicy::FloatHeadroom);
+        let program = compile(&capture(data, assets));
         assert_eq!(program.plan().stealing(), expected);
-        assert_eq!(
-            program
-                .dispositions()
-                .contains(&owned_patch::Disposition::OldestEligibleStealing {
-                    instrument: id,
-                    authored
-                }),
-            matches!(
-                authored,
-                StealingStrategy::Quietest | StealingStrategy::LowestPriority
-            ),
-        );
     }
 }
 
@@ -1092,7 +1003,7 @@ fn placement_transpose_precedes_key_range_and_instance_transpose_without_clampin
         KeyRange::new(MidiNote::new(71).unwrap(), MidiNote::new(71).unwrap()).unwrap();
     data.instruments[0].performance.transpose = serde_json::from_value(json!(-48.0)).unwrap();
     let snapshot = capture(data, assets);
-    let program = compile(&snapshot, MixPolicy::FloatHeadroom);
+    let program = compile(&snapshot);
     let IntervalProjectionDisposition::Interval(note) =
         &program.notes().projection().dispositions()[0]
     else {
@@ -1110,7 +1021,7 @@ fn placement_transpose_precedes_key_range_and_instance_transpose_without_clampin
     fallback.instruments[0].performance.key_range =
         KeyRange::new(MidiNote::new(70).unwrap(), MidiNote::new(70).unwrap()).unwrap();
     let fallback = capture(fallback, snapshot.assets().clone());
-    let fallback = compile(&fallback, MixPolicy::FloatHeadroom);
+    let fallback = compile(&fallback);
     let IntervalProjectionDisposition::Interval(note) =
         &fallback.notes().projection().dispositions()[0]
     else {
@@ -1130,7 +1041,7 @@ fn placement_transpose_precedes_key_range_and_instance_transpose_without_clampin
         KeyRange::new(MidiNote::new(0).unwrap(), MidiNote::new(127).unwrap()).unwrap();
     omitted.instruments[0].performance.transpose = serde_json::from_value(json!(65536.0)).unwrap();
     let omitted = capture(omitted, snapshot.assets().clone());
-    let omitted = compile(&omitted, MixPolicy::FloatHeadroom);
+    let omitted = compile(&omitted);
     assert!(omitted.notes().stream().events().is_empty());
     assert!(
         matches!(&omitted.notes().projection().dispositions()[0], IntervalProjectionDisposition::Omitted(note) if note.voice_filter() == Some(owned_patch::VoiceFilter::InstanceTranspose))
@@ -1172,7 +1083,7 @@ fn explicit_non_octave_tuning_binds_by_id_and_changes_actual_sampler_pitch() {
     );
     data.sampling = SamplingData::new(vec![replacement], data.sampling.maps().to_vec()).unwrap();
     let inherited = capture(data.clone(), assets.clone());
-    let reference = render(&compile(&inherited, MixPolicy::FloatHeadroom), 256);
+    let reference = render(&compile(&inherited), 256);
     let authority = AllocationAuthority::open(data.allocation.clone());
     let mut batch = authority.begin();
     let tuning = mint::<TuningId>(&mut batch);
@@ -1184,7 +1095,7 @@ fn explicit_non_octave_tuning_binds_by_id_and_changes_actual_sampler_pitch() {
     data.instruments[0].performance.tuning = TuningSelection::Definition { tuning };
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
     let snapshot = capture(data, assets);
-    let program = compile(&snapshot, MixPolicy::FloatHeadroom);
+    let program = compile(&snapshot);
     let prepared = &program.plan().prepared_tunings()[0];
     let authored = snapshot
         .document()
@@ -1209,7 +1120,7 @@ fn explicit_non_octave_tuning_binds_by_id_and_changes_actual_sampler_pitch() {
     let mut reordered = snapshot.document().candidate();
     reordered.tunings.reverse();
     let reordered = capture(reordered, snapshot.assets().clone());
-    let reordered = compile(&reordered, MixPolicy::FloatHeadroom);
+    let reordered = compile(&reordered);
     assert_eq!(
         program.plan().prepared_tunings(),
         reordered.plan().prepared_tunings()
@@ -1272,7 +1183,7 @@ pub(crate) fn modulation_storage_fixture() -> ProjectSnapshot {
     let lfo = mint::<perty_project::identity::NodeId>(&mut batch);
     let mmx = mint::<perty_project::identity::NodeId>(&mut batch);
     let lfo_node: GraphNode = serde_json::from_value(json!(
-        {"id": lfo, "description": "", "definition": {"lfo": {"waveform": "Sine", "rate": 10.0, "depth": 0.8, "phase": 0.25, "tempo_sync": false, "sync_division": 1.0, "retrigger": false}}}
+        {"id": lfo, "description": "", "definition": {"lfo": {"waveform": "Sine", "rate": 10.0, "depth": 0.8, "phase": 0.25, "tempo_sync": false, "sync_division": 1.0, "retrigger": false, "seed": 42}}}
     )).unwrap();
     let mut slot = perty_project::mod_matrix::ModMatrixSlot::empty(Default::default());
     slot.source = Some(perty_project::mod_matrix::ModulationSource::Signal {
@@ -1314,14 +1225,8 @@ fn oversampled_voice_renders_at_all_factors_across_host_partitions() {
     for rate in [Oversampling::One, Oversampling::Two, Oversampling::Four] {
         data.instruments[0].performance.oversampling = rate;
         let snapshot = capture(data.clone(), assets.clone());
-        let program = owned_patch::compile(
-            &snapshot,
-            &requests(&snapshot),
-            host,
-            limits(),
-            MixPolicy::FloatHeadroom,
-        )
-        .unwrap();
+        let program =
+            owned_patch::compile(&snapshot, &requests(&snapshot), host, limits()).unwrap();
         let delay = match rate {
             Oversampling::One => 0,
             Oversampling::Two => 23,
@@ -1365,10 +1270,7 @@ fn instrument_filter_velocity_matches_an_explicit_cutoff_at_the_same_note_veloci
             unreachable!()
         };
         settings.cutoff = serde_json::from_value(json!(cutoff)).unwrap();
-        render(
-            &compile(&capture(data, assets.clone()), MixPolicy::FloatHeadroom),
-            1024,
-        )
+        render(&compile(&capture(data, assets.clone())), 1024)
     };
     let dark = audio(1.0, 0.5, 1200.0);
     assert_eq!(dark, audio(0.0, 0.5, 300.0));
@@ -1378,40 +1280,46 @@ fn instrument_filter_velocity_matches_an_explicit_cutoff_at_the_same_note_veloci
 
 #[test]
 fn pre_effects_sidechain_controls_the_detector_and_its_own_output_is_left_out() {
-    use perty_project::document::{AudioTap, AudioTapOwner, TapPosition};
+    use perty_project::document::{AudioTap, AudioTapOwner, DetectorSource, TapPosition};
     let snapshot = effect_storage_fixture();
     let mut data = snapshot.document().candidate();
-    let mut comp = data.master.effects.nodes.pop().unwrap();
-    data.master.effect_order.clear();
-    let NodeDefinition::Compressor(settings) = &mut comp.definition else {
-        unreachable!()
-    };
-    settings.sidechain_enabled = true;
+    let comp = data.master.effects.effects.pop().unwrap();
     let channel = &mut data.instruments[0].channel;
     let channel_id = channel.id;
-    channel.insert_order.push(comp.id);
-    channel.inserts.nodes.push(comp);
+    channel.inserts.effects.push(comp);
     let build = |data| capture(data, snapshot.assets().clone());
-    let reference = render(
-        &compile(&build(data.clone()), MixPolicy::FloatHeadroom),
-        2048,
+    let reference = render(&compile(&build(data.clone())), 2048);
+    let set_detector = |data: &mut ProjectCandidate, source: DetectorSource| {
+        let NodeDefinition::Compressor(settings) = &mut data.instruments[0]
+            .channel
+            .inserts
+            .effects
+            .last_mut()
+            .unwrap()
+            .node
+            .definition
+        else {
+            unreachable!()
+        };
+        settings.detector_source = source;
+    };
+    set_detector(
+        &mut data,
+        DetectorSource::External(AudioTap {
+            owner: AudioTapOwner::Channel(channel_id),
+            position: TapPosition::PreEffects,
+        }),
     );
-    data.instruments[0].performance.sidechain = Some(AudioTap {
-        owner: AudioTapOwner::Channel(channel_id),
-        position: TapPosition::PreEffects,
-    });
-    let tapped = render(
-        &compile(&build(data.clone()), MixPolicy::FloatHeadroom),
-        2048,
-    );
+    let tapped = render(&compile(&build(data.clone())), 2048);
     assert_ne!(tapped, reference);
-    data.instruments[0]
-        .performance
-        .sidechain
-        .as_mut()
-        .unwrap()
-        .position = TapPosition::PostFader;
-    let program = compile(&build(data), MixPolicy::FloatHeadroom);
+    set_detector(
+        &mut data,
+        DetectorSource::External(AudioTap {
+            owner: AudioTapOwner::Channel(channel_id),
+            position: TapPosition::PostFader,
+        }),
+    );
+    let program = compile(&build(data));
     assert_left_out(program.dispositions(), "it listens to its own output");
 }
 
@@ -1423,15 +1331,25 @@ pub(crate) fn effect_storage_fixture() -> ProjectSnapshot {
     let comp = mint::<perty_project::identity::NodeId>(&mut batch);
     let channel_nodes: Vec<GraphNode> = serde_json::from_value(json!([
         {"id": dist, "description": "", "definition": {"distortion": {"mode": "SoftClip", "drive": 0.65, "tone": 0.6, "mix": 0.85, "bit_depth": 8.0}}},
-        {"id": delay, "description": "", "definition": {"delay": {"mode": "Mono", "time_left": 0.013, "time_right": 0.017, "feedback": 0.4, "mix": 0.55, "high_cut_position": 0.7, "tempo_sync": false, "sync_division": 2.0}}}
+        {"id": delay, "description": "", "definition": {"delay": {"mode": "Mono", "time_left": 0.013, "time_right": 0.017, "feedback": 0.4, "mix": 0.55, "high_cut": 14060.0, "tempo_sync": false, "sync_division": 2.0}}}
     ])).unwrap();
     let master_nodes: Vec<GraphNode> = serde_json::from_value(json!([
-        {"id": comp, "description": "", "definition": {"compressor": {"threshold": -23.0, "ratio": 5.0, "attack": 0.5, "release": 70.0, "makeup": 3.0, "mix": 0.7, "sidechain_enabled": false, "sidechain_filter": 180.0}}}
+        {"id": comp, "description": "", "definition": {"compressor": {"threshold": -23.0, "ratio": 5.0, "knee": 0.0, "detector": "Peak", "attack": 0.5, "release": 70.0, "makeup": 3.0, "mix": 0.7, "detector_source": "internal", "sidechain_filter": 180.0}}}
     ])).unwrap();
-    data.instruments[0].channel.inserts.nodes = channel_nodes;
-    data.instruments[0].channel.insert_order = vec![dist, delay];
-    data.master.effects.nodes = master_nodes;
-    data.master.effect_order = vec![comp];
+    data.instruments[0].channel.inserts.effects = channel_nodes
+        .into_iter()
+        .map(|node| perty_project::graph::Effect {
+            node,
+            bypassed: false,
+        })
+        .collect();
+    data.master.effects.effects = master_nodes
+        .into_iter()
+        .map(|node| perty_project::graph::Effect {
+            node,
+            bypassed: false,
+        })
+        .collect();
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
     capture(data, assets)
 }
@@ -1523,7 +1441,7 @@ fn editor_zone_append_preserves_owned_voice_model_and_renders_new_key_or_velocit
         let before = owner.snapshot();
         let map_id = before.document().data().sampling.maps()[0].id();
         assert!(!before.document().data().editor.layouts.is_empty());
-        let one = compile(&before, MixPolicy::FloatHeadroom);
+        let one = compile(&before);
         let first_audio = render(&one, 1024);
         let onsets: Vec<_> = one
             .notes()
@@ -1624,7 +1542,7 @@ fn editor_zone_append_preserves_owned_voice_model_and_renders_new_key_or_velocit
         let grown = editor.view(&after, map_id).unwrap();
         assert_eq!(grown.rows().len(), 2);
         assert!(grown.rows().any(|z| z.id() == second_id));
-        let two = compile(&after, MixPolicy::FloatHeadroom);
+        let two = compile(&after);
         assert_eq!(
             one.lowered_nodes(),
             two.lowered_nodes(),
@@ -1672,7 +1590,7 @@ fn editor_zone_append_preserves_owned_voice_model_and_renders_new_key_or_velocit
         assert_eq!(restored.data(), after.document().data());
         let reloaded = capture(restored.candidate(), after.assets().clone());
         assert_eq!(
-            render(&compile(&reloaded, MixPolicy::FloatHeadroom), 1024),
+            render(&compile(&reloaded), 1024),
             second_audio,
             "same document/player after canonical reload"
         );
@@ -1683,22 +1601,21 @@ fn editor_zone_append_preserves_owned_voice_model_and_renders_new_key_or_velocit
 fn a_mod_grid_target_that_cannot_play_is_left_out() {
     use perty_project::{
         mod_grid::{
-            ModCombine, ModGridCandidate, ModGridConfig, ModGridDefinition, ModGridEdge,
-            ModGridNode, ModGridScope, ModGridTarget, TargetRelativeDepth,
+            ModGridCandidate, ModGridConfig, ModGridDefinition, ModGridEdge, ModGridNode,
+            ModGridScope, ModGridTarget, TargetRelativeDepth,
         },
         sampling::UnitValue,
         timeline::RelativeTarget,
     };
     let (mut data, assets) = fixture();
     let baseline = capture(data.clone(), assets.clone());
-    let _qualified = compile(&baseline, MixPolicy::FloatHeadroom);
+    let _qualified = compile(&baseline);
     let authority = AllocationAuthority::open(data.allocation.clone());
     let mut batch = authority.begin();
     let macro_id = mint(&mut batch);
     let target_id = mint(&mut batch);
     data.mod_grids.push(
         ModGridDefinition::try_from(ModGridCandidate {
-            version: perty_project::mod_grid::ModGridVersion,
             id: mint(&mut batch),
             name: "Unqualified execution".into(),
             description: String::new(),
@@ -1720,7 +1637,6 @@ fn a_mod_grid_target_that_cannot_play_is_left_out() {
                     config: ModGridConfig::Target {
                         target: ModGridTarget::Relative(RelativeTarget::ThisTrackPitch),
                         amount: TargetRelativeDepth::try_from(0.5).unwrap(),
-                        combine: ModCombine::Add,
                     },
                 },
             ],
@@ -1741,13 +1657,13 @@ fn a_mod_grid_target_that_cannot_play_is_left_out() {
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
     let snapshot = capture(data, assets);
     let original = serde_json::to_string(snapshot.document()).unwrap();
-    let program = compile(&snapshot, MixPolicy::FloatHeadroom);
+    let program = compile(&snapshot);
     assert_left_out(program.dispositions(), "cannot modulate track pitch yet");
     assert_eq!(
         serde_json::to_string(snapshot.document()).unwrap(),
         original
     );
-    let _retry = compile(&baseline, MixPolicy::FloatHeadroom);
+    let _retry = compile(&baseline);
 }
 
 fn assert_left_out(dispositions: &[owned_patch::Disposition], reason: &str) {

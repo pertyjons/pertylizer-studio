@@ -15,7 +15,7 @@ fn a3_1_pad_synth_plays_exact_440hz_across_sample_rates() {
             base_freq: hz(261.63),
             level: norm(1.0),
         };
-        let (prepared, mut state, mut history) = prepare_node(
+        let (prepared, mut state, table, mut history) = prepare_node_with_table(
             IrNodeKind::PadSynth { settings },
             rate,
             ExecutionScope::Voice,
@@ -44,6 +44,7 @@ fn a3_1_pad_synth_plays_exact_440hz_across_sample_rates() {
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                 channels: ChannelLayout::Mono,
                 history: &mut history,
+                table: &table,
                 timeline: QuantumTimeline::linear(None),
                 controls: if block_idx == 0 { &trigger } else { &[] },
                 slots: &[],
@@ -81,7 +82,7 @@ fn a3_1_pad_synth_plays_exact_440hz_across_sample_rates() {
         base_freq: hz(0.0),
         level: norm(1.0),
     };
-    let (p_zero, mut s_zero, mut h_zero) = prepare_node(
+    let (p_zero, mut s_zero, t_zero, mut h_zero) = prepare_node_with_table(
         IrNodeKind::PadSynth { settings: zero_pad },
         SampleRate::DVD_QUALITY,
         ExecutionScope::Voice,
@@ -110,6 +111,7 @@ fn a3_1_pad_synth_plays_exact_440hz_across_sample_rates() {
             inputs: [InputBuffer::Unpatched; MAX_INPUTS],
             channels: ChannelLayout::Mono,
             history: &mut h_zero,
+            table: &t_zero,
             timeline: QuantumTimeline::linear(None),
             controls: &trig_zero,
             slots: &[],
@@ -133,13 +135,13 @@ fn a3_1_pad_synth_plays_exact_440hz_across_sample_rates() {
         base_freq: hz(23_990.0),
         level: norm(1.0),
     };
-    let (p_hi, mut s_hi, mut h_hi) = prepare_node(
+    let (p_hi, mut s_hi, t_hi, mut h_hi) = prepare_node_with_table(
         IrNodeKind::PadSynth { settings: hi_pad },
         SampleRate::DVD_QUALITY,
         ExecutionScope::Voice,
         ChannelLayout::Mono,
     );
-    let table_peak = h_hi[..4096].iter().fold(0.0_f32, |m, v| m.max(v.abs()));
+    let table_peak = t_hi[..4096].iter().fold(0.0_f32, |m, v| m.max(v.abs()));
     assert!(
         table_peak > 0.99,
         "PadSynth near-Nyquist base_freq=23990 Hz with detune=1.0 must populate and normalize table (table_peak={table_peak})"
@@ -156,6 +158,7 @@ fn a3_1_pad_synth_plays_exact_440hz_across_sample_rates() {
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                 channels: ChannelLayout::Mono,
                 history: &mut h_hi,
+                table: &t_hi,
                 timeline: QuantumTimeline::linear(None),
                 controls: if b == 0 { &trig_zero } else { &[] },
                 slots: &[],
@@ -182,7 +185,7 @@ fn a3_1_pad_synth_plays_exact_440hz_across_sample_rates() {
             base_freq: hz(261.63),
             level: norm(1.0),
         };
-        let (p_hi96, mut s_hi96, mut h_hi96) = prepare_node(
+        let (p_hi96, mut s_hi96, t_hi96, mut h_hi96) = prepare_node_with_table(
             IrNodeKind::PadSynth { settings: pad_cv },
             SampleRate::new(96_000.0).unwrap(),
             ExecutionScope::Voice,
@@ -215,6 +218,7 @@ fn a3_1_pad_synth_plays_exact_440hz_across_sample_rates() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_hi96,
+                    table: &t_hi96,
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &trig_hi96 } else { &[] },
                     slots: &[],
@@ -231,7 +235,7 @@ fn a3_1_pad_synth_plays_exact_440hz_across_sample_rates() {
             "PadSynth 440 Hz +6 oct @ 96 kHz must advance at 28,160 Hz, not clamped 20 kHz (28160={mag_28160}, 20000={mag_20000})"
         );
 
-        let (p_sub, mut s_sub, mut h_sub) = prepare_node(
+        let (p_sub, mut s_sub, t_sub, mut h_sub) = prepare_node_with_table(
             IrNodeKind::PadSynth { settings: pad_cv },
             SampleRate::DVD_QUALITY,
             ExecutionScope::Voice,
@@ -264,6 +268,7 @@ fn a3_1_pad_synth_plays_exact_440hz_across_sample_rates() {
                     inputs,
                     channels: ChannelLayout::Mono,
                     history: &mut h_sub,
+                    table: &t_sub,
                     timeline: QuantumTimeline::linear(None),
                     controls: if b == 0 { &trig_sub } else { &[] },
                     slots: &[],
@@ -276,7 +281,7 @@ fn a3_1_pad_synth_plays_exact_440hz_across_sample_rates() {
         let PreparedNode::PadSynth { base_bin, .. } = p_sub else {
             panic!("expected PadSynth");
         };
-        let table_len = h_sub.len() / 2;
+        let table_len = t_sub.len();
         let mut max_err_unclamped = 0.0_f32;
         let mut max_err_clamped_1hz = 0.0_f32;
         for (i, &sample) in out_sub.iter().enumerate() {
@@ -286,7 +291,7 @@ fn a3_1_pad_synth_plays_exact_440hz_across_sample_rates() {
             let idx = pos as usize;
             let frac = (pos - idx as f64) as f32;
             let expected =
-                h_sub[idx % table_len] * (1.0 - frac) + h_sub[(idx + 1) % table_len] * frac;
+                t_sub[idx % table_len] * (1.0 - frac) + t_sub[(idx + 1) % table_len] * frac;
             max_err_unclamped = max_err_unclamped.max((sample - expected).abs());
 
             let clamped_phase = (i as f64 * 1.0_f64 / (base_bin * 48_000.0)).rem_euclid(1.0);
@@ -294,7 +299,7 @@ fn a3_1_pad_synth_plays_exact_440hz_across_sample_rates() {
             let cidx = cpos as usize;
             let cfrac = (cpos - cidx as f64) as f32;
             let clamped =
-                h_sub[cidx % table_len] * (1.0 - cfrac) + h_sub[(cidx + 1) % table_len] * cfrac;
+                t_sub[cidx % table_len] * (1.0 - cfrac) + t_sub[(cidx + 1) % table_len] * cfrac;
             max_err_clamped_1hz = max_err_clamped_1hz.max((sample - clamped).abs());
         }
         assert!(
@@ -330,6 +335,7 @@ fn a3_2_beat_detector_step_response_scales_monotonically_with_filter_freq() {
             inputs,
             channels: ChannelLayout::Mono,
             history: &mut history,
+            table: &[],
             timeline: QuantumTimeline::linear(None),
             controls: &[],
             slots: &[],
@@ -362,11 +368,22 @@ fn a3_2_beat_detector_step_response_scales_monotonically_with_filter_freq() {
 fn a3_4_frequency_shifter_achieves_strong_ssb_image_rejection() {
     let rate = SampleRate::DVD_QUALITY;
     let sr = f64::from(rate.as_f32());
-    for (mode, wanted_hz, image_hz) in [(0.0_f32, 1100.0, 900.0), (0.5_f32, 900.0, 1100.0)] {
+    for (mode, wanted_hz, image_hz) in [
+        (
+            perty_engine::inserts::FrequencyShifterMode::Up,
+            1100.0,
+            900.0,
+        ),
+        (
+            perty_engine::inserts::FrequencyShifterMode::Down,
+            900.0,
+            1100.0,
+        ),
+    ] {
         let settings = FrequencyShifterSettings {
             shift: perty_engine::quantities::FrequencyOffset::new(100.0).unwrap(),
             mix: norm(1.0),
-            mode: norm(mode),
+            mode,
         };
         let (prepared, mut state, mut history) = prepare_node(
             IrNodeKind::FrequencyShifter { settings },
@@ -391,6 +408,7 @@ fn a3_4_frequency_shifter_achieves_strong_ssb_image_rejection() {
                 inputs,
                 channels: ChannelLayout::Stereo,
                 history: &mut history,
+                table: &[],
                 timeline: QuantumTimeline::linear(None),
                 controls: &[],
                 slots: &[],
@@ -411,7 +429,7 @@ fn a3_4_frequency_shifter_achieves_strong_ssb_image_rejection() {
         let rejection_db = 20.0 * (wanted / image.max(1e-12)).log10();
         assert!(
             rejection_db > 30.0,
-            "FrequencyShifter mode={mode}: SSB rejection {rejection_db:.2} dB must exceed 30 dB (wanted={wanted}, image={image})"
+            "FrequencyShifter mode={mode:?}: SSB rejection {rejection_db:.2} dB must exceed 30 dB (wanted={wanted}, image={image})"
         );
     }
 }

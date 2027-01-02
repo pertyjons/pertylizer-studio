@@ -70,6 +70,16 @@ choice! {
 }
 
 choice! {
+    /// Frequency shifter sideband mode.
+    FrequencyShifterMode {
+        #[default]
+        Up = "Up", "Applies the signed frequency shift to both channels.";
+        Down = "Down", "Applies the inverted frequency shift to both channels.";
+        Stereo = "Stereo", "Applies opposite frequency shifts to left and right for stereo movement.";
+    }
+}
+
+choice! {
     /// FFT size of the spectral effects.
     FftSizeOption {
         Fft512 = "512", "512-sample FFT — low latency and CPU, coarser frequency resolution.";
@@ -90,5 +100,40 @@ impl FftSizeOption {
             Self::Fft2048 => 2048,
             Self::Fft4096 => 4096,
         }
+    }
+}
+
+choice! {
+    /// Filter shape of a parametric equalizer band.
+    EqShape {
+        LowCut12 = "Low Cut 12", "12 dB/oct high-pass filter — rolls off low-end rumble.";
+        LowCut24 = "Low Cut 24", "24 dB/oct steep high-pass filter — tight sub-bass roll-off.";
+        LowShelf = "Low Shelf", "Boosts or cuts frequencies below the corner.";
+        #[default]
+        Bell = "Bell", "Peaking bell — boosts or cuts around the center frequency.";
+        Notch = "Notch", "Narrow band-reject cut around the center frequency.";
+        HighShelf = "High Shelf", "Boosts or cuts frequencies above the corner.";
+        HighCut12 = "High Cut 12", "12 dB/oct low-pass filter — smooth top-end roll-off.";
+        HighCut24 = "High Cut 24", "24 dB/oct steep low-pass filter — sharp high-frequency cut.";
+    }
+}
+
+choice! {
+    /// Detector law for dynamics processors.
+    CompressorDetector {
+        #[default]
+        Peak = "Peak", "Tracks instantaneous peaks — fast, punchy transient control.";
+        Rms = "RMS", "Tracks average energy over a 10 ms window — smoother leveling.";
+    }
+}
+
+choice! {
+    /// Channel routing mode for audio utility.
+    ChannelMode {
+        #[default]
+        Stereo = "Stereo", "Passes left and right channels independently.";
+        Mono = "Mono", "Sums left and right equally to both channels.";
+        Left = "Left", "Copies the left channel to both outputs.";
+        Right = "Right", "Copies the right channel to both outputs.";
     }
 }

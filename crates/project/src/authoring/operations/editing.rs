@@ -1,10 +1,7 @@
 //! Explicit record replacement and non-owning editor-reference repairs.
 use super::*;
 use crate::{
-    editor::{
-        CanvasPosition, EditorLayoutScope, EditorLayoutVersion, GraphLayout, NodeLayout,
-        VoiceLaneIndex,
-    },
+    editor::{CanvasPosition, EditorLayoutScope, GraphLayout, NodeLayout, VoiceLaneIndex},
     identity::EditorLayoutId,
     patterns::ClipLength,
 };
@@ -89,8 +86,8 @@ pub(super) fn editor(
             let graph = locals::graph(base, registry, graph)?;
             let node = locals::node(base, registry, graph, node)?;
             if !candidate
-                .dsp_graph_captures()
-                .any(|g| g.graph().id == graph && g.graph().nodes.iter().any(|n| n.id == node))
+                .dsp_containers()
+                .any(|c| c.id() == graph && c.has_node(node))
             {
                 return Err(EditError::Missing(EntityIdentity::of(node)));
             }
@@ -184,7 +181,6 @@ fn layout_for<'a>(
             let id = batch.allocate()?;
             created.push(EntityIdentity::of(id));
             layouts.push(GraphLayout {
-                version: EditorLayoutVersion,
                 id,
                 scope,
                 nodes: vec![],

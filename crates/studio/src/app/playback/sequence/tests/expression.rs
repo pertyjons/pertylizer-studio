@@ -450,11 +450,14 @@ fn loop_probability_plays_always_never_or_by_a_repeatable_chance() -> Result<(),
             .snapshot()
             .document()
             .candidate();
-        seedless.seed = None;
+        seedless.seed = perty_project::values::ProjectSeed::DEFAULT;
         let mut song = Song::of(seedless)?;
         let before = song.core.snapshot();
         let pattern = before.document().data().patterns[0].clone();
-        assert!(before.document().data().seed.is_none());
+        assert_eq!(
+            before.document().data().seed,
+            perty_project::values::ProjectSeed::DEFAULT
+        );
         let (source, mut cursor, mut plan) = running(&before)?;
         cursor.block(&source, &mut plan, &mut [0.; 512])?;
         song.apply(Op::Musical(MusicalEdit::ReplaceNote {

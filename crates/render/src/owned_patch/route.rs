@@ -8,42 +8,25 @@ pub(super) enum PerformanceStage {
     TrackMix,
     InstanceTrim,
     ChannelMix,
-    ChannelLimiter,
     MasterFader,
-    MasterLimiter,
     MasterMonitor,
     Output,
 }
 
-pub(super) fn performance_stages(policy: MixPolicy) -> &'static [PerformanceStage] {
+pub(super) fn performance_stages() -> &'static [PerformanceStage] {
     use PerformanceStage::{
-        ChannelLimiter, ChannelMix, InstanceTrim, MasterFader, MasterLimiter, MasterMonitor,
-        Output, PatchTrim, TrackMix, Velocity,
+        ChannelMix, InstanceTrim, MasterFader, MasterMonitor, Output, PatchTrim, TrackMix, Velocity,
     };
-    match policy {
-        MixPolicy::FloatHeadroom => &[
-            PatchTrim,
-            Velocity,
-            TrackMix,
-            InstanceTrim,
-            ChannelMix,
-            MasterFader,
-            MasterMonitor,
-            Output,
-        ],
-        MixPolicy::V1Saturation => &[
-            PatchTrim,
-            Velocity,
-            TrackMix,
-            InstanceTrim,
-            ChannelMix,
-            ChannelLimiter,
-            MasterFader,
-            MasterLimiter,
-            MasterMonitor,
-            Output,
-        ],
-    }
+    &[
+        PatchTrim,
+        Velocity,
+        TrackMix,
+        InstanceTrim,
+        ChannelMix,
+        MasterFader,
+        MasterMonitor,
+        Output,
+    ]
 }
 
 pub(super) struct Binding<'a> {
@@ -179,7 +162,7 @@ pub(super) fn compiler_bindings<'a>(
         return Ok(CompilerBindings::Project);
     }
     let binding = bind_instance(snapshot, id)?;
-    Ok(if effects::listens_outside(binding.instance) {
+    Ok(if effects::listens_outside(snapshot, binding.instance) {
         CompilerBindings::Project
     } else {
         CompilerBindings::Single(binding)

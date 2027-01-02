@@ -176,6 +176,15 @@ impl<'a> ModuleSpec<'a> {
             let mut spec = Self::dsp(id, definition)?;
             if matches!(definition.as_ref(), NodeDefinition::Script(_)) {
                 spec.kind.ports = ports::grid(source);
+            } else if matches!(definition.as_ref(), NodeDefinition::Mixer(_)) {
+                for port in &mut spec.kind.ports {
+                    port.signal = crate::views::ports::Signal::Control;
+                    port.domain = "control";
+                    if port.key == "out" {
+                        port.name = "Control output";
+                        port.description = "The mix of all control channels.";
+                    }
+                }
             }
             let root = spec
                 .groups

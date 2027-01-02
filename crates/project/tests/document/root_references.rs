@@ -208,11 +208,39 @@ fn every_populated_reference_field_participates_in_complete_root_validation() {
         }),
         points: points(),
     });
-    candidate.instruments[0].performance.sidechain = Some(AudioTap {
-        owner: AudioTapOwner::Channel(candidate.instruments[0].channel.id),
-        position: TapPosition::PreFader,
-    });
+    let authority = AllocationAuthority::open(candidate.allocation.clone());
+    let mut batch = authority.begin();
+    let channel_id = candidate.instruments[0].channel.id;
     let return_id = candidate.returns[0].id;
+    let mut channel_comp: perty_project::native::CompressorDefinition =
+        serde_json::from_value(json!({"threshold":-18.0,"ratio":4.0,"knee":0.0,"detector":"Peak","attack":5.0,"release":80.0,"makeup":0.0,"mix":1.0,"detector_source":{"external":{"owner":{"channel":channel_id},"position":"post_effects"}},"sidechain_filter":120.0})).unwrap();
+    channel_comp.detector_source = DetectorSource::External(AudioTap {
+        owner: AudioTapOwner::Channel(channel_id),
+        position: TapPosition::PostEffects,
+    });
+    let return_comp: perty_project::native::CompressorDefinition =
+        serde_json::from_value(json!({"threshold":-18.0,"ratio":4.0,"knee":0.0,"detector":"Peak","attack":5.0,"release":80.0,"makeup":0.0,"mix":1.0,"detector_source":{"external":{"owner":{"bus":return_id},"position":"post_fader"}},"sidechain_filter":120.0})).unwrap();
+    candidate.instruments[0]
+        .channel
+        .inserts
+        .effects
+        .push(Effect {
+            node: GraphNode {
+                id: mint(&mut batch),
+                description: "Channel detector".into(),
+                definition: NodeDefinition::Compressor(channel_comp),
+            },
+            bypassed: false,
+        });
+    candidate.master.effects.effects.push(Effect {
+        node: GraphNode {
+            id: mint(&mut batch),
+            description: "Bus detector".into(),
+            definition: NodeDefinition::Compressor(return_comp),
+        },
+        bypassed: false,
+    });
+    candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
     candidate.returns[0].sends.push(ReturnSend {
         target: return_id,
         level: unit(0.25),
@@ -291,9 +319,7 @@ fn a_part_is_in_use_as_long_as_the_document_needs_it() {
 #[test]
 fn explicit_reference_absence_is_retained_without_inventing_an_owner() {
     let (mut candidate, assets) = fixture();
-    candidate.seed = None;
     candidate.editor.focused_instrument = None;
-    candidate.instruments[0].performance.sidechain = None;
     candidate.instruments[0].performance.glide_override = None;
     candidate.instruments[0].performance.tuning = TuningSelection::ProjectDefault {};
     let Track::Instrument(track) = &mut candidate.tracks[0] else {
@@ -312,7 +338,6 @@ fn explicit_reference_absence_is_retained_without_inventing_an_owner() {
         .unwrap();
     assert_eq!(serde_json::to_string(&restored).unwrap(), encoded);
     assert_eq!(restored.data().editor.focused_instrument, None);
-    assert_eq!(restored.data().seed, None);
     assert!(matches!(
         restored.data().instruments[0].performance.tuning,
         TuningSelection::ProjectDefault {}
@@ -502,4 +527,270 @@ fn neutral_pattern_storage_order_is_independent_from_authored_tie_order() {
             NoteError::EndOverflow
         )))
     ));
+}
+
+#[test]
+fn asset_backed_nodes_protect_referenced_samples_and_validate_regions() {
+    use perty_project::sampling::{SampleFrame, SampleRegion, SamplingError};
+    let (mut candidate, assets) = fixture();
+    let sample_id = candidate.sampling.samples()[0].id();
+    let authority = AllocationAuthority::open(candidate.allocation.clone());
+    let mut batch = authority.begin();
+
+    let granular: perty_project::native::GranularOscDefinition = serde_json::from_value(json!({
+        "grain_size": 50.0,
+        "density": 0.5,
+        "position": 0.0,
+        "pos_spread": 0.1,
+        "pitch_spread": 0.0,
+        "pan_spread": 0.0,
+        "freeze": false,
+        "window": "Hann",
+        "source": {"sample": {"sample": sample_id, "region": null, "root_key": 60}},
+        "level": 1.0,
+        "glide_time": 0.0,
+        "pitch_tracking": true,
+        "direction": "Forward",
+        "scan_rate": 1.0
+    }))
+    .unwrap();
+    let wavetable: perty_project::native::WavetableOscillatorDefinition =
+        serde_json::from_value(json!({
+            "source": {"sample": {"sample": sample_id, "frame_size": 64}},
+            "position": 0.0,
+            "warp_mode": "None",
+            "warp_amount": 0.0,
+            "detune": 0.0,
+            "octave": 0,
+            "level": 0.8,
+            "glide_time": 0.0
+        }))
+        .unwrap();
+    let convolver: perty_project::native::ConvolverDefinition = serde_json::from_value(json!({
+        "source": {"sample": {"sample": sample_id, "region": null, "normalize": true}},
+        "mix": 0.5,
+        "pre_delay": 0.0,
+        "decay": 1.0,
+        "brightness": 0.8,
+        "dynamic": 0.0
+    }))
+    .unwrap();
+
+    let g_id = mint(&mut batch);
+    let w_id = mint(&mut batch);
+    let c_id = mint(&mut batch);
+    candidate.instruments[0].patch.graph.nodes.push(GraphNode {
+        id: g_id,
+        description: "Sample granular".into(),
+        definition: NodeDefinition::GranularOsc(granular),
+    });
+    candidate.instruments[0].patch.graph.nodes.push(GraphNode {
+        id: w_id,
+        description: "Sample wavetable".into(),
+        definition: NodeDefinition::WavetableOscillator(wavetable),
+    });
+    candidate.master.effects.effects.push(Effect {
+        node: GraphNode {
+            id: c_id,
+            description: "Sample convolver".into(),
+            definition: NodeDefinition::Convolver(convolver),
+        },
+        bypassed: false,
+    });
+    candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
+
+    let document = candidate.clone().validate(&assets).unwrap();
+    let uses = document.candidate().uses(sample_id).unwrap();
+    let node_sample_uses: Vec<_> = uses.iter().filter(|u| u.field == "node.sample").collect();
+    assert_eq!(
+        node_sample_uses.len(),
+        3,
+        "all 3 asset-backed nodes must report node.sample references: {uses:?}"
+    );
+    assert!(
+        node_sample_uses
+            .iter()
+            .any(|u| u.by == EntityIdentity::of(document.data().instruments[0].id))
+    );
+    assert!(
+        node_sample_uses
+            .iter()
+            .any(|u| u.by == EntityIdentity::of(document.data().master.id))
+    );
+
+    // Deleting the referenced sample (when only an asset-backed node references it) must fail
+    // with Missing on `node.sample` for each of GranularOsc, WavetableOscillator, and Convolver.
+    let mut without_sample = document.candidate();
+    without_sample.sampling = perty_project::sampling::SamplingData::new(vec![], vec![]).unwrap();
+    without_sample.instruments.retain(|_| true);
+    for inst in &mut without_sample.instruments {
+        inst.patch
+            .graph
+            .nodes
+            .retain(|n| !matches!(n.definition, NodeDefinition::Sampler(_)));
+    }
+    assert!(matches!(
+        without_sample.validate(&assets),
+        Err(DocumentError::Reference {
+            field: "node.sample",
+            error: IdentityTableError::Missing(_),
+        })
+    ));
+
+    // Out-of-bounds SampleRegion on Convolver must be refused cleanly during validation.
+    let mut bad_region = document.candidate();
+    if let NodeDefinition::Convolver(conv) = &mut bad_region
+        .master
+        .effects
+        .effects
+        .last_mut()
+        .unwrap()
+        .node
+        .definition
+    {
+        conv.source = perty_project::native::IrSource::Sample {
+            sample: sample_id,
+            region: Some(
+                SampleRegion::new(SampleFrame::new(0), SampleFrame::new(999_999)).unwrap(),
+            ),
+            normalize: true,
+        };
+    }
+    assert!(matches!(
+        bad_region.validate(&assets),
+        Err(DocumentError::Sampling(SamplingError::RegionOutsideSource))
+    ));
+
+    // Duration limits on Convolver (> 4 s) and Granular (> 120 s) are refused cleanly.
+    let rate_1khz = SourceSampleRate::try_from(DeviceSampleRate::new(1_000).unwrap()).unwrap();
+    let mut long_ir = document.candidate();
+    let mut long_assets = assets.clone();
+    let five_sec_frames = 5_000_u64;
+    let long_pcm = long_assets
+        .insert(
+            CanonicalAsset::from_pcm(
+                PcmShape::new(
+                    rate_1khz,
+                    SourceChannelCount::try_from(1).unwrap(),
+                    SourceFrameCount::try_from(five_sec_frames).unwrap(),
+                ),
+                &vec![0.0; five_sec_frames as usize],
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    let long_sample_id = long_ir.sampling.samples()[0].id();
+    let long_sample = SampleAsset::new(
+        long_sample_id,
+        "Five second IR".into(),
+        String::new(),
+        long_pcm,
+        SampleDefaults::new(None, None, None).unwrap(),
+        SampleSource::new(SampleOrigin::Recorded {}, None),
+    );
+    long_ir.sampling =
+        SamplingData::new(vec![long_sample], long_ir.sampling.maps().to_vec()).unwrap();
+    assert!(matches!(
+        long_ir.validate(&long_assets),
+        Err(DocumentError::SampleLengthLimit {
+            kind: "convolver impulse response",
+            ..
+        })
+    ));
+
+    let mut long_granular = document.candidate();
+    // Point convolver back at a Generated IR so only GranularOsc uses the 61-second sample.
+    if let NodeDefinition::Convolver(conv) = &mut long_granular
+        .master
+        .effects
+        .effects
+        .last_mut()
+        .unwrap()
+        .node
+        .definition
+    {
+        conv.source =
+            perty_project::native::IrSource::Generated(perty_core::effects::ImpulseResponse::Room);
+    }
+    let mut long_gran_assets = assets.clone();
+    let too_long_gran_frames = 121_000_u64;
+    let long_gran_pcm = long_gran_assets
+        .insert(
+            CanonicalAsset::from_pcm(
+                PcmShape::new(
+                    rate_1khz,
+                    SourceChannelCount::try_from(1).unwrap(),
+                    SourceFrameCount::try_from(too_long_gran_frames).unwrap(),
+                ),
+                &vec![0.0; too_long_gran_frames as usize],
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    let long_gran_sample = SampleAsset::new(
+        long_sample_id,
+        "Over-limit granular".into(),
+        String::new(),
+        long_gran_pcm,
+        SampleDefaults::new(None, None, None).unwrap(),
+        SampleSource::new(SampleOrigin::Recorded {}, None),
+    );
+    long_granular.sampling = SamplingData::new(
+        vec![long_gran_sample],
+        long_granular.sampling.maps().to_vec(),
+    )
+    .unwrap();
+    assert!(matches!(
+        long_granular.validate(&long_gran_assets),
+        Err(DocumentError::SampleLengthLimit {
+            kind: "granular sample",
+            ..
+        })
+    ));
+
+    // Strict serde refusals for the three tagged source enums and WavetableFrameSize.
+    use perty_project::native::{GranularSource, IrSource, WavetableFrameSize, WavetableSource};
+    // Missing required `region` field (must not default to None):
+    assert!(
+        serde_json::from_value::<GranularSource>(json!({
+            "sample": {"sample": sample_id, "root_key": 60}
+        }))
+        .is_err()
+    );
+    assert!(
+        serde_json::from_value::<IrSource>(json!({
+            "sample": {"sample": sample_id, "normalize": true}
+        }))
+        .is_err()
+    );
+    // Unknown field rejected on all three:
+    assert!(
+        serde_json::from_value::<GranularSource>(json!({
+            "sample": {"sample": sample_id, "region": null, "root_key": 60, "extra": 1}
+        }))
+        .is_err()
+    );
+    assert!(
+        serde_json::from_value::<IrSource>(json!({
+            "sample": {"sample": sample_id, "region": null, "normalize": true, "extra": 1}
+        }))
+        .is_err()
+    );
+    assert!(
+        serde_json::from_value::<WavetableSource>(json!({
+            "sample": {"sample": sample_id, "frame_size": 256, "extra": 1}
+        }))
+        .is_err()
+    );
+    // Invalid WavetableFrameSize values (non-pow2 or out of 64..=2048):
+    for bad in [0_u16, 32, 63, 100, 300, 4096] {
+        assert!(WavetableFrameSize::try_from(bad).is_err(), "{bad}");
+        assert!(
+            serde_json::from_value::<WavetableSource>(json!({
+                "sample": {"sample": sample_id, "frame_size": bad}
+            }))
+            .is_err(),
+            "{bad}"
+        );
+    }
 }

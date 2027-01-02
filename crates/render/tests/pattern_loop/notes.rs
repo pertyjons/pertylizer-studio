@@ -227,6 +227,12 @@ fn note_grid_euclidean_and_chord_play_and_hot_edit_without_clock_reset() {
                         strum: TickSpan::new(0),
                         direction: StrumDirection::Up,
                         selection: ChordSelection::All,
+                        mode: perty_project::note_grid::ChordMode::Chromatic,
+                        root: perty_project::note_grid::PitchClass::try_from(0).unwrap(),
+                        mask: perty_project::note_grid::ScaleMask::try_from(0b1010_1011_0101)
+                            .unwrap(),
+                        inversion: perty_project::note_grid::ChordInversion::ZERO,
+                        out_of_range: perty_project::note_grid::NoteRangePolicy::Clamp,
                     },
                     position: None,
                 }),
@@ -306,6 +312,12 @@ fn note_grid_euclidean_and_chord_play_and_hot_edit_without_clock_reset() {
                         strum: TickSpan::new(0),
                         direction: StrumDirection::Up,
                         selection: ChordSelection::All,
+                        mode: perty_project::note_grid::ChordMode::Chromatic,
+                        root: perty_project::note_grid::PitchClass::try_from(0).unwrap(),
+                        mask: perty_project::note_grid::ScaleMask::try_from(0b1010_1011_0101)
+                            .unwrap(),
+                        inversion: perty_project::note_grid::ChordInversion::ZERO,
+                        out_of_range: perty_project::note_grid::NoteRangePolicy::Clamp,
                     },
                     position: None,
                 })),
@@ -340,6 +352,11 @@ fn note_grid_euclidean_and_chord_play_and_hot_edit_without_clock_reset() {
                     strum: TickSpan::new(0),
                     direction: StrumDirection::Up,
                     selection: ChordSelection::All,
+                    mode: perty_project::note_grid::ChordMode::Chromatic,
+                    root: perty_project::note_grid::PitchClass::try_from(0).unwrap(),
+                    mask: perty_project::note_grid::ScaleMask::try_from(0b1010_1011_0101).unwrap(),
+                    inversion: perty_project::note_grid::ChordInversion::ZERO,
+                    out_of_range: perty_project::note_grid::NoteRangePolicy::Clamp,
                 },
                 position: None,
             })),
@@ -503,10 +520,10 @@ fn expression_shaping_and_pass_varying_probability_are_deterministic_across_wrap
 }
 
 #[test]
-fn a_running_loop_takes_a_probability_in_a_project_without_a_seed() {
+fn a_running_loop_takes_a_probability_with_default_seed() {
     let rate = DeviceSampleRate::new(48_000).unwrap();
     let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
-    // Base snapshot has `seed: None` and a plain note -> prepares and plays fine!
+    // Base snapshot has default seed and a plain note -> prepares and plays fine!
     let rev = service.snapshot().revision().expected();
     assert_eq!(
         service
@@ -522,7 +539,7 @@ fn a_running_loop_takes_a_probability_in_a_project_without_a_seed() {
         OperationEffect::Complete
     );
     let snap0 = service.snapshot();
-    assert!(snap0.document().data().seed.is_none());
+    assert_eq!(snap0.document().data().seed, ProjectSeed::DEFAULT);
     let mut player =
         PatternLoopPlayback::prepare_pattern(&snap0, pattern_id, instrument_id, rate).unwrap();
 
@@ -557,7 +574,7 @@ fn a_running_loop_takes_a_probability_in_a_project_without_a_seed() {
         OperationEffect::Complete
     );
     let snap1 = service.snapshot();
-    assert!(snap1.document().data().seed.is_none());
+    assert_eq!(snap1.document().data().seed, ProjectSeed::DEFAULT);
     let _update = player.apply_snapshot_update(&snap0, &snap1).unwrap();
     assert_eq!(player.snapshot_revision(), snap1.revision());
 

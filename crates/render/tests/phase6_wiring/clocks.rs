@@ -32,6 +32,7 @@ fn slice5_tempo_changing_lfo_and_rhythm_clocks() {
             tempo_sync: true,
             sync_division: AuthoredBeatDivision::try_from(1.0_f32).unwrap(),
             retrigger: false,
+            seed: GateSeed::new(42),
         }),
     });
     lfo_cand.instruments[0].patch.graph.edges.push(GraphEdge {

@@ -28,8 +28,8 @@ use perty_script::{
     symbols,
 };
 pub(super) use sockets::{
-    SharedSource, SharedSources, is_prepass_signal_node, is_stereo_output_port, modulation_outlet,
-    output_side, takes_stereo, validate_script_input_port,
+    SharedSource, SharedSources, is_stereo_output_port, modulation_outlet, output_side,
+    takes_stereo, validate_script_input_port,
 };
 
 /// A new native Script reference. Graph activation and slot availability
@@ -184,28 +184,12 @@ pub(super) struct ScriptGraph<'a> {
     /// Whether the plan plays the song, and not a key or a pattern on its own.
     pub song: bool,
     pub inputs: &'a ScriptInputs<'a>,
+    pub prepass_signals: &'a BTreeSet<NodeId>,
 }
-pub(super) fn compile_script(
-    context: ScriptGraph<'_>,
+pub(super) fn parameter_history(
     script_id: NodeId,
-    core_id: CoreNode,
     def: &ScriptDefinition,
-    prepared: PreparedScriptSource,
-    order: &mut order::SameQuantum<CoreNode>,
-) -> Result<(ScriptProgram, bool)> {
-    let ScriptGraph {
-        snapshot,
-        graph,
-        players,
-        shared,
-        song,
-        inputs,
-    } = context;
-    let data = snapshot.document().data();
-    let ns = namespace(snapshot);
-    let logical = checked(LogicalNodeIdentity::new(ns, script_id.as_u64()))?;
-    let canonical = CanonicalScriptIdentity::new(logical, ScriptStateId::new(def.state().as_u64()))
-        .map_err(|_| unsupported(script_id, "script canonical identity"))?;
+) -> Result<ScriptParameterHistory> {
     let rows = def
         .parameters()
         .entries()
@@ -222,14 +206,58 @@ pub(super) fn compile_script(
         .parameters()
         .next()
         .map(|id| ParameterId::new(id.as_u16()));
-    let history = ScriptParameterHistory::new(next, rows)
-        .map_err(|_| unsupported(script_id, "script parameter history"))?;
-    let mut identity = ScriptIdentity::new_canonical_with_history(
-        core_id,
-        canonical,
-        data.effective_seed(),
-        history,
-    );
+    ScriptParameterHistory::new(next, rows)
+        .map_err(|_| unsupported(script_id, "script parameter history"))
+}
+
+pub(super) fn apply_initial_values(
+    script_id: NodeId,
+    def: &ScriptDefinition,
+    program: ScriptProgram,
+) -> Result<ScriptProgram> {
+    let values = program
+        .parameters()
+        .iter()
+        .filter_map(|parameter| {
+            def.parameter_state()
+                .value(ScriptParameterId::new(parameter.id.as_raw()))
+                .map(|value| {
+                    ParameterValue::new(value.as_f32())
+                        .map(|value| (parameter.id, value))
+                        .map_err(|_| unsupported(script_id, "script initial value"))
+                })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    program
+        .with_initial_values(&values)
+        .map_err(|_| unsupported(script_id, "script initial value"))
+}
+
+pub(super) fn compile_script(
+    context: ScriptGraph<'_>,
+    script_id: NodeId,
+    core_id: CoreNode,
+    def: &ScriptDefinition,
+    prepared: PreparedScriptSource,
+    order: &mut order::SameQuantum<CoreNode>,
+) -> Result<(ScriptProgram, bool)> {
+    let ScriptGraph {
+        snapshot,
+        graph,
+        players,
+        shared,
+        song,
+        inputs,
+        prepass_signals,
+    } = context;
+    let data = snapshot.document().data();
+    let ns = namespace(snapshot);
+    let logical = checked(LogicalNodeIdentity::new(ns, script_id.as_u64()))?;
+    let canonical = CanonicalScriptIdentity::new(logical, ScriptStateId::new(def.state().as_u64()))
+        .map_err(|_| unsupported(script_id, "script canonical identity"))?;
+    let history = parameter_history(script_id, def)?;
+    let mut identity =
+        ScriptIdentity::new_canonical_with_history(core_id, canonical, data.seed, history);
 
     let core = |id: NodeId| {
         players
@@ -313,7 +341,7 @@ pub(super) fn compile_script(
                     ScriptBindingTarget::Signal { node, port } => {
                         let outlet = modulation_outlet(definition(*node)?, port.as_str())
                             .ok_or_else(|| unsupported(script_id, "script binding port"))?;
-                        reads_only_prepass &= is_prepass_signal_node(graph, *node);
+                        reads_only_prepass &= prepass_signals.contains(node);
                         ScriptSource::Signal {
                             node: core(*node)?,
                             port: outlet,
@@ -408,22 +436,7 @@ pub(super) fn compile_script(
             script: script_id,
             diagnostics,
         })?;
-    let values = program
-        .parameters()
-        .iter()
-        .filter_map(|parameter| {
-            def.parameter_state()
-                .value(ScriptParameterId::new(parameter.id.as_raw()))
-                .map(|value| {
-                    ParameterValue::new(value.as_f32())
-                        .map(|value| (parameter.id, value))
-                        .map_err(|_| unsupported(script_id, "script initial value"))
-                })
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let program = program
-        .with_initial_values(&values)
-        .map_err(|_| unsupported(script_id, "script initial value"))?;
+    let program = apply_initial_values(script_id, def, program)?;
     Ok((program, reads_only_prepass))
 }
 

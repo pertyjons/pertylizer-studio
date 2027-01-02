@@ -2,6 +2,48 @@
 use super::*;
 use perty_engine::{output::OutputLimiting, voice as ev};
 
+pub(super) fn wavetable_kind(
+    value: &perty_project::native::WavetableOscillatorDefinition,
+    source: perty_engine::voice::WavetableSource,
+) -> IrNodeKind {
+    IrNodeKind::Wavetable {
+        settings: perty_engine::voice::WavetableSettings {
+            source,
+            level: value.level.as_gain(),
+            position: value.position.as_normalized(),
+            warp_mode: value.warp_mode,
+            warp_amount: value.warp_amount.as_normalized(),
+            glide_time: value.glide_time.as_seconds(),
+            detune: value.detune.as_cents(),
+            octave: value.octave,
+        },
+    }
+}
+
+pub(super) fn granular_osc_kind(
+    value: &perty_project::native::GranularOscDefinition,
+    source: perty_engine::voice::GrainSourceKind,
+) -> IrNodeKind {
+    IrNodeKind::GranularOsc {
+        settings: perty_engine::voice::GranularOscSettings {
+            grain_size: value.grain_size.as_milliseconds(),
+            density: value.density.as_normalized(),
+            position: value.position.as_normalized(),
+            pos_spread: value.pos_spread.as_normalized(),
+            pitch_spread: value.pitch_spread.as_normalized(),
+            pan_spread: value.pan_spread.as_normalized(),
+            freeze: value.freeze,
+            window: value.window,
+            source,
+            level: value.level.as_gain(),
+            glide_time: value.glide_time.as_seconds(),
+            pitch_tracking: value.pitch_tracking,
+            direction: value.direction,
+            scan_rate: value.scan_rate.as_gain(),
+        },
+    }
+}
+
 pub(super) fn kind(
     node: &perty_project::graph::GraphNode,
     transport: Option<&perty_project::transport::Transport>,
@@ -14,6 +56,37 @@ pub(super) fn kind(
                 size: value.size.as_normalized(),
                 bright: value.bright.as_normalized(),
                 mix: value.mix.as_normalized(),
+            },
+        },
+        NodeDefinition::CombFilter(value) => IrNodeKind::CombFilter {
+            settings: ev::CombFilterSettings {
+                frequency: value.frequency.as_hertz(),
+                key_tracking: value.key_tracking.as_normalized(),
+                polarity: value.polarity,
+                feedback: value.feedback.as_normalized(),
+                damping: value.damping.as_normalized(),
+                feedforward: value.feedforward.as_normalized(),
+                mix: value.mix.as_normalized(),
+            },
+        },
+        NodeDefinition::FmSynth(value) => IrNodeKind::FmSynth {
+            settings: ev::FmSynthSettings {
+                algorithm: value.algorithm,
+                feedback: value.feedback.as_normalized(),
+                index: value.index.as_gain(),
+                index_velocity: value.index_velocity.as_normalized(),
+                level: value.level.as_normalized(),
+                glide_time: value.glide_time.as_seconds(),
+                ops: value.ops.each_ref().map(|op| ev::FmOperatorSettings {
+                    ratio: op.ratio.as_ratio(),
+                    detune: op.detune.as_cents(),
+                    level: op.level.as_normalized(),
+                    waveform: op.waveform,
+                    attack: op.attack.as_seconds(),
+                    decay: op.decay.as_seconds(),
+                    sustain: op.sustain.as_normalized(),
+                    release: op.release.as_seconds(),
+                }),
             },
         },
         NodeDefinition::VectorMixer(value) => IrNodeKind::VectorMixer {
@@ -39,7 +112,7 @@ pub(super) fn kind(
         },
         NodeDefinition::DriftGenerator(value) => IrNodeKind::DriftGenerator {
             settings: perty_engine::voice::DriftGeneratorSettings {
-                seed: perty_engine::voice::VoiceNoiseSeed::from_identity(node.id.as_u64()),
+                seed: perty_engine::voice::VoiceNoiseSeed::new(value.seed.as_u32()),
                 rate: value.rate.as_hertz(),
                 depth: value.depth.as_normalized(),
                 smoothness: value.smoothness.as_normalized(),
@@ -67,7 +140,7 @@ pub(super) fn kind(
         NodeDefinition::AmFormant(value) => IrNodeKind::AmFormant {
             settings: perty_engine::voice::AmFormantSettings {
                 vowel: value.vowel.as_normalized(),
-                carrier_ratio: value.carrier_ratio.as_normalized(),
+                carrier_ratio: value.carrier_ratio.as_ratio(),
                 depth: value.depth.as_normalized(),
                 level: value.level.as_normalized(),
             },
@@ -77,7 +150,7 @@ pub(super) fn kind(
                 carrier_freq: value.carrier_freq.as_hertz(),
                 carrier_wave: value.carrier_wave,
                 mix: value.mix.as_normalized(),
-                freq_ratio: value.freq_ratio.as_normalized(),
+                freq_ratio: value.freq_ratio.as_ratio(),
                 key_track: value.key_track.as_normalized(),
             },
         },
@@ -96,15 +169,11 @@ pub(super) fn kind(
                 seed: ev::VoiceNoiseSeed::from_identity(node.id.as_u64()),
             },
         },
-        NodeDefinition::WavetableOscillator(value) => IrNodeKind::Wavetable {
-            settings: ev::WavetableSettings {
-                bank: value.table,
-                level: value.level.as_gain(),
-                position: value.position.as_normalized(),
-                glide_time: value.glide_time.as_seconds(),
-                detune: value.detune.as_cents(),
-                octave: value.octave,
-            },
+        NodeDefinition::WavetableOscillator(value) => match value.source {
+            perty_project::native::WavetableSource::Bank(bank) => {
+                wavetable_kind(value, ev::WavetableSource::Bank(bank))
+            }
+            perty_project::native::WavetableSource::Sample { .. } => return Ok(None),
         },
         NodeDefinition::Mseg(value) => {
             let slot = |slot: perty_project::native::MsegSegmentSlot| {
@@ -165,7 +234,7 @@ pub(super) fn kind(
         },
         NodeDefinition::LaSynth(value) => IrNodeKind::LaSynth {
             settings: perty_engine::voice::LaSynthSettings {
-                attack_type: value.attack_type.as_normalized(),
+                attack_type: value.attack_type,
                 attack_time: value.attack_time.as_milliseconds(),
                 attack_level: value.attack_level.as_normalized(),
                 x_fade_time: value.x_fade_time.as_milliseconds(),
@@ -260,20 +329,11 @@ pub(super) fn kind(
                 length: ev::StepCount::new(value.length.as_u8()),
             },
         },
-        NodeDefinition::GranularOsc(value) => IrNodeKind::GranularOsc {
-            settings: perty_engine::voice::GranularOscSettings {
-                grain_size: value.grain_size.as_milliseconds(),
-                density: value.density.as_normalized(),
-                position: value.position.as_normalized(),
-                pos_spread: value.pos_spread.as_normalized(),
-                pitch_spread: value.pitch_spread.as_normalized(),
-                pan_spread: value.pan_spread.as_normalized(),
-                freeze: value.freeze,
-                window: value.window,
-                source: value.source,
-                level: value.level.as_gain(),
-                glide_time: value.glide_time.as_seconds(),
-            },
+        NodeDefinition::GranularOsc(value) => match value.source {
+            perty_project::native::GranularSource::Waveform(wf) => {
+                granular_osc_kind(value, ev::GrainSourceKind::Waveform(wf))
+            }
+            perty_project::native::GranularSource::Sample { .. } => return Ok(None),
         },
         NodeDefinition::VocalTract(value) => IrNodeKind::VocalTract {
             settings: perty_engine::voice::VocalTractSettings {
@@ -308,7 +368,7 @@ pub(super) fn kind(
                 breathiness: value.breathiness.as_normalized(),
                 vibrato_rate: value.vibrato_rate.as_hertz(),
                 vibrato_depth: value.vibrato_depth.as_cents(),
-                unison_voices: value.unison_voices.as_normalized(),
+                unison_voices: perty_engine::voice::StepCount::new(value.unison_voices.as_u8()),
                 unison_detune: value.unison_detune.as_cents(),
                 unison_spread: value.unison_spread.as_normalized(),
                 level: value.level.as_normalized(),
@@ -323,7 +383,7 @@ pub(super) fn kind(
                 tilt: value.tilt.as_normalized(),
                 vibrato_rate: value.vibrato_rate.as_hertz(),
                 vibrato_depth: value.vibrato_depth.as_cents(),
-                unison_voices: value.unison_voices.as_normalized(),
+                unison_voices: perty_engine::voice::StepCount::new(value.unison_voices.as_u8()),
                 unison_detune: value.unison_detune.as_cents(),
                 unison_spread: value.unison_spread.as_normalized(),
                 level: value.level.as_normalized(),
@@ -428,9 +488,39 @@ pub(super) fn kind(
                 ))?,
                 polarity: LfoPolarity::Bipolar,
                 tempo_sync,
-                seed: Some(LfoSeed::from_identity(node.id.as_u64())),
+                seed: Some(LfoSeed::new(lfo.seed.as_u32())),
             }
         }
+        NodeDefinition::SlewLimiter(value) => IrNodeKind::SlewLimiter {
+            settings: ev::SlewLimiterSettings {
+                rise: value.rise.as_milliseconds(),
+                fall: value.fall.as_milliseconds(),
+                link: value.link,
+                shape: value.shape,
+            },
+        },
+        NodeDefinition::SampleHold(value) => IrNodeKind::SampleHold {
+            settings: ev::SampleHoldSettings {
+                source: value.source,
+                mode: value.mode,
+                slew: value.slew.as_milliseconds(),
+                seed: ev::VoiceNoiseSeed::new(value.seed.as_u32()),
+            },
+        },
+        NodeDefinition::ClockDivider(value) => IrNodeKind::ClockDivider {
+            settings: ev::ClockDividerSettings {
+                factor: ev::StepCount::new(value.factor.as_u8()),
+                phase: ev::StepCount::new(value.phase.as_u8()),
+                pulse_width: value.pulse_width.as_normalized(),
+            },
+        },
+        NodeDefinition::Attenuverter(value) => IrNodeKind::Attenuverter {
+            settings: ev::AttenuverterSettings {
+                scale: value.scale.as_gain(),
+                offset: value.offset.as_bipolar(),
+                clamp: value.clamp,
+            },
+        },
         NodeDefinition::StereoOutput(output) => IrNodeKind::VoiceOutput {
             settings: perty_engine::output::VoiceOutputSettings {
                 level: output.level.as_gain(),

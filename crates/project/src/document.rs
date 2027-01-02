@@ -72,8 +72,7 @@ pub struct ProjectMetadata {
 #[serde(deny_unknown_fields)]
 pub struct ProjectCandidate {
     pub allocation: AllocationState,
-    #[serde(deserialize_with = "required_option")]
-    pub seed: Option<ProjectSeed>,
+    pub seed: ProjectSeed,
     pub metadata: ProjectMetadata,
     pub default_glide: GlideTime,
     pub default_tuning: TuningId,
@@ -110,16 +109,21 @@ impl ProjectDocument {
         &self.0
     }
 
-    /// Borrow a captured DSP graph by its owned identity across patch, channel,
-    /// master and return locations. No execution scope or owner processing is inferred.
+    /// Borrow a captured DSP patch graph by its owned identity.
     pub fn dsp_graph(&self, id: GraphId) -> Option<&GraphDefinition> {
-        self.dsp_graph_capture(id).map(DspGraphCapture::graph)
+        self.0.dsp_patch_graphs().find(|graph| graph.id == id)
     }
-    /// Borrow the graph and its authored role/order from the same central census.
-    pub fn dsp_graph_capture(&self, id: GraphId) -> Option<DspGraphCapture<'_>> {
+    /// Borrow an ordered effect chain by its owned identity across channel, master and return buses.
+    pub fn effect_chain(&self, id: GraphId) -> Option<&crate::graph::EffectChain> {
         self.0
-            .dsp_graph_captures()
-            .find(|capture| capture.graph.id == id)
+            .dsp_effect_chains()
+            .find_map(|(chain, _)| (chain.id == id).then_some(chain))
+    }
+    /// Borrow a patch graph or effect chain together with its authored role.
+    pub fn dsp_container(&self, id: GraphId) -> Option<DspContainer<'_>> {
+        self.0
+            .dsp_containers()
+            .find(|container| container.id() == id)
     }
     pub fn candidate(&self) -> ProjectCandidate {
         self.0.clone()
@@ -134,15 +138,77 @@ impl ProjectDocument {
 }
 
 impl ProjectCandidate {
-    /// The seed that everything random in the project plays from.
-    pub fn effective_seed(&self) -> ProjectSeed {
-        self.seed.unwrap_or(ProjectSeed::DEFAULT)
-    }
-
     pub fn validate(mut self, assets: &CanonicalAssets) -> Result<ProjectDocument, DocumentError> {
         self.canonicalize();
         let _identities = self.walk()?.validate(&self.allocation)?;
         self.sampling.validate(&self.allocation, assets)?;
+        for node in self.dsp_nodes() {
+            if let Some((sample_id, region)) = node.definition.sample_region() {
+                let sample = self
+                    .sampling
+                    .samples()
+                    .iter()
+                    .find(|sample| sample.id() == sample_id)
+                    .ok_or(crate::sampling::SamplingError::MissingSample(sample_id))?;
+                let frames = sample.validate_assets(assets)?;
+                region.validate_source(frames)?;
+            }
+            // Enforce shared device-rate-independent sample duration limits (Claude M1).
+            match &node.definition {
+                crate::graph::NodeDefinition::Convolver(conv) => {
+                    if let crate::native::IrSource::Sample { sample, region, .. } = conv.source
+                        && let Some(asset) = self
+                            .sampling
+                            .samples()
+                            .iter()
+                            .find(|s| s.id() == sample)
+                            .and_then(|s| {
+                                assets
+                                    .get(s.pcm(), crate::assets::AssetEncoding::PcmF32LeV1)
+                                    .ok()
+                            })
+                        && let Some(shape) = asset.pcm_shape()
+                    {
+                        let count = region.map_or(shape.frames().as_u64(), |r| r.length().as_u64());
+                        let rate = f64::from(shape.rate().as_device_rate().as_u32());
+                        let max = perty_core::sampler::convolver_max_ir_frames(rate) as u64;
+                        if count == 0 || count > max {
+                            return Err(DocumentError::SampleLengthLimit {
+                                node: node.id,
+                                kind: "convolver impulse response",
+                            });
+                        }
+                    }
+                }
+                crate::graph::NodeDefinition::GranularOsc(gran) => {
+                    if let crate::native::GranularSource::Sample { sample, region, .. } =
+                        gran.source
+                        && let Some(asset) = self
+                            .sampling
+                            .samples()
+                            .iter()
+                            .find(|s| s.id() == sample)
+                            .and_then(|s| {
+                                assets
+                                    .get(s.pcm(), crate::assets::AssetEncoding::PcmF32LeV1)
+                                    .ok()
+                            })
+                        && let Some(shape) = asset.pcm_shape()
+                    {
+                        let count = region.map_or(shape.frames().as_u64(), |r| r.length().as_u64());
+                        let rate = f64::from(shape.rate().as_device_rate().as_u32());
+                        let max = perty_core::sampler::granular_max_frames(rate) as u64;
+                        if count > max {
+                            return Err(DocumentError::SampleLengthLimit {
+                                node: node.id,
+                                kind: "granular sample",
+                            });
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
         self.validate_structure()?;
         self.validate_parameter_references()?;
         Ok(ProjectDocument(self))
@@ -150,7 +216,7 @@ impl ProjectCandidate {
 
     pub fn canonicalize(&mut self) {
         self.tunings.sort_by_key(TuningDefinition::id);
-        for graph in self.dsp_graphs_mut() {
+        for graph in self.dsp_patch_graphs_mut() {
             graph.canonicalize();
         }
         self.note_graphs.sort_by_key(|graph| graph.id);
@@ -192,8 +258,11 @@ impl ProjectCandidate {
                 }
             }
         }
-        for graph in self.dsp_graphs() {
+        for graph in self.dsp_patch_graphs() {
             graph.validate_script_bindings()?;
+        }
+        for (chain, _) in self.dsp_effect_chains() {
+            chain.validate_script_bindings()?;
         }
         let returns: BTreeSet<_> = self.returns.iter().map(|bus| bus.id).collect();
         for track in &self.tracks {
@@ -225,12 +294,6 @@ impl ProjectCandidate {
         for lane in &self.automation {
             validate_points(&lane.points)?;
         }
-        for instrument in &self.instruments {
-            validate_order(
-                &instrument.channel.inserts,
-                &instrument.channel.insert_order,
-            )?;
-        }
         for bus in &self.returns {
             let mut targets = BTreeSet::new();
             for send in &bus.sends {
@@ -244,10 +307,6 @@ impl ProjectCandidate {
                     return Err(DocumentError::SendRole(send.target));
                 }
             }
-        }
-        validate_order(&self.master.effects, &self.master.effect_order)?;
-        for bus in &self.returns {
-            validate_order(&bus.effects, &bus.effect_order)?;
         }
         for graph in &self.note_graphs {
             graph.validate_structure()?;

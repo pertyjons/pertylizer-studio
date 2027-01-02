@@ -152,7 +152,7 @@ fn signed_rotation_and_adjacent_half_open_windows_never_duplicate_a_trigger() {
 fn generator_window_does_not_clip_downstream_echoes() {
     let (document, _assets, placement) = empty_generator_fixture(vec![
         euclidean(1, 1, 0, 10),
-        transform_config(r#"{"delay":{"version":2,"delay":20,"repeats":1,"feedback":1.0}}"#),
+        transform_config(r#"{"delay":{"delay":20,"repeats":1,"feedback":1.0}}"#),
     ]);
     let result = generated(&document, placement, 0, 10, transform_limits()).unwrap();
     assert_eq!(
@@ -421,7 +421,7 @@ fn step_control_overrides_threshold_and_samples_retimed_delay_inputs() {
     use perty_project::note_grid::NoteSignal;
     let (document, _assets, placement) = controlled_fixture(
         vec![
-            transform_config(r#"{"delay":{"version":2,"delay":10,"repeats":2,"feedback":1.0}}"#),
+            transform_config(r#"{"delay":{"delay":10,"repeats":2,"feedback":1.0}}"#),
             pass_all_gate(),
         ],
         transform_config(r#"{"step_lfo":{"steps":[1.0,0.0],"step_length":10}}"#),
@@ -463,7 +463,7 @@ fn raw_envelope_triggers_are_not_echoes_and_do_not_leak_between_note_hosts() {
     use perty_project::note_grid::NoteSignal;
     let (document, assets, placement) = controlled_fixture(
         vec![
-            transform_config(r#"{"delay":{"version":2,"delay":10,"repeats":1,"feedback":1.0}}"#),
+            transform_config(r#"{"delay":{"delay":10,"repeats":1,"feedback":1.0}}"#),
             pass_all_gate(),
         ],
         transform_config(
@@ -502,7 +502,7 @@ fn probability_rejected_authored_notes_remain_raw_envelope_triggers() {
     use perty_project::note_grid::NoteSignal;
     let (document, assets, placement) = controlled_fixture(
         vec![
-            transform_config(r#"{"delay":{"version":2,"delay":10,"repeats":1,"feedback":1.0}}"#),
+            transform_config(r#"{"delay":{"delay":10,"repeats":1,"feedback":1.0}}"#),
             pass_all_gate(),
         ],
         transform_config(

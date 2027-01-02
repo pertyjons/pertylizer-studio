@@ -1,8 +1,8 @@
 //! Per-subvoice filter banks and FOF grain rings run in pre-admitted history.
 use super::types::formant::{FORMANT_BW, FORMANT_FREQ, FORMANT_GAIN};
-use super::{FofSettings, PitchGlideState, PreparedPitchGlide, VoiceSynthSettings};
+use super::{FofSettings, PitchGlideState, PreparedPitchGlide, StepCount, VoiceSynthSettings};
 
-use crate::quantities::{Hertz, NormalizedValue, SampleRate};
+use crate::quantities::{Hertz, SampleRate};
 
 const BANDS: usize = 4;
 const GRAINS: usize = 96;
@@ -11,8 +11,8 @@ const HEADER: usize = 13;
 const FILTER: usize = 8;
 const GRAIN: usize = 6;
 const RING: usize = 5 + GRAINS * GRAIN;
-pub(crate) fn history(voices: NormalizedValue, fof: bool) -> usize {
-    let count = (1 + (voices.as_f32() * 15.0).round() as usize).clamp(1, 16);
+pub(crate) fn history(voices: StepCount, fof: bool) -> usize {
+    let count = usize::from(voices.as_u8()).clamp(1, 16);
     count * (HEADER + BANDS * if fof { RING } else { FILTER })
 }
 #[derive(Debug, Clone, Copy, PartialEq)]

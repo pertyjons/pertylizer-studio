@@ -90,11 +90,11 @@ fn instrument_edits(
         &mut old.patch.graph.nodes,
         &new.patch.graph.nodes,
     );
-    collect_node_edits(
+    collect_effect_edits(
         edits,
         after,
-        &mut old.channel.inserts.nodes,
-        &new.channel.inserts.nodes,
+        &mut old.channel.inserts.effects,
+        &new.channel.inserts.effects,
     );
     push_if_changed(
         edits,
@@ -191,7 +191,7 @@ fn return_edits(
     new: &ReturnBus,
 ) {
     let revision = after.revision();
-    collect_node_edits(edits, after, &mut old.effects.nodes, &new.effects.nodes);
+    collect_effect_edits(edits, after, &mut old.effects.effects, &new.effects.effects);
     push_if_changed(
         edits,
         revision,
@@ -223,7 +223,7 @@ fn master_edits(
     new: &MasterBus,
 ) {
     let revision = after.revision();
-    collect_node_edits(edits, after, &mut old.effects.nodes, &new.effects.nodes);
+    collect_effect_edits(edits, after, &mut old.effects.effects, &new.effects.effects);
     push_if_changed(
         edits,
         revision,

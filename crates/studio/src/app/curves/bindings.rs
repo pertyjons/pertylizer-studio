@@ -177,8 +177,11 @@ pub(in crate::app) fn missing(
             };
             let bound = module(target, &clip.node_bindings);
             let node = owner.zip(bound).and_then(|(owner, id)| {
-                let graphs = [&owner.patch.graph, &owner.channel.inserts];
-                (graphs.into_iter().flat_map(|graph| &graph.nodes)).find(|node| node.id == id)
+                owner
+                    .patch
+                    .graph
+                    .node(id)
+                    .or_else(|| owner.channel.inserts.node(id))
             });
             // A module that cannot be read cannot play either.
             node.is_some_and(|node| supports(&node.definition, parameter).unwrap_or(false))

@@ -351,7 +351,12 @@ impl ParameterDefault {
 pub enum TapData {
     /// The audio samples of the tapped output port, one quantum at a time.
     Audio,
+    /// Non-negative gain reduction in decibels (mono), one quantum at a time.
+    GainReduction,
 }
+
+/// Output port carrying per-frame gain reduction in decibels on dynamics processors.
+pub const GAIN_REDUCTION_OUT: crate::ir::PortId = crate::ir::PortId::new(1);
 
 /// One observation tap a node kind declares — `SOUND-INV-022`'s single source.
 ///
@@ -451,6 +456,28 @@ pub(crate) struct NodeDescriptor<'a> {
     /// [`crate::plan::CompiledPlan::resolve_note`] able to refuse a node a caller cannot
     /// send a note to instead of accepting an event that would do nothing.
     pub(crate) note_control: Option<ControlIndex>,
+}
+
+impl NodeDescriptor<'_> {
+    /// Whether this node kind can run in the prepass ahead of the quantum's positioned writes:
+    /// every input port is in the control domain and every declared control is quantum-rate.
+    #[must_use]
+    pub(crate) fn runs_ahead(&self) -> bool {
+        self.ports.iter().all(|port| {
+            port.direction() == PortDirection::Output || port.domain() == SignalDomain::Control
+        }) && self
+            .controls
+            .iter()
+            .all(|spec| spec.rate == ControlRate::Quantum)
+    }
+}
+
+/// Whether `kind` can run in the prepass ahead of the quantum's positioned writes.
+///
+/// Single owner shared by compiler validation (`validate.rs`) and Mod Grid lowering.
+#[must_use]
+pub fn runs_ahead(kind: IrNodeKind) -> bool {
+    descriptor(kind).is_some_and(|desc| desc.runs_ahead())
 }
 
 /// An amplifier's control port, which is its second input.
@@ -1045,6 +1072,9 @@ fn prepare_delay(
     if !times.contains(&settings.time_right.as_f32()) {
         return Err(insert_range(node, "time_right"));
     }
+    if !(200.0..=20_000.0).contains(&settings.high_cut.as_f32()) {
+        return Err(insert_range(node, "high_cut"));
+    }
     // A loop near unity does not decay, and the tail would not exist.
     if settings.feedback.as_f32() > 0.95 {
         return Err(insert_range(node, "feedback"));
@@ -1165,7 +1195,7 @@ fn timing_delay(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
         )
     };
     let p = f64::from(kernels::delay_high_cut_coefficient(
-        settings.high_cut_position.as_f32(),
+        settings.high_cut.as_f32(),
         rate.as_f32(),
     ));
     let feedback = f64::from(settings.feedback.as_f32());
@@ -1507,6 +1537,10 @@ pub enum NodeKindId {
     Vocoder,
     /// Native BodyResonance module.
     BodyResonance,
+    /// Native CombFilter voice module.
+    CombFilter,
+    /// Native 4-operator FmSynth voice module.
+    FmSynth,
     /// Four-corner voice mixer.
     VectorMixer,
     /// Native LadderFilter module.
@@ -1594,8 +1628,20 @@ pub enum NodeKindId {
     /// A declared latency and nothing else, the first kind with one (`P08-S005`,
     /// `SOUND-INV-035`).
     Latency,
+    /// Stereo audio utility: gain, polarity, swap, channel routing and DC block.
+    AudioUtility,
     /// Stereo dynamics with a current-quantum sidechain input.
     Compressor,
+    /// Stereo noise gate with hysteresis, hold, range and optional sidechain.
+    NoiseGate,
+    /// Sample-accurate CV slew limiter.
+    SlewLimiter,
+    /// Sample-accurate Sample & Hold / Track & Hold.
+    SampleHold,
+    /// Sample-accurate integer clock divider (1..=32).
+    ClockDivider,
+    /// Stateless CV attenuverter (scale, offset, optional clamp).
+    Attenuverter,
     /// An amplifier driven by a control input.
     Amplifier,
     /// A low-pass filter.
@@ -2629,7 +2675,7 @@ fn prepare_script_program(
 /// the declarations are `static` rather than `const`: a `const` is materialised at each
 /// use and has no single address to compare — so a kind declared but left out here cannot
 /// be discovered, and one listed here but not resolvable cannot compile.
-static DECLARED: [&NodeDeclaration; 112] = [
+static DECLARED: [&NodeDeclaration; 120] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &MONO_SUM,
@@ -2728,7 +2774,15 @@ static DECLARED: [&NodeDeclaration; 112] = [
     &DISTORTION,
     &DELAY,
     &LATENCY,
+    &AUDIO_UTILITY,
     &COMPRESSOR,
+    &NOISE_GATE,
+    &SLEW_LIMITER,
+    &SAMPLE_HOLD,
+    &CLOCK_DIVIDER,
+    &ATTENUVERTER,
+    &COMB_FILTER,
+    &FM_SYNTH,
     &SAMPLER,
     &NOTE_SAMPLER,
     &LFO,
@@ -3719,28 +3773,24 @@ fn prepare_eq(
     let IrNodeKind::Eq { settings } = kind else {
         return Err(declared_for_another_kind(node));
     };
-    if !(-48.0..=48.0).contains(&settings.low_gain.as_f32()) {
-        return Err(insert_range(node, "low_gain"));
+    if !(-48.0..=48.0).contains(&settings.output_trim.as_f32()) {
+        return Err(insert_range(node, "output_trim"));
     }
-    if !(-48.0..=48.0).contains(&settings.mid_gain.as_f32()) {
-        return Err(insert_range(node, "mid_gain"));
+    for band in settings.bands {
+        if !(-48.0..=48.0).contains(&band.gain.as_f32()) {
+            return Err(insert_range(node, "gain"));
+        }
+        if !(0.05..=32.0).contains(&band.q.as_f32()) {
+            return Err(insert_range(node, "q"));
+        }
+        if band.frequency.as_f32() <= 0.0 {
+            return Err(insert_range(node, "frequency"));
+        }
     }
-    if !(-48.0..=48.0).contains(&settings.high_gain.as_f32()) {
-        return Err(insert_range(node, "high_gain"));
-    }
-    if !(0.05..=32.0).contains(&settings.mid_q.as_f32()) {
-        return Err(insert_range(node, "mid_q"));
-    }
-    if settings.low_frequency.as_f32() <= 0.0 {
-        return Err(insert_range(node, "low_frequency"));
-    }
-    if settings.mid_frequency.as_f32() <= 0.0 {
-        return Err(insert_range(node, "mid_frequency"));
-    }
-    if settings.high_frequency.as_f32() <= 0.0 {
-        return Err(insert_range(node, "high_frequency"));
-    }
-    Ok(driven::hot::eq(settings, ctx.rate))
+    Ok(PreparedNode::Eq {
+        settings,
+        rate: ctx.rate,
+    })
 }
 static EQ: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::Eq,
@@ -3753,8 +3803,8 @@ static EQ: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_eq,
     timing: undeclared_timing,
-    prepared_bytes: size_of::<(crate::inserts::EqSettings, crate::inserts::EqSections)>() as u64,
-    state_bytes: size_of::<([[f64; 4]; 2],)>() as u64,
+    prepared_bytes: size_of::<(crate::inserts::EqSettings, SampleRate)>() as u64,
+    state_bytes: size_of::<([[[[f64; 2]; 2]; 2]; perty_core::eq::EQ_BANDS],)>() as u64,
 };
 fn limiter_line(settings: crate::inserts::LimiterSettings, rate: SampleRate) -> usize {
     (settings.look_ahead.as_f32() * 0.001 * rate.as_f32()).round() as usize
@@ -3995,6 +4045,40 @@ fn prepare_convolver(
     if !(0.1..=1.0).contains(&settings.decay.as_f32()) {
         return Err(insert_range(node, "decay"));
     }
+    let sample_meta = match settings.source {
+        crate::inserts::ConvolverSource::Generated(_) => None,
+        crate::inserts::ConvolverSource::Sample {
+            sample,
+            frames,
+            channels,
+            ..
+        } => {
+            let pcm = ctx
+                .ir
+                .samples()
+                .get(sample.index())
+                .ok_or_else(|| insert_range(node, "impulse response sample"))?;
+            if pcm.rate() != ctx.rate {
+                return Err(CompileError::NodeNotPreparable {
+                    node,
+                    fault: PreparationFault::SampleRateMismatch {
+                        sample,
+                        recorded: pcm.rate(),
+                        stream: ctx.rate,
+                    },
+                });
+            }
+            let max_frames = crate::convolution::Layout::max_sample_ir_frames(ctx.rate);
+            if frames == 0
+                || (frames as usize) > max_frames
+                || pcm.frame_count.as_u32() < frames
+                || pcm.channels != channels
+            {
+                return Err(insert_range(node, "impulse response duration"));
+            }
+            Some((pcm.digest(), pcm.frame_count.as_u32(), pcm.channels))
+        }
+    };
     let rate = ctx.rate;
     checked(
         node,
@@ -4002,6 +4086,7 @@ fn prepare_convolver(
             settings,
             rate,
             layout: crate::convolution::Layout::new(settings, rate),
+            sample_meta,
         },
     )
 }
@@ -4091,13 +4176,13 @@ static SPECTRAL_BLUR: NodeDeclaration = NodeDeclaration {
     prepared_bytes: size_of::<crate::inserts::SpectralBlurSettings>() as u64,
     state_bytes: size_of::<[crate::spectral::StreamState; 2]>() as u64,
 };
-/// The longest window, 50 ms.
+/// The longest window, 50 ms (at least 96 samples to hold 32 LPC taps + 2×32 stereo synthesis memory).
 fn vocoder_line(rate: SampleRate) -> usize {
     let sr = rate
         .as_f32()
         .max(1.0)
         .min(SampleRate::MAX_SUPPORTED.as_f32());
-    ((50.0 * 0.001 * sr).ceil() as usize).max(64)
+    ((50.0 * 0.001 * sr).ceil() as usize).max(96)
 }
 fn timing_vocoder(_: IrNodeKind, rate: SampleRate) -> NodeTiming {
     NodeTiming {
@@ -4114,6 +4199,9 @@ fn prepare_vocoder(
         return Err(declared_for_another_kind(node));
     };
     check_rate(node, 1.0, ctx)?;
+    if !(4..=32).contains(&settings.order.as_u8()) {
+        return Err(insert_range(node, "order"));
+    }
     checked(
         node,
         PreparedNode::Vocoder {
@@ -4127,7 +4215,7 @@ static VOCODER: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::Vocoder,
     name: "vocoder",
     kernel: kernels::VOCODER,
-    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    ports: SIDECHAIN_STEREO_PORTS,
     controls: driven::hot::controls(NodeKindId::Vocoder),
     in_place_safe: true,
     note_control: None,
@@ -4167,6 +4255,118 @@ static BODY_RESONANCE: NodeDeclaration = NodeDeclaration {
     timing: undeclared_timing,
     prepared_bytes: size_of::<(crate::voice::BodyResonanceSettings, SampleRate)>() as u64,
     state_bytes: size_of::<crate::voice::BodyResonanceState>() as u64,
+};
+/// Delay line length for a 20 Hz minimum resonant frequency (plus fractional-delay headroom).
+fn comb_filter_line(rate: SampleRate) -> usize {
+    let sr = rate
+        .as_f32()
+        .max(1.0)
+        .min(SampleRate::MAX_SUPPORTED.as_f32());
+    ((sr / 20.0).ceil() as usize + 8).max(64)
+}
+fn timing_combfilter(_: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    NodeTiming {
+        history: FrameCount::new(comb_filter_line(rate) as u64),
+        ..NodeTiming::UNDECLARED
+    }
+}
+fn prepare_combfilter(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::CombFilter { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    check_rate(node, 1.0, ctx)?;
+    if !(20.0..=20000.0).contains(&settings.frequency.as_f32()) {
+        return Err(insert_range(node, "frequency"));
+    }
+    if !(0.0..=0.99).contains(&settings.feedback.as_f32()) {
+        return Err(insert_range(node, "feedback"));
+    }
+    Ok(PreparedNode::CombFilter {
+        settings,
+        rate: ctx.rate,
+        line: comb_filter_line(ctx.rate),
+    })
+}
+static COMB_FILTER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::CombFilter,
+    name: "comb_filter",
+    kernel: kernels::COMB_FILTER,
+    ports: &[
+        AUDIO_IN,
+        AMPLIFIER_CONTROL_IN,
+        THIRD_CV_IN,
+        FOURTH_CV_IN,
+        AUDIO_OUT,
+    ],
+    controls: driven::controls!(CombFilter: VOICE_KEY),
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_combfilter,
+    timing: timing_combfilter,
+    prepared_bytes: size_of::<(crate::voice::CombFilterSettings, SampleRate, usize)>() as u64,
+    state_bytes: size_of::<crate::voice::CombFilterState>() as u64,
+};
+fn prepare_fmsynth(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::FmSynth { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    check_rate(node, 1.0, ctx)?;
+    if !(0.0..=16.0).contains(&settings.index.as_f32()) {
+        return Err(insert_range(node, "index"));
+    }
+    if !settings.glide_time.as_f32().is_finite() || settings.glide_time.as_f32() < 0.0 {
+        return Err(insert_range(node, "glide_time"));
+    }
+    for op in &settings.ops {
+        if !(0.125..=32.0).contains(&op.ratio.as_f32()) {
+            return Err(insert_range(node, "ratio"));
+        }
+        if !(-100.0..=100.0).contains(&op.detune.as_f32()) {
+            return Err(insert_range(node, "detune"));
+        }
+        for time in [op.attack, op.decay, op.release] {
+            if !time.as_f32().is_finite()
+                || time.as_f32() < 0.0
+                || frames_in_scaled(time, crate::voice::EnvelopeTimeScale::UNITY, ctx.rate)
+                    .is_none()
+            {
+                return Err(insert_range(node, "envelope"));
+            }
+        }
+    }
+    let glide = prepare_oscillator_glide(node, settings.glide_time, ctx)?;
+    Ok(PreparedNode::FmSynth {
+        settings,
+        rate: ctx.rate,
+        glide,
+    })
+}
+static FM_SYNTH: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::FmSynth,
+    name: "fm_synth",
+    kernel: kernels::FM_SYNTH,
+    ports: &[VOICE_CV_IN, AMPLIFIER_CONTROL_IN, THIRD_CV_IN, AUDIO_OUT],
+    controls: driven::controls!(FmSynth: VOICE_TRIGGER, VOICE_PITCH, VOICE_VELOCITY),
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_fmsynth,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(
+        crate::voice::FmSynthSettings,
+        SampleRate,
+        crate::voice::PreparedPitchGlide,
+    )>() as u64,
+    state_bytes: size_of::<crate::voice::FmSynthState>() as u64,
 };
 /// The kernels read the tempo in `f32`, where the smallest become zero and the largest infinite.
 fn check_tempo(node: NodeId, tempo: crate::tempo::Bpm) -> Result<(), CompileError> {
@@ -4457,6 +4657,9 @@ fn prepare_amformant(
         return Err(declared_for_another_kind(node));
     };
     check_rate(node, 1.0, ctx)?;
+    if !(0.25..=4.0).contains(&settings.carrier_ratio.as_f32()) {
+        return Err(insert_range(node, "carrier_ratio"));
+    }
     let glide = prepare_pitch_glide(node, scope_glide_for_node(node, ctx), ctx.rate)?;
     Ok(PreparedNode::AmFormant {
         settings,
@@ -4491,6 +4694,9 @@ fn prepare_ringmod(
         return Err(declared_for_another_kind(node));
     };
     check_rate(node, 1.0, ctx)?;
+    if !(0.25..=4.0).contains(&settings.freq_ratio.as_f32()) {
+        return Err(insert_range(node, "freq_ratio"));
+    }
     let glide = prepare_pitch_glide(node, scope_glide_for_node(node, ctx), ctx.rate)?;
     checked(
         node,
@@ -4667,10 +4873,7 @@ static MODULATION_AMOUNT: NodeDeclaration = NodeDeclaration {
     state_bytes: 0,
 };
 fn timing_wavetable(_: IrNodeKind, _: SampleRate) -> NodeTiming {
-    NodeTiming {
-        history: FrameCount::new(crate::voice::wavetable::SAMPLES as u64),
-        ..NodeTiming::UNDECLARED
-    }
+    NodeTiming::UNDECLARED
 }
 fn prepare_wavetable(
     node: NodeId,
@@ -4684,10 +4887,38 @@ fn prepare_wavetable(
     if !settings.transpose().is_normal() {
         return Err(insert_range(node, "detune or octave"));
     }
+    let sample_meta = match settings.source {
+        crate::voice::WavetableSource::Bank(_) => None,
+        crate::voice::WavetableSource::Sample {
+            sample,
+            frame_size,
+            waves,
+        } => {
+            if !frame_size.is_power_of_two()
+                || !(crate::voice::wavetable::MIN_FRAME_SIZE
+                    ..=crate::voice::wavetable::MAX_FRAME_SIZE)
+                    .contains(&frame_size)
+                || !(1..=crate::voice::wavetable::MAX_WAVES).contains(&waves)
+            {
+                return Err(insert_range(node, "wavetable geometry"));
+            }
+            let pcm = ctx
+                .ir
+                .samples()
+                .get(sample.index())
+                .ok_or_else(|| insert_range(node, "wavetable sample"))?;
+            let needed = (waves as usize).saturating_mul(frame_size as usize);
+            if (pcm.frame_count.as_u32() as usize) < needed {
+                return Err(insert_range(node, "wavetable sample length"));
+            }
+            Some((pcm.digest(), pcm.frame_count.as_u32(), pcm.channels))
+        }
+    };
     Ok(PreparedNode::Wavetable {
         settings,
         glide,
         rate: ctx.rate,
+        sample_meta,
     })
 }
 static WAVETABLE: NodeDeclaration = NodeDeclaration {
@@ -4905,10 +5136,7 @@ static LA_SYNTH: NodeDeclaration = NodeDeclaration {
     state_bytes: size_of::<crate::voice::LaSynthState>() as u64,
 };
 fn timing_padsynth(_: IrNodeKind, _: SampleRate) -> NodeTiming {
-    NodeTiming {
-        history: FrameCount::new(crate::spectral::PAD_HISTORY as u64),
-        ..NodeTiming::UNDECLARED
-    }
+    NodeTiming::UNDECLARED
 }
 fn prepare_padsynth(
     node: NodeId,
@@ -5264,12 +5492,9 @@ static TURING_MACHINE: NodeDeclaration = NodeDeclaration {
     prepared_bytes: size_of::<(crate::voice::TuringMachineSettings, SampleRate)>() as u64,
     state_bytes: size_of::<crate::voice::TuringMachineState>() as u64,
 };
-fn timing_granularosc(_: IrNodeKind, rate: SampleRate) -> NodeTiming {
+fn timing_granularosc(_: IrNodeKind, _: SampleRate) -> NodeTiming {
     NodeTiming {
-        history: FrameCount::new(
-            (crate::voice::grain_table_samples(rate.as_f32()) + crate::voice::GRAIN_POOL_SAMPLES)
-                as u64,
-        ),
+        history: FrameCount::new(crate::voice::GRAIN_POOL_SAMPLES as u64),
         ..NodeTiming::UNDECLARED
     }
 }
@@ -5282,11 +5507,61 @@ fn prepare_granularosc(
         return Err(declared_for_another_kind(node));
     };
     check_rate(node, 16.0, ctx)?;
+    if !(-4.0..=4.0).contains(&settings.scan_rate.as_f32()) {
+        return Err(insert_range(node, "scan_rate"));
+    }
+    let instrument_rate = ctx
+        .ir
+        .scope_of(node)
+        .map_or(crate::oversampling::InstrumentRate::Base, |scope| {
+            ctx.ir.scope_rate(scope)
+        });
+    let (sample_meta, sample_rate_scale, root_hz) = match settings.source {
+        crate::voice::GrainSourceKind::Waveform(_) => (None, 1.0_f32, 110.0_f32),
+        crate::voice::GrainSourceKind::Sample { sample, root_key } => {
+            let pcm = ctx
+                .ir
+                .samples()
+                .get(sample.index())
+                .ok_or_else(|| insert_range(node, "granular sample"))?;
+            if pcm.rate().as_f32() * f32::from(instrument_rate.multiplier()) != ctx.rate.as_f32() {
+                return Err(CompileError::NodeNotPreparable {
+                    node,
+                    fault: PreparationFault::SampleRateMismatch {
+                        sample,
+                        recorded: pcm.rate(),
+                        stream: ctx.rate,
+                    },
+                });
+            }
+            let frames = pcm.frame_count.as_u32() as usize;
+            let max_frames = perty_core::sampler::granular_max_frames(f64::from(ctx.rate.as_f32()));
+            if !(perty_core::sampler::GRANULAR_MIN_FRAMES..=max_frames).contains(&frames) {
+                return Err(insert_range(node, "granular sample length"));
+            }
+            let root = ctx
+                .tuning
+                .map_or_else(
+                    || crate::dsp_math::midi_note_to_frequency_12tet(root_key),
+                    |tuning| tuning.frequency_of(root_key),
+                )
+                .as_f32()
+                .max(1.0);
+            (
+                Some((pcm.digest(), pcm.frame_count.as_u32(), pcm.channels)),
+                1.0_f32 / f32::from(instrument_rate.multiplier()),
+                root,
+            )
+        }
+    };
     let glide = prepare_oscillator_glide(node, settings.glide_time, ctx)?;
     Ok(PreparedNode::GranularOsc {
         settings,
         rate: ctx.rate,
         glide,
+        sample_meta,
+        sample_rate_scale,
+        root_hz,
     })
 }
 static GRANULAR_OSC: NodeDeclaration = NodeDeclaration {
@@ -5417,6 +5692,9 @@ fn prepare_fof(
         return Err(declared_for_another_kind(node));
     };
     check_rate(node, 48.0, ctx)?;
+    if !(1..=16).contains(&settings.unison_voices.as_u8()) {
+        return Err(insert_range(node, "unison_voices"));
+    }
     if settings.vibrato_rate.as_f32() < 0.0 {
         return Err(insert_range(node, "vibrato_rate"));
     }
@@ -5470,6 +5748,9 @@ fn prepare_voicesynth(
         return Err(declared_for_another_kind(node));
     };
     check_rate(node, 48.0, ctx)?;
+    if !(1..=16).contains(&settings.unison_voices.as_u8()) {
+        return Err(insert_range(node, "unison_voices"));
+    }
     if settings.vibrato_rate.as_f32() < 0.0 {
         return Err(insert_range(node, "vibrato_rate"));
     }
@@ -6086,6 +6367,8 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::SpectralBlur { .. } => Some(&SPECTRAL_BLUR),
         IrNodeKind::Vocoder { .. } => Some(&VOCODER),
         IrNodeKind::BodyResonance { .. } => Some(&BODY_RESONANCE),
+        IrNodeKind::CombFilter { .. } => Some(&COMB_FILTER),
+        IrNodeKind::FmSynth { .. } => Some(&FM_SYNTH),
         IrNodeKind::VectorMixer { .. } => Some(&VECTOR_MIXER),
         IrNodeKind::LadderFilter { .. } => Some(&LADDER_FILTER),
         IrNodeKind::FormantFilter { .. } => Some(&FORMANT_FILTER),
@@ -6131,7 +6414,13 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
 
         IrNodeKind::Delay { .. } => Some(&DELAY),
         IrNodeKind::Latency { .. } => Some(&LATENCY),
+        IrNodeKind::AudioUtility { .. } => Some(&AUDIO_UTILITY),
         IrNodeKind::Compressor { .. } => Some(&COMPRESSOR),
+        IrNodeKind::NoiseGate { .. } => Some(&NOISE_GATE),
+        IrNodeKind::SlewLimiter { .. } => Some(&SLEW_LIMITER),
+        IrNodeKind::SampleHold { .. } => Some(&SAMPLE_HOLD),
+        IrNodeKind::ClockDivider { .. } => Some(&CLOCK_DIVIDER),
+        IrNodeKind::Attenuverter { .. } => Some(&ATTENUVERTER),
         IrNodeKind::Sampler { .. } => Some(&SAMPLER),
         IrNodeKind::NoteSampler { .. } => Some(&NOTE_SAMPLER),
         IrNodeKind::Filter { .. } => Some(&FILTER),
@@ -6233,6 +6522,8 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::SpectralBlur { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Vocoder { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::BodyResonance { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::CombFilter { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::FmSynth { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::VectorMixer { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::LadderFilter { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::FormantFilter { .. } => declared.map(NodeDeclaration::descriptor),
@@ -6278,7 +6569,13 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
 
         IrNodeKind::Delay { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Latency { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::AudioUtility { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Compressor { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::NoiseGate { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::SlewLimiter { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::SampleHold { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::ClockDivider { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Attenuverter { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::VoiceOutput { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Sampler { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::NoteSampler { .. } => declared.map(NodeDeclaration::descriptor),
@@ -6585,6 +6882,8 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::SpectralBlur { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Vocoder { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::BodyResonance { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::CombFilter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::FmSynth { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::VectorMixer { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::LadderFilter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::FormantFilter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
@@ -6630,7 +6929,13 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
 
         IrNodeKind::Delay { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Latency { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::AudioUtility { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Compressor { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::NoiseGate { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::SlewLimiter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::SampleHold { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::ClockDivider { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Attenuverter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::VoiceOutput { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Sampler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::NoteSampler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
@@ -6751,6 +7056,8 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::SpectralBlur { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Vocoder { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::BodyResonance { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::CombFilter { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::FmSynth { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::VectorMixer { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::LadderFilter { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::FormantFilter { .. } => return declared.map_or(0, |d| d.state_bytes),
@@ -6796,7 +7103,13 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
 
         IrNodeKind::Delay { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Latency { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::AudioUtility { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Compressor { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::NoiseGate { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::SlewLimiter { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::SampleHold { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::ClockDivider { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Attenuverter { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::VoiceOutput { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Sampler { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::NoteSampler { .. } => return declared.map_or(0, |d| d.state_bytes),
@@ -6812,39 +7125,96 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
     }) as u64
 }
 
+fn timing_audioutility(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::AudioUtility { settings } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    let tail = if settings.dc_block {
+        let dc_r = (-std::f64::consts::TAU * 10.0 / f64::from(rate.as_f32()).max(1.0)).exp();
+        Some(FrameCount::new(one_pole_decay_frames(dc_r)))
+    } else {
+        Some(FrameCount::ZERO)
+    };
+    NodeTiming {
+        latency: FrameCount::ZERO,
+        tail,
+        history: FrameCount::ZERO,
+    }
+}
+
+/// Stereo audio utility: gain, polarity, L/R swap, channel routing and DC block.
+static AUDIO_UTILITY: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::AudioUtility,
+    name: "audio_utility",
+    kernel: kernels::AUDIO_UTILITY,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: driven::hot::controls(NodeKindId::AudioUtility),
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_audioutility,
+    timing: timing_audioutility,
+    prepared_bytes: size_of::<(crate::inserts::AudioUtilitySettings, SampleRate)>() as u64,
+    state_bytes: size_of::<([f64; 2], [f64; 2])>() as u64,
+};
+
+fn prepare_audioutility(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::AudioUtility { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    let prepared = PreparedNode::AudioUtility {
+        settings,
+        rate: ctx.rate,
+    };
+    checked(node, prepared)?;
+    Ok(prepared)
+}
+
+const DYNAMICS_GR_TAP: &[TapSpec] = &[TapSpec {
+    port: GAIN_REDUCTION_OUT,
+    data: TapData::GainReduction,
+}];
+
+const SIDECHAIN_AUDIO_IN: PortSpec = PortSpec::new(
+    crate::ir::PortId::new(1),
+    PortDirection::Input,
+    SignalDomain::Audio,
+    ChannelLayout::Stereo,
+);
+
+const SIDECHAIN_STEREO_PORTS: &[PortSpec] =
+    &[STEREO_AUDIO_IN, SIDECHAIN_AUDIO_IN, STEREO_AUDIO_OUT];
+
+const DYNAMICS_PORTS: &[PortSpec] = &[
+    STEREO_AUDIO_IN,
+    SIDECHAIN_AUDIO_IN,
+    STEREO_AUDIO_OUT,
+    PortSpec::new(
+        GAIN_REDUCTION_OUT,
+        PortDirection::Output,
+        SignalDomain::Control,
+        ChannelLayout::Mono,
+    ),
+];
+
 /// Stereo compressor. The second audio input is a detector, never audible by itself.
 static COMPRESSOR: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::Compressor,
     name: "compressor",
     kernel: kernels::COMPRESSOR,
-    ports: &[
-        PortSpec::new(
-            crate::ir::PortId::FIRST,
-            PortDirection::Input,
-            SignalDomain::Audio,
-            ChannelLayout::Stereo,
-        ),
-        PortSpec::new(
-            crate::ir::PortId::new(1),
-            PortDirection::Input,
-            SignalDomain::Audio,
-            ChannelLayout::Stereo,
-        ),
-        PortSpec::new(
-            crate::ir::PortId::FIRST,
-            PortDirection::Output,
-            SignalDomain::Audio,
-            ChannelLayout::Stereo,
-        ),
-    ],
+    ports: DYNAMICS_PORTS,
     controls: driven::hot::controls(NodeKindId::Compressor),
     in_place_safe: true,
     note_control: None,
-    taps: &[],
+    taps: DYNAMICS_GR_TAP,
     prepare: prepare_compressor,
     timing: stateless_timing,
     prepared_bytes: size_of::<(crate::inserts::CompressorSettings, SampleRate)>() as u64,
-    state_bytes: size_of::<[f32; 3]>() as u64,
+    state_bytes: size_of::<(f32, f32, [f32; 2], [f32; 2])>() as u64,
 };
 
 fn prepare_compressor(
@@ -6855,20 +7225,174 @@ fn prepare_compressor(
     let IrNodeKind::Compressor { settings } = kind else {
         return Err(declared_for_another_kind(node));
     };
-    // The filter says nothing while the detector listens to the main input alone.
-    let mut heard = settings;
-    if !settings.sidechain_enabled {
-        heard.sidechain_filter = crate::inserts::CompressorSettings::default().sidechain_filter;
-    }
-    let rate = ctx.rate;
-    checked(
-        node,
-        PreparedNode::Compressor {
-            settings: heard,
-            rate,
-        },
-    )?;
-    Ok(PreparedNode::Compressor { settings, rate })
+    let prepared = PreparedNode::Compressor {
+        settings,
+        rate: ctx.rate,
+    };
+    checked(node, prepared)?;
+    Ok(prepared)
+}
+
+/// Stereo noise gate with hysteresis, hold, range and optional external detector.
+static NOISE_GATE: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::NoiseGate,
+    name: "noise_gate",
+    kernel: kernels::NOISE_GATE,
+    ports: DYNAMICS_PORTS,
+    controls: driven::hot::controls(NodeKindId::NoiseGate),
+    in_place_safe: true,
+    note_control: None,
+    taps: DYNAMICS_GR_TAP,
+    prepare: prepare_noisegate,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<(crate::inserts::NoiseGateSettings, SampleRate)>() as u64,
+    state_bytes: size_of::<(bool, bool, u32, f32, f32)>() as u64,
+};
+
+fn prepare_noisegate(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::NoiseGate { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    let prepared = PreparedNode::NoiseGate {
+        settings,
+        rate: ctx.rate,
+    };
+    checked(node, prepared)?;
+    Ok(prepared)
+}
+
+/// Sample-accurate CV slew limiter (`in`, `rise_cv`, `fall_cv` -> `out`).
+static SLEW_LIMITER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::SlewLimiter,
+    name: "slew_limiter",
+    kernel: kernels::SLEW_LIMITER,
+    ports: &[
+        mono_control_input(0),
+        mono_control_input(1),
+        mono_control_input(2),
+        CONTROL_OUT,
+    ],
+    controls: driven::hot::controls(NodeKindId::SlewLimiter),
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_slewlimiter,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::voice::SlewLimiterSettings, SampleRate)>() as u64,
+    state_bytes: size_of::<crate::voice::SlewLimiterState>() as u64,
+};
+
+fn prepare_slewlimiter(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::SlewLimiter { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    let prepared = PreparedNode::SlewLimiter {
+        settings,
+        rate: ctx.rate,
+    };
+    checked(node, prepared)?;
+    Ok(prepared)
+}
+
+/// Sample-accurate Sample & Hold / Track & Hold (`in`, `trig` -> `out`).
+static SAMPLE_HOLD: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::SampleHold,
+    name: "sample_hold",
+    kernel: kernels::SAMPLE_HOLD,
+    ports: &[mono_control_input(0), mono_control_input(1), CONTROL_OUT],
+    controls: driven::hot::controls(NodeKindId::SampleHold),
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_samplehold,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::voice::SampleHoldSettings, SampleRate)>() as u64,
+    state_bytes: size_of::<crate::voice::SampleHoldState>() as u64,
+};
+
+fn prepare_samplehold(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::SampleHold { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    let prepared = PreparedNode::SampleHold {
+        settings,
+        rate: ctx.rate,
+    };
+    checked(node, prepared)?;
+    Ok(prepared)
+}
+
+/// Sample-accurate integer clock divider (`clock`, `reset` -> `out`).
+static CLOCK_DIVIDER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::ClockDivider,
+    name: "clock_divider",
+    kernel: kernels::CLOCK_DIVIDER,
+    ports: &[mono_control_input(0), mono_control_input(1), CONTROL_OUT],
+    controls: driven::hot::controls(NodeKindId::ClockDivider),
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_clockdivider,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::voice::ClockDividerSettings, SampleRate)>() as u64,
+    state_bytes: size_of::<crate::voice::ClockDividerState>() as u64,
+};
+
+fn prepare_clockdivider(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::ClockDivider { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    let prepared = PreparedNode::ClockDivider {
+        settings,
+        rate: ctx.rate,
+    };
+    checked(node, prepared)?;
+    Ok(prepared)
+}
+
+/// Stateless CV attenuverter (`in` -> `out`).
+static ATTENUVERTER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Attenuverter,
+    name: "attenuverter",
+    kernel: kernels::ATTENUVERTER,
+    ports: &[mono_control_input(0), CONTROL_OUT],
+    controls: driven::hot::controls(NodeKindId::Attenuverter),
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_attenuverter,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::voice::AttenuverterSettings>() as u64,
+    state_bytes: 0,
+};
+
+fn prepare_attenuverter(
+    node: NodeId,
+    kind: IrNodeKind,
+    _ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Attenuverter { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    let prepared = PreparedNode::Attenuverter { settings };
+    checked(node, prepared)?;
+    Ok(prepared)
 }
 
 /// Stereo observation uses the same copy kernel and host subscription as the mono tap.
@@ -7127,54 +7651,29 @@ fn prepare_voiceoutput(
     )
 }
 
-/// Build cold-start tables in the prepared history buffer.
-pub fn initialize_history(prepared: &kernels::PreparedNode, buffer: &mut [f32]) -> bool {
-    match prepared {
-        kernels::PreparedNode::Convolver {
-            settings,
-            rate,
-            layout,
-        } => crate::convolution::initialize(*settings, *rate, *layout, buffer),
-        kernels::PreparedNode::Wavetable { settings, .. } => {
-            crate::voice::wavetable::prepare(settings.bank, buffer)
-        }
-        kernels::PreparedNode::GranularOsc { settings, rate, .. } => {
-            crate::voice::prepare_grain_table(*settings, *rate, buffer)
-        }
-        kernels::PreparedNode::PadSynth { settings, rate, .. } => {
-            crate::spectral::prepare_pad(*settings, *rate, buffer)
-        }
-        _ => true,
-    }
+/// Build the cold-start immutable derived table for `prepared`, if its kind uses one.
+#[must_use]
+pub fn prepare_table(prepared: &kernels::PreparedNode) -> Option<Box<[f32]>> {
+    prepare_table_with_samples(prepared, &[])
 }
 
-/// Whether [`initialize_history`] fills the same tables for both. It costs far less than
-/// filling them, and names each input that the four table kinds above read.
+/// Build the cold-start immutable derived table for `prepared`, resolving sample-backed tables
+/// against `samples`.
+#[must_use]
+pub fn prepare_table_with_samples(
+    prepared: &kernels::PreparedNode,
+    samples: &[crate::sample::PreparedSample],
+) -> Option<Box<[f32]>> {
+    let Some((_, len)) = crate::tables::key_of_prepared(prepared) else {
+        return Some(Box::default());
+    };
+    let mut table = vec![0.0_f32; len].into_boxed_slice();
+    crate::tables::fill(prepared, samples, &mut table).then_some(table)
+}
+
+/// Whether `old` and `new` produce the same derived immutable table.
 pub(crate) fn same_tables(old: &kernels::PreparedNode, new: &kernels::PreparedNode) -> bool {
-    use kernels::PreparedNode::{Convolver, GranularOsc, PadSynth, Wavetable};
-    match (old, new) {
-        (
-            Convolver {
-                settings: a,
-                layout: old,
-                ..
-            },
-            Convolver {
-                settings: b,
-                layout: new,
-                ..
-            },
-        ) => a.ir_type == b.ir_type && old == new,
-        (Wavetable { settings: a, .. }, Wavetable { settings: b, .. }) => a.bank == b.bank,
-        (GranularOsc { settings: a, .. }, GranularOsc { settings: b, .. }) => a.source == b.source,
-        (PadSynth { settings: a, .. }, PadSynth { settings: b, .. }) => {
-            crate::voice::PadSynthSettings {
-                level: b.level,
-                ..*a
-            } == *b
-        }
-        _ => true,
-    }
+    crate::tables::same_tables(old, new)
 }
 
 pub mod driven;

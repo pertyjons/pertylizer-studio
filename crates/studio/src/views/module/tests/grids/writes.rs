@@ -43,7 +43,6 @@ fn grid_multi_field_writes_are_atomic_and_invalid_scripts_keep_the_wrapper() -> 
         position: None,
         config: Box::new(ModGridConfig::Module {
             definition: Box::new(NodeDefinition::Script(script)),
-            seed: None,
         }),
     }))?;
     let snapshot = song.core.snapshot();
@@ -54,20 +53,6 @@ fn grid_multi_field_writes_are_atomic_and_invalid_scripts_keep_the_wrapper() -> 
         .ok_or("script")?;
     let spec = ModuleSpec::grid(node.id, GridSource::Mod(&node.config))?;
     assert!(spec.groups[0].fields.is_err());
-    assert!(
-        spec.groups
-            .iter()
-            .filter_map(|g| g.fields.as_ref().ok())
-            .flatten()
-            .any(|f| f.path == "/grid_seed")
-    );
-    song.write_module_field(
-        snapshot.revision().expected(),
-        node.id,
-        "/grid_seed",
-        r#""123""#,
-    )?;
-    assert_eq!(song.module_values(node.id)?["/grid_seed"], json!("123"));
     Ok(())
 }
 

@@ -12,7 +12,7 @@ fn batch() -> AllocationBatch {
 fn node(batch: &mut AllocationBatch, kind: usize) -> NoteGridNode {
     let config = match kind {
         0 => r#"{"script":{"source":"out.pitch = 60"}}"#,
-        1 => r#"{"delay":{"version":2,"delay":120,"repeats":3,"feedback":0.5}}"#,
+        1 => r#"{"delay":{"delay":120,"repeats":3,"feedback":0.5}}"#,
         2 => {
             r#"{"euclidean":{"steps":8,"pulses":3,"rotation":1,"step_length":240,"pitch":65,"velocity":0.6}}"#
         }
@@ -173,7 +173,7 @@ fn empty_disconnected_and_generator_graphs_are_analyzed() {
     for config in [
         r#"{"arpeggiator":{"mode":"custom","rate":{"ticks":40},"octaves":2,"gate":0.75,"swing":0.2,"velocity":"ramp_up","latch":true,"legato":true,"continuous_phase":true,"custom":[0,7,12]}}"#,
         r#"{"arpeggiator":{"mode":"custom","rate":{"milli_hertz":4000},"octaves":2,"gate":0.75,"swing":0.2,"velocity":"ramp_up","latch":true,"legato":true,"continuous_phase":true,"custom":[0,7,12]}}"#,
-        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":10,"direction":"up"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":10,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
     ] {
         g.nodes[0].config = serde_json::from_str(config).unwrap();
         drop(analyzed(&g));

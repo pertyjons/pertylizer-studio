@@ -106,6 +106,8 @@ fn addresses_of(
 ) -> impl Iterator<Item = (&'static ParameterDomain, String)> {
     let entries = match domain.path {
         "/input_levels/*" => 8,
+        path if path.starts_with("/bands/") => 6,
+        path if path.starts_with("/ops/") => 4,
         _ if domain.in_list() => 16,
         _ => 1,
     };
@@ -183,15 +185,16 @@ fn a_wrong_canonical_variant_is_a_real_failure() {
 #[test]
 fn segment_and_matrix_array_selectors_name_checked_fixed_roles() {
     let cases = serialized_cases();
-    for (kind, collection, role) in [
-        ("mseg", "segments", "slot"),
-        ("mod_matrix", "slots", "position"),
-    ] {
-        let entries = cases[kind][kind][collection].as_array().unwrap();
-        assert_eq!(entries.len(), 16);
-        for (position, entry) in entries.iter().enumerate() {
-            assert_eq!(entry[role], json!(position));
-        }
+    assert_eq!(
+        cases["mseg"]["mseg"]["segments"].as_array().unwrap().len(),
+        16
+    );
+    let entries = cases["mod_matrix"]["mod_matrix"]["slots"]
+        .as_array()
+        .unwrap();
+    assert_eq!(entries.len(), 16);
+    for (position, entry) in entries.iter().enumerate() {
+        assert_eq!(entry["position"], json!(position));
     }
 }
 
@@ -329,7 +332,7 @@ fn registered_editor_values_survive_the_native_codec_for_every_static_field() {
             );
         }
     }
-    assert_eq!(addresses.len(), 557);
+    assert_eq!(addresses.len(), 662);
 }
 
 #[test]
@@ -368,15 +371,18 @@ fn every_static_native_leaf_has_a_registered_editor_address() {
         let mut actual = BTreeSet::new();
         leaves(config, "", &mut actual);
         for slot in 0..16 {
-            match variant.as_str() {
-                "mod_matrix" => {
-                    actual.remove("/next_slot");
-                    assert!(actual.remove(&format!("/slots/{slot}/position")));
-                    assert!(actual.remove(&format!("/slots/{slot}/script")));
-                }
-                "mseg" => assert!(actual.remove(&format!("/segments/{slot}/slot"))),
-                _ => {}
+            if variant.as_str() == "mod_matrix" {
+                actual.remove("/next_slot");
+                assert!(actual.remove(&format!("/slots/{slot}/position")));
+                assert!(actual.remove(&format!("/slots/{slot}/script")));
             }
+        }
+        if matches!(
+            variant.as_str(),
+            "convolver" | "granular_osc" | "wavetable_oscillator"
+        ) {
+            actual.retain(|path| !path.starts_with("/source/"));
+            actual.insert("/source".to_owned());
         }
         let registered = fields(variant)
             .flat_map(addresses_of)
@@ -482,8 +488,8 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         };
         *counts.entry(key).or_insert(0_usize) += 1;
     }
-    assert_eq!(counts["played"], 402);
-    assert_eq!(counts["reference"], 3);
+    assert_eq!(counts["played"], 452);
+    assert_eq!(counts["reference"], 9);
     assert_eq!(counts.get("refused").copied().unwrap_or(0), 0);
     assert_eq!(counts.get("declared_inert").copied().unwrap_or(0), 0);
     assert_eq!(counts["observation"], 10);
@@ -513,10 +519,10 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         PlaybackClass::Played
     );
     assert_eq!(
-        field("compressor", "/sidechain_enabled")
+        field("compressor", "/detector_source")
             .unwrap()
             .playback_class,
-        PlaybackClass::Played
+        PlaybackClass::Reference
     );
     assert_eq!(
         field("compressor", "/sidechain_filter")

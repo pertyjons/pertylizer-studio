@@ -604,6 +604,7 @@ fn fixed_pitch_sampler_retriggered_after_same_quantum_reset_advances_immediately
         controls: &controls,
         slots: &[],
         history: &mut [],
+        table: &[],
         samples: plan.prepared_samples(),
         sampler_maps: plan.sampler_map_resources(),
         scripts: crate::script::ScriptResources {

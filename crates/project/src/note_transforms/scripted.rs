@@ -39,7 +39,7 @@ impl ProjectDocument {
         } = request;
         let (sources, controls, tempo_required) =
             self.prepare_generation_inputs(target, placement_pass, transport_pass, limits)?;
-        let random = Some(NoteRandomContext::new(self.data().effective_seed()));
+        let random = Some(NoteRandomContext::new(self.data().seed));
         let scripts =
             self.prepare_script_cache(|| controls.keys().copied(), limits.graph, limits.work)?;
         let (binding, clock) = match target {

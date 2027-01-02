@@ -274,9 +274,12 @@ fn default_granular(glide_time: Seconds) -> GranularOscSettings {
         pan_spread: NormalizedValue::ZERO,
         freeze: false,
         window: GrainWindow::Hann,
-        source: GrainSource::Sine,
+        source: crate::voice::GrainSourceKind::Waveform(GrainSource::Sine),
         level: Gain::UNITY,
         glide_time,
+        pitch_tracking: true,
+        direction: crate::voice::PlayDirection::Forward,
+        scan_rate: Gain::UNITY,
     }
 }
 
@@ -431,8 +434,10 @@ fn all_oscillator_kinds_glide_and_are_partition_invariant() {
     let glide_on = Seconds::new(0.1).unwrap();
     let wavetable = |glide_time| IrNodeKind::Wavetable {
         settings: crate::voice::WavetableSettings {
-            bank: crate::voice::WavetableSelect::Basic,
+            source: crate::voice::WavetableSource::Bank(crate::voice::WavetableSelect::Basic),
             position: NormalizedValue::ZERO,
+            warp_mode: crate::voice::WavetableWarp::None,
+            warp_amount: NormalizedValue::ZERO,
             detune: PitchCents::new(0.0).unwrap(),
             octave: crate::quantities::Octaves::ZERO,
             level: Gain::new(1.0).unwrap(),
@@ -625,7 +630,7 @@ fn non_oscillator_pitched_voice_nodes_inherit_scope_glide() {
             IrNodeKind::AmFormant {
                 settings: AmFormantSettings {
                     vowel: NormalizedValue::new(0.3).unwrap(),
-                    carrier_ratio: NormalizedValue::new(0.5).unwrap(),
+                    carrier_ratio: crate::quantities::Ratio::new(1.0).unwrap(),
                     depth: NormalizedValue::new(0.8).unwrap(),
                     level: NormalizedValue::FULL,
                 },
@@ -656,7 +661,7 @@ fn non_oscillator_pitched_voice_nodes_inherit_scope_glide() {
                     breathiness: NormalizedValue::ZERO,
                     vibrato_rate: Hertz::new(5.0).unwrap(),
                     vibrato_depth: PitchCents::ZERO,
-                    unison_voices: NormalizedValue::ZERO,
+                    unison_voices: crate::voice::StepCount::new(1),
                     unison_detune: PitchCents::ZERO,
                     unison_spread: NormalizedValue::ZERO,
                     level: NormalizedValue::FULL,
@@ -674,7 +679,7 @@ fn non_oscillator_pitched_voice_nodes_inherit_scope_glide() {
                     tilt: NormalizedValue::new(0.2).unwrap(),
                     vibrato_rate: Hertz::new(5.0).unwrap(),
                     vibrato_depth: PitchCents::ZERO,
-                    unison_voices: NormalizedValue::ZERO,
+                    unison_voices: crate::voice::StepCount::new(1),
                     unison_detune: PitchCents::ZERO,
                     unison_spread: NormalizedValue::ZERO,
                     level: NormalizedValue::FULL,
@@ -688,7 +693,7 @@ fn non_oscillator_pitched_voice_nodes_inherit_scope_glide() {
                     carrier_freq: Hertz::A4,
                     carrier_wave: Waveform::Sine,
                     mix: NormalizedValue::FULL,
-                    freq_ratio: NormalizedValue::new(0.5).unwrap(),
+                    freq_ratio: crate::quantities::Ratio::new(1.0).unwrap(),
                     key_track: NormalizedValue::FULL,
                 },
             },
@@ -921,6 +926,7 @@ fn sid_glide_matches_snap_on_non_positive_pitch() {
                 samples: &[],
                 scripts: crate::script::ScriptResources::default(),
                 history: &mut [],
+                table: &[],
             };
             crate::node::kernels::sid_oscillator(prepared, state, &mut io);
             out
@@ -979,6 +985,7 @@ fn control_reset_clears_glide_so_next_note_snaps() {
             samples: &[],
             scripts: crate::script::ScriptResources::default(),
             history: &mut [],
+            table: &[],
         };
         crate::node::kernels::oscillator(&prepared, state, &mut io);
         out

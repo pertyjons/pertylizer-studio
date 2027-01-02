@@ -97,6 +97,7 @@ pub(super) fn wave(
             selection: None,
             repeat: None,
             previewing_loop: false,
+            slice_draft: None,
             drag: None,
             size: Cell::default(),
             children: vec![plot, mini],
@@ -106,11 +107,18 @@ pub(super) fn wave(
     ))
 }
 
-struct Drag {
-    anchor: SampleFrame,
-    resize: Option<EdgeDrag>,
-    edge: SampleFrame,
-    before: (String, String),
+enum DragMode {
+    Selection {
+        anchor: SampleFrame,
+        resize: Option<EdgeDrag>,
+        edge: SampleFrame,
+        before: (String, String),
+    },
+    SliceMarker {
+        index: usize,
+        axis: EdgeDrag,
+        before: SliceDraft,
+    },
 }
 
 struct Wave {
@@ -127,7 +135,8 @@ struct Wave {
     selection: Option<SampleRegion>,
     repeat: Option<SampleRegion>,
     previewing_loop: bool,
-    drag: Option<Drag>,
+    slice_draft: Option<SliceDraft>,
+    drag: Option<DragMode>,
     navigation: Option<Navigation>,
     continuous: Option<navigation::Continuous>,
     size: Cell<Option<Size>>,
@@ -156,6 +165,23 @@ impl Wave {
         .min_by(|(_, a), (_, b)| (a - at.x()).abs().total_cmp(&(b - at.x()).abs()))
         .map(|(edge, _)| edge)
     }
+    fn marker_handle(&self, at: Point) -> Option<usize> {
+        let size = self.size.get()?;
+        // Hit-test the painted top tab handle so slice markers do not block range drags.
+        if at.y() < HEADER || at.y() > HEADER + 16. {
+            return None;
+        }
+        let draft = self.slice_draft.as_ref()?;
+        draft
+            .markers
+            .boundaries()
+            .iter()
+            .enumerate()
+            .map(|(idx, &frame)| (idx, self.x(frame, size.width())))
+            .filter(|(_, x)| *x >= 0. && *x <= size.width() && (*x - at.x()).abs() <= 8.)
+            .min_by(|(_, a), (_, b)| (a - at.x()).abs().total_cmp(&(b - at.x()).abs()))
+            .map(|(idx, _)| idx)
+    }
     fn restore(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         if let Some(nav) = self.navigation.take() {
             cx.release_pointer();
@@ -163,8 +189,15 @@ impl Wave {
         }
         if let Some(drag) = self.drag.take() {
             cx.release_pointer();
-            self.state.range.start.set(drag.before.0)?;
-            self.state.range.end.set(drag.before.1)?;
+            match drag {
+                DragMode::Selection { before, .. } => {
+                    self.state.range.start.set(before.0)?;
+                    self.state.range.end.set(before.1)?;
+                }
+                DragMode::SliceMarker { before, .. } => {
+                    self.editor.slice_draft.set(Some(before))?;
+                }
+            }
         }
         Ok(())
     }
@@ -240,6 +273,9 @@ impl Component for Wave {
                 self.initial.contains(*r) && (self.saved.is_some() || *r != self.initial)
             })
         });
+        self.slice_draft = cx
+            .read_paint(&self.editor.slice_draft.read_only())?
+            .filter(|draft| draft.sample() == self.state.id);
         Ok(())
     }
     fn measure_limits(&self, _: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
@@ -289,7 +325,7 @@ impl Component for Wave {
                 .is_some_and(|s| at.y() >= s.height() - RULER)
         {
             Some(CursorIcon::Move)
-        } else if self.drag.is_some() {
+        } else if self.drag.is_some() || self.marker_handle(at).is_some() {
             Some(CursorIcon::ResizeHorizontal)
         } else {
             self.handle(at).map(ResizeHandle::cursor_icon)
@@ -366,48 +402,96 @@ impl Component for Wave {
             {
                 cx.request_focus();
                 cx.capture_pointer()?;
-                self.selection = self.state.selected().ok();
-                let handle = self.handle(at);
-                let (anchor, edge) = match (handle, self.selection) {
-                    (Some(ResizeHandle::Left), Some(r)) => (r.end(), r.start()),
-                    (Some(ResizeHandle::Right), Some(r)) => (r.start(), r.end()),
-                    _ => (frame, frame),
-                };
-                self.drag = Some(Drag {
-                    anchor,
-                    resize: handle.map(|_| EdgeDrag::new(at.x(), edge.as_u64() as f64)),
-                    edge,
-                    before: (self.state.range.start.get()?, self.state.range.end.get()?),
-                });
+                self.slice_draft = self
+                    .editor
+                    .slice_draft
+                    .get()?
+                    .filter(|draft| draft.sample() == self.state.id);
+                if let Some(index) = self.marker_handle(at)
+                    && let Some(mut draft) = self.slice_draft.clone()
+                    && let Some(&marker_frame) = draft.markers.boundaries().get(index)
+                {
+                    let before = draft.clone();
+                    draft.selected = Some(index);
+                    self.editor.slice_draft.set(Some(draft))?;
+                    self.drag = Some(DragMode::SliceMarker {
+                        index,
+                        axis: EdgeDrag::new(at.x(), marker_frame.as_u64() as f64),
+                        before,
+                    });
+                } else {
+                    self.selection = self.state.selected().ok();
+                    let handle = self.handle(at);
+                    let (anchor, edge) = match (handle, self.selection) {
+                        (Some(ResizeHandle::Left), Some(r)) => (r.end(), r.start()),
+                        (Some(ResizeHandle::Right), Some(r)) => (r.start(), r.end()),
+                        _ => (frame, frame),
+                    };
+                    self.drag = Some(DragMode::Selection {
+                        anchor,
+                        resize: handle.map(|_| EdgeDrag::new(at.x(), edge.as_u64() as f64)),
+                        edge,
+                        before: (self.state.range.start.get()?, self.state.range.end.get()?),
+                    });
+                }
             }
             PointerKind::Move | PointerKind::Release(PointerButton::Primary)
                 if !event.is_refresh() && self.drag.is_some() =>
             {
                 if let Some(drag) = &mut self.drag {
-                    let edge = if let Some(axis) = &mut drag.resize {
-                        let limits = (
-                            self.window.start().as_u64() as f64,
-                            self.window.end().as_u64() as f64,
-                        );
-                        SampleFrame::new(
-                            axis.resize(at.x(), size.width(), cx.modifiers().shift, limits)
-                                .round() as u64,
-                        )
-                    } else {
-                        frame
-                    };
-                    if edge == drag.edge || drag.anchor == edge {
-                        self.state.range.start.set(drag.before.0.clone())?;
-                        self.state.range.end.set(drag.before.1.clone())?;
-                    } else {
-                        self.state
-                            .range
-                            .start
-                            .set(drag.anchor.min(edge).as_u64().to_string())?;
-                        self.state
-                            .range
-                            .end
-                            .set(drag.anchor.max(edge).as_u64().to_string())?;
+                    match drag {
+                        DragMode::Selection {
+                            anchor,
+                            resize,
+                            edge: start_edge,
+                            before,
+                        } => {
+                            let edge = if let Some(axis) = resize {
+                                let limits = (
+                                    self.window.start().as_u64() as f64,
+                                    self.window.end().as_u64() as f64,
+                                );
+                                SampleFrame::new(
+                                    axis.resize(at.x(), size.width(), cx.modifiers().shift, limits)
+                                        .round() as u64,
+                                )
+                            } else {
+                                frame
+                            };
+                            if edge == *start_edge || *anchor == edge {
+                                self.state.range.start.set(before.0.clone())?;
+                                self.state.range.end.set(before.1.clone())?;
+                            } else {
+                                self.state
+                                    .range
+                                    .start
+                                    .set((*anchor).min(edge).as_u64().to_string())?;
+                                self.state
+                                    .range
+                                    .end
+                                    .set((*anchor).max(edge).as_u64().to_string())?;
+                            }
+                        }
+                        DragMode::SliceMarker { index, axis, .. } => {
+                            // Stationary clicks only select; only actual pointer moves drag the marker.
+                            if !release
+                                && let Some(mut draft) = self.editor.slice_draft.get()?
+                                && draft.sample() == self.state.id
+                            {
+                                let limits = (
+                                    self.window.start().as_u64() as f64,
+                                    self.window.end().as_u64() as f64,
+                                );
+                                let moved = SampleFrame::new(
+                                    axis.resize(at.x(), size.width(), cx.modifiers().shift, limits)
+                                        .round() as u64,
+                                );
+                                if draft.markers.move_boundary(*index, moved).is_ok() {
+                                    draft.selected = Some(*index);
+                                    self.editor.slice_draft.set(Some(draft))?;
+                                }
+                            }
+                        }
                     }
                 }
                 if release {

@@ -41,9 +41,8 @@ use perty_project::{
         parameter_domains::NativeRange,
     },
     document::{
-        AllocationMode, AudioTap, AudioTapOwner, Author, ChannelMix, InstrumentCategory,
-        InstrumentInstance, MidiChannelSelection, Oversampling, PatchMetadata, ProjectCandidate,
-        StealingStrategy, TapPosition,
+        AllocationMode, Author, ChannelMix, InstrumentCategory, InstrumentInstance,
+        MidiChannelSelection, Oversampling, PatchMetadata, ProjectCandidate, StealingStrategy,
     },
     identity::InstrumentId,
     sampling::{KeyRange, UnitValue},

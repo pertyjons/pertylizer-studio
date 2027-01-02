@@ -29,13 +29,13 @@ impl Palette {
             .iter()
             .find(|i| i.id == editor.id)
             .ok_or("Instrument removed")?;
-        let (graph, definition) = find(instance, node).ok_or("The Script was removed")?;
-        let operations = operations(graph, node, definition, draft, bindings)?;
+        let (container, definition) = find(instance, node).ok_or("The Script was removed")?;
+        let operations = operations(container, node, definition, draft, bindings)?;
         if operations.is_empty() {
             return Ok("Nothing to apply.");
         }
-        let check = check(dialect(graph, node, definition.domain()), draft);
-        let module = graph.module_of_script(node);
+        let check = check(dialect(container, node, definition.domain()), draft);
+        let module = container.module_of_script(node);
         song.apply_all(AtomicEdit::new(operations))?;
         let updated = song.core.snapshot();
         drop(song);
@@ -107,16 +107,16 @@ impl Palette {
             .iter()
             .find(|i| i.id == editor.id)
             .ok_or("Instrument removed")?;
-        let (graph, _) = find(instance, target.node).ok_or("The Script was removed")?;
+        let (container, _) = find(instance, target.node).ok_or("The Script was removed")?;
         // Cards are named over the voice and then the inserts in their order.
-        let inserts = &instance.channel.inserts;
-        let ordered = instance
-            .channel
-            .insert_order
-            .iter()
-            .filter_map(|id| inserts.nodes.iter().find(|n| n.id == *id));
-        let names =
-            crate::views::patch::PatchNames::new(instance.patch.graph.nodes.iter().chain(ordered))?;
+        let names = crate::views::patch::PatchNames::new(
+            instance
+                .patch
+                .graph
+                .nodes
+                .iter()
+                .chain(instance.channel.inserts.nodes()),
+        )?;
         let reload = {
             let (editing, target) = (editing.clone(), target.clone());
             move || {
@@ -173,7 +173,7 @@ impl Palette {
         };
         let (element, draft) = script_editor::editor(
             cx,
-            graph,
+            container,
             target.node,
             &names,
             &self.icons,

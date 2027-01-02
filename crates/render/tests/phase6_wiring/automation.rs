@@ -385,14 +385,8 @@ fn review_regression_automation_bounds_endpoints_origins_and_shared_tracks() {
         ChannelLayout::Stereo,
     )
     .unwrap();
-    let program = owned_patch::compile(
-        &rep_snap,
-        &[short_req],
-        host,
-        test_limits(host),
-        owned_patch::MixPolicy::FloatHeadroom,
-    )
-    .expect("short stop_tick must bound huge repeating automation clip");
+    let program = owned_patch::compile(&rep_snap, &[short_req], host, test_limits(host))
+        .expect("short stop_tick must bound huge repeating automation clip");
     let stream_events = program.notes().stream().events();
     let origins = program.notes().event_inputs();
     assert_eq!(stream_events.len(), origins.len());
@@ -414,14 +408,7 @@ fn review_regression_automation_bounds_endpoints_origins_and_shared_tracks() {
     }
     // Without stop_tick, the same 100M-tick repeating clip must be refused before allocation.
     assert!(
-        owned_patch::compile(
-            &rep_snap,
-            &[],
-            host,
-            test_limits(host),
-            owned_patch::MixPolicy::FloatHeadroom,
-        )
-        .is_err(),
+        owned_patch::compile(&rep_snap, &[], host, test_limits(host),).is_err(),
         "unbounded repeating automation clip exceeding event budget must be refused before allocation"
     );
 

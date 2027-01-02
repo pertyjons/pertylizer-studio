@@ -31,16 +31,13 @@ use perty_project::{
         SongTick, TargetOwner, TrackAutomationLane, TrackLaneTarget,
     },
     document::{
-        AllocationMode, AudioTap, AudioTapOwner, AutomationTrack, ReturnBus, ReturnSend,
-        StealingStrategy, TapPosition, Track, TrackMetadata, TrackPerformanceMix,
+        AllocationMode, AudioTap, AudioTapOwner, AutomationTrack, MidiChannelSelection, ReturnBus,
+        ReturnSend, StealingStrategy, TapPosition, Track, TrackMetadata, TrackPerformanceMix,
     },
-    graph::{
-        GraphDefinition, GraphEdge, GraphEndpoint, GraphNode, NodeDefinition, SamplerDefinition,
-    },
+    graph::{GraphEdge, GraphEndpoint, GraphNode, NodeDefinition, SamplerDefinition},
     mod_grid::{
-        ModCombine, ModGridAudioTap, ModGridCandidate, ModGridConfig, ModGridDefinition,
-        ModGridEdge, ModGridNode, ModGridScope, ModGridTarget, ModGridVersion, ModMidiCcVersion,
-        ModMidiChannelSelection, ModTransportSource, TargetRelativeDepth,
+        ModGridAudioTap, ModGridCandidate, ModGridConfig, ModGridDefinition, ModGridEdge,
+        ModGridNode, ModGridScope, ModGridTarget, ModTransportSource, TargetRelativeDepth,
     },
     native::{
         AuthoredBeatDivision, AuthoredDecibels, AuthoredMilliseconds, CompressionRatio,
@@ -210,12 +207,8 @@ fn build_sampler_snapshot(
         port: port("out"),
     });
     patch.graph.nodes.sort_by_key(|n| n.id);
-    candidate.instruments[0].channel.inserts.nodes.clear();
-    candidate.instruments[0].channel.inserts.edges.clear();
-    candidate.instruments[0].channel.insert_order.clear();
-    candidate.master.effects.nodes.clear();
-    candidate.master.effects.edges.clear();
-    candidate.master.effect_order.clear();
+    candidate.instruments[0].channel.inserts.effects.clear();
+    candidate.master.effects.effects.clear();
     candidate.editor.layouts.clear();
     candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
 

@@ -6,7 +6,9 @@
 //! sends every field it changed when it ends, as one document edit: one
 //! revision, and the dials and tree rows follow it.
 mod envelope;
+mod eq;
 mod faders;
+mod fm_topology;
 pub(crate) mod graph;
 pub(super) mod grid;
 mod mseg;
@@ -35,6 +37,8 @@ pub(super) enum Kind {
     Grid(grid::Widget),
     Waveform,
     Envelope,
+    Eq,
+    FmTopology,
     Faders,
     Mseg,
 }
@@ -58,6 +62,16 @@ pub(super) fn registered(variant: &str) -> Vec<Registered> {
         "envelope" => vec![Registered {
             kind: Kind::Envelope,
             anchor: "attack",
+            hides: |_| false,
+        }],
+        "eq" => vec![Registered {
+            kind: Kind::Eq,
+            anchor: "output_trim",
+            hides: |_| false,
+        }],
+        "fm_synth" => vec![Registered {
+            kind: Kind::FmTopology,
+            anchor: "algorithm",
             hides: |_| false,
         }],
         "mixer" => vec![Registered {
@@ -251,6 +265,16 @@ pub(super) fn build(
             envelope::HELP,
             envelope::Envelope::new(fields, commit()?, columns, ui)
                 .map(|e| Element::new("editor", e)),
+        ),
+        Kind::Eq => (
+            "eq-editor",
+            eq::HELP,
+            eq::EqCurve::new(fields, commit()?, columns, ui).map(|e| Element::new("editor", e)),
+        ),
+        Kind::FmTopology => (
+            "fm-topology",
+            fm_topology::HELP,
+            fm_topology::FmTopologyView::new(fields, columns).map(|e| Element::new("editor", e)),
         ),
         Kind::Faders => ("faders", faders::HELP, faders::bank(fields)?),
         Kind::Mseg => (

@@ -1,10 +1,65 @@
-use super::{LENGTH, SAMPLES, WAVES, WavetableSelect};
+//! Cold-path band-limited mip-level wavetable preparation for built-in banks
+//! and custom PCM wavetable assets.
 
-pub(crate) fn prepare(bank: WavetableSelect, samples: &mut [f32]) -> bool {
-    if samples.len() != SAMPLES {
+use super::{LENGTH, MIPS, WAVES, WavetableSelect, table_samples};
+use crate::quantities::ChannelLayout;
+use crate::sample::PreparedSample;
+use crate::spectral::{Direction, transform_pow2};
+
+/// Build `MIPS` octave band-limited mip levels for `waves` single-cycle frames of length `frame_size`.
+fn build_mips(waves: usize, frame_size: usize, raw: &[f32], out: &mut [f32]) -> bool {
+    if raw.len() != waves * frame_size || out.len() != table_samples(waves, frame_size) {
         return false;
     }
-    for (wave, table) in samples.as_chunks_mut::<LENGTH>().0.iter_mut().enumerate() {
+    let half = frame_size / 2;
+    let inv_n = 1.0 / frame_size as f32;
+    let mut spec_re = vec![0.0_f32; frame_size];
+    let mut spec_im = vec![0.0_f32; frame_size];
+    let mut work_re = vec![0.0_f32; frame_size];
+    let mut work_im = vec![0.0_f32; frame_size];
+
+    for wave in 0..waves {
+        let src = &raw[wave * frame_size..(wave + 1) * frame_size];
+        spec_re.copy_from_slice(src);
+        spec_im.fill(0.0);
+        if !transform_pow2(frame_size, Direction::Forward, &mut spec_re, &mut spec_im) {
+            return false;
+        }
+        for mip in 0..MIPS {
+            let max_harmonic = (half >> mip).max(1);
+            work_re.fill(0.0);
+            work_im.fill(0.0);
+            // Keep DC (bin 0) and harmonics 1..=max_harmonic with Hermitian symmetry.
+            work_re[0] = spec_re[0];
+            work_im[0] = spec_im[0];
+            for k in 1..=max_harmonic {
+                work_re[k] = spec_re[k];
+                work_im[k] = spec_im[k];
+                if k < half {
+                    work_re[frame_size - k] = spec_re[frame_size - k];
+                    work_im[frame_size - k] = spec_im[frame_size - k];
+                }
+            }
+            if !transform_pow2(frame_size, Direction::Inverse, &mut work_re, &mut work_im) {
+                return false;
+            }
+            let dst_offset = (mip * waves + wave) * frame_size;
+            let dst = &mut out[dst_offset..dst_offset + frame_size];
+            for (d, &r) in dst.iter_mut().zip(&work_re) {
+                *d = r * inv_n;
+            }
+        }
+    }
+    true
+}
+
+/// Prepare a built-in 5-wave bank with `MIPS` band-limited mip levels.
+pub(crate) fn prepare_bank(bank: WavetableSelect, out: &mut [f32]) -> bool {
+    if out.len() != table_samples(WAVES, LENGTH) {
+        return false;
+    }
+    let mut raw = vec![0.0_f32; WAVES * LENGTH];
+    for (wave, table) in raw.as_chunks_mut::<LENGTH>().0.iter_mut().enumerate() {
         let position = wave as f32 / (WAVES - 1) as f32;
         for (index, sample) in table.iter_mut().enumerate() {
             let phase = index as f32 / LENGTH as f32;
@@ -64,5 +119,39 @@ pub(crate) fn prepare(bank: WavetableSelect, samples: &mut [f32]) -> bool {
             *sample /= peak;
         }
     }
-    true
+    build_mips(WAVES, LENGTH, &raw, out)
+}
+
+/// Prepare a custom PCM wavetable asset sliced into `waves` frames of `frame_size` samples.
+pub(crate) fn prepare_sample(
+    sample: &PreparedSample,
+    waves: usize,
+    frame_size: usize,
+    out: &mut [f32],
+) -> bool {
+    let needed = waves.saturating_mul(frame_size);
+    if needed == 0
+        || (sample.frame_count.as_u32() as usize) < needed
+        || out.len() != table_samples(waves, frame_size)
+    {
+        return false;
+    }
+    let mut raw = vec![0.0_f32; needed];
+    match sample.channels {
+        ChannelLayout::Mono => {
+            raw.copy_from_slice(&sample.frames[..needed]);
+        }
+        ChannelLayout::Stereo => {
+            for (dst, pair) in raw.iter_mut().zip(sample.frames.as_chunks::<2>().0) {
+                *dst = (pair[0] + pair[1]) * 0.5;
+            }
+        }
+    }
+    let peak = raw.iter().copied().map(f32::abs).fold(1.0_f32, f32::max);
+    if peak > 1.0 {
+        for v in &mut raw {
+            *v /= peak;
+        }
+    }
+    build_mips(waves, frame_size, &raw, out)
 }

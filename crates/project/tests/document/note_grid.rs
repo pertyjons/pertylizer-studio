@@ -15,7 +15,7 @@ pub(super) fn add_note_grid_fixture(
     let id = mint(&mut batch);
     let configurations = [
         r#"{"scale_quantize":{"root":0,"mask":4095}}"#,
-        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
         r#"{"arpeggiator":{"mode":"custom","rate":{"ticks":40},"octaves":2,"gate":0.75,"swing":0.2,"velocity":"ramp_up","latch":true,"legato":true,"continuous_phase":true,"custom":[0,7,12]}}"#,
         r#"{"humanize":{"velocity":0.1,"gate":0.2,"seed":"18446744073709551615"}}"#,
         r#"{"euclidean":{"steps":16,"pulses":4,"rotation":2,"step_length":240,"pitch":60,"velocity":0.7}}"#,
@@ -24,7 +24,7 @@ pub(super) fn add_note_grid_fixture(
         r#"{"step_lfo":{"steps":[1.0,0.2,0.5],"step_length":120}}"#,
         r#"{"envelope":{"attack":0,"decay":480,"peak":0.9,"trigger":"source_onset"}}"#,
         r#"{"script":{"source":"This is deliberately not compiled at document validation."}}"#,
-        r#"{"delay":{"version":2,"delay":7680,"repeats":16,"feedback":0.5}}"#,
+        r#"{"delay":{"delay":7680,"repeats":16,"feedback":0.5}}"#,
         r#"{"ratchet":{"step_length":120,"count":32,"decay":0.5}}"#,
     ];
     let nodes: Vec<_> = configurations
@@ -63,7 +63,6 @@ pub(super) fn add_note_grid_fixture(
     }
     let output = NoteGridOutput::Node(nodes[11].id);
     candidate.editor.layouts.push(GraphLayout {
-        version: perty_project::editor::EditorLayoutVersion,
         id: mint(&mut batch),
         scope: perty_project::editor::EditorLayoutScope::Graph { graph: id },
         nodes: vec![NodeLayout {

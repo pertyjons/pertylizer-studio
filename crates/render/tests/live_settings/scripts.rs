@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 fn definition(source: &str) -> Value {
     json!({
-        "version": 2, "domain": "control", "source": source, "state": "51",
+        "domain": "control", "source": source, "state": "51",
         "parameter_state": {"history": {"next": "0", "entries": []}, "values": []},
         "bindings": {"rows": []},
     })

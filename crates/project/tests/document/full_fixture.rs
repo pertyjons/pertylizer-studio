@@ -125,8 +125,6 @@ fn add_buses(
     let authority = AllocationAuthority::open(candidate.allocation.clone());
     let mut batch = authority.begin();
     for _ in 0..2 {
-        let effects = graph(&mut batch);
-        let effect_order = effects.nodes.iter().map(|n| n.id).collect();
         candidate.returns.push(ReturnBus {
             id: mint(&mut batch),
             metadata: metadata(),
@@ -135,8 +133,7 @@ fn add_buses(
                 pan: Pan::try_from(-0.25).unwrap(),
                 mute: true,
             },
-            effects,
-            effect_order,
+            effects: chain(&mut batch),
             sends: vec![],
         });
     }
@@ -175,35 +172,27 @@ fn add_buses(
         )),
     };
     let bus = &mut candidate.returns[0];
-    let first = bus.effects.nodes[0].id;
-    bus.effect_order = vec![script.id, first];
-    bus.effects.edges.push(GraphEdge {
-        id: mint(&mut batch),
-        from: GraphEndpoint {
-            node: first,
-            port: port("out"),
+    bus.effects.effects.insert(
+        0,
+        Effect {
+            node: script,
+            bypassed: false,
         },
-        to: GraphEndpoint {
-            node: script.id,
-            port: port("in1"),
-        },
-    });
-    bus.effects.output = Some(GraphEndpoint {
-        node: script.id,
-        port: port("out"),
-    });
-    bus.effects.nodes.push(script);
+    );
     let node = amplifier(&mut batch);
-    candidate.master.effect_order.insert(0, node.id);
-    candidate.master.effects.nodes.push(node);
-    for graph in [&candidate.returns[0].effects, &candidate.master.effects] {
+    candidate.master.effects.effects.insert(
+        0,
+        Effect {
+            node,
+            bypassed: false,
+        },
+    );
+    for effects in [&candidate.returns[0].effects, &candidate.master.effects] {
         candidate.editor.layouts.push(GraphLayout {
-            version: perty_project::editor::EditorLayoutVersion,
             id: mint(&mut batch),
-            scope: perty_project::editor::EditorLayoutScope::Graph { graph: graph.id },
-            nodes: graph
-                .nodes
-                .iter()
+            scope: perty_project::editor::EditorLayoutScope::Graph { graph: effects.id },
+            nodes: effects
+                .nodes()
                 .map(|n| NodeLayout {
                     node: n.id,
                     position: position(9.0),

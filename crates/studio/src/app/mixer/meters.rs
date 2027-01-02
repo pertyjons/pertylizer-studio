@@ -102,3 +102,35 @@ fn readings(status: String, sides: Option<[Option<Amplitude>; 2]>) -> Element {
     }
     Column::new(rows).gap(2).key("readings")
 }
+
+/// Live gain-reduction meter for dynamics effects (`Compressor`, `NoiseGate`).
+pub(super) fn gain_reduction(
+    levels: ReadSignal<Option<Rc<MeterWindow>>>,
+    node: perty_project::identity::NodeId,
+    max_db: f32,
+) -> Element {
+    let scale = max_db.max(1.0);
+    Dynamic::new(levels, move |_, window| {
+        let gr = window
+            .as_ref()
+            .map(|w| w.show())
+            .filter(|levels| levels.unavailable.is_none())
+            .and_then(|levels| levels.gain_reduction.get(&node).copied());
+        let (text, fraction) = match gr {
+            None => ("GR  —".to_owned(), 0.0),
+            Some(db) if db <= 0.05 => ("GR  0.0 dB".to_owned(), 0.0),
+            Some(db) => (format!("GR  −{db:.1} dB"), (db / scale).clamp(0.0, 1.0)),
+        };
+        let progress = pert_ui::parameter::NormalizedValue::try_from(fraction)
+            .map_or(ProgressStatus::Idle, ProgressStatus::Determinate);
+        Column::new([
+            Label::new(text).style(TextStyle::Caption).key("gr-readout"),
+            ProgressBar::new(progress)
+                .key("gr-bar")
+                .with_label("Gain reduction"),
+        ])
+        .gap(2)
+        .key("gr-meter")
+    })
+    .key(format!("gr-{}", node.as_u64()))
+}

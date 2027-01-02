@@ -36,14 +36,15 @@ fn omitted_collapsed_and_effect_metadata_is_reported() {
                             r#"{"distortion":{"mode":"SoftClip","drive":0.9,"tone":0.6,"mix":1.0,"bit_depth":16.0}}"#,
                         ).unwrap(),
                     };
-                    let (graph, order) = if master {
-                        (&mut data.master.effects, &mut data.master.effect_order)
+                    let chain = if master {
+                        &mut data.master.effects
                     } else {
-                        let channel = &mut data.instruments[0].channel;
-                        (&mut channel.inserts, &mut channel.insert_order)
+                        &mut data.instruments[0].channel.inserts
                     };
-                    graph.nodes.push(node);
-                    order.push(id);
+                    chain.effects.push(perty_project::graph::Effect {
+                        node,
+                        bypassed: false,
+                    });
                 }
                 let mut inert = data.instruments[0].patch.graph.nodes[1].clone();
                 inert.id = batch.allocate().unwrap();
@@ -54,8 +55,8 @@ fn omitted_collapsed_and_effect_metadata_is_reported() {
         }
         let snapshot = capture(data, assets);
         let selected = requests(&snapshot);
-        for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-            let new = sources::compile(&snapshot, &selected, profile(), limits(), policy).unwrap();
+        {
+            let new = sources::compile(&snapshot, &selected, profile(), limits()).unwrap();
             let dispositions = new.notes().projection().dispositions();
             match case {
                 0 => assert!(dispositions.iter().any(|d| matches!(d, IntervalProjectionDisposition::Omitted(n) if n.voice_filter() == Some(VoiceFilter::KeyRange)))),

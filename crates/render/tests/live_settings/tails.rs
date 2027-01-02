@@ -44,15 +44,20 @@ fn song(effect: NodeDefinition) -> Result<ProjectCandidate, Box<dyn std::error::
     let mut node = song.instruments[0].patch.graph.nodes[0].clone();
     node.id = id;
     node.definition = effect;
-    song.master.effects.nodes.push(node);
-    song.master.effect_order.push(id);
+    song.master
+        .effects
+        .effects
+        .push(perty_project::graph::Effect {
+            node,
+            bypassed: false,
+        });
     Ok(song)
 }
 
 fn delay() -> Result<NodeDefinition, serde_json::Error> {
     serde_json::from_value(json!({ "delay": {
         "mode": "Mono", "time_left": 0.5, "time_right": 0.5, "feedback": 0.8, "mix": 0.5,
-        "high_cut_position": 0.4, "tempo_sync": false, "sync_division": 1.0
+        "high_cut": 8120.0, "tempo_sync": false, "sync_division": 1.0
     }}))
 }
 
@@ -172,7 +177,7 @@ fn a_held_chord_goes_on_through_a_cable_edit() -> Test {
 fn the_clock_of_a_held_key_goes_on_through_a_cable_edit() -> Test {
     let mut song = serde_json::to_value(song(delay()?)?)?;
     song["allocation"]["high_water"] = json!("100");
-    song["master"]["effects"]["nodes"][0]["definition"]["delay"]["mix"] = json!(0.0);
+    song["master"]["effects"]["effects"][0]["node"]["definition"]["delay"]["mix"] = json!(0.0);
     let nodes = &mut song["instruments"][0]["patch"]["graph"]["nodes"];
     let nodes = nodes.as_array_mut().ok_or("nodes")?;
     let amplifier = nodes
@@ -186,7 +191,7 @@ fn the_clock_of_a_held_key_goes_on_through_a_cable_edit() -> Test {
                 "position": 0, "enabled": true, "amount": 1.0, "source": null,
                 "destination": {"node": amplifier, "parameter": {"native": "level"}},
                 "script": {"id": "91", "description": "", "definition": {
-                    "version": 2, "domain": "control", "state": "92",
+                    "domain": "control", "state": "92",
                     "source": "out = beat > 1 ? 0 : -1",
                     "parameter_state": {"history": {"next": "0", "entries": []}, "values": []},
                     "bindings": {"rows": []},

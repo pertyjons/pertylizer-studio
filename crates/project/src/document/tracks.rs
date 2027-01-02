@@ -72,8 +72,7 @@ pub struct ReturnBus {
     pub id: BusId,
     pub metadata: TrackMetadata,
     pub mix: TrackPerformanceMix,
-    pub effects: GraphDefinition,
-    pub effect_order: Vec<crate::identity::NodeId>,
+    pub effects: crate::graph::EffectChain,
     pub sends: Vec<ReturnSend>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -81,6 +80,5 @@ pub struct ReturnBus {
 pub struct MasterBus {
     pub id: BusId,
     pub volume: LinearGain,
-    pub effects: GraphDefinition,
-    pub effect_order: Vec<crate::identity::NodeId>,
+    pub effects: crate::graph::EffectChain,
 }

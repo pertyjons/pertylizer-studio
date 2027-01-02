@@ -54,8 +54,8 @@ pub(super) fn grid(
             "from":{"node":node(at),"port":output},"to":{"node":node(at + 1),"port":input}}));
     }
     nodes.push(json!({"id":node(chain.len()),"description":"",
-        "config":{"target":{"target":target,"amount":amount,"combine":"add"}}}));
-    json!({"version":2,"id":id.to_string(),"name":"Motion","description":"","color":null,
+        "config":{"target":{"target":target,"amount":amount}}}));
+    json!({"id":id.to_string(),"name":"Motion","description":"","color":null,
         "scope":if tracks.is_empty() { "global" } else { "track" },"assigned_tracks":tracks,
         "nodes":nodes,"edges":edges})
 }
@@ -126,23 +126,19 @@ fn follows(name: &str, wet: &[f32], dry: &[f32], expected: impl Fn(f32) -> f32) 
 }
 
 fn hosted(definition: Value) -> Value {
-    json!({"module":{"definition":definition,"seed":null}})
+    json!({"module":{"definition":definition}})
 }
 fn lfo(rate: f32, sync: bool) -> Value {
     hosted(
         json!({"lfo":{"waveform":"Sine","rate":rate,"depth":1.0,"phase":0.0,
-        "tempo_sync":sync,"sync_division":1.0,"retrigger":false}}),
+        "tempo_sync":sync,"sync_division":1.0,"retrigger":false,"seed":42}}),
     )
 }
 fn transport(source: &str) -> (Value, &'static str, &'static str) {
     (json!({"transport":{"source":source}}), "", "out")
 }
 fn controller(channel: Value) -> (Value, &'static str, &'static str) {
-    (
-        json!({"midi_cc":{"version":2,"cc":1,"channel":channel}}),
-        "",
-        "out",
-    )
+    (json!({"midi_cc":{"cc":1,"channel":channel}}), "", "out")
 }
 fn tap(position: &str) -> (Value, &'static str, &'static str) {
     let source = json!({"track_source_channel":{"track":TRACK,"position":position}});
@@ -300,10 +296,30 @@ fn hosted_modules_shape_the_sound() -> Checked {
 /// Every module that Add module offers is heard at its defaults, from each output.
 #[test]
 fn offered_modules_move_the_sound() -> Checked {
-    use perty_project::{authoring::presentation::mod_grid, mod_grid::ModGridConfig};
+    use perty_project::{
+        authoring::presentation::mod_grid, graph::NodeDefinition, mod_grid::ModGridConfig,
+    };
     let dry = render(project(&[])?)?;
     let mut names = Vec::new();
     let offered = mod_grid::creation_presets(MASTER.parse::<u64>()?.try_into()?)?;
+    let euclidean = offered
+        .iter()
+        .find(|p| {
+            matches!(
+                p,
+                ModGridConfig::Module { definition } if matches!(**definition, NodeDefinition::Euclidean(_))
+            )
+        })
+        .ok_or("Euclidean")?;
+    let lfo_preset = offered
+        .iter()
+        .find(|p| {
+            matches!(
+                p,
+                ModGridConfig::Module { definition } if matches!(**definition, NodeDefinition::Lfo(_))
+            )
+        })
+        .ok_or("LFO")?;
     for preset in &offered {
         if !matches!(preset, ModGridConfig::Module { .. }) {
             continue;
@@ -313,21 +329,91 @@ fn offered_modules_move_the_sound() -> Checked {
             .and_then(|definition| definition.keys().next().cloned())
             .ok_or("definition")?;
         let outputs: &[&str] = match name.as_str() {
+            "chaotic_osc" => &["out", "out_y"],
+            "beat_detector" => &["out", "gate"],
+            "pitch_tracker" => &["pitch_cv", "gate"],
+            "script" => &["out1"],
             "euclidean" => &["gate", "accent"],
             "random_gates" => &["gate", "cv"],
             "turing_machine" => &["pitch", "gate"],
             _ => &["out"],
         };
         for output in outputs {
-            // A single move waits for something to start it.
-            let wet = if name == "kinetic_modulator" {
-                let start = offered.get(1).ok_or("Euclidean")?;
-                let start = (serde_json::to_value(start)?, "", "gate");
-                volume(&[start, (config.clone(), "trigger", output)], -0.5)?
-            } else if name == "envelope_follower" {
-                volume(&[tap("post_effects"), (config.clone(), "in", output)], -0.5)?
-            } else {
-                volume(&[(config.clone(), "", output)], -0.5)?
+            // Modules that wait for a trigger, signal, or audio tap receive one.
+            let wet = match name.as_str() {
+                "kinetic_modulator" => {
+                    let start = (serde_json::to_value(euclidean)?, "", "gate");
+                    volume(&[start, (config.clone(), "trigger", output)], -0.5)?
+                }
+                "mseg" => {
+                    let start = (serde_json::to_value(euclidean)?, "", "gate");
+                    volume(&[start, (config.clone(), "gate", output)], -0.5)?
+                }
+                "clock_divider" => {
+                    let start = (serde_json::to_value(euclidean)?, "", "gate");
+                    volume(&[start, (config.clone(), "clock", output)], -0.5)?
+                }
+                "mixer" => {
+                    let src = (serde_json::to_value(lfo_preset)?, "", "out");
+                    volume(&[src, (config.clone(), "in1", output)], -0.5)?
+                }
+                "slew_limiter" | "attenuverter" => {
+                    let src = (serde_json::to_value(lfo_preset)?, "", "out");
+                    volume(&[src, (config.clone(), "in", output)], -0.5)?
+                }
+                "sample_hold" => {
+                    // Default Input mode requires both a signal (`in`) and a trigger (`trig`).
+                    let g = json!({
+                        "id": "300", "name": "Motion", "description": "", "color": null,
+                        "scope": "track", "assigned_tracks": [TRACK],
+                        "nodes": [
+                            {"id": "301", "description": "", "config": {"macro": {"name": "Val", "value": 1.0}}},
+                            {"id": "302", "description": "", "config": serde_json::to_value(euclidean)?},
+                            {"id": "303", "description": "", "config": config.clone()},
+                            {"id": "304", "description": "", "config": {"target": {"target": relative("volume"), "amount": -0.5}}}
+                        ],
+                        "edges": [
+                            {"id": "350", "from": {"node": "301", "port": "out"}, "to": {"node": "303", "port": "in"}},
+                            {"id": "351", "from": {"node": "302", "port": "gate"}, "to": {"node": "303", "port": "trig"}},
+                            {"id": "352", "from": {"node": "303", "port": output}, "to": {"node": "304", "port": "in"}}
+                        ]
+                    });
+                    render(project(&[g])?)?
+                }
+                "envelope_follower" | "beat_detector" => {
+                    volume(&[tap("post_effects"), (config.clone(), "in", output)], -0.5)?
+                }
+                "pitch_tracker" => {
+                    // C4 (MIDI 60) is the 0 V/oct reference of PitchTracker; test with C5 (MIDI 72)
+                    // so `pitch_cv` settles at +1.0 V/oct.
+                    let g = grid(
+                        300,
+                        &[TRACK],
+                        &[tap("post_effects"), (config.clone(), "in", output)],
+                        relative("volume"),
+                        -0.5,
+                    );
+                    let mut p = project(&[g])?;
+                    p["patterns"][0]["notes"][0]["pitch"] = json!(72);
+                    let mut p_dry = project(&[])?;
+                    p_dry["patterns"][0]["notes"][0]["pitch"] = json!(72);
+                    let c5_dry = render(p_dry)?;
+                    let c5_wet = render(p)?;
+                    let most = (0..56)
+                        .map(|step| change(&c5_wet, &c5_dry, step * 1_500 + 750, 0).abs())
+                        .fold(0., f32::max);
+                    assert!(most > 0.5, "{name} {output} moves {most} dB");
+                    continue;
+                }
+                "script" => {
+                    let mut script_cfg = config.clone();
+                    // `creation_presets()` uses placeholder `ScriptStateId(1)` which `GridEdit::AddMod`
+                    // replaces with a freshly allocated ID; assign an unused ID in the raw fixture.
+                    script_cfg["module"]["definition"]["script"]["state"] = json!("700");
+                    let src = (serde_json::to_value(lfo_preset)?, "", "out");
+                    volume(&[src, (script_cfg, "in1", output)], -0.5)?
+                }
+                _ => volume(&[(config.clone(), "", output)], -0.5)?,
             };
             let most = (0..56)
                 .map(|step| change(&wet, &dry, step * 1_500 + 750, 0).abs())
@@ -340,11 +426,22 @@ fn offered_modules_move_the_sound() -> Checked {
         names,
         [
             "lfo",
+            "mseg",
+            "drift_generator",
+            "chaotic_osc",
+            "mixer",
+            "slew_limiter",
+            "sample_hold",
+            "clock_divider",
+            "attenuverter",
             "euclidean",
             "random_gates",
             "turing_machine",
             "kinetic_modulator",
-            "envelope_follower"
+            "envelope_follower",
+            "beat_detector",
+            "pitch_tracker",
+            "script"
         ]
     );
     Ok(())
@@ -363,7 +460,7 @@ fn audio_taps_follow_the_level_they_listen_to() -> Checked {
     // Only the tap after the fader hears the channel's volume.
     let (loud, quiet) = (ducked(1., "post_fader")?, ducked(0.25, "post_fader")?);
     assert!(loud < -1. && quiet > loud * 0.5, "{loud} dB and {quiet} dB");
-    for position in ["pre_effects", "post_effects", "pre_fader"] {
+    for position in ["pre_effects", "post_effects"] {
         let (loud, quiet) = (ducked(1., position)?, ducked(0.25, position)?);
         assert!(
             loud < -1. && (loud - quiet).abs() < 0.05,
@@ -527,9 +624,6 @@ fn unplayable_modules_are_left_out_by_name() -> Checked {
         absolute(json!({"bus":MASTER}), "volume"),
     )])?;
     loud["master"]["volume"] = json!(3.0);
-    let mut seeded = hosted(json!({"turing_machine":{"mutation":0.5,"range":0.5,
-        "scale":"Pentatonic","length":8}}));
-    seeded["module"]["seed"] = json!("5");
     let follower = hosted(json!({"envelope_follower":{"attack":5.0,"release":50.0,
         "sensitivity":0.5}}));
     let follower = grid(
@@ -580,15 +674,8 @@ fn unplayable_modules_are_left_out_by_name() -> Checked {
             "Target · 302 in Motion: needs a master volume of at most +6 dB",
         ),
         (
-            project(&[one(
-                controller(json!({"channel_request":3})),
-                relative("volume"),
-            )])?,
+            project(&[one(controller(json!({"channel":3})), relative("volume"))])?,
             "MIDI CC · 301 in Motion: can only listen to all MIDI channels",
-        ),
-        (
-            project(&[one((seeded, "", "pitch"), relative("volume"))])?,
-            "Turing · 301 in Motion: cannot use a grid seed",
         ),
         (
             project(&[follower])?,

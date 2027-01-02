@@ -10,14 +10,13 @@ use perty_project::{
     },
     authoring::{AllocationAuthority, AllocationBatch},
     document::ProjectCandidate,
-    graph::{GraphEndpoint, GraphNode, NodeDefinition},
+    graph::{GraphNode, NodeDefinition},
     identity::PersistentId,
     sampling::{
         KeyRange, SampleAsset, SampleDefaults, SampleFrame, SampleMap, SampleOrigin, SampleRegion,
         SampleSource, SampleVelocity, SampleZone, SampleZoneSettings, SamplingData, UnitValue,
         VelocityRange, ZoneFineTune, ZoneGain, ZoneSelection,
     },
-    values::PortKey,
 };
 fn mint<I: PersistentId>(batch: &mut AllocationBatch) -> I {
     batch.allocate().unwrap()
@@ -68,17 +67,18 @@ pub fn fixture() -> (ProjectCandidate, CanonicalAssets) {
     .unwrap();
     let node = mint(&mut batch);
     let definition:NodeDefinition=serde_json::from_value(serde_json::json!({"sampler":{"map":map.id(),"pitch_tracking":true,"level":1.0,"play_mode":"OneShot","direction":"Forward","velocity_sensitivity":1.0,"fine_tune":0.0,"start_offset":0.0}})).unwrap();
-    data.master.effects.nodes.push(GraphNode {
-        id: node,
-        description: "Native sampler inspector".into(),
-        definition,
-    });
-    data.master.effects.output = Some(GraphEndpoint {
-        node,
-        port: PortKey::try_from("out".to_owned()).unwrap(),
-    });
-    data.master.effect_order.push(node);
-    data.editor.layouts.push(serde_json::from_value(serde_json::json!({"id":mint::<perty_project::identity::EditorLayoutId>(&mut batch),"version":2,"scope":{"kind":"graph","graph":data.master.effects.id},"nodes":[{"node":node,"position":{"x":17.0,"y":29.0}}],"groups":[],"viewport":null})).unwrap());
+    data.master
+        .effects
+        .effects
+        .push(perty_project::graph::Effect {
+            node: GraphNode {
+                id: node,
+                description: "Native sampler inspector".into(),
+                definition,
+            },
+            bypassed: false,
+        });
+    data.editor.layouts.push(serde_json::from_value(serde_json::json!({"id":mint::<perty_project::identity::EditorLayoutId>(&mut batch),"scope":{"kind":"graph","graph":data.master.effects.id},"nodes":[{"node":node,"position":{"x":17.0,"y":29.0}}],"groups":[],"viewport":null})).unwrap());
     data.sampling = SamplingData::new(vec![sample], vec![map]).unwrap();
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
     let _validated = data.clone().validate(&assets).unwrap();

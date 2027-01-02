@@ -57,8 +57,7 @@ pub(super) fn instrument_factory(f: &RoutingFixture) -> InstrumentDraft {
         },
         channel: ChannelDraft {
             mix: source.channel.mix.clone(),
-            graph: factory_graph(1),
-            order: vec![FactoryNodePosition::new(0)],
+            effects: factory_graph(1).nodes,
         },
         track: Some(BoundTrackDraft {
             metadata: track.metadata.clone(),
@@ -135,10 +134,7 @@ fn instrument_pattern_notes_and_placement_factory_publish_one_complete_atomic_re
         created.patch.graph.edges[0].to.node,
         created.patch.graph.nodes[1].id
     );
-    assert_eq!(
-        created.channel.insert_order,
-        vec![created.channel.inserts.nodes[0].id]
-    );
+    assert_eq!(created.channel.inserts.effects.len(), 1);
     let pattern = data
         .patterns
         .iter()
@@ -252,7 +248,7 @@ fn factories_never_authorize_predicted_graph_node_or_pattern_ids() {
 
 #[test]
 fn a_new_node_connects_and_keeps_its_exact_configuration_in_one_edit() {
-    let (mut core, graph, first, _) = pair();
+    let (mut core, graph, first, _) = patch_pair();
     let before = core.snapshot();
     let config = AmplifierDefinition {
         level: LinearGain::try_from(Gain::new(0.625).unwrap()).unwrap(),
@@ -286,12 +282,10 @@ fn a_new_node_connects_and_keeps_its_exact_configuration_in_one_edit() {
     assert_eq!(result.effect(), OperationEffect::Complete);
     assert_eq!(core.history().len(), 1);
     let after = core.snapshot();
-    let node = after.document().data().master.effects.nodes.last().unwrap();
+    let patch_graph = &after.document().data().instruments[0].patch.graph;
+    let node = patch_graph.nodes.last().unwrap();
     assert_eq!(node.definition, NodeDefinition::Amplifier(config));
-    assert_eq!(
-        after.document().data().master.effects.edges[0].to.node,
-        node.id
-    );
+    assert_eq!(patch_graph.edges[0].to.node, node.id);
     let changed = core
         .execute(
             after.revision().expected(),
@@ -361,7 +355,7 @@ fn local_wrong_kind_forward_and_cross_graph_dependencies_refuse_the_entire_trans
     let mut f = routed();
     let before = f.core.snapshot();
     let graph = before.document().data().master.effects.id;
-    let first = before.document().data().master.effects.nodes[0].id;
+    let first = before.document().data().master.effects.effects[0].node.id;
     let denied = f
         .core
         .execute(
@@ -430,8 +424,7 @@ fn incremental_instrument_graph_factory_uses_only_qualified_local_outputs() {
     let before = f.core.snapshot();
     let mut draft = instrument_factory(&f);
     draft.patch.graph = factory_graph(0);
-    draft.channel.graph = factory_graph(0);
-    draft.channel.order.clear();
+    draft.channel.effects.clear();
     draft.track = None;
     let graph = GraphTarget::Instrument {
         operation: OperationPosition::new(0),

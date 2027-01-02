@@ -54,7 +54,7 @@ macro_rules! native_factories {
         }
         impl NativeNodeFactory {
             pub(in super::super) fn create(self, base: &ProjectDocument, batch: &mut AllocationBatch, created: &mut Vec<EntityIdentity>, samples:&samples::SampleState) -> Result<NodeDefinition,EditError> {
-                Ok(match self {
+                let definition = match self {
                     $(Self::$variant(config) => NodeDefinition::$variant(config),)*
                     Self::Mseg(config)=>NodeDefinition::Mseg(*config),
                     Self::ModMatrix=>NodeDefinition::ModMatrix(Box::default()),
@@ -69,7 +69,9 @@ macro_rules! native_factories {
                         created.push(EntityIdentity::of(state));
                         NodeDefinition::Script(definition)
                     }
-                })
+                };
+                super::super::edits::require_detector_source(base.data(), definition.detector_source())?;
+                Ok(definition)
             }
         }
     };
@@ -78,8 +80,16 @@ native_factories! {
     Oscillator(crate::graph::OscillatorDefinition), Amplifier(crate::graph::AmplifierDefinition),
     LevelMeter(crate::native::LevelMeterDefinition), Oscilloscope(crate::native::OscilloscopeDefinition),
     SignalMonitor(crate::native::SignalMonitorDefinition), SpectrumAnalyzer(crate::native::SpectrumAnalyzerDefinition),
-    AudioInput(crate::native::AudioInputDefinition), Chorus(crate::native::ChorusDefinition),
-    Compressor(crate::native::CompressorDefinition), Delay(crate::native::DelayDefinition),
+    AudioInput(crate::native::AudioInputDefinition),
+    AudioUtility(crate::native::AudioUtilityDefinition),
+    Chorus(crate::native::ChorusDefinition),
+    Compressor(crate::native::CompressorDefinition),
+    NoiseGate(crate::native::NoiseGateDefinition),
+    SlewLimiter(crate::native::SlewLimiterDefinition),
+    SampleHold(crate::native::SampleHoldDefinition),
+    ClockDivider(crate::native::ClockDividerDefinition),
+    Attenuverter(crate::native::AttenuverterDefinition),
+    Delay(crate::native::DelayDefinition),
     Waveshaper(crate::native::WaveshaperDefinition),
     Phaser(crate::native::PhaserDefinition),
     Univibe(crate::native::UnivibeDefinition),
@@ -101,6 +111,7 @@ native_factories! {
     RingMod(crate::native::RingModDefinition),
     LadderFilter(crate::native::LadderFilterDefinition),
     FormantFilter(crate::native::FormantFilterDefinition),
+    CombFilter(crate::native::CombFilterDefinition),
     BodyResonance(crate::native::BodyResonanceDefinition),
     EnvelopeFollower(crate::native::EnvelopeFollowerDefinition),
     DriftGenerator(crate::native::DriftGeneratorDefinition),
@@ -109,6 +120,7 @@ native_factories! {
     Convolver(crate::native::ConvolverDefinition),
     Euclidean(crate::native::EuclideanDefinition),
     Fof(crate::native::FofDefinition),
+    FmSynth(crate::native::FmSynthDefinition),
     Fooglers(crate::native::FooglersDefinition),
     FractalOsc(crate::native::FractalOscDefinition),
     GranularOsc(crate::native::GranularOscDefinition),
@@ -144,8 +156,7 @@ pub struct PatchDraft {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChannelDraft {
     pub mix: ChannelMix,
-    pub graph: GraphDraft,
-    pub order: Vec<FactoryNodePosition>,
+    pub effects: Vec<NodeDraft>,
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct BoundTrackDraft {
