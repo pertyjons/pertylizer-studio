@@ -157,7 +157,7 @@ impl Editor {
     /// The parts of the ruler that are in view.
     fn cells(&self, g: Geometry) -> Vec<RulerCell> {
         match self.sheet.label {
-            Some(label) => g.cells(|column| label(column, g.width())).collect(),
+            Some(label) => g.cells(|column| label(column, g.width())),
             None => crate::app::arrangement::cells(&self.bars, g),
         }
     }

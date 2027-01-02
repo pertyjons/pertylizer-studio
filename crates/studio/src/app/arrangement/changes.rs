@@ -145,14 +145,9 @@ pub(in crate::app) fn typed<C: Change>(
     Ok(to)
 }
 
-/// Where one lies across the timeline.
-pub(super) fn x(g: Geometry, point: &impl Change) -> f32 {
-    g.x(column(point.at().as_u64()))
-}
-
 /// Where one can be taken.
 fn stands<C: Change>(g: Geometry, points: &[C], index: usize) -> f32 {
-    let at = |index| points.get(index).map(|point| x(g, point));
+    let at = |index| points.get(index).map(|point: &C| bars::x(g, point.at()));
     let (x, left) = (at(index).unwrap_or(f32::MIN), g.body.x());
     let heard = C::PINNED && at(index + 1).is_none_or(|next| next > left);
     if heard { x.max(left) } else { x }
@@ -287,6 +282,54 @@ impl<C: Change> Row<C> {
                 (points, chosen)
             }
         }
+    }
+}
+
+/// A change in view, as its row paints it.
+pub(super) struct Shown<'a, C> {
+    pub point: &'a C,
+    pub x: f32,
+    /// Where the next one is, or the edge of the timeline.
+    pub end: f32,
+    pub chosen: bool,
+}
+
+/// The changes that have a part of the timeline in view.
+pub(super) fn in_view<C: Change>(
+    g: Geometry,
+    points: &[C],
+    chosen: Option<usize>,
+) -> impl Iterator<Item = Shown<'_, C>> {
+    let (left, right) = (g.body.x(), g.body.x() + g.body.width());
+    let shown = points.iter().enumerate().map(move |(index, point)| Shown {
+        point,
+        x: bars::x(g, point.at()),
+        end: (points.get(index + 1)).map_or(right, |next| bars::x(g, next.at())),
+        chosen: chosen == Some(index),
+    });
+    shown.filter(move |shown| shown.end >= left && shown.x <= right)
+}
+
+impl Timeline {
+    /// Paints the name and the background of a row, and then its `changes`.
+    pub(super) fn paint_row<C: Change>(
+        &self,
+        p: &mut Painter,
+        g: Geometry,
+        changes: impl FnOnce(&mut Painter) -> Result<(), DrawError>,
+    ) -> Result<(), DrawError> {
+        let (top, muted) = (C::top(self), p.color(ColorRole::Muted));
+        let name = p.text(C::KIND.title(), None, pert_ui::TextStyle::Caption)?;
+        name.paint(p, Point::new(8., top + 3.)?, muted)?;
+        let (left, right) = (g.body.x(), g.body.x() + g.body.width());
+        let row = Rect::new(left, top, right - left, C::ROW)?;
+        p.with_clip(row, |p| -> Result<(), DrawError> {
+            p.fill_rect(
+                Rect::new(left, top + 1., right - left, C::ROW - 2.)?,
+                p.color(ColorRole::SurfaceContainer),
+            );
+            changes(p)
+        })
     }
 }
 

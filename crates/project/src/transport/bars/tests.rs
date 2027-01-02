@@ -40,6 +40,8 @@ fn a_change_inside_a_bar_cuts_it_off() {
     assert_eq!(song.bar(1).end, SongTick::new(5760));
     assert_eq!(song.bar(2).start, SongTick::new(5760));
     assert_eq!(song.position(SongTick::new(4800)), 1.5);
+    let first = |tick| song.first_from(SongTick::new(tick)).index;
+    assert_eq!([0, 1, 3840, 5759, 5760].map(first), [0, 1, 1, 2, 2]);
 }
 
 #[test]

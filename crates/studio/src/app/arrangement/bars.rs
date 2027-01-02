@@ -11,6 +11,11 @@ pub(in crate::app) fn column(ticks: u64) -> f64 {
     ticks as f64 / BAR.as_u64() as f64
 }
 
+/// Where a time lies in the window.
+pub(super) fn x(g: Geometry, at: SongTick) -> f32 {
+    g.x(column(at.as_u64()))
+}
+
 /// The time at a place in the grid, rounded down.
 pub(in crate::app) fn time(column: f64) -> SongTick {
     // The grid has at most u32::MAX columns.
@@ -38,11 +43,7 @@ pub(in crate::app) fn cells(bars: &SongBars, g: Geometry) -> Vec<RulerCell> {
             beat: 1. / f64::from(bar.meter.denominator.as_u16()),
             label: format!("Bar {}", bar.index + 1),
         });
-        let next = bar.end.max(time(start + least));
-        bar = bars.at(next);
-        if bar.start < next {
-            bar = bars.bar(bar.index + 1);
-        }
+        bar = bars.first_from(bar.end.max(time(start + least)));
     }
     cells
 }

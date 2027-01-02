@@ -7,12 +7,15 @@ use perty_project::{
     document::ProjectCandidate,
 };
 
+/// The row of a clip, the clip as it would be, and how long it is then.
+type Proposed = (usize, PatternPlacement, TickSpan);
+
 pub(super) struct Drag {
     pub pressed: Point,
     pub pointer: Point,
     /// Not a click.
     pub moved: bool,
-    pub preview: Vec<(usize, PatternPlacement, TickSpan)>,
+    pub preview: Vec<Proposed>,
     pub held: PlacementId,
     pub grid: Geometry,
     /// The bar and the row at the press, and under the pointer.
@@ -83,11 +86,19 @@ pub(super) fn adjust(owner: &SongOwner, id: PlacementId, action: &str) -> Result
 }
 
 impl Timeline {
+    /// A clip and its row.
+    fn clip(&self, id: PlacementId) -> Option<(usize, &Clip)> {
+        let mut rows = self.rows.iter().enumerate();
+        rows.find_map(|(index, row)| {
+            let clip = row.cells.iter().find(|clip| clip.placement.id == id)?;
+            Some((index, clip))
+        })
+    }
+
     /// How far the held clip moves, in ticks. The other clips go with it.
     fn moved(&self, d: &Drag, to: u64) -> Result<i64, Error> {
-        let mut clips = self.rows.iter().flat_map(|row| &row.cells);
-        let held = clips.find(|clip| clip.placement.id == d.held);
-        let start = held.ok_or("Dragged clip unavailable")?.placement.start;
+        let (_, held) = self.clip(d.held).ok_or("Dragged clip unavailable")?;
+        let start = held.placement.start;
         let bars = i64::try_from(to)? - i64::try_from(d.anchor.0)?;
         let bar = self.bars.at(start).index.checked_add_signed(bars);
         let to = bars::carried(
@@ -98,46 +109,50 @@ impl Timeline {
         Ok(i64::try_from(to.as_u64())? - i64::try_from(start.as_u64())?)
     }
 
-    fn proposal(&self, d: &Drag) -> Result<Vec<(usize, PatternPlacement, TickSpan)>, Error> {
+    /// How long a clip is when its end goes to that of a bar.
+    fn resized(&self, d: &Drag, clip: &Clip, bar: u64) -> Result<TickSpan, Error> {
+        if !d.moved {
+            return Ok(clip.length);
+        }
+        let end = self.bars.bar(bar).end.as_u64();
+        let length = end.checked_sub(clip.placement.start.as_u64());
+        let length = length.filter(|ticks| *ticks > 0);
+        Ok(TickSpan::new(length.ok_or("Drag past the clip start")?))
+    }
+
+    fn proposal(&self, d: &Drag) -> Result<Vec<Proposed>, Error> {
         let (x, y) = d.target.ok_or("Drop inside the timeline")?;
-        let delta = match d.resize {
-            Some(_) => 0,
-            None => self.moved(d, x)?,
-        };
+        if let Some(id) = d.resize {
+            let Some((row, clip)) = self.clip(id) else {
+                return Ok(Vec::new());
+            };
+            let (mut p, length) = (clip.placement.clone(), self.resized(d, clip, x)?);
+            p.length_override = Some(length);
+            return Ok(vec![(row, p, length)]);
+        }
+        let delta = self.moved(d, x)?;
         let mut edits = Vec::new();
         for (i, row) in self.rows.iter().enumerate() {
             for c in &row.cells {
                 let mut p = c.placement.clone();
-                if let Some(id) = d.resize {
-                    if p.id != id {
-                        continue;
-                    }
-                    let length = if d.moved {
-                        let end = self.bars.bar(x).end.as_u64();
-                        let length = end.checked_sub(p.start.as_u64()).filter(|n| *n > 0);
-                        TickSpan::new(length.ok_or("Drag past the clip start")?)
-                    } else {
-                        c.length
-                    };
-                    p.length_override = Some(length);
-                    edits.push((i, p, length));
-                } else if self.marked.contains(&p.id) {
-                    let row_index =
-                        usize::try_from(i64::try_from(i)? + i64::from(y) - i64::from(d.anchor.1))
-                            .map_err(|_| "Keep all clips on tracks")?;
-                    p.track = self
-                        .rows
-                        .get(row_index)
-                        .ok_or("Keep all clips on tracks")?
-                        .id;
-                    p.start = SongTick::new(
-                        p.start
-                            .as_u64()
-                            .checked_add_signed(delta)
-                            .ok_or("Keep all clips inside the song")?,
-                    );
-                    edits.push((row_index, p, c.length));
+                if !self.marked.contains(&p.id) {
+                    continue;
                 }
+                let row_index =
+                    usize::try_from(i64::try_from(i)? + i64::from(y) - i64::from(d.anchor.1))
+                        .map_err(|_| "Keep all clips on tracks")?;
+                p.track = self
+                    .rows
+                    .get(row_index)
+                    .ok_or("Keep all clips on tracks")?
+                    .id;
+                p.start = SongTick::new(
+                    p.start
+                        .as_u64()
+                        .checked_add_signed(delta)
+                        .ok_or("Keep all clips inside the song")?,
+                );
+                edits.push((row_index, p, c.length));
             }
         }
         Ok(edits)
@@ -153,9 +168,8 @@ impl Timeline {
             return Ok(None);
         }
         let edits = self.proposal(d)?;
-        let mut clips = self.rows.iter().flat_map(|row| &row.cells);
         if let (Some(id), [(_, _, length)]) = (d.resize, &edits[..])
-            && clips.any(|clip| clip.placement.id == id && clip.length == *length)
+            && (self.clip(id)).is_some_and(|(_, clip)| clip.length == *length)
         {
             return Ok(None);
         }
@@ -237,7 +251,7 @@ impl Timeline {
         let color = p.color(ColorRole::Primary);
         p.with_clip(g.body, |p| -> Result<(), DrawError> {
             for (row, item, length) in &d.preview {
-                let x = g.x(column(item.start.as_u64()));
+                let x = bars::x(g, item.start);
                 let width = g.width() * column(length.as_u64()) as f32;
                 p.draw_shape(
                     Rect::new(x, g.y(*row as u32), width, g.height)?,

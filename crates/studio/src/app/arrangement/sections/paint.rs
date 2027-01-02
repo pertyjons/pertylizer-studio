@@ -55,7 +55,7 @@ impl Timeline {
                 ..
             }) = &self.part_drag
             {
-                let (left, right) = (g.x(column(start.as_u64())), g.x(column(end.as_u64())));
+                let (left, right) = (bars::x(g, *start), bars::x(g, *end));
                 let color = p.color(ColorRole::Primary);
                 p.draw_shape(
                     Rect::new(left, HEADER, right - left, STRIP)?,

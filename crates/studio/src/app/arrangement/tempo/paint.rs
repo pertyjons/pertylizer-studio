@@ -1,7 +1,7 @@
 //! Paints the row, and says what it shows.
 use super::*;
 use crate::components::{inspection::object, interval::Geometry};
-use changes::x;
+use changes::in_view;
 use pert_ui::{InspectValue as Value, StrokeStyle, TextOverflow, TextStyle};
 
 /// The line lies below the numbers.
@@ -53,40 +53,28 @@ impl Timeline {
         let (points, chosen) = self.tempo.drawn();
         let muted = p.color(ColorRole::Muted);
         let style = TextStyle::Caption;
-        (p.text("Tempo", None, style)?).paint(p, Point::new(8., top + 3.)?, muted)?;
         if let Some(at) = self.playhead
             && let Ok(tempo) = TempoChange::heard(points, SongTick::new(at.as_u64()))
         {
             (p.text(&tempo.label(), None, style)?).paint(p, Point::new(8., top + 22.)?, ink)?;
         }
-        let (left, right) = (g.body.x(), g.body.x() + g.body.width());
-        let row = Rect::new(left, top, right - left, TempoChange::ROW)?;
         let scale = Scale::of(points);
         let color = p.color(ColorRole::Primary);
-        p.with_clip(row, |p| -> Result<(), DrawError> {
-            p.fill_rect(
-                Rect::new(left, top + 1., right - left, TempoChange::ROW - 2.)?,
-                p.color(ColorRole::SurfaceContainer),
-            );
+        self.paint_row::<TempoChange>(p, g, |p| {
             let stroke = StrokeStyle::new(Length::from(2));
             p.stroke_polyline(&line(g, top, scale, points)?, stroke, color)?;
-            for (index, point) in points.iter().enumerate() {
-                let end = (points.get(index + 1)).map_or(right, |next| x(g, next));
-                let x = x(g, point);
-                if end < left || x > right {
-                    continue;
-                }
-                let y = top + scale.y(point.bpm);
-                let here = chosen == Some(index);
-                let size = if here { 10. } else { 8. };
+            for shown in in_view(g, points, chosen) {
+                let (x, y) = (shown.x, top + scale.y(shown.point.bpm));
+                let size = if shown.chosen { 10. } else { 8. };
                 let dot = Rect::new(x - size / 2., y - size / 2., size, size)?;
-                p.fill_ellipse(dot, if here { ink } else { color })?;
+                p.fill_ellipse(dot, if shown.chosen { ink } else { color })?;
                 // The number of a point that is out of view stays at the edge.
-                let from = (x + 4.).max(left + 4.);
-                if end - from > 20. {
-                    let text = label(point.bpm);
-                    let ink = if here { ink } else { muted };
-                    p.fitted_text(&text, end - from, style, TextOverflow::Ellipsis)?
+                let from = (x + 4.).max(g.body.x() + 4.);
+                let room = shown.end - from;
+                if room > 20. {
+                    let text = label(shown.point.bpm);
+                    let ink = if shown.chosen { ink } else { muted };
+                    p.fitted_text(&text, room, style, TextOverflow::Ellipsis)?
                         .layout()
                         .paint(p, Point::new(from, top + 2.)?, ink)?;
                 }
@@ -104,7 +92,7 @@ impl Timeline {
                 ("bpm", Value::Number(point.bpm.as_f64())),
                 ("ramp", Value::Bool(point.shape == TempoShape::LinearPeriod)),
                 ("selected", Value::Bool(chosen == Some(index))),
-                ("x", Value::from(x(g, point))),
+                ("x", Value::from(bars::x(g, point.at))),
                 ("y", Value::from(top + scale.y(point.bpm))),
             ])
         });
@@ -124,13 +112,13 @@ fn line(
 ) -> Result<Vec<Point>, DrawError> {
     let mut line = Vec::new();
     for (index, point) in points.iter().enumerate() {
-        let (start, y) = (x(g, point), top + scale.y(point.bpm));
+        let (start, y) = (bars::x(g, point.at), top + scale.y(point.bpm));
         line.push(Point::new(start, y)?);
         let Some(next) = points.get(index + 1) else {
             line.push(Point::new(start.max(g.body.x() + g.body.width()), y)?);
             break;
         };
-        let end = x(g, next);
+        let end = bars::x(g, next.at);
         if point.shape == TempoShape::Step {
             line.push(Point::new(end, y)?);
             continue;

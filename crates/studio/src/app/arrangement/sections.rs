@@ -157,10 +157,7 @@ impl Sections {
         let bars = transport.bars();
         let last = transport.sections.iter().map(Section::end).max();
         let last = last.unwrap_or(SongTick::new(0));
-        let mut first = bars.at(last);
-        if first.start < last {
-            first = bars.bar(first.index + 1);
-        }
+        let first = bars.first_from(last);
         self.create(first.start, bars.bar(first.index + 4).start)?;
         self.show()
     }

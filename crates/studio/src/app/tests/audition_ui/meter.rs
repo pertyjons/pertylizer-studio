@@ -1,6 +1,6 @@
 //! Changing the meter of the song in the row above the tracks.
 use super::{
-    sections::{BAR, Checked, arranged, below, click_at, drag_to, key, menu_open, open},
+    sections::{BAR, Checked, arranged, below, click_at, drag_to, key, menu_open, open_edited},
     *,
 };
 use crate::app::arrangement;
@@ -95,17 +95,13 @@ fn a_meter_is_added_moved_and_removed() -> TestResult {
 /// Two bars of 4/4 where the second one is cut short by 3/4.
 #[test]
 fn a_meter_inside_a_bar_stays_until_it_is_moved() -> TestResult {
-    let mut data = (arrangement::lab()
-        .map_err(app_error)?
-        .core
-        .snapshot()
-        .document())
-    .candidate();
-    data.transport.meter_changes = vec![perty_project::transport::MeterChange {
-        at: perty_project::automation::SongTick::new(5760),
-        meter: arrangement::meter::parse("3/4").map_err(app_error)?,
-    }];
-    let mut lab = open(crate::song::Song::of(data).map_err(app_error)?)?;
+    let mut lab = open_edited(|data| {
+        data.transport.meter_changes = vec![perty_project::transport::MeterChange {
+            at: perty_project::automation::SongTick::new(5760),
+            meter: arrangement::meter::parse("3/4").map_err(app_error)?,
+        }];
+        Ok(())
+    })?;
     let (before, revision) = (meters(&lab), lab.revision());
     // Down, and a little to the side.
     let from = place(&lab, 1.51)?;
@@ -194,13 +190,15 @@ fn sections_and_clips_follow_the_bars() -> TestResult {
     // Its pattern is one bar of 4/4, so the edge lies inside the next bar. A click there
     // changes nothing, and a drag takes it to the end of the bar.
     let length = |lab: &Lab| match &lab.snapshot().document().data().placements[0] {
-        perty_project::timeline::Placement::Pattern(clip) => clip.length_override,
+        perty_project::timeline::Placement::Pattern(clip) => {
+            clip.length_override.map(|length| length.as_u64())
+        }
         _ => None,
     };
     let edge = below(&lab, 3.495, row)?;
     let to = below(&lab, 3.6, row)?;
     drag_to(&mut lab, edge, to)?;
-    assert_eq!(length(&lab).map(|length| length.as_u64()), Some(2 * 2880));
+    assert_eq!(length(&lab), Some(2 * 2880));
     undo(&mut lab)?;
     click_at(&mut lab, edge, PointerButton::Primary)?;
     assert_eq!(length(&lab), None);
@@ -209,22 +207,18 @@ fn sections_and_clips_follow_the_bars() -> TestResult {
     // To one bar of 3/4.
     let to = below(&lab, 3., row)?;
     drag_to(&mut lab, edge, to)?;
-    assert_eq!(length(&lab).map(|length| length.as_u64()), Some(2880));
+    assert_eq!(length(&lab), Some(2880));
 
     // The first clip of a song in 3/4 is cut to its bar too.
-    let mut data = (arrangement::lab()
-        .map_err(app_error)?
-        .core
-        .snapshot()
-        .document())
-    .candidate();
-    data.transport.default_meter = arrangement::meter::parse("3/4").map_err(app_error)?;
-    let mut lab = open(crate::song::Song::of(data).map_err(app_error)?)?;
+    let mut lab = open_edited(|data| {
+        data.transport.default_meter = arrangement::meter::parse("3/4").map_err(app_error)?;
+        Ok(())
+    })?;
     let clip = below(&lab, 0.1, arrangement::TOP + 12.)?;
     click_at(&mut lab, clip, PointerButton::Primary)?;
     let edge = below(&lab, 0.995, arrangement::TOP + 12.)?;
     let to = below(&lab, 0.5, arrangement::TOP + 12.)?;
     drag_to(&mut lab, edge, to)?;
-    assert_eq!(length(&lab).map(|length| length.as_u64()), Some(2880));
+    assert_eq!(length(&lab), Some(2880));
     Ok(())
 }

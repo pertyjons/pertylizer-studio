@@ -23,6 +23,16 @@ pub(super) fn open(song: crate::song::Song) -> Checked<Lab> {
     Ok(lab)
 }
 
+/// The song of the lab after this edit.
+pub(super) fn open_edited(
+    edit: impl FnOnce(&mut perty_project::document::ProjectCandidate) -> TestResult,
+) -> Checked<Lab> {
+    let song = arrangement::lab().map_err(app_error)?;
+    let mut data = song.core.snapshot().document().candidate();
+    edit(&mut data)?;
+    open(crate::song::Song::of(data).map_err(app_error)?)
+}
+
 pub(super) fn arranged() -> Checked<Lab> {
     let mut lab = open(arrangement::lab().map_err(app_error)?)?;
     toggle_inspector(&mut lab)?;
@@ -215,10 +225,10 @@ fn a_drag_survives_an_inspector_that_opens_by_itself() -> TestResult {
 
 #[test]
 fn a_song_without_a_timeline_gets_no_hidden_sections() -> TestResult {
-    let song = arrangement::lab().map_err(app_error)?;
-    let mut data = song.core.snapshot().document().candidate();
-    data.tracks.clear();
-    let mut lab = open(crate::song::Song::of(data).map_err(app_error)?)?;
+    let mut lab = open_edited(|data| {
+        data.tracks.clear();
+        Ok(())
+    })?;
     lab.click("add-section")?;
     assert_eq!(spans(&lab), []);
     click(&mut lab, 1.5, PointerButton::Secondary)?;

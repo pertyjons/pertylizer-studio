@@ -106,13 +106,13 @@ impl Bars {
         let preview = preview.ok_or("Cancelled")?;
         let all = preview.stereo();
         let bars = snapshot.document().data().transport.bars();
-        let begins = |bar: u32| bars.bar(u64::from(bar)).start;
+        let begins = |bar: u32| -> Result<usize, Error> {
+            let frame = preview.frame(bars.bar(u64::from(bar)).start)?;
+            Ok(frame.as_usize().ok_or("Bar too late")?)
+        };
         let mut starts = Vec::new();
         for bar in self.first - 1..self.first - 1 + self.count {
-            let frame = preview
-                .frame(begins(bar))?
-                .as_usize()
-                .ok_or("Bar too late")?;
+            let frame = begins(bar)?;
             if frame >= all.len() {
                 break;
             }
@@ -122,11 +122,7 @@ impl Bars {
             .first()
             .ok_or_else(|| format!("The arrangement ends before bar {}", self.first))?;
         let last = self.first - 1 + u32::try_from(starts.len())?;
-        let end = (preview
-            .frame(begins(last))?
-            .as_usize()
-            .ok_or("Bar too late")?)
-        .min(all.len());
+        let end = begins(last)?.min(all.len());
         if (end - start) as u64 > SECONDS * u64::from(self.rate.as_u32()) {
             return Err(format!("Select at most {SECONDS} seconds").into());
         }

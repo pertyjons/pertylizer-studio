@@ -123,6 +123,17 @@ impl SongBars {
         self.bar(self.place(at).bar)
     }
 
+    /// The first bar that does not begin before a time.
+    #[must_use]
+    pub fn first_from(&self, at: SongTick) -> SongBar {
+        let bar = self.at(at);
+        if bar.start < at {
+            self.bar(bar.index + 1)
+        } else {
+            bar
+        }
+    }
+
     #[must_use]
     pub fn place(&self, at: SongTick) -> SongPlace {
         let (part, _) = self.part_at(at);

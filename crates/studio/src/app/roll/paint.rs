@@ -23,8 +23,7 @@ impl Roll {
             );
         };
         self.paint_lane(p, g, bar)?;
-        let cells: Vec<_> = g.cells(|i| phrase::beat(i, g.width())).collect();
-        g.ruler(p, &cells)?;
+        g.ruler(p, &g.cells(|i| phrase::beat(i, g.width())))?;
         let map_color = p.color(ColorRole::Secondary);
         let spans = || {
             bar.notes

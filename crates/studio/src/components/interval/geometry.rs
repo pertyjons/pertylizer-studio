@@ -160,13 +160,14 @@ impl Geometry {
     }
 
     /// A cell in four parts for each visible column, without those that are too narrow.
-    pub fn cells(self, label: impl Fn(u32) -> String) -> impl Iterator<Item = RulerCell> {
-        self.divisions().map(move |column| RulerCell {
+    pub fn cells(self, label: impl Fn(u32) -> String) -> Vec<RulerCell> {
+        let cells = self.divisions().map(|column| RulerCell {
             start: f64::from(column),
             end: f64::from(column) + 1.,
             beat: 0.25,
             label: label(column),
-        })
+        });
+        cells.collect()
     }
 
     /// The fixed ruler shares the content axis. Show subdivisions as space permits.

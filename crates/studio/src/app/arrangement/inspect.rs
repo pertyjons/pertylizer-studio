@@ -16,7 +16,7 @@ impl Timeline {
         let bar = |at| self.bars.position(at);
         let [from, to] = [first, first + count].map(|at| bar(time(at)));
         let shown = self.bars.at(time(first));
-        let [left, right] = [shown.start, shown.end].map(|at| g.x(column(at.as_u64())));
+        let [left, right] = [shown.start, shown.end].map(|at| bars::x(g, at));
         let state = object([
             ("first_bar", Value::Number(from + 1.)),
             ("visible_bars", Value::Number(to - from)),
