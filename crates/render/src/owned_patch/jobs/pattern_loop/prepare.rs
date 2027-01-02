@@ -70,11 +70,14 @@ impl PatternLoopPlayback {
             HOST_BYTES,
         )
         .map_err(preparation)?;
-        let mut settings =
-            SettingsBase::for_instrument(snapshot, instrument, &stream, host, limits);
-        settings.recipe = std::sync::Arc::new(crate::owned_patch::settings::Recipe::Loop(
-            instrument, pattern,
-        ));
+        let settings = SettingsBase::for_instrument(
+            snapshot,
+            instrument,
+            Some(pattern),
+            &stream,
+            host,
+            limits,
+        );
         if !params.is_empty()
             && let Err(error) = stream.prepare_parameters(params.slots(), HOST_BYTES)
         {

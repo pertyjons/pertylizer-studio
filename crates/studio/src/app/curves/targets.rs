@@ -127,23 +127,25 @@ impl Scale {
         Ok(through(value, range))
     }
 
+    pub fn uses_module_units(self) -> bool {
+        matches!(self, Self::Native { .. } | Self::Script(..))
+    }
+
+    pub fn decimal(self, value: f64) -> String {
+        let precision = if self.uses_module_units() { 4 } else { 1 };
+        let text = format!("{value:.precision$}");
+        digits(text.trim_end_matches('0').trim_end_matches('.').to_owned())
+    }
+
     pub fn number(self, level: f32) -> String {
         let Some((low, high, unit)) = self.range() else {
             return self.text(level);
         };
-        let value = self.display(level, (low, high));
-        let text = if matches!(self, Self::Native { .. } | Self::Script(..)) {
-            format!("{:.4}", value)
-        } else {
-            format!("{value:.1}")
-        };
-        let short = text.trim_end_matches('0').trim_end_matches('.');
-        let unit = if unit == "%" || matches!(self, Self::Native { .. } | Self::Script(..)) {
-            unit
-        } else {
-            ""
-        };
-        format!("{}{unit}", digits(short.to_owned()))
+        let mut text = self.decimal(self.display(level, (low, high)));
+        if unit == "%" || self.uses_module_units() {
+            text.push_str(unit);
+        }
+        text
     }
 
     /// How a module's parameter reads.

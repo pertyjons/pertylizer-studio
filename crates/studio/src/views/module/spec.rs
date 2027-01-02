@@ -89,10 +89,8 @@ impl ModuleType {
 /// A Script that does not compile declares nothing.
 pub(super) fn script_parameters(
     script: &ScriptDefinition,
-) -> Result<Vec<(ScriptParameterId, String)>, Error> {
-    Ok(script_fields(script)
-        .map(|(id, label, _)| (id, label))
-        .collect())
+) -> impl Iterator<Item = (ScriptParameterId, String)> {
+    script_fields(script).map(|(id, label, _)| (id, label))
 }
 
 pub(super) fn script_fields(

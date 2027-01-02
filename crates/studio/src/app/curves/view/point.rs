@@ -30,24 +30,25 @@ fn exact(value: f64, range: (f64, f64)) -> String {
     digits(if kept { short } else { value.to_string() })
 }
 
-/// Shows tenths, and every digit that a value has while it is edited.
-fn tenths(range: (f64, f64)) -> NumberFormat<f64> {
+/// Keep the full precision of a point when editing a rounded readout.
+fn value_format(scale: Scale, range: (f64, f64)) -> NumberFormat<f64> {
+    let module = scale.uses_module_units();
     NumberFormat::new(
-        "-000.0",
-        move |value| {
-            let text = format!("{value:.1}");
-            digits(
-                text.strip_suffix(".0")
-                    .map_or_else(|| text.clone(), str::to_owned),
-            )
-        },
+        if module { "-000.0000" } else { "-000.0" },
+        move |value| scale.decimal(value),
         |text| {
             text.trim()
                 .parse()
                 .map_err(|_| NumberInputError::InvalidNumber)
         },
     )
-    .edit_text(move |value| exact(value, range))
+    .edit_text(move |value| {
+        if module {
+            digits(value.to_string())
+        } else {
+            exact(value, range)
+        }
+    })
 }
 
 /// Where a typed change leaves the selected point, and all the points with it.
@@ -196,31 +197,10 @@ impl Curves {
         let initial = scale.display(level, (low, high));
         let value = ui.signal(initial);
         let (edit, reset) = (self.edit(point), value.clone());
-        let format = if matches!(scale, Scale::Native { .. } | Scale::Script(..)) {
-            NumberFormat::new(
-                "-000.0000",
-                |value: f64| {
-                    digits(
-                        format!("{value:.4}")
-                            .trim_end_matches('0')
-                            .trim_end_matches('.')
-                            .to_owned(),
-                    )
-                },
-                |text| {
-                    text.trim()
-                        .parse()
-                        .map_err(|_| NumberInputError::InvalidNumber)
-                },
-            )
-            .edit_text(|value| digits(value.to_string()))
-        } else {
-            tenths((low, high))
-        };
         let mut field = InlineDecimal::new(value)
             .label("Value")
             .range(low, high)?
-            .format(format);
+            .format(value_format(scale, (low, high)));
         if !unit.is_empty() {
             field = field.unit(unit);
         }

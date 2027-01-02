@@ -11,6 +11,7 @@ fn lanes(snapshot: &ProjectSnapshot, id: PatternId) -> &[ClipLane] {
         .find(|p| p.id == id)
         .map_or(&[], |p| &p.automation)
 }
+
 pub(in crate::owned_patch) fn needs_mix(snapshot: &ProjectSnapshot, id: PatternId) -> bool {
     lanes(snapshot, id)
         .iter()
@@ -99,6 +100,7 @@ struct Point {
     value: f32,
     curve: AutomationCurve,
 }
+
 fn points(lane: &ClipLane, tempo: &TempoMap) -> Result<Vec<Point>> {
     lane.points
         .iter()
@@ -109,7 +111,7 @@ fn points(lane: &ClipLane, tempo: &TempoMap) -> Result<Vec<Point>> {
                 curve: p.curve,
             })
         })
-        .collect::<Result<Vec<_>>>()
+        .collect()
 }
 
 pub(in crate::owned_patch) enum Change {
@@ -126,20 +128,22 @@ pub(in crate::owned_patch) fn change(
 ) -> Change {
     let old = lanes(before, id);
     let new = lanes(after, id);
-    if old.len() != new.len()
-        || old.iter().zip(new).any(|(a, b)| {
-            a.target != b.target
-                || a.points.is_empty() != b.points.is_empty()
-                || module(before, id, instrument, &a.target)
-                    != module(after, id, instrument, &b.target)
-        })
-    {
-        Change::Destinations
-    } else if old.iter().zip(new).any(|(a, b)| a.points != b.points) {
-        Change::Points
-    } else {
-        Change::Unchanged
+    if old.len() != new.len() {
+        return Change::Destinations;
     }
+    let mut change = Change::Unchanged;
+    for (a, b) in old.iter().zip(new) {
+        if a.target != b.target
+            || a.points.is_empty() != b.points.is_empty()
+            || module(before, id, instrument, &a.target) != module(after, id, instrument, &b.target)
+        {
+            return Change::Destinations;
+        }
+        if a.points != b.points {
+            change = Change::Points;
+        }
+    }
+    change
 }
 
 struct Lane {
@@ -147,6 +151,7 @@ struct Lane {
     points: Vec<Point>,
     map: ValueMap,
 }
+
 impl Lane {
     fn sample(&self, frame: u64) -> Option<(u64, f32)> {
         let i = self.points.partition_point(|p| p.frame <= frame);
@@ -157,7 +162,7 @@ impl Lane {
         } else {
             point.value
         };
-        Some((point.frame, value))
+        Some((point.frame, self.map.map(value)))
     }
 }
 
@@ -167,12 +172,31 @@ struct Output {
     sources: Vec<Lane>,
 }
 
+impl Output {
+    // When several lanes address one module, the latest point wins.
+    // max_by_key takes the last lane on ties.
+    fn value_at(&self, frame: u64) -> Option<f32> {
+        self.sources
+            .iter()
+            .filter_map(|lane| lane.sample(frame))
+            .max_by_key(|&(start, _)| start)
+            .map(|(_, value)| value)
+    }
+}
+
 pub(in crate::owned_patch) struct Preview {
     outputs: Vec<Output>,
     writes: Vec<(ParameterSlot, ParameterValue)>,
 }
 
 impl Preview {
+    fn new(outputs: Vec<Output>) -> Self {
+        Self {
+            writes: Vec::with_capacity(outputs.len()),
+            outputs,
+        }
+    }
+
     pub(in crate::owned_patch) fn prepare<T>(
         snapshot: &ProjectSnapshot,
         id: PatternId,
@@ -223,10 +247,7 @@ impl Preview {
         if prepared.len() > graph.plan.compiled_event_share().get() as usize {
             return Err(unsupported(id, "loop automation event capacity"));
         }
-        Ok(Self {
-            writes: Vec::with_capacity(prepared.len()),
-            outputs: prepared,
-        })
+        Ok(Self::new(prepared))
     }
 
     // Keep a sounding voice and its envelopes for point edits. Only a change
@@ -260,10 +281,7 @@ impl Preview {
                 sources,
             });
         }
-        Ok(Self {
-            writes: Vec::with_capacity(outputs.len()),
-            outputs,
-        })
+        Ok(Self::new(outputs))
     }
 
     pub(in crate::owned_patch) fn release(&mut self) {
@@ -296,20 +314,11 @@ impl Preview {
             if output.held {
                 continue;
             }
-            // Two slots in the pattern may bind to the same module. The latest
-            // point wins, with lane order breaking ties.
-            let at = |time| {
-                output
-                    .sources
-                    .iter()
-                    .filter_map(|lane| {
-                        let (start, value) = lane.sample(time)?;
-                        Some((start, lane.map.map(value)))
-                    })
-                    .max_by_key(|&(start, _)| start)
-            };
-            let value = match at(frame).or_else(|| if repeated { at(end) } else { None }) {
-                Some((_, value)) => ParameterValue::new(value)?,
+            let current = output
+                .value_at(frame)
+                .or_else(|| if repeated { output.value_at(end) } else { None });
+            let value = match current {
+                Some(value) => ParameterValue::new(value)?,
                 // Seeking back before the first point must undo a later override.
                 None => {
                     plan.parameter_targets()

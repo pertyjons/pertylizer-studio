@@ -6,7 +6,7 @@ use crate::{
     document::Error,
 };
 use perty_project::occurrence::PlacementPass;
-use std::rc::Rc;
+use std::{collections::btree_map::Entry, rc::Rc};
 
 #[derive(Default)]
 pub(super) struct Interaction {
@@ -61,8 +61,8 @@ impl Plan {
                     continue;
                 }
                 let lanes = match patterns.entry(clip.pattern) {
-                    std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
-                    std::collections::btree_map::Entry::Vacant(e) => e.insert(
+                    Entry::Occupied(e) => e.into_mut(),
+                    Entry::Vacant(e) => e.insert(
                         RowLane::of(&self.snapshot, clip.pattern)?
                             .into_iter()
                             .map(Rc::new)
@@ -90,36 +90,80 @@ struct Piece {
     x: f32,
 }
 
+impl Clip {
+    fn curve_passes(
+        &self,
+        first: SongTick,
+        last: SongTick,
+        rows: usize,
+        add: &mut impl FnMut(SongTick, TickSpan),
+    ) {
+        let pass_at = |tick: SongTick| {
+            tick.as_u64().saturating_sub(self.start.as_u64()) / self.length.as_u64()
+        };
+        let begin = pass_at(first);
+        let final_pass = pass_at(last);
+        // Bound work even for imported patterns shorter than a pixel.
+        let limit = begin.saturating_add((rows * plan::PASSES) as u64);
+        for pass in begin..=final_pass.min(limit) {
+            let Ok(binding) = self
+                .placed
+                .clock_binding(self.length, PlacementPass::new(pass))
+            else {
+                break;
+            };
+            let Ok(origin) = u64::try_from(binding.origin().as_i128()) else {
+                continue;
+            };
+            if origin >= self.end.as_u64() {
+                break;
+            }
+            let Ok(len) = u64::try_from(binding.local_end().get()) else {
+                continue;
+            };
+            add(
+                SongTick::new(origin),
+                TickSpan::new(len.min(self.end.as_u64() - origin)),
+            );
+        }
+    }
+}
+
 impl SongTracker {
     fn pieces(&self, plan: &Plan) -> Vec<Piece> {
         let mut pieces = Vec::new();
         let rows = self.shown(plan);
         let step = plan.spacing.as_u64();
         let first = plan.tick(rows.start).as_u64();
-        let last = plan.tick(rows.end).as_u64();
+        let last = plan.tick(rows.end);
         let start = first as f64 - step as f64 * 0.5;
-        let stop = last as f64 - step as f64 * 0.5;
+        let stop = last.as_u64() as f64 - step as f64 * 0.5;
+        let earliest = SongTick::new(first.saturating_sub(step));
         for (_, slot, x) in self.slots(plan) {
             let Slot::Curve(group, column) = slot else {
                 continue;
             };
-            let mut add = |origin: u64, length: u64| {
-                let from = (start - origin as f64).max(0.);
-                let to = (stop - origin as f64).min(length as f64);
-                let top = TOP + ((origin as f64 + from - start) / step as f64) as f32 * ROW;
+            let mut add = |origin: SongTick, end: TickSpan| {
+                let origin = origin.as_u64() as f64;
+                let from = (start - origin).max(0.);
+                let to = (stop - origin).min(end.as_u64() as f64);
+                let top = TOP + ((origin + from - start) / step as f64) as f32 * ROW;
                 if let Some(grid) =
                     plot::Grid::song(x, self.width(slot), top, from, to, plan.spacing)
                 {
                     pieces.push(Piece {
                         column,
                         grid,
-                        end: TickSpan::new(length),
+                        end,
                         x,
                     });
                 }
             };
             let Some(pattern) = plan.curves[column].pattern else {
-                add(0, plan.end.as_u64().saturating_sub(1));
+                add(
+                    SongTick::new(0),
+                    TickSpan::new(plan.end.as_u64().saturating_sub(1)),
+                );
                 continue;
             };
             let clips = &plan.groups[group].clips;
@@ -128,32 +172,7 @@ impl SongTracker {
                 .take_while(|c| c.start.as_u64() as f64 <= stop)
                 .filter(|c| c.pattern == pattern)
             {
-                let length = clip.length.as_u64();
-                let begin = (first
-                    .saturating_sub(step)
-                    .saturating_sub(clip.start.as_u64()))
-                    / length;
-                let final_pass = last.saturating_sub(clip.start.as_u64()) / length;
-                // Bound work even for imported patterns shorter than a pixel.
-                let limit = begin.saturating_add((rows.len() * plan::PASSES) as u64);
-                for pass in begin..=final_pass.min(limit) {
-                    let Ok(binding) = clip
-                        .placed
-                        .clock_binding(clip.length, PlacementPass::new(pass))
-                    else {
-                        break;
-                    };
-                    let Ok(origin) = u64::try_from(binding.origin().as_i128()) else {
-                        continue;
-                    };
-                    if origin >= clip.end.as_u64() {
-                        break;
-                    }
-                    let Ok(len) = u64::try_from(binding.local_end().get()) else {
-                        continue;
-                    };
-                    add(origin, len.min(clip.end.as_u64() - origin));
-                }
+                clip.curve_passes(earliest, last, rows.len(), &mut add);
             }
         }
         pieces
@@ -242,12 +261,12 @@ impl SongTracker {
             .into_iter()
             .rev()
             .filter(|piece| piece.grid.contains(at))
-            .min_by_key(|piece| {
-                piece
-                    .grid
-                    .hit(&plan.curves[piece.column].lane, at)
-                    .is_none()
-            });
+            .map(|piece| {
+                let hit = piece.grid.hit(&plan.curves[piece.column].lane, at);
+                (piece, hit)
+            })
+            // Two passes can meet at the pointer. Prefer a handle over empty space.
+            .min_by_key(|(_, hit)| hit.is_none());
         let hover = piece
             .as_ref()
             .filter(|_| event.kind() != PointerKind::Leave && !event.is_outside())
@@ -259,15 +278,14 @@ impl SongTracker {
         let PointerKind::Press(button) = event.kind() else {
             return Ok(false);
         };
-        let Some(Piece {
-            grid, column, end, ..
-        }) = piece
-        else {
+        let Some((piece, hit)) = piece else {
             self.curves.clicks.reset();
             return Ok(false);
         };
+        let Piece {
+            grid, column, end, ..
+        } = piece;
         let lane = plan.curves[column].lane.with_end(end);
-        let hit = grid.hit(&lane, at);
         if button == PointerButton::Secondary {
             self.curves.clicks.reset();
             if let Some(Handle::Knot(index)) = hit {

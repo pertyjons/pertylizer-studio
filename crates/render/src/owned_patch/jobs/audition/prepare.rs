@@ -126,7 +126,8 @@ impl Audition {
         let mut stream =
             LiveInputStream::prepare(graph.plan, host, graph.target, &[source], KEYS, HOST_BYTES)
                 .map_err(preparation)?;
-        let settings = SettingsBase::for_instrument(snapshot, instrument, &stream, host, limits);
+        let settings =
+            SettingsBase::for_instrument(snapshot, instrument, None, &stream, host, limits);
         if !params.is_empty() {
             // This atomic admission also checks the strict session share and total host bytes.
             if let Err(error) = stream.prepare_parameters(params.slots(), control_budget) {
