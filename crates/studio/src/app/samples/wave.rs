@@ -146,7 +146,19 @@ impl Editor {
         .align(Align::Stretch)
         .gap(4)
         .key("wave-groups");
-        let body = Container::new(grid)
+        let body_content: Element = if self
+            .slice_draft
+            .get()?
+            .is_some_and(|draft| draft.sample() == id)
+        {
+            Column::new([self.slice_marker_bar(id), grid])
+                .gap(6)
+                .align(Align::Stretch)
+                .key("wave-groups-with-slices")
+        } else {
+            grid
+        };
+        let body = Container::new(body_content)
             .padding(4)
             .size_limits(pert_ui::SizeLimits::at_least(pert_ui::Size::from([980, 0])))
             .key("wave-controls");

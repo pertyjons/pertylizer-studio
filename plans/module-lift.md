@@ -182,34 +182,43 @@ Remove compatibility debt before adding new module schemas:
     multi-track identity safety, and explicit ADR-0111 vs SOUND-INV-028 documentation (scripts
     start fresh on a new renderer while sibling Mod Grid modules carry lasting state).
 
-## Stage 3 — New Creative Modules & Note Grid
+## Stage 3 — New Creative Modules & Note Grid *(Implemented)*
 
-- **`fm_synth`** (Patch only):
-  4-operator phase-modulation synth with internal 1-sample feedback on Op 4 (ADR-0033):
-  - Global: `algorithm` (8 fixed named topologies shared by DSP and card diagram), `feedback`,
-    `index` (0–16 rad modulator scaling), `index_velocity`, `level`, `glide_time`.
+- **`fm_synth`** (Patch only, YAMS prefix `fms`):
+  4-operator phase-modulation synth with internal 2-sample averaged feedback on Op 4 (ADR-0033):
+  - Global: `algorithm` (8 fixed named topologies in `perty_core::oscillator::FmAlgorithm::topology()`
+    shared by DSP and Studio's `FmTopologyView` card diagram), `feedback`, `index` (0–16 rad
+    modulator scaling), `index_velocity`, `level`, `glide_time`.
   - Fixed `[FmOperator; 4]`: `ratio` (0.125–32×), `detune` (±100 cents), `level`, `waveform`
-    (`Sine` / `Triangle` initially), full `attack`, `decay`, `sustain`, `release` (reusing
-    `voice/envelope.rs` segment logic). Confirm voice lifetime/release ownership with patch
+    (`Sine` / `Triangle`), full `attack`, `decay`, `sustain`, `release` (reusing `Segment` /
+    `SegmentFrames` / `EnvelopeShaping::segment_level`); voice lifetime stays owned by the patch
     amplifier envelope.
-- **`comb_filter`** (Patch only):
-  Tuned fractional-delay (allpass/cubic) feedback comb with internal sample-by-sample feedback,
-  `in`, `pitch_cv`, `feedback_cv`, `damp_cv` → `out`; `frequency`, `key_tracking`, `polarity`,
-  `feedback` (bounded strictly below 1.0 accounting for interpolation gain), `damping`,
-  `feedforward`, `mix`.
+- **`comb_filter`** (Patch only, YAMS prefix `cmb`):
+  Tuned passive linear fractional-delay feedback comb with one-pole feedback damping phase-delay
+  compensation, subnormal flushing, and internal sample-by-sample feedback: `in`, `pitch_cv`,
+  `feedback_cv`, `damp_cv` → `out`; `frequency`, `key_tracking`, `polarity` (`Normal` = all
+  harmonics, `Inverted` = odd harmonics at `frequency`), `feedback` (`0..=0.99`, strictly passive
+  and bounded even under audio-rate pitch modulation), `damping`, `feedforward`, `mix`.
 - **Note Grid:**
-  - `transpose`: signed semitones (with octave shortcuts in UI) + `out_of_range` (`Clamp` / `Drop` /
-    `Fold`).
+  - `transpose`: signed semitones (`-48..=48`, with `-1 Oct` / `0` / `+1 Oct` shortcuts in Studio)
+    + `out_of_range` (`Clamp` / `Drop` / `Fold`).
   - `note_filter`: `min_key`, `max_key`, `min_velocity`, `max_velocity`, `invert`.
-  - `velocity_mapper`: `mode` (`Scale` / `Fixed` / `Invert`), `min`, `max`, `curve`, `fixed`.
-  - Extend existing **`Chord`** with chromatic vs diatonic (scale-degree) mode, `inversion` and
-    `out_of_range` instead of adding a second chord module.
-  - `note_length`: `Fixed` / `Scale` / `Clamp` with explicit open-note (`duration: None`) rules;
-    `Legato` / `mono_trim` as a dedicated follow-up step.
-  - Charge work and emission ledgers and preserve deterministic `EmissionStep` identities via
-    `branch(...)`.
-- **`sampler` beat-grid slicing** + manual slice marker adjustment (Studio authoring tool in
-  `crates/studio/src/app/samples/`, producing ordinary `SampleZone`s).
+  - `velocity_mapper`: `mode` (`Scale` / `Fixed` / `Invert`), `min`, `max`, `curve` (`-1..+1`),
+    `fixed`.
+  - Extended existing **`Chord`** in place with `mode` (`Chromatic` / `Diatonic`), `root`, `mask`,
+    `inversion` (`-3..=3`), and `out_of_range` (`Clamp` / `Drop` / `Fold`).
+  - `note_length`: `Fixed` / `Scale` / `Clamp` with explicit open-note (`duration: None`) rules
+    (`Fixed` sets `Some(fixed)`, `Scale`/`Clamp` preserve `None`); `Legato` / `mono_trim` remain a
+    dedicated follow-up step.
+  - All stages charge work and emission ledgers and preserve deterministic `EmissionStep` identities
+    via `branch(...)`.
+- **`sampler` beat-grid slicing & manual slice markers** (Studio authoring tool in
+  `crates/studio/src/app/samples/`, producing ordinary `SampleZone`s in one atomic undo step):
+  - Tempo-locked beat-grid slicing (`1/1`, `1/2`, `1/4`, `1/8`, `1/16`, `1/8T`, `1/16T`) using
+    project BPM.
+  - Editable `SliceMarkers` seeded from transients or beat grid, with interactive horizontal marker
+    dragging on the waveform plot, ±10/±100-frame nudging, split-longest insertion, marker removal,
+    and atomic commit into ordinary `SampleZone`s.
 
 ## Deferred / Explicitly Cut
 

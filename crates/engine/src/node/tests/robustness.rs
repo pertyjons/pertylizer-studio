@@ -177,6 +177,10 @@ fn all_stateful_voice_and_insert_kernels_survive_nonfinite_and_extreme_inputs() 
         let (name, layout, require_recovery) = match &mut kind {
             IrNodeKind::Filter { .. } => ("Filter", ChannelLayout::Mono, true),
             IrNodeKind::LadderFilter { .. } => ("LadderFilter", ChannelLayout::Mono, true),
+            IrNodeKind::CombFilter { settings } => {
+                settings.mix = NormalizedValue::FULL;
+                ("CombFilter", ChannelLayout::Mono, true)
+            }
             IrNodeKind::BodyResonance { settings } => {
                 settings.mix = NormalizedValue::FULL;
                 ("BodyResonance", ChannelLayout::Mono, true)

@@ -13,7 +13,7 @@ fn decode(kind: &str, body: Value) -> Result<NodeDefinition, serde_json::Error> 
 #[test]
 fn every_shape_round_trips_and_refuses_each_missing_or_unknown_field() {
     let cases = configurations::cases();
-    assert_eq!(cases.len(), 75);
+    assert_eq!(cases.len(), 77);
     for (kind, body) in cases {
         let definition = decode(kind, body.clone()).unwrap();
         let encoded = serde_json::to_vec(&definition).unwrap();
@@ -59,6 +59,11 @@ fn canonical_domains_preserve_values_outside_legacy_knob_and_array_limits() {
             NodeDefinition::SampleHold(s) => assert_eq!(s.seed.as_u32(), 99),
             NodeDefinition::ClockDivider(c) => assert_eq!(c.factor.as_u8(), 4),
             NodeDefinition::Attenuverter(a) => assert_eq!(a.scale.as_gain().as_f32(), -1.5),
+            NodeDefinition::CombFilter(c) => assert_eq!(c.feedback.as_normalized().as_f32(), 0.85),
+            NodeDefinition::FmSynth(f) => {
+                assert_eq!(f.index.as_gain().as_f32(), 4.5);
+                assert_eq!(f.ops[1].detune.as_cents().as_f32(), 3.5);
+            }
             NodeDefinition::Delay(d) => {
                 assert_eq!(d.time_left.as_seconds().as_f32(), 8.0);
                 assert_eq!(d.time_right.as_seconds().as_f32(), 0.0);

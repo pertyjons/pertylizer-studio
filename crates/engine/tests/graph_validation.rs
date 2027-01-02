@@ -750,6 +750,8 @@ mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
     IrNodeKind::SampleHold { settings: perty_engine::voice::SampleHoldSettings::default() } => IrNodeKind::SampleHold { .. },
     IrNodeKind::ClockDivider { settings: perty_engine::voice::ClockDividerSettings::default() } => IrNodeKind::ClockDivider { .. },
     IrNodeKind::Attenuverter { settings: perty_engine::voice::AttenuverterSettings::default() } => IrNodeKind::Attenuverter { .. },
+    IrNodeKind::CombFilter { settings: perty_engine::voice::CombFilterSettings::default() } => IrNodeKind::CombFilter { .. },
+    IrNodeKind::FmSynth { settings: perty_engine::voice::FmSynthSettings::default() } => IrNodeKind::FmSynth { .. },
     IrNodeKind::Sampler {
         pitch_tracking: perty_engine::sample::PitchTracking::Follow,
         fine_tune: perty_engine::quantities::Cents::ZERO,

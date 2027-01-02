@@ -1537,6 +1537,10 @@ pub enum NodeKindId {
     Vocoder,
     /// Native BodyResonance module.
     BodyResonance,
+    /// Native CombFilter voice module.
+    CombFilter,
+    /// Native 4-operator FmSynth voice module.
+    FmSynth,
     /// Four-corner voice mixer.
     VectorMixer,
     /// Native LadderFilter module.
@@ -2671,7 +2675,7 @@ fn prepare_script_program(
 /// the declarations are `static` rather than `const`: a `const` is materialised at each
 /// use and has no single address to compare — so a kind declared but left out here cannot
 /// be discovered, and one listed here but not resolvable cannot compile.
-static DECLARED: [&NodeDeclaration; 118] = [
+static DECLARED: [&NodeDeclaration; 120] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &MONO_SUM,
@@ -2777,6 +2781,8 @@ static DECLARED: [&NodeDeclaration; 118] = [
     &SAMPLE_HOLD,
     &CLOCK_DIVIDER,
     &ATTENUVERTER,
+    &COMB_FILTER,
+    &FM_SYNTH,
     &SAMPLER,
     &NOTE_SAMPLER,
     &LFO,
@@ -4249,6 +4255,118 @@ static BODY_RESONANCE: NodeDeclaration = NodeDeclaration {
     timing: undeclared_timing,
     prepared_bytes: size_of::<(crate::voice::BodyResonanceSettings, SampleRate)>() as u64,
     state_bytes: size_of::<crate::voice::BodyResonanceState>() as u64,
+};
+/// Delay line length for a 20 Hz minimum resonant frequency (plus fractional-delay headroom).
+fn comb_filter_line(rate: SampleRate) -> usize {
+    let sr = rate
+        .as_f32()
+        .max(1.0)
+        .min(SampleRate::MAX_SUPPORTED.as_f32());
+    ((sr / 20.0).ceil() as usize + 8).max(64)
+}
+fn timing_combfilter(_: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    NodeTiming {
+        history: FrameCount::new(comb_filter_line(rate) as u64),
+        ..NodeTiming::UNDECLARED
+    }
+}
+fn prepare_combfilter(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::CombFilter { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    check_rate(node, 1.0, ctx)?;
+    if !(20.0..=20000.0).contains(&settings.frequency.as_f32()) {
+        return Err(insert_range(node, "frequency"));
+    }
+    if !(0.0..=0.99).contains(&settings.feedback.as_f32()) {
+        return Err(insert_range(node, "feedback"));
+    }
+    Ok(PreparedNode::CombFilter {
+        settings,
+        rate: ctx.rate,
+        line: comb_filter_line(ctx.rate),
+    })
+}
+static COMB_FILTER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::CombFilter,
+    name: "comb_filter",
+    kernel: kernels::COMB_FILTER,
+    ports: &[
+        AUDIO_IN,
+        AMPLIFIER_CONTROL_IN,
+        THIRD_CV_IN,
+        FOURTH_CV_IN,
+        AUDIO_OUT,
+    ],
+    controls: driven::controls!(CombFilter: VOICE_KEY),
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_combfilter,
+    timing: timing_combfilter,
+    prepared_bytes: size_of::<(crate::voice::CombFilterSettings, SampleRate, usize)>() as u64,
+    state_bytes: size_of::<crate::voice::CombFilterState>() as u64,
+};
+fn prepare_fmsynth(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::FmSynth { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    check_rate(node, 1.0, ctx)?;
+    if !(0.0..=16.0).contains(&settings.index.as_f32()) {
+        return Err(insert_range(node, "index"));
+    }
+    if !settings.glide_time.as_f32().is_finite() || settings.glide_time.as_f32() < 0.0 {
+        return Err(insert_range(node, "glide_time"));
+    }
+    for op in &settings.ops {
+        if !(0.125..=32.0).contains(&op.ratio.as_f32()) {
+            return Err(insert_range(node, "ratio"));
+        }
+        if !(-100.0..=100.0).contains(&op.detune.as_f32()) {
+            return Err(insert_range(node, "detune"));
+        }
+        for time in [op.attack, op.decay, op.release] {
+            if !time.as_f32().is_finite()
+                || time.as_f32() < 0.0
+                || frames_in_scaled(time, crate::voice::EnvelopeTimeScale::UNITY, ctx.rate)
+                    .is_none()
+            {
+                return Err(insert_range(node, "envelope"));
+            }
+        }
+    }
+    let glide = prepare_oscillator_glide(node, settings.glide_time, ctx)?;
+    Ok(PreparedNode::FmSynth {
+        settings,
+        rate: ctx.rate,
+        glide,
+    })
+}
+static FM_SYNTH: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::FmSynth,
+    name: "fm_synth",
+    kernel: kernels::FM_SYNTH,
+    ports: &[VOICE_CV_IN, AMPLIFIER_CONTROL_IN, THIRD_CV_IN, AUDIO_OUT],
+    controls: driven::controls!(FmSynth: VOICE_TRIGGER, VOICE_PITCH, VOICE_VELOCITY),
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_fmsynth,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(
+        crate::voice::FmSynthSettings,
+        SampleRate,
+        crate::voice::PreparedPitchGlide,
+    )>() as u64,
+    state_bytes: size_of::<crate::voice::FmSynthState>() as u64,
 };
 /// The kernels read the tempo in `f32`, where the smallest become zero and the largest infinite.
 fn check_tempo(node: NodeId, tempo: crate::tempo::Bpm) -> Result<(), CompileError> {
@@ -6248,6 +6366,8 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::SpectralBlur { .. } => Some(&SPECTRAL_BLUR),
         IrNodeKind::Vocoder { .. } => Some(&VOCODER),
         IrNodeKind::BodyResonance { .. } => Some(&BODY_RESONANCE),
+        IrNodeKind::CombFilter { .. } => Some(&COMB_FILTER),
+        IrNodeKind::FmSynth { .. } => Some(&FM_SYNTH),
         IrNodeKind::VectorMixer { .. } => Some(&VECTOR_MIXER),
         IrNodeKind::LadderFilter { .. } => Some(&LADDER_FILTER),
         IrNodeKind::FormantFilter { .. } => Some(&FORMANT_FILTER),
@@ -6401,6 +6521,8 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::SpectralBlur { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Vocoder { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::BodyResonance { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::CombFilter { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::FmSynth { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::VectorMixer { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::LadderFilter { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::FormantFilter { .. } => declared.map(NodeDeclaration::descriptor),
@@ -6759,6 +6881,8 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::SpectralBlur { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Vocoder { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::BodyResonance { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::CombFilter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::FmSynth { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::VectorMixer { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::LadderFilter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::FormantFilter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
@@ -6931,6 +7055,8 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::SpectralBlur { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Vocoder { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::BodyResonance { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::CombFilter { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::FmSynth { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::VectorMixer { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::LadderFilter { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::FormantFilter { .. } => return declared.map_or(0, |d| d.state_bytes),

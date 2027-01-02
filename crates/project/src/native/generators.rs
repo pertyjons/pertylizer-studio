@@ -189,3 +189,22 @@ definition!(WavetableOscillatorDefinition {
     level: LinearGain,
     glide_time: GlideTime
 });
+definition!(FmOperatorDefinition {
+    ratio: FmOperatorRatio,
+    detune: FmOperatorDetune,
+    level: UnitValue,
+    waveform: FmWaveform,
+    attack: AuthoredSeconds,
+    decay: AuthoredSeconds,
+    sustain: UnitValue,
+    release: AuthoredSeconds
+});
+definition!(FmSynthDefinition {
+    algorithm: FmAlgorithm,
+    feedback: UnitValue,
+    index: FmIndex,
+    index_velocity: UnitValue,
+    level: UnitValue,
+    glide_time: GlideTime,
+    ops: [FmOperatorDefinition; 4]
+});

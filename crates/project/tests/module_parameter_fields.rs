@@ -107,6 +107,7 @@ fn addresses_of(
     let entries = match domain.path {
         "/input_levels/*" => 8,
         path if path.starts_with("/bands/") => 6,
+        path if path.starts_with("/ops/") => 4,
         _ if domain.in_list() => 16,
         _ => 1,
     };
@@ -331,7 +332,7 @@ fn registered_editor_values_survive_the_native_codec_for_every_static_field() {
             );
         }
     }
-    assert_eq!(addresses.len(), 617);
+    assert_eq!(addresses.len(), 662);
 }
 
 #[test]
@@ -487,7 +488,7 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         };
         *counts.entry(key).or_insert(0_usize) += 1;
     }
-    assert_eq!(counts["played"], 431);
+    assert_eq!(counts["played"], 452);
     assert_eq!(counts["reference"], 9);
     assert_eq!(counts.get("refused").copied().unwrap_or(0), 0);
     assert_eq!(counts.get("declared_inert").copied().unwrap_or(0), 0);

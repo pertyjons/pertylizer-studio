@@ -114,7 +114,7 @@ pub(super) fn transform(
 fn deterministic_graph_transforms_follow_edges_and_ignore_declaration_order() {
     let configs = vec![
         transform_config(
-            r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+            r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
         ),
         transform_config(r#"{"delay":{"delay":10,"repeats":2,"feedback":0.5}}"#),
     ];
@@ -320,7 +320,7 @@ fn humanize_velocity_and_gate_use_independent_draws_and_keep_absence_and_zero() 
 fn per_note_probability_filters_whole_articulations_and_rerolls_passes() {
     use perty_project::occurrence::NoteOrigin;
     let (document, assets, placement) = transform_fixture(vec![transform_config(
-        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
     )]);
     let mut candidate = document.candidate();
     let graph = candidate.note_graphs[0].id;
@@ -384,7 +384,7 @@ fn per_note_probability_filters_whole_articulations_and_rerolls_passes() {
 fn graph_probability_masks_repeat_across_passes_and_thresholds_reuse_draws() {
     let (document, assets, placement) = transform_fixture(vec![
         transform_config(
-            r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+            r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
         ),
         transform_config(r#"{"probability_gate":{"probability":0.5,"seed":"123"}}"#),
     ]);

@@ -149,7 +149,7 @@ fn arpeggiator_chord_octaves_velocities_and_legato_keep_full_occurrences() {
 fn arpeggiator_composes_actual_chord_strum_and_downstream_delay() {
     let configs = vec![
         transform_config(
-            r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":7,"direction":"up"}}"#,
+            r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":7,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
         ),
         arp_config("up", json!({"ticks":5})),
         transform_config(r#"{"delay":{"delay":2,"repeats":1,"feedback":1.0}}"#),

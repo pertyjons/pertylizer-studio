@@ -49,6 +49,25 @@ struct Selection {
     empty_hit: bool,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+struct SliceDraft {
+    map: SampleMapId,
+    original_zone: SampleZone,
+    sample_pcm: perty_project::assets::AssetId,
+    first_key: MidiNote,
+    markers: process::beat_grid::SliceMarkers,
+    selected: Option<usize>,
+}
+
+impl SliceDraft {
+    fn sample(&self) -> SampleId {
+        self.original_zone.sample()
+    }
+    fn zone(&self) -> SampleZoneId {
+        self.original_zone.id()
+    }
+}
+
 pub(super) struct Editor {
     owner: SongOwner,
     nav: super::workspace::Navigation,
@@ -59,6 +78,8 @@ pub(super) struct Editor {
     typing: std::cell::RefCell<super::keyboard::Gesture>,
     cursors: std::cell::RefCell<std::collections::BTreeMap<SampleMapId, audition::Cursor>>,
     draft: std::cell::RefCell<Option<draft::Draft>>,
+    slice_division: Cell<process::beat_grid::BeatDivision>,
+    slice_draft: Signal<Option<SliceDraft>>,
     selection: Cell<Selection>,
     status: crate::console::EditorStatus,
 }
@@ -91,6 +112,8 @@ impl Editor {
             typing: Default::default(),
             cursors: Default::default(),
             draft: Default::default(),
+            slice_division: Cell::new(process::beat_grid::BeatDivision::Quarter),
+            slice_draft: ui.signal(None),
             selection: Cell::default(),
         })
     }
@@ -128,12 +151,16 @@ impl Editor {
                 };
                 let snapshot = editor.owner.borrow().core.snapshot();
                 let selection = editor.selection.get();
+                let division = editor.slice_division.get();
+                let has_draft = editor.slice_draft.get().ok().flatten().is_some();
                 editor.status.set(Message::default())?;
                 if let Err(err) = run(&editor, &snapshot) {
                     editor.status.set(err)?;
                 }
-                // A pad selection still changes when its preview is refused.
+                // A pad selection, beat-grid division, or slice-draft toggle still refreshes.
                 if editor.selection.get() != selection
+                    || editor.slice_division.get() != division
+                    || editor.slice_draft.get().ok().flatten().is_some() != has_draft
                     || editor.owner.borrow().core.snapshot().revision() != snapshot.revision()
                 {
                     editor.refresh(ui).map_err(app_error)?;
@@ -237,6 +264,19 @@ impl Editor {
         state.zone = zone.map(SampleZone::id);
         if state.zone.is_none() {
             self.clear_removed_draft()?;
+        }
+        // Invalidate any stale slice-marker draft whose zone or PCM asset changed.
+        if let Some(draft) = self.slice_draft.get()? {
+            let still_valid = distribute::verify_slice_target(
+                &snap,
+                draft.map,
+                draft.original_zone,
+                draft.sample_pcm,
+            )
+            .is_ok();
+            if !still_valid {
+                self.slice_draft.set(None)?;
+            }
         }
         self.selection.set(state);
         let mut tools = Actions::default();

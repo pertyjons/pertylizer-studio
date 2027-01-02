@@ -99,6 +99,11 @@ fn unplaced_pattern_runs_note_grid_ornaments_expression_and_scripts() {
                     strum: TickSpan::new(0),
                     direction: StrumDirection::Up,
                     selection: ChordSelection::All,
+                    mode: crate::note_grid::ChordMode::Chromatic,
+                    root: PitchClass::try_from(0).unwrap(),
+                    mask: ScaleMask::try_from(0b1010_1011_0101).unwrap(),
+                    inversion: crate::note_grid::ChordInversion::ZERO,
+                    out_of_range: crate::note_grid::NoteRangePolicy::Clamp,
                 },
             },
             NoteGridNode {

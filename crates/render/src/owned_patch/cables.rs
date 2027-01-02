@@ -136,11 +136,14 @@ pub(super) fn input(
         }
         (
             NodeDefinition::PadSynth(_)
+            | NodeDefinition::FmSynth(_)
             | NodeDefinition::SubOscillator(_)
             | NodeDefinition::AmFormant(_),
             "pitch_cv",
             SignalDomain::Control,
         ) => PortId::new(0),
+        (NodeDefinition::FmSynth(_), "index_cv", SignalDomain::Control) => PortId::new(1),
+        (NodeDefinition::FmSynth(_), "feedback_cv", SignalDomain::Control) => PortId::new(2),
         (
             NodeDefinition::SubOscillator(_) | NodeDefinition::MechanicalNoise(_),
             "level_cv",
@@ -170,6 +173,7 @@ pub(super) fn input(
             NodeDefinition::RingMod(_)
             | NodeDefinition::LadderFilter(_)
             | NodeDefinition::FormantFilter(_)
+            | NodeDefinition::CombFilter(_)
             | NodeDefinition::BodyResonance(_)
             | NodeDefinition::EnvelopeFollower(_)
             | NodeDefinition::Filter(_)
@@ -193,6 +197,9 @@ pub(super) fn input(
             SignalDomain::Control,
         ) => PortId::new(1),
         (NodeDefinition::Filter(_), "res_cv", SignalDomain::Control) => PortId::new(2),
+        (NodeDefinition::CombFilter(_), "pitch_cv", SignalDomain::Control) => PortId::new(1),
+        (NodeDefinition::CombFilter(_), "feedback_cv", SignalDomain::Control) => PortId::new(2),
+        (NodeDefinition::CombFilter(_), "damp_cv", SignalDomain::Control) => PortId::new(3),
         (NodeDefinition::Fooglers(_) | NodeDefinition::LaSynth(_), "in", SignalDomain::Audio) => {
             PortId::FIRST
         }

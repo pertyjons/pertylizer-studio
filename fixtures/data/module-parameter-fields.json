@@ -474,6 +474,64 @@
       "generated_fields": [],
       "outside_static_keys": []
     },
+    "comb_filter": {
+      "disposition": "retained",
+      "decision": "3",
+      "v2_variant": "comb_filter",
+      "parameters": {
+        "damping": {
+          "role": "value",
+          "targets": [
+            "/damping"
+          ],
+          "note": "Authored CombFilter parameter."
+        },
+        "feedback": {
+          "role": "value",
+          "targets": [
+            "/feedback"
+          ],
+          "note": "Authored CombFilter parameter."
+        },
+        "feedforward": {
+          "role": "value",
+          "targets": [
+            "/feedforward"
+          ],
+          "note": "Authored CombFilter parameter."
+        },
+        "frequency": {
+          "role": "value",
+          "targets": [
+            "/frequency"
+          ],
+          "note": "Authored CombFilter parameter."
+        },
+        "key_tracking": {
+          "role": "value",
+          "targets": [
+            "/key_tracking"
+          ],
+          "note": "Authored CombFilter parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored CombFilter parameter."
+        },
+        "polarity": {
+          "role": "value",
+          "targets": [
+            "/polarity"
+          ],
+          "note": "Authored CombFilter parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
     "compressor": {
       "disposition": "retained",
       "decision": "0B-07",
@@ -1336,6 +1394,281 @@
             "/rate"
           ],
           "note": "Authored Flanger parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "fm_synth": {
+      "disposition": "retained",
+      "decision": "3",
+      "v2_variant": "fm_synth",
+      "parameters": {
+        "algorithm": {
+          "role": "value",
+          "targets": [
+            "/algorithm"
+          ],
+          "note": "Authored FmSynth parameter."
+        },
+        "feedback": {
+          "role": "value",
+          "targets": [
+            "/feedback"
+          ],
+          "note": "Authored FmSynth parameter."
+        },
+        "glide_time": {
+          "role": "value",
+          "targets": [
+            "/glide_time"
+          ],
+          "note": "Authored FmSynth parameter."
+        },
+        "index": {
+          "role": "value",
+          "targets": [
+            "/index"
+          ],
+          "note": "Authored FmSynth parameter."
+        },
+        "index_velocity": {
+          "role": "value",
+          "targets": [
+            "/index_velocity"
+          ],
+          "note": "Authored FmSynth parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored FmSynth parameter."
+        },
+        "op_1_attack": {
+          "role": "value",
+          "targets": [
+            "/ops/0/attack"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_1_decay": {
+          "role": "value",
+          "targets": [
+            "/ops/0/decay"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_1_detune": {
+          "role": "value",
+          "targets": [
+            "/ops/0/detune"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_1_level": {
+          "role": "value",
+          "targets": [
+            "/ops/0/level"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_1_ratio": {
+          "role": "value",
+          "targets": [
+            "/ops/0/ratio"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_1_release": {
+          "role": "value",
+          "targets": [
+            "/ops/0/release"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_1_sustain": {
+          "role": "value",
+          "targets": [
+            "/ops/0/sustain"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_1_waveform": {
+          "role": "value",
+          "targets": [
+            "/ops/0/waveform"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_2_attack": {
+          "role": "value",
+          "targets": [
+            "/ops/1/attack"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_2_decay": {
+          "role": "value",
+          "targets": [
+            "/ops/1/decay"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_2_detune": {
+          "role": "value",
+          "targets": [
+            "/ops/1/detune"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_2_level": {
+          "role": "value",
+          "targets": [
+            "/ops/1/level"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_2_ratio": {
+          "role": "value",
+          "targets": [
+            "/ops/1/ratio"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_2_release": {
+          "role": "value",
+          "targets": [
+            "/ops/1/release"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_2_sustain": {
+          "role": "value",
+          "targets": [
+            "/ops/1/sustain"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_2_waveform": {
+          "role": "value",
+          "targets": [
+            "/ops/1/waveform"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_3_attack": {
+          "role": "value",
+          "targets": [
+            "/ops/2/attack"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_3_decay": {
+          "role": "value",
+          "targets": [
+            "/ops/2/decay"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_3_detune": {
+          "role": "value",
+          "targets": [
+            "/ops/2/detune"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_3_level": {
+          "role": "value",
+          "targets": [
+            "/ops/2/level"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_3_ratio": {
+          "role": "value",
+          "targets": [
+            "/ops/2/ratio"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_3_release": {
+          "role": "value",
+          "targets": [
+            "/ops/2/release"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_3_sustain": {
+          "role": "value",
+          "targets": [
+            "/ops/2/sustain"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_3_waveform": {
+          "role": "value",
+          "targets": [
+            "/ops/2/waveform"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_4_attack": {
+          "role": "value",
+          "targets": [
+            "/ops/3/attack"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_4_decay": {
+          "role": "value",
+          "targets": [
+            "/ops/3/decay"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_4_detune": {
+          "role": "value",
+          "targets": [
+            "/ops/3/detune"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_4_level": {
+          "role": "value",
+          "targets": [
+            "/ops/3/level"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_4_ratio": {
+          "role": "value",
+          "targets": [
+            "/ops/3/ratio"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_4_release": {
+          "role": "value",
+          "targets": [
+            "/ops/3/release"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_4_sustain": {
+          "role": "value",
+          "targets": [
+            "/ops/3/sustain"
+          ],
+          "note": "Four-operator FM synth operator field."
+        },
+        "op_4_waveform": {
+          "role": "value",
+          "targets": [
+            "/ops/3/waveform"
+          ],
+          "note": "Four-operator FM synth operator field."
         }
       },
       "generated_fields": [],

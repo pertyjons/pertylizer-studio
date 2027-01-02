@@ -68,6 +68,14 @@ driven! {
         1 phase (phase): StepCount, 0.0 to 31.0;
         2 pulse_width (pulse_width): NormalizedValue, 0.01 to 0.99;
     }
+    CombFilter {
+        0 damping (damping): NormalizedValue, 0.0 to 1.0;
+        1 feedback (feedback): NormalizedValue, 0.0 to 0.99;
+        2 feedforward (feedforward): NormalizedValue, 0.0 to 1.0;
+        3 frequency (frequency): Hertz, 20.0 to 20000.0;
+        4 key_tracking (key_tracking): NormalizedValue, 0.0 to 1.0;
+        5 mix (mix): NormalizedValue, 0.0 to 1.0;
+    }
     Compressor {
         0 attack (attack): Milliseconds, 0.1 to 100.0;
         1 knee (knee): Decibels, 0.0 to 24.0;
@@ -191,6 +199,40 @@ driven! {
         2 feedback (feedback): BipolarValue, -0.95 to 0.95;
         3 mix (mix): NormalizedValue, 0.0 to 1.0;
         4 rate (rate): Hertz, 0.05 to 5.0;
+    }
+    FmSynth {
+        0 feedback (feedback): NormalizedValue, 0.0 to 1.0;
+        1 index (index): Gain, 0.0 to 16.0;
+        2 index_velocity (index_velocity): NormalizedValue, 0.0 to 1.0;
+        3 level (level): NormalizedValue, 0.0 to 1.0;
+        4 op_1_attack (ops[0].attack): Seconds, 0.0 to 10.0;
+        5 op_2_attack (ops[1].attack): Seconds, 0.0 to 10.0;
+        6 op_3_attack (ops[2].attack): Seconds, 0.0 to 10.0;
+        7 op_4_attack (ops[3].attack): Seconds, 0.0 to 10.0;
+        8 op_1_decay (ops[0].decay): Seconds, 0.0 to 10.0;
+        9 op_2_decay (ops[1].decay): Seconds, 0.0 to 10.0;
+        10 op_3_decay (ops[2].decay): Seconds, 0.0 to 10.0;
+        11 op_4_decay (ops[3].decay): Seconds, 0.0 to 10.0;
+        12 op_1_detune (ops[0].detune): PitchCents, -100.0 to 100.0;
+        13 op_2_detune (ops[1].detune): PitchCents, -100.0 to 100.0;
+        14 op_3_detune (ops[2].detune): PitchCents, -100.0 to 100.0;
+        15 op_4_detune (ops[3].detune): PitchCents, -100.0 to 100.0;
+        16 op_1_level (ops[0].level): NormalizedValue, 0.0 to 1.0;
+        17 op_2_level (ops[1].level): NormalizedValue, 0.0 to 1.0;
+        18 op_3_level (ops[2].level): NormalizedValue, 0.0 to 1.0;
+        19 op_4_level (ops[3].level): NormalizedValue, 0.0 to 1.0;
+        20 op_1_ratio (ops[0].ratio): Ratio, 0.125 to 32.0;
+        21 op_2_ratio (ops[1].ratio): Ratio, 0.125 to 32.0;
+        22 op_3_ratio (ops[2].ratio): Ratio, 0.125 to 32.0;
+        23 op_4_ratio (ops[3].ratio): Ratio, 0.125 to 32.0;
+        24 op_1_release (ops[0].release): Seconds, 0.0 to 10.0;
+        25 op_2_release (ops[1].release): Seconds, 0.0 to 10.0;
+        26 op_3_release (ops[2].release): Seconds, 0.0 to 10.0;
+        27 op_4_release (ops[3].release): Seconds, 0.0 to 10.0;
+        28 op_1_sustain (ops[0].sustain): NormalizedValue, 0.0 to 1.0;
+        29 op_2_sustain (ops[1].sustain): NormalizedValue, 0.0 to 1.0;
+        30 op_3_sustain (ops[2].sustain): NormalizedValue, 0.0 to 1.0;
+        31 op_4_sustain (ops[3].sustain): NormalizedValue, 0.0 to 1.0;
     }
     Fof {
         0 bandwidth (bandwidth): NormalizedValue, 0.0 to 1.0;

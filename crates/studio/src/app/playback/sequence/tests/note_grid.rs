@@ -15,6 +15,11 @@ fn chord(interval: i8) -> Result<NoteGridConfig, Error> {
         selection: ChordSelection::All,
         strum: TickSpan::new(0),
         direction: StrumDirection::Up,
+        mode: perty_project::note_grid::ChordMode::Chromatic,
+        root: perty_project::note_grid::PitchClass::try_from(0)?,
+        mask: perty_project::note_grid::ScaleMask::try_from(0b1010_1011_0101)?,
+        inversion: perty_project::note_grid::ChordInversion::ZERO,
+        out_of_range: perty_project::note_grid::NoteRangePolicy::Clamp,
     })
 }
 

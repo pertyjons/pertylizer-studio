@@ -101,22 +101,99 @@ impl Editor {
     }
 }
 
-/// Replace the selected zone with one-shot pads in a single undo step.
+/// Replace the selected zone with one-shot transient slices in a single undo step.
 pub(super) fn slice(
     snap: &ProjectSnapshot,
     id: SampleMapId,
     target: SampleZoneId,
     first: MidiNote,
 ) -> Result<AtomicEdit, Error> {
+    let regions = transient_regions(snap, id, target)?;
+    slice_regions(snap, id, target, first, regions)
+}
+
+/// Replace the selected zone with evenly spaced beat-grid slices at the project tempo.
+pub(super) fn slice_beat_grid(
+    snap: &ProjectSnapshot,
+    id: SampleMapId,
+    target: SampleZoneId,
+    first: MidiNote,
+    division: process::beat_grid::BeatDivision,
+) -> Result<AtomicEdit, Error> {
+    let regions = beat_grid_regions(snap, id, target, division)?;
+    slice_regions(snap, id, target, first, regions)
+}
+
+pub(super) fn transient_regions(
+    snap: &ProjectSnapshot,
+    id: SampleMapId,
+    target: SampleZoneId,
+) -> Result<Vec<SampleRegion>, Error> {
+    let view = SampleMapEditor::default().view(snap, id)?;
+    let zone = view
+        .rows()
+        .find(|z| z.id() == target)
+        .ok_or("Missing zone")?;
+    let pcm = asset(snap, view.sample(zone.sample())?)?;
+    process::transient::slices(pcm, zone.settings().region())
+}
+
+pub(super) fn beat_grid_regions(
+    snap: &ProjectSnapshot,
+    id: SampleMapId,
+    target: SampleZoneId,
+    division: process::beat_grid::BeatDivision,
+) -> Result<Vec<SampleRegion>, Error> {
+    let view = SampleMapEditor::default().view(snap, id)?;
+    let zone = view
+        .rows()
+        .find(|z| z.id() == target)
+        .ok_or("Missing zone")?;
+    let pcm = asset(snap, view.sample(zone.sample())?)?;
+    let bpm = snap.document().data().transport.default_tempo.as_f64();
+    process::beat_grid::slices(pcm, zone.settings().region(), bpm, division)
+}
+
+/// Verify that the zone and underlying PCM asset captured by a slice draft have not changed.
+pub(super) fn verify_slice_target(
+    snap: &ProjectSnapshot,
+    id: SampleMapId,
+    expected_zone: SampleZone,
+    expected_pcm: perty_project::assets::AssetId,
+) -> Result<(), Error> {
+    let view = SampleMapEditor::default().view(snap, id)?;
+    let current = view
+        .rows()
+        .find(|z| z.id() == expected_zone.id())
+        .ok_or("Zone was removed since marker editing began")?;
+    if *current != expected_zone {
+        return Err("Zone changed since marker editing began · reopen markers from the map".into());
+    }
+    let pcm = view.sample(current.sample())?.pcm();
+    if pcm != expected_pcm {
+        return Err("Sample audio changed since marker editing began".into());
+    }
+    Ok(())
+}
+
+/// Replace `target` with ordinary one-shot `SampleZone`s for `regions` in one undo step.
+pub(super) fn slice_regions(
+    snap: &ProjectSnapshot,
+    id: SampleMapId,
+    target: SampleZoneId,
+    first: MidiNote,
+    regions: Vec<SampleRegion>,
+) -> Result<AtomicEdit, Error> {
+    if regions.len() < 2 {
+        return Err("At least two slices are required to split a zone".into());
+    }
     let view = SampleMapEditor::default().view(snap, id)?;
     let zone = view
         .rows()
         .find(|z| z.id() == target)
         .ok_or("Missing zone")?;
     let sample = zone.sample();
-    let pcm = asset(snap, view.sample(sample)?)?;
     let s = zone.settings();
-    let regions = process::transient::slices(pcm, s.region())?;
     let mut edits = Vec::with_capacity(regions.len());
     for (i, region) in regions.into_iter().enumerate() {
         let pitch = pad(first, i)?;

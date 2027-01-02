@@ -276,7 +276,7 @@ fn script_control_sampling_uses_actual_incoming_onsets_and_preserves_chord_occur
     use perty_project::note_grid::*;
     let (document, assets, placement) = transform_fixture(vec![
         transform_config(
-            r#"{"chord":{"selection":"all","intervals":[0,7],"strum":0,"direction":"up"}}"#,
+            r#"{"chord":{"selection":"all","intervals":[0,7],"strum":0,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
         ),
         script_config("out.pitch = 60 + in4*12"),
     ]);

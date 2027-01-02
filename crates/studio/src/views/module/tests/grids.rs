@@ -152,7 +152,7 @@ fn all_grid_types_bind_cards_tree_ports_and_inspector() -> Result<(), Error> {
         assert_eq!(card.fields.len(), paths.len(), "{name}");
         count += 1;
     }
-    assert_eq!(count, 18);
+    assert_eq!(count, 22);
     let _tree = project_parameters(&mut ui, &owner, &mut live)?;
     Ok(())
 }

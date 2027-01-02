@@ -10,8 +10,9 @@ pub use perty_core::{
     filter::{FilterMode, FilterModel},
     modulation::{EasingCurve, KineticLoopMode, Polarity, TuringScale},
     oscillator::{
-        AntiAliasMode, ChaoticSystem, FmMode, GrainSource, GrainWindow, LaAttackType, MathAlgo,
-        MechanicalNoiseType, NoiseType, SubOscOctave, SubOscWaveform, Waveform, WavetableSelect,
+        AntiAliasMode, ChaoticSystem, FmAlgorithm, FmMode, FmWaveform, GrainSource, GrainWindow,
+        LaAttackType, MathAlgo, MechanicalNoiseType, NoiseType, SubOscOctave, SubOscWaveform,
+        Waveform, WavetableSelect,
     },
     sampler::PlayDirection,
     sid::{
@@ -1392,3 +1393,197 @@ pub use cv_utilities::{
     SampleHoldSettings, SampleHoldSource, SampleHoldState, SlewLimiterSettings, SlewLimiterState,
     SlewShape,
 };
+
+/// Authored CombFilter voice controls.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CombFilterSettings {
+    /// Base resonant frequency in Hz (`20.0..=20000.0`).
+    pub frequency: crate::quantities::Hertz,
+    /// Pitch key-tracking amount (`0.0..=1.0`, referenced to MIDI 60 / C4).
+    pub key_tracking: crate::quantities::NormalizedValue,
+    /// Positive (all harmonics) or negative (odd harmonics) comb polarity.
+    pub polarity: Polarity,
+    /// Feedback gain (`0.0..=0.99`, strictly below unity with unity-gain Thiran allpass).
+    pub feedback: crate::quantities::NormalizedValue,
+    /// One-pole lowpass damping inside the feedback loop (`0.0..=1.0`).
+    pub damping: crate::quantities::NormalizedValue,
+    /// Feedforward comb blend (`0.0..=1.0`).
+    pub feedforward: crate::quantities::NormalizedValue,
+    /// Dry/wet mix (`0.0..=1.0`).
+    pub mix: crate::quantities::NormalizedValue,
+}
+
+impl Default for CombFilterSettings {
+    fn default() -> Self {
+        Self {
+            frequency: crate::quantities::Hertz::new(220.0).unwrap_or(crate::quantities::Hertz::A4),
+            key_tracking: crate::quantities::NormalizedValue::ZERO,
+            polarity: Polarity::Normal,
+            feedback: crate::quantities::NormalizedValue::new(0.7)
+                .unwrap_or(crate::quantities::NormalizedValue::ZERO),
+            damping: crate::quantities::NormalizedValue::new(0.25)
+                .unwrap_or(crate::quantities::NormalizedValue::ZERO),
+            feedforward: crate::quantities::NormalizedValue::ZERO,
+            mix: crate::quantities::NormalizedValue::FULL,
+        }
+    }
+}
+
+/// Per-voice state for [`CombFilterSettings`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CombFilterState {
+    pub(crate) write: usize,
+    pub(crate) lp: f32,
+    pub(crate) key_number: f32,
+}
+
+impl Default for CombFilterState {
+    fn default() -> Self {
+        Self {
+            write: 0,
+            lp: 0.0,
+            key_number: 60.0,
+        }
+    }
+}
+
+/// Authored per-operator controls for [`FmSynthSettings`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FmOperatorSettings {
+    /// Frequency ratio relative to the voice pitch (`0.125..=32.0`).
+    pub ratio: crate::quantities::Ratio,
+    /// Fine pitch offset in cents (`-100.0..=100.0`).
+    pub detune: crate::quantities::PitchCents,
+    /// Operator output or modulation depth (`0.0..=1.0`).
+    pub level: crate::quantities::NormalizedValue,
+    /// Operator waveform (`Sine` or `Triangle`).
+    pub waveform: FmWaveform,
+    /// Envelope attack time in seconds.
+    pub attack: crate::quantities::Seconds,
+    /// Envelope decay time in seconds.
+    pub decay: crate::quantities::Seconds,
+    /// Envelope sustain level (`0.0..=1.0`).
+    pub sustain: crate::quantities::NormalizedValue,
+    /// Envelope release time in seconds.
+    pub release: crate::quantities::Seconds,
+}
+
+impl FmOperatorSettings {
+    fn default_op(ratio: f32, detune: f32, level: f32, a: f32, d: f32, s: f32, r: f32) -> Self {
+        Self {
+            ratio: crate::quantities::Ratio::new(ratio).unwrap_or(crate::quantities::Ratio::UNITY),
+            detune: crate::quantities::PitchCents::new(detune)
+                .unwrap_or(crate::quantities::PitchCents::ZERO),
+            level: crate::quantities::NormalizedValue::new(level)
+                .unwrap_or(crate::quantities::NormalizedValue::FULL),
+            waveform: FmWaveform::Sine,
+            attack: crate::quantities::Seconds::new(a).unwrap_or(crate::quantities::Seconds::ZERO),
+            decay: crate::quantities::Seconds::new(d).unwrap_or(crate::quantities::Seconds::ZERO),
+            sustain: crate::quantities::NormalizedValue::new(s)
+                .unwrap_or(crate::quantities::NormalizedValue::ZERO),
+            release: crate::quantities::Seconds::new(r).unwrap_or(crate::quantities::Seconds::ZERO),
+        }
+    }
+}
+
+impl Default for FmOperatorSettings {
+    fn default() -> Self {
+        Self::default_op(1.0, 0.0, 1.0, 0.005, 0.4, 0.8, 0.25)
+    }
+}
+
+/// Authored 4-operator FM synthesizer controls.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FmSynthSettings {
+    /// Routing topology shared by DSP and Studio card diagram.
+    pub algorithm: FmAlgorithm,
+    /// Operator 4 self-feedback amount (`0.0..=1.0`, scaled up to 4 rad).
+    pub feedback: crate::quantities::NormalizedValue,
+    /// Global inter-operator phase modulation index (`0.0..=16.0` rad).
+    pub index: crate::quantities::Gain,
+    /// Velocity sensitivity scaling modulation index (`0.0..=1.0`).
+    pub index_velocity: crate::quantities::NormalizedValue,
+    /// Master output level (`0.0..=1.0`).
+    pub level: crate::quantities::NormalizedValue,
+    /// Local portamento glide time in seconds (`0.0` inherits instrument glide).
+    pub glide_time: crate::quantities::Seconds,
+    /// Fixed four FM operators (`ops[0]` = Op 1 .. `ops[3]` = Op 4 with self-feedback).
+    pub ops: [FmOperatorSettings; 4],
+}
+
+impl Default for FmSynthSettings {
+    fn default() -> Self {
+        Self {
+            algorithm: FmAlgorithm::DualStack,
+            feedback: crate::quantities::NormalizedValue::ZERO,
+            index: crate::quantities::Gain::new(2.0).unwrap_or(crate::quantities::Gain::UNITY),
+            index_velocity: crate::quantities::NormalizedValue::new(0.5)
+                .unwrap_or(crate::quantities::NormalizedValue::ZERO),
+            level: crate::quantities::NormalizedValue::new(0.8)
+                .unwrap_or(crate::quantities::NormalizedValue::FULL),
+            glide_time: crate::quantities::Seconds::ZERO,
+            ops: [
+                FmOperatorSettings::default_op(1.0, 0.0, 1.0, 0.005, 0.4, 0.8, 0.25),
+                FmOperatorSettings::default_op(2.0, 0.0, 0.6, 0.002, 0.35, 0.2, 0.2),
+                FmOperatorSettings::default_op(1.0, 4.0, 0.7, 0.01, 0.6, 0.6, 0.3),
+                FmOperatorSettings::default_op(3.0, -4.0, 0.4, 0.002, 0.25, 0.1, 0.15),
+            ],
+        }
+    }
+}
+
+/// Per-operator linear ADSR state reusing [`crate::node::kernels::Segment`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FmOperatorEnvState {
+    pub(crate) segment: crate::node::kernels::Segment,
+    pub(crate) level: f32,
+    pub(crate) start: f32,
+    pub(crate) target: f32,
+    pub(crate) step: f32,
+    pub(crate) remaining: crate::quantities::SegmentFrames,
+    pub(crate) total: crate::quantities::SegmentFrames,
+}
+
+impl Default for FmOperatorEnvState {
+    fn default() -> Self {
+        Self {
+            segment: crate::node::kernels::Segment::Idle,
+            level: 0.0,
+            start: 0.0,
+            target: 0.0,
+            step: 0.0,
+            remaining: crate::quantities::SegmentFrames::NONE,
+            total: crate::quantities::SegmentFrames::NONE,
+        }
+    }
+}
+
+/// Per-voice state for [`FmSynthSettings`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FmSynthState {
+    pub(crate) phases: [f64; 4],
+    pub(crate) envs: [FmOperatorEnvState; 4],
+    pub(crate) fb0: f32,
+    pub(crate) fb1: f32,
+    pub(crate) pitch: crate::quantities::Hertz,
+    pub(crate) glide: PitchGlideState,
+    pub(crate) velocity: f32,
+    pub(crate) held: bool,
+    pub(crate) active: bool,
+}
+
+impl Default for FmSynthState {
+    fn default() -> Self {
+        Self {
+            phases: [0.0; 4],
+            envs: [FmOperatorEnvState::default(); 4],
+            fb0: 0.0,
+            fb1: 0.0,
+            pitch: crate::quantities::Hertz::A4,
+            glide: PitchGlideState::default(),
+            velocity: 1.0,
+            held: false,
+            active: false,
+        }
+    }
+}

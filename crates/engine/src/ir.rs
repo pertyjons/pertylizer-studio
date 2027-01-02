@@ -627,6 +627,16 @@ pub enum IrNodeKind {
         /// Authored controls.
         settings: crate::voice::BodyResonanceSettings,
     },
+    /// Native tuned fractional-delay feedback comb filter voice module.
+    CombFilter {
+        /// Authored controls.
+        settings: crate::voice::CombFilterSettings,
+    },
+    /// Native 4-operator phase-modulation FM synthesizer voice module.
+    FmSynth {
+        /// Authored controls.
+        settings: crate::voice::FmSynthSettings,
+    },
     /// Four-corner equal-power mixer with bipolar XY controls.
     VectorMixer {
         /// What every source can move.
@@ -3048,8 +3058,10 @@ impl GraphIr {
             | IrNodeKind::FractalOsc { .. }
             | IrNodeKind::LadderFilter { .. }
             | IrNodeKind::FormantFilter { .. }
+            | IrNodeKind::CombFilter { .. }
             | IrNodeKind::BodyResonance { .. }
             | IrNodeKind::AmFormant { .. } => 0.85,
+            IrNodeKind::FmSynth { .. } => 2.0,
             IrNodeKind::VocalTract { .. }
             | IrNodeKind::VoiceSynth { .. }
             | IrNodeKind::Fof { .. }
@@ -3164,8 +3176,10 @@ impl GraphIr {
             | IrNodeKind::FractalOsc { .. }
             | IrNodeKind::LadderFilter { .. }
             | IrNodeKind::FormantFilter { .. }
+            | IrNodeKind::CombFilter { .. }
             | IrNodeKind::BodyResonance { .. }
             | IrNodeKind::AmFormant { .. }
+            | IrNodeKind::FmSynth { .. }
             | IrNodeKind::VocalTract { .. }
             | IrNodeKind::VoiceSynth { .. }
             | IrNodeKind::Fof { .. }

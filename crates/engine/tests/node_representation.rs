@@ -325,7 +325,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 108] = [
+    const DECLARED: [(&str, &str); 110] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("Lfo { .. }", "LFO"),
@@ -431,6 +431,8 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("SampleHold { .. }", "SAMPLE_HOLD"),
         ("ClockDivider { .. }", "CLOCK_DIVIDER"),
         ("Attenuverter { .. }", "ATTENUVERTER"),
+        ("CombFilter { .. }", "COMB_FILTER"),
+        ("FmSynth { .. }", "FM_SYNTH"),
         ("Monitor", "MONITOR"),
         ("Gain { .. }", "GAIN"),
         ("Filter { .. }", "FILTER"),
@@ -1324,6 +1326,12 @@ fn discovery_and_validation_describe_the_same_ports() {
             NodeKindId::Attenuverter => IrNodeKind::Attenuverter {
                 settings: perty_engine::voice::AttenuverterSettings::default(),
             },
+            NodeKindId::CombFilter => IrNodeKind::CombFilter {
+                settings: perty_engine::voice::CombFilterSettings::default(),
+            },
+            NodeKindId::FmSynth => IrNodeKind::FmSynth {
+                settings: perty_engine::voice::FmSynthSettings::default(),
+            },
             NodeKindId::Monitor => IrNodeKind::Monitor,
             NodeKindId::VoiceAmplifier => IrNodeKind::VoiceAmplifier {
                 level: perty_engine::quantities::Gain::UNITY,
@@ -1383,7 +1391,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        118,
+        120,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

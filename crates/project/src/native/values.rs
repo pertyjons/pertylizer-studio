@@ -5,7 +5,8 @@ use crate::{
 };
 pub use perty_core::units::Octaves;
 use perty_core::units::{
-    BipolarValue, Decibels, Gain, Hertz, Milliseconds, NormalizedValue, Ratio, Seconds, Semitones,
+    BipolarValue, Cents, Decibels, Gain, Hertz, Milliseconds, NormalizedValue, Ratio, Seconds,
+    Semitones,
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
@@ -388,7 +389,7 @@ impl<'de> Deserialize<'de> for ContinuousBitDepth {
     }
 }
 
-fn bounded_scalar<'de, D: Deserializer<'de>>(
+pub(crate) fn bounded_scalar<'de, D: Deserializer<'de>>(
     deserializer: D,
     lower: &[u8],
     upper: &[u8],
@@ -527,6 +528,17 @@ bounded_effect_value!(
 );
 bounded_effect_value!(AttenuverterScale, Gain, as_gain, -2.0, 2.0);
 bounded_effect_value!(GranularScanRate, Gain, as_gain, -4.0, 4.0);
+bounded_effect_value!(FmIndex, Gain, as_gain, 0.0, 16.0);
+bounded_effect_value!(FmOperatorRatio, Ratio, as_ratio, 0.125, 32.0);
+bounded_effect_value!(FmOperatorDetune, Cents, as_cents, -100.0, 100.0);
+bounded_effect_value!(
+    CombFeedback,
+    NormalizedValue,
+    as_normalized,
+    0.0,
+    0.99,
+    serialize_fooglers_fraction
+);
 bounded_effect_value!(TrackerMinimum, Hertz, as_hertz, 20.0, 500.0);
 bounded_effect_value!(TrackerMaximum, Hertz, as_hertz, 200.0, 8000.0);
 fn serialize_fooglers_fraction_f32<S: Serializer>(

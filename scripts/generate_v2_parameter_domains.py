@@ -31,6 +31,8 @@ TYPES = {
     "EuclideanRotation": "StepCount", "VocoderOrder": "StepCount",
     "ClockDivideFactor": "StepCount", "ClockDividePhase": "StepCount",
     "AttenuverterScale": "Gain", "GranularScanRate": "Gain",
+    "FmIndex": "Gain", "FmOperatorRatio": "Ratio",
+    "FmOperatorDetune": "PitchCents", "CombFeedback": "NormalizedValue",
 }
 # The kinds of the engine that play a module, where there is more than the one named as it is.
 KINDS = {

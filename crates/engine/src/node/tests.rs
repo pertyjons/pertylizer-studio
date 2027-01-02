@@ -87,6 +87,8 @@ fn only_the_latency_kind_declares_a_latency_and_it_is_its_authored_frames() {
             | IrNodeKind::BodyResonance { .. }
             | IrNodeKind::VectorMixer { .. }
             | IrNodeKind::LadderFilter { .. }
+            | IrNodeKind::CombFilter { .. }
+            | IrNodeKind::FmSynth { .. }
             | IrNodeKind::FormantFilter { .. }
             | IrNodeKind::DriftGenerator { .. }
             | IrNodeKind::SubOscillator { .. }
@@ -159,6 +161,7 @@ fn only_the_latency_kind_declares_a_latency_and_it_is_its_authored_frames() {
                 | IrNodeKind::FractalOsc { .. }
                 | IrNodeKind::PitchTracker { .. }
                 | IrNodeKind::Fooglers { .. }
+                | IrNodeKind::CombFilter { .. }
                 | IrNodeKind::AdditiveOsc { .. }
         );
         assert_eq!(timing.history > FrameCount::ZERO, keeps_history, "{kind:?}");

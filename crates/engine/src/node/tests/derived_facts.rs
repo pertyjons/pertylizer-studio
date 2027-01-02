@@ -408,6 +408,11 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
                     IrNodeKind::Attenuverter { .. },
                     PreparedNode::Attenuverter { .. }
                 )
+                | (
+                    IrNodeKind::CombFilter { .. },
+                    PreparedNode::CombFilter { .. }
+                )
+                | (IrNodeKind::FmSynth { .. }, PreparedNode::FmSynth { .. })
                 | (IrNodeKind::Amplifier, PreparedNode::Amplifier)
                 | (
                     IrNodeKind::Monitor | IrNodeKind::StereoMonitor,
@@ -564,6 +569,8 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             | IrNodeKind::SlewLimiter { .. }
             | IrNodeKind::SampleHold { .. }
             | IrNodeKind::ClockDivider { .. }
+            | IrNodeKind::CombFilter { .. }
+            | IrNodeKind::FmSynth { .. }
             | IrNodeKind::VoiceAmplifier { .. }
             | IrNodeKind::Latency { .. } => (true, true),
             IrNodeKind::NoteSource {

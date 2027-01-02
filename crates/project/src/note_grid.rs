@@ -62,6 +62,129 @@ bounded!(ArpTicks, u64, "u64", 1, u64::MAX);
 bounded!(ArpMilliHertz, u32, "u32", 1, u32::MAX);
 bounded!(DelayTicks, u64, "u64", 0, 7680);
 bounded!(DelayRepeats, u32, "u32", 0, 16);
+bounded!(NoteLengthTicks, u64, "u64", 1, 15_360);
+
+macro_rules! bounded_signed {
+    ($name:ident, $raw:ty, $raw_name:literal, $min:expr, $max:expr) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+        #[serde(try_from = $raw_name, into = $raw_name)]
+        #[must_use]
+        pub struct $name($raw);
+        impl $name {
+            pub const MIN: $raw = $min;
+            pub const MAX: $raw = $max;
+            pub const ZERO: Self = Self(0);
+            pub const fn get(self) -> $raw {
+                self.0
+            }
+        }
+        impl TryFrom<$raw> for $name {
+            type Error = NoteGridDataError;
+            fn try_from(value: $raw) -> Result<Self, Self::Error> {
+                if !(Self::MIN..=Self::MAX).contains(&value) {
+                    return Err(NoteGridDataError::SignedRange {
+                        domain: stringify!($name),
+                        value: i64::from(value),
+                    });
+                }
+                Ok(Self(value))
+            }
+        }
+        impl From<$name> for $raw {
+            fn from(value: $name) -> Self {
+                value.0
+            }
+        }
+    };
+}
+bounded_signed!(TransposeSemitones, i8, "i8", -48, 48);
+bounded_signed!(ChordInversion, i8, "i8", -3, 3);
+
+macro_rules! bounded_f32 {
+    ($name:ident, $min:literal, $max:literal, $default_const:ident = $default_val:expr) => {
+        #[derive(Debug, Clone, Copy, Serialize)]
+        #[serde(transparent)]
+        #[must_use]
+        pub struct $name(f32);
+        impl $name {
+            pub const MIN: f32 = $min;
+            pub const MAX: f32 = $max;
+            pub const $default_const: Self = Self($default_val);
+            pub const fn get(self) -> f32 {
+                self.0
+            }
+        }
+        impl TryFrom<f32> for $name {
+            type Error = NoteGridDataError;
+            fn try_from(value: f32) -> Result<Self, Self::Error> {
+                if !value.is_finite() || !(Self::MIN..=Self::MAX).contains(&value) {
+                    return Err(NoteGridDataError::FloatRange {
+                        domain: stringify!($name),
+                    });
+                }
+                Ok(Self(if value == 0.0 { 0.0 } else { value }))
+            }
+        }
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let value = crate::native::values::bounded_scalar(
+                    deserializer,
+                    stringify!($min).as_bytes(),
+                    stringify!($max).as_bytes(),
+                )?;
+                Self::try_from(value).map_err(serde::de::Error::custom)
+            }
+        }
+        impl From<$name> for f32 {
+            fn from(value: $name) -> Self {
+                value.0
+            }
+        }
+        impl PartialEq for $name {
+            fn eq(&self, other: &Self) -> bool {
+                self.0.to_bits() == other.0.to_bits()
+            }
+        }
+        impl Eq for $name {}
+    };
+}
+bounded_f32!(NoteLengthScale, 0.05, 8.0, UNITY = 1.0);
+bounded_f32!(VelocityCurve, -1.0, 1.0, LINEAR = 0.0);
+
+/// How note processors handle pitches that fall outside MIDI `0..=127`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoteRangePolicy {
+    Clamp,
+    Drop,
+    Fold,
+}
+
+/// Whether `Chord` intervals are chromatic semitones or diatonic scale degrees.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChordMode {
+    Chromatic,
+    Diatonic,
+}
+
+/// How `VelocityMapper` transforms incoming note velocity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VelocityMapMode {
+    Scale,
+    Fixed,
+    Invert,
+}
+
+/// How `NoteLength` rewrites finite (and open) note durations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoteLengthMode {
+    Fixed,
+    Scale,
+    Clamp,
+}
 
 macro_rules! integer_value {
     ($name:ident, $raw:ty) => {
@@ -214,6 +337,36 @@ pub enum NoteGridConfig {
         selection: ChordSelection,
         strum: TickSpan,
         direction: StrumDirection,
+        mode: ChordMode,
+        root: PitchClass,
+        mask: ScaleMask,
+        inversion: ChordInversion,
+        out_of_range: NoteRangePolicy,
+    },
+    Transpose {
+        semitones: TransposeSemitones,
+        out_of_range: NoteRangePolicy,
+    },
+    NoteFilter {
+        min_key: MidiNote,
+        max_key: MidiNote,
+        min_velocity: UnitValue,
+        max_velocity: UnitValue,
+        invert: bool,
+    },
+    VelocityMapper {
+        mode: VelocityMapMode,
+        min: UnitValue,
+        max: UnitValue,
+        curve: VelocityCurve,
+        fixed: UnitValue,
+    },
+    NoteLength {
+        mode: NoteLengthMode,
+        fixed: NoteLengthTicks,
+        scale: NoteLengthScale,
+        min: NoteLengthTicks,
+        max: NoteLengthTicks,
     },
     Arpeggiator(Arpeggiator),
     Humanize {
@@ -294,6 +447,10 @@ impl NoteGridConfig {
             } => &[NoteGridReadSource::FinalStream],
             Self::ScaleQuantize { .. }
             | Self::Chord { .. }
+            | Self::Transpose { .. }
+            | Self::NoteFilter { .. }
+            | Self::VelocityMapper { .. }
+            | Self::NoteLength { .. }
             | Self::Humanize { .. }
             | Self::Euclidean { .. }
             | Self::ProbabilityGate { .. }
@@ -461,6 +618,10 @@ pub struct NoteGrid {
 pub enum NoteGridDataError {
     #[error("saved value {value} is outside the domain of {domain}")]
     Range { domain: &'static str, value: u64 },
+    #[error("saved value {value} is outside the domain of {domain}")]
+    SignedRange { domain: &'static str, value: i64 },
+    #[error("saved value is outside the finite domain of {domain}")]
+    FloatRange { domain: &'static str },
     #[error("invalid configuration on note node {node}: {cause}")]
     Node {
         node: NodeId,

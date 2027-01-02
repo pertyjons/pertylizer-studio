@@ -138,6 +138,8 @@ fn unsupported(definition: &NodeDefinition) -> Option<&'static str> {
         NodeDefinition::SampleHold(_) => Some("sample hold"),
         NodeDefinition::ClockDivider(_) => Some("clock divider"),
         NodeDefinition::Attenuverter(_) => Some("attenuverter"),
+        NodeDefinition::CombFilter(_) => Some("comb filter"),
+        NodeDefinition::FmSynth(_) => Some("FM synth"),
         NodeDefinition::Delay(_) => Some("delay"),
         NodeDefinition::Waveshaper(_) => Some("waveshaper"),
         NodeDefinition::Phaser(_) => Some("phaser"),

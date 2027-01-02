@@ -99,6 +99,28 @@ pub(super) static PORTS: &[(&str, &[PortPresentation])] = sockets! {
         Out "out_r" Audio/Audio "Right output" / "Out R"
             "Right channel of the result.";
     }
+    "comb_filter" {
+        In "in" Audio/Audio "Audio input" / "In"
+            "Mono audio signal to filter.";
+        In "pitch_cv" Control/Control "Pitch modulation" / "Pitch CV"
+            "Modulates comb frequency in octaves (V/oct)." -> "/frequency";
+        In "feedback_cv" Control/Control "Feedback modulation" / "FB CV"
+            "Modulates comb feedback amount." -> "/feedback";
+        In "damp_cv" Control/Control "Damping modulation" / "Damp CV"
+            "Modulates feedback loop damping." -> "/damping";
+        Out "out" Audio/Audio "Audio output" / "Out"
+            "Filtered mono audio output.";
+    }
+    "fm_synth" {
+        In "pitch_cv" Control/Control "Pitch modulation" / "Pitch CV"
+            "Modulates pitch in octaves (V/oct).";
+        In "index_cv" Control/Control "Index modulation" / "Index CV"
+            "Modulates overall FM index depth (±4 rad at full scale, scaled by index velocity sensitivity)." -> "/index";
+        In "feedback_cv" Control/Control "Feedback modulation" / "FB CV"
+            "Modulates Operator 4 self-feedback." -> "/feedback";
+        Out "out" Audio/Audio "Audio output" / "Out"
+            "Synthesized mono audio output.";
+    }
     "attenuverter" {
         In "in" Control/Control "Control input" / "In"
             "Control signal to scale and offset.";

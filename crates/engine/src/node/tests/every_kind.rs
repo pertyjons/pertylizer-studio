@@ -763,6 +763,12 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         IrNodeKind::Attenuverter {
             settings: crate::voice::AttenuverterSettings::default(),
         },
+        IrNodeKind::CombFilter {
+            settings: crate::voice::CombFilterSettings::default(),
+        },
+        IrNodeKind::FmSynth {
+            settings: crate::voice::FmSynthSettings::default(),
+        },
         IrNodeKind::Amplifier,
         IrNodeKind::Monitor,
         IrNodeKind::VoiceAmplifier {

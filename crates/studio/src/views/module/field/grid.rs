@@ -38,6 +38,21 @@ fn kind(domain: &Domain) -> Result<Kind, Error> {
             curve: DialCurve::Linear,
             scale: None,
         }),
+        Domain::Float {
+            minimum,
+            maximum,
+            logarithmic,
+            ..
+        } => Kind::Dial(Travel {
+            minimum: *minimum,
+            maximum: *maximum,
+            curve: if *logarithmic {
+                DialCurve::Logarithmic
+            } else {
+                DialCurve::Linear
+            },
+            scale: None,
+        }),
         Domain::Exact(kind) => Kind::Reference(*kind),
     })
 }
@@ -57,7 +72,7 @@ pub(in crate::views::module) fn read(source: GridSource<'_>) -> Result<Vec<Field
             let kind = kind(&domain)?;
             let (scale, unit) = match domain {
                 Domain::Normalized => (Scale::Percent, "%"),
-                Domain::Step { unit, .. } => (Scale::Native, unit),
+                Domain::Step { unit, .. } | Domain::Float { unit, .. } => (Scale::Native, unit),
                 Domain::Exact(Exact::Ticks) => (Scale::Native, "ticks"),
                 _ => (Scale::Native, ""),
             };

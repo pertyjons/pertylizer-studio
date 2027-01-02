@@ -303,6 +303,10 @@ pub const KINETIC_MODULATOR: Kernel = Kernel(kinetic_modulator);
 pub const FOOGLERS: Kernel = Kernel(fooglers);
 /// Native LaSynth voice processing.
 pub const LA_SYNTH: Kernel = Kernel(la_synth);
+/// Native tuned fractional-delay feedback comb filter voice processing.
+pub const COMB_FILTER: Kernel = Kernel(comb_filter);
+/// Native 4-operator FM synthesizer voice processing.
+pub const FM_SYNTH: Kernel = Kernel(fm_synth);
 /// Native PadSynth voice processing.
 pub const PAD_SYNTH: Kernel = Kernel(pad_synth);
 /// Native ChaoticOsc voice processing.
@@ -1022,6 +1026,24 @@ pub enum PreparedNode {
         /// Stream sample rate.
         rate: SampleRate,
     },
+    /// Prepared CombFilter voice controls.
+    CombFilter {
+        /// Authored settings.
+        settings: crate::voice::CombFilterSettings,
+        /// Stream sample rate.
+        rate: SampleRate,
+        /// Allocated delay line length in frames.
+        line: usize,
+    },
+    /// Prepared FmSynth voice controls.
+    FmSynth {
+        /// Authored settings.
+        settings: crate::voice::FmSynthSettings,
+        /// Stream sample rate.
+        rate: SampleRate,
+        /// Prepared per-sample pitch glide coefficient.
+        glide: crate::voice::PreparedPitchGlide,
+    },
     /// Prepared PadSynth voice controls.
     PadSynth {
         /// Authored settings.
@@ -1668,6 +1690,10 @@ pub enum NodeState {
     Fooglers(crate::voice::FooglersState),
     /// Per-voice LaSynth history.
     LaSynth(crate::voice::LaSynthState),
+    /// Per-voice CombFilter state.
+    CombFilter(crate::voice::CombFilterState),
+    /// Per-voice FmSynth state.
+    FmSynth(crate::voice::FmSynthState),
     /// Per-voice PadSynth history.
     PadSynth(crate::voice::PadSynthState),
     /// Per-voice ChaoticOsc history.
@@ -2127,6 +2153,8 @@ impl NodeState {
             PreparedNode::KineticModulator { .. } => Self::KineticModulator(Default::default()),
             PreparedNode::Fooglers { .. } => Self::Fooglers(Default::default()),
             PreparedNode::LaSynth { .. } => Self::LaSynth(Default::default()),
+            PreparedNode::CombFilter { .. } => Self::CombFilter(Default::default()),
+            PreparedNode::FmSynth { .. } => Self::FmSynth(Default::default()),
             PreparedNode::PadSynth { .. } => Self::PadSynth(Default::default()),
             PreparedNode::ChaoticOsc { .. } => Self::ChaoticOsc(Default::default()),
             PreparedNode::MathOscillator { settings, rate, .. } => {
@@ -2493,6 +2521,8 @@ impl NodeState {
             | Self::KineticModulator(_)
             | Self::Fooglers(_)
             | Self::LaSynth(_)
+            | Self::CombFilter(_)
+            | Self::FmSynth(_)
             | Self::ChaoticOsc(_)
             | Self::BeatDetector(_)
             | Self::PitchTracker(_)
@@ -2566,6 +2596,7 @@ pub fn history_frames(prepared: &PreparedNode) -> usize {
         PreparedNode::AdditiveOsc { .. } => 64,
         PreparedNode::Limiter { line, .. } => limiter_history_frames(*line),
         PreparedNode::ModalResonator { line, .. }
+        | PreparedNode::CombFilter { line, .. }
         | PreparedNode::BbdDelay { line, .. }
         | PreparedNode::Reverb { line, .. }
         | PreparedNode::Chorus { line, .. }
@@ -2740,6 +2771,8 @@ pub(crate) fn authored_value(
         | PreparedNode::KineticModulator { .. }
         | PreparedNode::Fooglers { .. }
         | PreparedNode::LaSynth { .. }
+        | PreparedNode::CombFilter { .. }
+        | PreparedNode::FmSynth { .. }
         | PreparedNode::ChaoticOsc { .. }
         | PreparedNode::BeatDetector { .. }
         | PreparedNode::PitchTracker { .. }
@@ -9252,6 +9285,365 @@ pub fn kinetic_modulator(prepared: &PreparedNode, state: &mut NodeState, io: &mu
                 0.0
             };
         }
+    }
+}
+
+/// Tuned fractional-delay feedback comb filter with damping phase-delay compensation.
+pub fn comb_filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::CombFilter {
+            settings,
+            rate,
+            line,
+        },
+        NodeState::CombFilter(s),
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    if *line < 64 || io.history.len() != *line {
+        io.out.fill(0.0);
+        return;
+    }
+    let sr = rate.as_f32();
+    let max_delay = (*line - 2) as f32;
+    let sign = settings.polarity.multiplier();
+    // Inverted feedback puts peaks at odd multiples of 1 / (2*D); halving D keeps
+    // the fundamental resonant peak at `frequency` with odd harmonics (f, 3f, 5f...).
+    let period_scale = if matches!(settings.polarity, crate::voice::Polarity::Inverted) {
+        0.5
+    } else {
+        1.0
+    };
+    let ff = settings.feedforward.as_f32().clamp(0.0, 1.0);
+    let mix = settings.mix.as_f32().clamp(0.0, 1.0);
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *s = Default::default();
+                io.history.fill(0.0);
+            } else if event.control == KEYBOARD_KEY {
+                s.key_number = (event.value.as_f32() * 127.0).clamp(0.0, 127.0);
+            }
+        }
+        let dry = stage_input(io.inputs[0], io.out, i);
+        let pitch_cv = voice_cv(io.inputs[1], io.out, i);
+        let fb_cv = voice_cv(io.inputs[2], io.out, i);
+        let damp_cv = voice_cv(io.inputs[3], io.out, i);
+
+        let track_oct = (s.key_number - 60.0) * (1.0 / 12.0) * settings.key_tracking.as_f32();
+        let freq = dsp_math::apply_cv(
+            settings.frequency,
+            dsp_math::PitchCvOctaves::saturating(track_oct + pitch_cv),
+        )
+        .as_f32()
+        .max(20.0)
+        .min(sr * 0.45);
+
+        let damp = (settings.damping.as_f32() + damp_cv).clamp(0.0, 1.0) * 0.95;
+        // Compensate the one-pole feedback lowpass phase delay so tuning holds across damping.
+        let omega = std::f32::consts::TAU * freq / sr;
+        let lp_delay = if damp <= 1e-6 {
+            0.0
+        } else if omega < 1e-4 {
+            damp / (1.0 - damp)
+        } else {
+            let phase = (damp * omega.sin()).atan2(1.0 - damp * omega.cos());
+            (phase / omega).max(0.0)
+        };
+
+        let delay_samples = ((sr * period_scale / freq) - lp_delay)
+            .max(1.0)
+            .min(max_delay);
+        let max_int_d = line.saturating_sub(2).max(1);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let int_d = (delay_samples.floor() as usize).max(1).min(max_int_d);
+        #[allow(clippy::cast_precision_loss)]
+        let frac = (delay_samples - int_d as f32).clamp(0.0, 1.0);
+        let idx0 = (s.write + *line - int_d) % *line;
+        let idx1 = (s.write + *line - int_d - 1) % *line;
+        let x0 = io.history.get(idx0).copied().unwrap_or(0.0);
+        let x1 = io.history.get(idx1).copied().unwrap_or(0.0);
+        // Passive linear fractional delay: strictly <= 1.0 magnitude under arbitrary
+        // time-varying pitch modulation with click-free integer-tap crossings.
+        let delayed = flush(finite_or_zero(x0 + frac * (x1 - x0)));
+
+        s.lp = flush(finite_or_zero(s.lp + (1.0 - damp) * (delayed - s.lp)));
+
+        let fb = (settings.feedback.as_f32() + fb_cv).clamp(0.0, 0.99);
+        let w = flush(finite_or_zero(dry + sign * fb * s.lp));
+        if let Some(slot) = io.history.get_mut(s.write) {
+            *slot = w;
+        }
+        s.write = (s.write + 1) % *line;
+
+        let wet = if ff > 0.0 {
+            finite_or_zero((w + ff * sign * delayed) / (1.0 + ff))
+        } else {
+            w
+        };
+        io.out[i] = finite_or_zero(dry * (1.0 - mix) + wet * mix);
+    }
+}
+
+#[inline]
+fn fm_start_segment(
+    env: &mut crate::voice::FmOperatorEnvState,
+    segment: Segment,
+    target: f32,
+    frames: SegmentFrames,
+) {
+    env.segment = segment;
+    env.start = env.level;
+    env.target = target;
+    env.remaining = frames;
+    env.total = frames;
+    #[allow(clippy::cast_precision_loss)]
+    {
+        env.step = if frames.is_finished() {
+            0.0
+        } else {
+            (env.start - target) / frames.get() as f32
+        };
+    }
+    if frames.is_finished() {
+        env.level = target;
+    }
+}
+
+#[inline]
+fn fm_hand_over(
+    env: &mut crate::voice::FmOperatorEnvState,
+    op: &crate::voice::FmOperatorSettings,
+    rate_f64: f64,
+) {
+    if env.segment == Segment::Attack && env.remaining.is_finished() {
+        env.level = 1.0;
+        let decay = frames_of_scaled(op.decay.as_f32(), 1.0, rate_f64);
+        let sustain = op.sustain.as_f32();
+        if decay.is_finished() {
+            env.segment = Segment::Sustain;
+            env.level = sustain;
+        } else {
+            fm_start_segment(env, Segment::Decay, sustain, decay);
+        }
+    }
+    if env.segment == Segment::Decay && env.remaining.is_finished() {
+        env.segment = Segment::Sustain;
+        env.level = op.sustain.as_f32();
+    }
+    if env.segment == Segment::Release && env.remaining.is_finished() {
+        env.segment = Segment::Idle;
+        env.level = 0.0;
+    }
+}
+
+#[inline]
+fn fm_boundary_level(
+    env: &crate::voice::FmOperatorEnvState,
+    op: &crate::voice::FmOperatorSettings,
+) -> f32 {
+    let sustain = op.sustain.as_f32();
+    match env.segment {
+        Segment::Idle => 0.0,
+        Segment::Sustain => sustain,
+        Segment::Attack => crate::voice::envelope::EnvelopeShaping::segment_level(
+            env.start,
+            env.target,
+            env.step,
+            env.remaining,
+            env.total,
+            0.0,
+        )
+        .clamp(0.0, 1.0),
+        Segment::Decay => {
+            #[allow(clippy::cast_precision_loss)]
+            let step = if env.total.is_finished() {
+                0.0
+            } else {
+                (env.start - sustain) / env.total.get() as f32
+            };
+            crate::voice::envelope::EnvelopeShaping::segment_level(
+                env.start,
+                sustain,
+                step,
+                env.remaining,
+                env.total,
+                0.0,
+            )
+            .clamp(0.0, 1.0)
+        }
+        Segment::Release => crate::voice::envelope::EnvelopeShaping::segment_level(
+            env.start,
+            0.0,
+            env.step,
+            env.remaining,
+            env.total,
+            0.0,
+        )
+        .clamp(0.0, 1.0),
+    }
+}
+
+#[inline]
+fn fm_step_env(
+    env: &mut crate::voice::FmOperatorEnvState,
+    op: &crate::voice::FmOperatorSettings,
+    rate_f64: f64,
+) -> f32 {
+    fm_hand_over(env, op, rate_f64);
+    let value = fm_boundary_level(env, op);
+    if matches!(
+        env.segment,
+        Segment::Attack | Segment::Decay | Segment::Release
+    ) {
+        env.remaining = env.remaining.spent();
+    }
+    fm_hand_over(env, op, rate_f64);
+    env.level = fm_boundary_level(env, op);
+    value
+}
+
+/// 4-operator phase-modulation synthesizer with 8 topologies and Op 4 self-feedback.
+#[allow(clippy::too_many_lines)]
+pub fn fm_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::FmSynth {
+            settings,
+            rate,
+            glide,
+        },
+        NodeState::FmSynth(s),
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    let topo = perty_core::oscillator::FmAlgorithm::topology(settings.algorithm);
+    let rate_f64 = f64::from(rate.as_f32());
+    let inv_sr = 1.0 / rate_f64;
+    let max_hz = rate.as_f32() * 0.49;
+    let inv_tau = 1.0 / std::f64::consts::TAU;
+    let carrier_norm = settings.level.as_f32() / f32::from(topo.carrier_count.max(1));
+    let mut op_tuning = [1.0_f32; 4];
+    for k in 0..4 {
+        op_tuning[k] =
+            settings.ops[k].ratio.as_f32() * dsp_math::tuning_factor(settings.ops[k].detune) as f32;
+    }
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *s = Default::default();
+            } else if event.control == SAMPLER_PITCH {
+                s.pitch = event.value.into_frequency();
+                s.glide.set_target(s.pitch, *glide);
+            } else if event.control == SAMPLER_VELOCITY {
+                s.velocity = event.value.as_f32().clamp(0.0, 1.0);
+            } else if event.control == SAMPLER_TRIGGER {
+                let on = event.value.as_f32() > 0.0;
+                if on && !s.held {
+                    s.held = true;
+                    s.active = true;
+                    s.phases = [0.0; 4];
+                    s.fb0 = 0.0;
+                    s.fb1 = 0.0;
+                    for k in 0..4 {
+                        let attack =
+                            frames_of_scaled(settings.ops[k].attack.as_f32(), 1.0, rate_f64);
+                        fm_start_segment(&mut s.envs[k], Segment::Attack, 1.0, attack);
+                        fm_hand_over(&mut s.envs[k], &settings.ops[k], rate_f64);
+                    }
+                } else if !on && s.held {
+                    s.held = false;
+                    for k in 0..4 {
+                        let release =
+                            frames_of_scaled(settings.ops[k].release.as_f32(), 1.0, rate_f64);
+                        if release.is_finished() {
+                            s.envs[k].segment = Segment::Idle;
+                            s.envs[k].level = 0.0;
+                        } else {
+                            fm_start_segment(&mut s.envs[k], Segment::Release, 0.0, release);
+                        }
+                    }
+                }
+            }
+        }
+        let base_hz = s
+            .glide
+            .next_sample_articulated(s.pitch, *glide, io.timeline.pitch_sample(i));
+        if !s.active {
+            io.out[i] = 0.0;
+            continue;
+        }
+        let pitch_cv = voice_cv(io.inputs[0], io.out, i);
+        let index_cv = voice_cv(io.inputs[1], io.out, i);
+        let fb_cv = voice_cv(io.inputs[2], io.out, i);
+        let pitched_hz =
+            dsp_math::apply_cv(base_hz, dsp_math::PitchCvOctaves::saturating(pitch_cv))
+                .as_f32()
+                .max(1.0);
+        let vel_sens = settings.index_velocity.as_f32();
+        let vel_scale = (1.0 - vel_sens) + vel_sens * s.velocity;
+        let eff_index = ((settings.index.as_f32() + index_cv * 4.0) * vel_scale).clamp(0.0, 16.0);
+        let eff_fb = (settings.feedback.as_f32() + fb_cv).clamp(0.0, 1.0) * 4.0;
+
+        let mut env_levels = [0.0_f32; 4];
+        let mut any_running = false;
+        for k in 0..4 {
+            env_levels[k] = fm_step_env(&mut s.envs[k], &settings.ops[k], rate_f64);
+            if s.envs[k].segment != Segment::Idle || env_levels[k] > 0.0 {
+                any_running = true;
+            }
+        }
+        if !any_running && !s.held {
+            s.active = false;
+            io.out[i] = 0.0;
+            continue;
+        }
+
+        let mut op_out = [0.0_f32; 4];
+        for k in (0..4).rev() {
+            let op = &settings.ops[k];
+            let freq = (pitched_hz * op_tuning[k]).max(0.1).min(max_hz);
+            let next_phase = s.phases[k] + f64::from(freq) * inv_sr;
+            s.phases[k] = next_phase - next_phase.floor();
+
+            let mut pm_rad = if k == 3 {
+                eff_fb * 0.5 * (s.fb0 + s.fb1)
+            } else {
+                0.0
+            };
+            for &(src, dst) in topo.mod_edges {
+                if usize::from(dst) == k {
+                    pm_rad += op_out.get(usize::from(src)).copied().unwrap_or(0.0) * eff_index;
+                }
+            }
+            let ph = s.phases[k] + f64::from(pm_rad) * inv_tau;
+            let ph = ph - ph.floor();
+            let wave = match op.waveform {
+                crate::voice::FmWaveform::Sine => (ph * std::f64::consts::TAU).sin() as f32,
+                crate::voice::FmWaveform::Triangle => {
+                    let t = ph + 0.25;
+                    let t = t - t.floor();
+                    (1.0 - 4.0 * (t - 0.5).abs()) as f32
+                }
+            };
+            let out_k = finite_or_zero(wave * env_levels[k] * op.level.as_f32());
+            op_out[k] = out_k;
+            if k == 3 {
+                s.fb1 = s.fb0;
+                s.fb0 = out_k;
+            }
+        }
+
+        let mut sum = 0.0_f32;
+        for k in 0..4 {
+            if (topo.carriers_mask & (1 << k)) != 0 {
+                sum += op_out[k];
+            }
+        }
+        io.out[i] = finite_or_zero(sum * carrier_norm);
     }
 }
 

@@ -2,10 +2,12 @@
 use super::super::PresetError;
 use crate::{
     note_grid::{
-        ArpMode, ArpOctaves, ArpRate, ArpVelocity, Arpeggiator, ChordPrefixCount, ChordSelection,
-        ChromaticInterval, DelayRepeats, DelayTicks, EnvelopeTrigger, EuclideanPulseCount,
-        EuclideanRotation, EuclideanStepCount, LfoShape, NoteGridConfig as Config, NoteRandomSeed,
-        PitchClass, RatchetCount, ScaleMask, StrumDirection,
+        ArpMode, ArpOctaves, ArpRate, ArpVelocity, Arpeggiator, ChordInversion, ChordMode,
+        ChordPrefixCount, ChordSelection, ChromaticInterval, DelayRepeats, DelayTicks,
+        EnvelopeTrigger, EuclideanPulseCount, EuclideanRotation, EuclideanStepCount, LfoShape,
+        NoteGridConfig as Config, NoteLengthMode, NoteLengthScale, NoteLengthTicks, NoteRandomSeed,
+        NoteRangePolicy, PitchClass, RatchetCount, ScaleMask, StrumDirection, TransposeSemitones,
+        VelocityCurve, VelocityMapMode,
     },
     notes::{NoteVelocity, TickSpan},
     sampling::UnitValue,
@@ -15,7 +17,7 @@ use perty_core::midi::MidiNote;
 
 /// One new configuration per type in palette order. Resolve each type with
 /// [super::module] rather than using palette position as an identity.
-pub fn creation_presets() -> Result<[Config; 12], PresetError> {
+pub fn creation_presets() -> Result<[Config; 16], PresetError> {
     Ok([
         Config::ScaleQuantize {
             root: PitchClass::try_from(0).map_err(|_| ValueError::Range)?,
@@ -29,6 +31,36 @@ pub fn creation_presets() -> Result<[Config; 12], PresetError> {
             selection: ChordSelection::Prefix(ChordPrefixCount::new(3)),
             strum: TickSpan::new(0),
             direction: StrumDirection::Up,
+            mode: ChordMode::Chromatic,
+            root: PitchClass::try_from(0).map_err(|_| ValueError::Range)?,
+            mask: ScaleMask::try_from(0b1010_1011_0101).map_err(|_| ValueError::Range)?,
+            inversion: ChordInversion::ZERO,
+            out_of_range: NoteRangePolicy::Clamp,
+        },
+        Config::Transpose {
+            semitones: TransposeSemitones::ZERO,
+            out_of_range: NoteRangePolicy::Clamp,
+        },
+        Config::NoteFilter {
+            min_key: MidiNote::MIN,
+            max_key: MidiNote::MAX,
+            min_velocity: UnitValue::MIN,
+            max_velocity: UnitValue::MAX,
+            invert: false,
+        },
+        Config::VelocityMapper {
+            mode: VelocityMapMode::Scale,
+            min: UnitValue::MIN,
+            max: UnitValue::MAX,
+            curve: VelocityCurve::LINEAR,
+            fixed: UnitValue::try_from(0.8)?,
+        },
+        Config::NoteLength {
+            mode: NoteLengthMode::Fixed,
+            fixed: NoteLengthTicks::try_from(480).map_err(|_| ValueError::Range)?,
+            scale: NoteLengthScale::UNITY,
+            min: NoteLengthTicks::try_from(60).map_err(|_| ValueError::Range)?,
+            max: NoteLengthTicks::try_from(3840).map_err(|_| ValueError::Range)?,
         },
         Config::Arpeggiator(Arpeggiator {
             mode: ArpMode::Up,

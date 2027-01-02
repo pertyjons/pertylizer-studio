@@ -30,7 +30,7 @@ fn humanize_large_duration_overflow_refuses_without_saturation_or_mutation() {
 fn same_shared_graph_runs_in_note_scope_before_pattern_scope_without_aliasing() {
     use perty_project::occurrence::*;
     let (document, assets, placement) = transform_fixture(vec![transform_config(
-        r#"{"chord":{"selection":"all","intervals":[0,4],"strum":0,"direction":"up"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[0,4],"strum":0,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
     )]);
     let mut candidate = document.candidate();
     let graph = candidate.note_graphs[0].id;
@@ -59,7 +59,7 @@ fn same_shared_graph_runs_in_note_scope_before_pattern_scope_without_aliasing() 
 fn strum_retimes_actual_upstream_ornaments_and_keeps_authored_tone_ordinals() {
     use perty_project::occurrence::*;
     let (document, assets, placement) = transform_fixture(vec![transform_config(
-        r#"{"chord":{"selection":"all","intervals":[7,0,7,4],"strum":3,"direction":"down"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[7,0,7,4],"strum":3,"direction":"down","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
     )]);
     let mut candidate = document.candidate();
     let note = &mut candidate.patterns[0].notes[0];
@@ -246,6 +246,11 @@ fn active_unsupported_nodes_and_fanout_refuse_even_on_empty_material() {
         selection: perty_project::note_grid::ChordSelection::All,
         strum: TickSpan::new(0),
         direction: perty_project::note_grid::StrumDirection::Up,
+        mode: perty_project::note_grid::ChordMode::Chromatic,
+        root: perty_project::note_grid::PitchClass::try_from(0).unwrap(),
+        mask: perty_project::note_grid::ScaleMask::try_from(0b1010_1011_0101).unwrap(),
+        inversion: perty_project::note_grid::ChordInversion::ZERO,
+        out_of_range: perty_project::note_grid::NoteRangePolicy::Clamp,
     };
     let silent = candidate.clone().validate(&assets).unwrap();
     assert!(
@@ -276,7 +281,7 @@ fn active_unsupported_nodes_and_fanout_refuse_even_on_empty_material() {
         matches!(transform(&invalid, placement, transform_limits()), Err(NoteTransformError::FanOut { node, .. }) if node == next)
     );
     candidate.note_graphs[0].nodes[1].config = transform_config(
-        r#"{"chord":{"selection":"all","intervals":[0,0,0,0,0,0,0,0,0],"strum":0,"direction":"up"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[0,0,0,0,0,0,0,0,0],"strum":0,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
     );
     let invalid = candidate.validate(&assets).unwrap();
     assert!(matches!(transform(&invalid, placement, transform_limits()),
@@ -288,7 +293,7 @@ fn active_unsupported_nodes_and_fanout_refuse_even_on_empty_material() {
 fn transform_budgets_refuse_whole_results_without_changing_document() {
     use perty_project::note_transforms::*;
     let (document, assets, placement) = transform_fixture(vec![transform_config(
-        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":0,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
     )]);
     let before = serde_json::to_vec(&document.candidate()).unwrap();
     let mut limits = transform_limits();
@@ -327,16 +332,20 @@ fn transform_budgets_refuse_whole_results_without_changing_document() {
     let mut candidate = document.candidate();
     candidate.patterns[0].notes[0].pitch = MidiNote::MAX;
     let outside = candidate.validate(&assets).unwrap();
-    assert!(matches!(
-        transform(&outside, placement, transform_limits()),
-        Err(NoteTransformError::Pitch { .. })
-    ));
+    let clamped = transform(&outside, placement, transform_limits()).unwrap();
+    assert!(
+        clamped
+            .notes()
+            .iter()
+            .take(3)
+            .all(|note| note.pitch() == MidiNote::MAX)
+    );
 }
 
 #[test]
 fn large_strum_offsets_remain_signed_local_material_for_later_time_admission() {
     let (document, _assets, placement) = transform_fixture(vec![transform_config(
-        r#"{"chord":{"selection":"all","intervals":[0,4],"strum":18446744073709551615,"direction":"up"}}"#,
+        r#"{"chord":{"selection":"all","intervals":[0,4],"strum":18446744073709551615,"direction":"up","mode":"chromatic","root":0,"mask":2741,"inversion":0,"out_of_range":"clamp"}}"#,
     )]);
     let result = transform(&document, placement, transform_limits()).unwrap();
     assert_eq!(result.notes().len(), 4);

@@ -329,4 +329,196 @@ impl Editor {
         }
         rows
     }
+
+    pub(super) fn slice_marker_bar(self: &Rc<Self>, sample_id: SampleId) -> Element {
+        let editor = self.clone();
+        pert_ui::Dynamic::new(self.slice_draft.read_only(), move |_, maybe_draft| {
+            let Some(draft) = maybe_draft.as_ref().filter(|d| d.sample() == sample_id) else {
+                return Row::new([]).key("slice-bar-empty");
+            };
+            let count = draft.markers.slice_count();
+            let marker_count = draft.markers.boundaries().len();
+            let first_key = draft.first_key.as_u8();
+            let selected = draft
+                .selected
+                .filter(|&i| i < marker_count)
+                .or_else(|| (marker_count > 0).then_some(0));
+            let selected_text = match selected {
+                Some(idx) => format!(
+                    "Slices: {count} ({marker_count} markers) · Key {first_key}.. · Marker #{} @ frame {} — drag top handle or nudge",
+                    idx + 1,
+                    draft.markers.boundaries()[idx].as_u64()
+                ),
+                None => format!(
+                    "Slices: {count} · Key {first_key} · Add a split marker to slice"
+                ),
+            };
+            fn edit_draft(
+                e: &Editor,
+                f: impl FnOnce(&mut SliceDraft) -> Result<(), Error>,
+            ) -> Result<(), Error> {
+                let Some(mut d) = e.slice_draft.get()? else {
+                    return Ok(());
+                };
+                f(&mut d)?;
+                e.slice_draft.set(Some(d))?;
+                Ok(())
+            }
+            let mut actions = vec![
+                editor.button(
+                    "slice-key-down",
+                    "Key -",
+                    "Lower starting MIDI key by one semitone",
+                    move |e, _| {
+                        edit_draft(e, |d| {
+                            d.first_key = MidiNote::new(d.first_key.as_u8().saturating_sub(1))?;
+                            Ok(())
+                        })
+                    },
+                ),
+                editor.button(
+                    "slice-key-up",
+                    "Key +",
+                    "Raise starting MIDI key by one semitone",
+                    move |e, _| {
+                        edit_draft(e, |d| {
+                            d.first_key = MidiNote::new((d.first_key.as_u8() + 1).min(127))?;
+                            Ok(())
+                        })
+                    },
+                ),
+                editor.button(
+                    "slice-prev-marker",
+                    "Prev",
+                    "Select previous slice marker",
+                    move |e, _| {
+                        edit_draft(e, |d| {
+                            if !d.markers.boundaries().is_empty() {
+                                d.selected = Some(d.selected.map_or(0, |i| i.saturating_sub(1)));
+                            }
+                            Ok(())
+                        })
+                    },
+                ),
+                editor.button(
+                    "slice-next-marker",
+                    "Next",
+                    "Select next slice marker",
+                    move |e, _| {
+                        edit_draft(e, |d| {
+                            let n = d.markers.boundaries().len();
+                            if n > 0 {
+                                d.selected = Some(d.selected.map_or(0, |i| (i + 1).min(n - 1)));
+                            }
+                            Ok(())
+                        })
+                    },
+                ),
+            ];
+            for (key, label, delta) in [
+                ("slice-nudge-m100", "-100", -100_i64),
+                ("slice-nudge-m10", "-10", -10_i64),
+                ("slice-nudge-p10", "+10", 10_i64),
+                ("slice-nudge-p100", "+100", 100_i64),
+            ] {
+                actions.push(editor.button(
+                    key,
+                    label,
+                    format!("Nudge selected slice marker by {delta} frames"),
+                    move |e, _| {
+                        edit_draft(e, |d| {
+                            if let Some(idx) = d.selected {
+                                let _ = d.markers.nudge_boundary(idx, delta)?;
+                            }
+                            Ok(())
+                        })
+                    },
+                ));
+            }
+            actions.push(editor.button(
+                "slice-add-marker",
+                "Add split",
+                "Split the longest slice at its midpoint",
+                move |e, _| {
+                    edit_draft(e, |d| {
+                        let idx = d.markers.split_longest()?;
+                        d.selected = Some(idx);
+                        Ok(())
+                    })
+                },
+            ));
+            actions.push(editor.button(
+                "slice-remove-marker",
+                "Remove",
+                "Remove the selected slice marker",
+                move |e, _| {
+                    edit_draft(e, |d| {
+                        if let Some(idx) = d.selected {
+                            d.markers.remove_boundary(idx)?;
+                            let len = d.markers.boundaries().len();
+                            d.selected = (len > 0).then(|| idx.min(len - 1));
+                        }
+                        Ok(())
+                    })
+                },
+            ));
+            if marker_count > 0 {
+                actions.push(editor.button(
+                    "slice-commit",
+                    format!("Apply {count} slices"),
+                    "Commit adjusted slice boundaries into ordinary SampleZones in one undo step",
+                    move |e, snap| {
+                        e.check_draft()?;
+                        let Some(d) = e.slice_draft.get()? else {
+                            return Ok(());
+                        };
+                        distribute::verify_slice_target(
+                            snap,
+                            d.map,
+                            d.original_zone,
+                            d.sample_pcm,
+                        )?;
+                        let regions = d.markers.regions()?;
+                        let edit = distribute::slice_regions(
+                            snap,
+                            d.map,
+                            d.zone(),
+                            d.first_key,
+                            regions,
+                        )?;
+                        e.owner.borrow_mut().apply_all(edit)?;
+                        e.slice_draft.set(None)?;
+                        e.selection.set(Selection {
+                            mapping: true,
+                            map: Some(d.map),
+                            zone: Some(d.zone()),
+                            sample: Some(d.sample()),
+                            ..e.selection.get()
+                        });
+                        Ok(())
+                    },
+                ));
+            }
+            actions.push(editor.button(
+                "slice-cancel",
+                "Cancel",
+                "Discard slice marker edits without modifying zones",
+                move |e, _| {
+                    e.slice_draft.set(None)?;
+                    Ok(())
+                },
+            ));
+            group(
+                "slice-markers-group",
+                "Slice markers",
+                vec![
+                    Label::new(selected_text)
+                        .style(TextStyle::Caption)
+                        .key("slice-summary"),
+                    Row::new(actions).gap(4).key("slice-actions"),
+                ],
+            )
+        })
+        .key("slice-marker-bar")
+    }
 }

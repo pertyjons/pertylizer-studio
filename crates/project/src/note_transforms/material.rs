@@ -209,7 +209,12 @@ impl ProjectDocument {
                 {
                     None
                 }
-                NoteGridConfig::ScaleQuantize { .. } | NoteGridConfig::Delay { .. } => None,
+                NoteGridConfig::ScaleQuantize { .. }
+                | NoteGridConfig::Transpose { .. }
+                | NoteGridConfig::NoteFilter { .. }
+                | NoteGridConfig::VelocityMapper { .. }
+                | NoteGridConfig::NoteLength { .. }
+                | NoteGridConfig::Delay { .. } => None,
                 NoteGridConfig::Humanize { .. } if capability.seeded => None,
                 NoteGridConfig::ProbabilityGate { .. }
                     if capability.seeded

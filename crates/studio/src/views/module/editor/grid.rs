@@ -9,6 +9,7 @@ use serde_json::Value;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::views::module) enum Widget {
     Scale,
+    Transpose,
     Intervals,
     Steps,
     Offsets,
@@ -23,6 +24,7 @@ impl Widget {
     fn key(self) -> &'static str {
         match self {
             Self::Scale => "mask",
+            Self::Transpose => "semitones",
             Self::Intervals => "intervals",
             Self::Steps => "steps",
             Self::Offsets => "custom",
@@ -61,6 +63,7 @@ pub(in crate::views::module) fn registered(
         .filter_map(|field| match field.kind {
             FieldKind::Reference(kind) => Widget::exact(kind, field.key()),
             FieldKind::Step { .. } if field.key() == Scale.key() => Some(Scale),
+            FieldKind::Step { .. } if field.key() == Transpose.key() => Some(Transpose),
             _ => None,
         })
         .map(|widget| Registered {
@@ -68,6 +71,7 @@ pub(in crate::views::module) fn registered(
             anchor: widget.key(),
             hides: match widget {
                 Scale => |k| k == Scale.key(),
+                Transpose => |_| false,
                 Intervals => |k| k == Intervals.key(),
                 Steps => |k| k == Steps.key(),
                 Offsets => |k| k == Offsets.key(),
@@ -140,6 +144,44 @@ pub(super) fn build(
             .key(key),
         ));
     }
+    if let (Widget::Transpose, Control::Step(semitones)) = (widget, control) {
+        return Ok(Some(
+            Dynamic::new(semitones.parameter.snapshot(), move |_, state| {
+                let min = i64::from(perty_project::note_grid::TransposeSemitones::MIN);
+                let max = i64::from(perty_project::note_grid::TransposeSemitones::MAX);
+                let current = state.base;
+                let can_down = current - 12 >= min;
+                let can_up = current + 12 <= max;
+                let down_val = (current - 12).to_string();
+                let up_val = (current + 12).to_string();
+                let down = target.clone();
+                let zero = target.clone();
+                let up = target.clone();
+                let down_btn = if can_down {
+                    Button::new("-1 Oct", move |_| write(&down, &down_val)).key("octave-down")
+                } else {
+                    Button::new("-1 Oct", move |_| Ok(()))
+                        .disabled()
+                        .key("octave-down")
+                };
+                let up_btn = if can_up {
+                    Button::new("+1 Oct", move |_| write(&up, &up_val)).key("octave-up")
+                } else {
+                    Button::new("+1 Oct", move |_| Ok(()))
+                        .disabled()
+                        .key("octave-up")
+                };
+                Row::new([
+                    down_btn,
+                    Button::new("0", move |_| write(&zero, "0")).key("octave-reset"),
+                    up_btn,
+                ])
+                .gap(4)
+                .key("octave-shortcuts")
+            })
+            .key(key),
+        ));
+    }
     let Control::Reference(token, _) = control else {
         return Ok(None);
     };
@@ -176,7 +218,7 @@ fn structured(
     let draft = Draft::new(&target, token);
 
     match widget {
-        Widget::Scale | Widget::Target | Widget::Tap | Widget::Detector => {
+        Widget::Scale | Widget::Transpose | Widget::Target | Widget::Tap | Widget::Detector => {
             Err("Unexpected structured field".into())
         }
         Widget::Source => {

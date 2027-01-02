@@ -58,6 +58,37 @@ pub(super) fn kind(
                 mix: value.mix.as_normalized(),
             },
         },
+        NodeDefinition::CombFilter(value) => IrNodeKind::CombFilter {
+            settings: ev::CombFilterSettings {
+                frequency: value.frequency.as_hertz(),
+                key_tracking: value.key_tracking.as_normalized(),
+                polarity: value.polarity,
+                feedback: value.feedback.as_normalized(),
+                damping: value.damping.as_normalized(),
+                feedforward: value.feedforward.as_normalized(),
+                mix: value.mix.as_normalized(),
+            },
+        },
+        NodeDefinition::FmSynth(value) => IrNodeKind::FmSynth {
+            settings: ev::FmSynthSettings {
+                algorithm: value.algorithm,
+                feedback: value.feedback.as_normalized(),
+                index: value.index.as_gain(),
+                index_velocity: value.index_velocity.as_normalized(),
+                level: value.level.as_normalized(),
+                glide_time: value.glide_time.as_seconds(),
+                ops: value.ops.each_ref().map(|op| ev::FmOperatorSettings {
+                    ratio: op.ratio.as_ratio(),
+                    detune: op.detune.as_cents(),
+                    level: op.level.as_normalized(),
+                    waveform: op.waveform,
+                    attack: op.attack.as_seconds(),
+                    decay: op.decay.as_seconds(),
+                    sustain: op.sustain.as_normalized(),
+                    release: op.release.as_seconds(),
+                }),
+            },
+        },
         NodeDefinition::VectorMixer(value) => IrNodeKind::VectorMixer {
             settings: ev::VectorMixerSettings {
                 x: value.x.as_bipolar(),

@@ -146,7 +146,8 @@ fn quantize() -> Value {
 }
 fn chord(strum: u64) -> Value {
     json!({"chord":{"intervals":[0,4,7,0,0,0,0,0],"selection":{"prefix":3},
-        "strum":strum,"direction":"up"}})
+        "strum":strum,"direction":"up","mode":"chromatic","root":0,"mask":2741,
+        "inversion":0,"out_of_range":"clamp"}})
 }
 fn delay(spacing: u64, repeats: u32, feedback: f32) -> Value {
     json!({"delay":{"delay":spacing,"repeats":repeats,"feedback":feedback}})
@@ -359,8 +360,9 @@ fn unplayable_modules_are_refused_by_name() -> Checked {
     let envelope = json!({"envelope":{"attack":0,"decay":480,"peak":1.0,
         "trigger":"stream_onset"}});
     let script = json!({"script":{"source":"out.vel = 1\nout.pitch = missing"}});
-    let high = json!({"chord":{"intervals":[100],"selection":"all","strum":0,
-        "direction":"up"}});
+    let high = json!({"arpeggiator":{"mode":"custom","rate":{"ticks":240},"octaves":1,
+        "gate":0.75,"swing":0.0,"velocity":"as_played","latch":false,"legato":false,
+        "continuous_phase":false,"custom":[100]}});
     let gated = |source| Rack::of([gate(0.)]).wired(source, "threshold");
     for (rack, expected) in [
         (
@@ -382,7 +384,7 @@ fn unplayable_modules_are_refused_by_name() -> Checked {
         ),
         (
             Rack::of([high]),
-            "Chord · 70 in Rack: makes a note outside the MIDI range, 0 to 127",
+            "Arpeggiator · 70 in Rack: makes a note outside the MIDI range, 0 to 127",
         ),
     ] {
         let song = song(&SOURCE, Some(&rack), None)?;

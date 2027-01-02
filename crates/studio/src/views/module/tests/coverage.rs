@@ -190,7 +190,7 @@ fn inventory_matches_the_complete_register_and_dynamic_declarations() -> Result<
     assert!(missing.is_empty(), "Expected reference fields: {missing:?}");
     assert_eq!(
         (numeric, selectors, options),
-        (460, 89, 300),
+        (499, 95, 318),
         "Review the UI-011 inventory when the register changes"
     );
     let scripts = declarations()?;

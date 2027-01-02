@@ -120,6 +120,7 @@ pub enum NodeDefinition {
     RingMod(crate::native::RingModDefinition),
     LadderFilter(crate::native::LadderFilterDefinition),
     FormantFilter(crate::native::FormantFilterDefinition),
+    CombFilter(crate::native::CombFilterDefinition),
     BodyResonance(crate::native::BodyResonanceDefinition),
     EnvelopeFollower(crate::native::EnvelopeFollowerDefinition),
     DriftGenerator(crate::native::DriftGeneratorDefinition),
@@ -128,6 +129,7 @@ pub enum NodeDefinition {
     Convolver(crate::native::ConvolverDefinition),
     Euclidean(crate::native::EuclideanDefinition),
     Fof(crate::native::FofDefinition),
+    FmSynth(crate::native::FmSynthDefinition),
     Fooglers(crate::native::FooglersDefinition),
     FractalOsc(crate::native::FractalOscDefinition),
     GranularOsc(crate::native::GranularOscDefinition),
@@ -532,6 +534,7 @@ impl NodeDefinition {
             | NodeDefinition::RingMod(_)
             | NodeDefinition::LadderFilter(_)
             | NodeDefinition::FormantFilter(_)
+            | NodeDefinition::CombFilter(_)
             | NodeDefinition::BodyResonance(_)
             | NodeDefinition::EnvelopeFollower(_)
             | NodeDefinition::DriftGenerator(_)
@@ -540,6 +543,7 @@ impl NodeDefinition {
             | NodeDefinition::Convolver(_)
             | NodeDefinition::Euclidean(_)
             | NodeDefinition::Fof(_)
+            | NodeDefinition::FmSynth(_)
             | NodeDefinition::Fooglers(_)
             | NodeDefinition::FractalOsc(_)
             | NodeDefinition::GranularOsc(_)
@@ -629,6 +633,7 @@ impl NodeDefinition {
             | Self::RingMod(_)
             | Self::LadderFilter(_)
             | Self::FormantFilter(_)
+            | Self::CombFilter(_)
             | Self::BodyResonance(_)
             | Self::EnvelopeFollower(_)
             | Self::DriftGenerator(_)
@@ -637,6 +642,7 @@ impl NodeDefinition {
             | Self::Convolver(_)
             | Self::Euclidean(_)
             | Self::Fof(_)
+            | Self::FmSynth(_)
             | Self::Fooglers(_)
             | Self::FractalOsc(_)
             | Self::GranularOsc(_)
@@ -717,6 +723,7 @@ impl NodeDefinition {
             | Self::RingMod(_)
             | Self::LadderFilter(_)
             | Self::FormantFilter(_)
+            | Self::CombFilter(_)
             | Self::BodyResonance(_)
             | Self::EnvelopeFollower(_)
             | Self::DriftGenerator(_)
@@ -725,6 +732,7 @@ impl NodeDefinition {
             | Self::Convolver(_)
             | Self::Euclidean(_)
             | Self::Fof(_)
+            | Self::FmSynth(_)
             | Self::Fooglers(_)
             | Self::FractalOsc(_)
             | Self::GranularOsc(_)

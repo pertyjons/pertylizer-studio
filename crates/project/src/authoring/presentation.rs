@@ -376,6 +376,8 @@ pub fn script_module_prefix(variant: &str) -> Option<&'static str> {
         "drift_generator" => "drf",
         "chaotic_osc" => "cha",
         "formant_filter" => "fmt",
+        "comb_filter" => "cmb",
+        "fm_synth" => "fms",
         "fooglers" => "fog",
         "beat_detector" => "btd",
         "pad_synth" => "pad",

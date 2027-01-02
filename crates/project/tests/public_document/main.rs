@@ -98,6 +98,8 @@ mod tests {
             NodeDefinition::SampleHold(_) => "sample_hold",
             NodeDefinition::ClockDivider(_) => "clock_divider",
             NodeDefinition::Attenuverter(_) => "attenuverter",
+            NodeDefinition::CombFilter(_) => "comb_filter",
+            NodeDefinition::FmSynth(_) => "fm_synth",
             NodeDefinition::Delay(_) => "delay",
             NodeDefinition::Waveshaper(_) => "waveshaper",
             NodeDefinition::Phaser(_) => "phaser",

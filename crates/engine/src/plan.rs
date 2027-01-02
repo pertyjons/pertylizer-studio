@@ -2749,6 +2749,7 @@ impl CompiledPlan {
                         | crate::node::kernels::PreparedNode::KineticModulator { .. }
                         | crate::node::kernels::PreparedNode::Fooglers { .. }
                         | crate::node::kernels::PreparedNode::LaSynth { .. }
+                        | crate::node::kernels::PreparedNode::FmSynth { .. }
                         | crate::node::kernels::PreparedNode::PadSynth { .. }
                         | crate::node::kernels::PreparedNode::ChaoticOsc { .. }
                         | crate::node::kernels::PreparedNode::MathOscillator { .. }

@@ -250,6 +250,27 @@ pub fn cases() -> Vec<(&'static str, Value)> {
             json!({"scale":-1.5,"offset":0.25,"clamp":true}),
         ),
         (
+            "comb_filter",
+            json!({"frequency":330.0,"key_tracking":0.5,"polarity":"Inverted","feedback":0.85,"damping":0.4,"feedforward":0.25,"mix":0.75}),
+        ),
+        (
+            "fm_synth",
+            json!({
+                "algorithm": "Stack",
+                "feedback": 0.35,
+                "index": 4.5,
+                "index_velocity": 0.6,
+                "level": 0.9,
+                "glide_time": 0.05,
+                "ops": [
+                    {"ratio": 1.0, "detune": 0.0, "level": 1.0, "waveform": "Sine", "attack": 0.005, "decay": 0.4, "sustain": 0.8, "release": 0.25},
+                    {"ratio": 2.0, "detune": 3.5, "level": 0.7, "waveform": "Triangle", "attack": 0.002, "decay": 0.3, "sustain": 0.2, "release": 0.2},
+                    {"ratio": 1.5, "detune": -5.0, "level": 0.5, "waveform": "Sine", "attack": 0.01, "decay": 0.5, "sustain": 0.6, "release": 0.3},
+                    {"ratio": 3.0, "detune": 7.0, "level": 0.4, "waveform": "Triangle", "attack": 0.001, "decay": 0.2, "sustain": 0.1, "release": 0.15}
+                ]
+            }),
+        ),
+        (
             "delay",
             json!({"mode":DelayMode::default(),"time_left":8.0,"time_right":0.0,"feedback":0.99,"mix":0.375,"high_cut":3200.0,"tempo_sync":true,"sync_division":0.0625}),
         ),

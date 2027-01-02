@@ -184,3 +184,97 @@ choice! {
         Trapezoid = "Trapezoid", "Flat sustain with short ramps — louder but grittier grains.";
     }
 }
+
+choice! {
+    /// Per-operator waveform for the 4-operator FM synth.
+    FmWaveform {
+        #[default]
+        Sine = "Sine", "Pure sine operator — classic clean phase modulation.";
+        Triangle = "Triangle", "Piecewise triangle operator — woody odd harmonics before modulation.";
+    }
+}
+
+choice! {
+    /// Named routing topologies for the 4-operator FM synth (Op 4 always has internal feedback).
+    FmAlgorithm {
+        Stack = "1 · Stack (4→3→2→1)", "Single serial cascade 4→3→2→1 — rich brass, leads and metallic sweeps.";
+        #[default]
+        DualStack = "2 · Dual Stack ((4→3)+(2→1))", "Two parallel 2-op stacks (4→3)+(2→1) — electric pianos and layered basses.";
+        Tree = "3 · Tree ((4+3)→2→1)", "Dual modulators feeding a 2-op stack (4+3)→2→1 — bells and evolving pads.";
+        Fan = "4 · Fan ((4+3+2)→1)", "Three modulators driving one carrier (4+3+2)→1 — dense chimes and formants.";
+        Root = "5 · Root (4→(3+2+1))", "One shared modulator driving three carriers 4→(3+2+1) — bright locked chords and organs.";
+        Branch = "6 · Branch ((4→3→2)+1)", "3-op stack plus pure carrier (4→3→2)+1 — warm fundamental with sparkling FM overtones.";
+        Pair = "7 · Pair ((4→3)+2+1)", "One 2-op stack plus two pure carriers (4→3)+2+1 — punchy bass and organ layers.";
+        Additive = "8 · Additive (4+3+2+1)", "Four parallel carriers 4+3+2+1 (with Op 4 self-feedback) — drawbar additive organ.";
+    }
+}
+
+/// Shared static routing description for one 4-operator FM algorithm (used by both DSP and UI).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct FmTopology {
+    /// Bitmask of carrier operators (bit `i` = Op `i + 1`, `0..4`).
+    pub carriers_mask: u8,
+    /// Number of carrier operators (`1..=4`) for output normalization.
+    pub carrier_count: u8,
+    /// Modulation edges `(source_op, target_op)` (0-indexed, always `source > target`).
+    pub mod_edges: &'static [(u8, u8)],
+    /// Compact routing diagram shown on the Studio card and inspector.
+    pub diagram: &'static str,
+}
+
+impl FmAlgorithm {
+    /// Return the static routing topology shared by the audio kernel and Studio card diagram.
+    pub const fn topology(self) -> FmTopology {
+        match self {
+            Self::Stack => FmTopology {
+                carriers_mask: 0b0001,
+                carrier_count: 1,
+                mod_edges: &[(3, 2), (2, 1), (1, 0)],
+                diagram: "4(fb) → 3 → 2 → 1 → out",
+            },
+            Self::DualStack => FmTopology {
+                carriers_mask: 0b0101,
+                carrier_count: 2,
+                mod_edges: &[(3, 2), (1, 0)],
+                diagram: "[4(fb) → 3] + [2 → 1] → out",
+            },
+            Self::Tree => FmTopology {
+                carriers_mask: 0b0001,
+                carrier_count: 1,
+                mod_edges: &[(3, 1), (2, 1), (1, 0)],
+                diagram: "[4(fb) + 3] → 2 → 1 → out",
+            },
+            Self::Fan => FmTopology {
+                carriers_mask: 0b0001,
+                carrier_count: 1,
+                mod_edges: &[(3, 0), (2, 0), (1, 0)],
+                diagram: "[4(fb) + 3 + 2] → 1 → out",
+            },
+            Self::Root => FmTopology {
+                carriers_mask: 0b0111,
+                carrier_count: 3,
+                mod_edges: &[(3, 2), (3, 1), (3, 0)],
+                diagram: "4(fb) → [3 + 2 + 1] → out",
+            },
+            Self::Branch => FmTopology {
+                carriers_mask: 0b0011,
+                carrier_count: 2,
+                mod_edges: &[(3, 2), (2, 1)],
+                diagram: "[4(fb) → 3 → 2] + 1 → out",
+            },
+            Self::Pair => FmTopology {
+                carriers_mask: 0b0111,
+                carrier_count: 3,
+                mod_edges: &[(3, 2)],
+                diagram: "[4(fb) → 3] + 2 + 1 → out",
+            },
+            Self::Additive => FmTopology {
+                carriers_mask: 0b1111,
+                carrier_count: 4,
+                mod_edges: &[],
+                diagram: "4(fb) + 3 + 2 + 1 → out",
+            },
+        }
+    }
+}

@@ -8,6 +8,7 @@
 mod envelope;
 mod eq;
 mod faders;
+mod fm_topology;
 pub(crate) mod graph;
 pub(super) mod grid;
 mod mseg;
@@ -37,6 +38,7 @@ pub(super) enum Kind {
     Waveform,
     Envelope,
     Eq,
+    FmTopology,
     Faders,
     Mseg,
 }
@@ -65,6 +67,11 @@ pub(super) fn registered(variant: &str) -> Vec<Registered> {
         "eq" => vec![Registered {
             kind: Kind::Eq,
             anchor: "output_trim",
+            hides: |_| false,
+        }],
+        "fm_synth" => vec![Registered {
+            kind: Kind::FmTopology,
+            anchor: "algorithm",
             hides: |_| false,
         }],
         "mixer" => vec![Registered {
@@ -263,6 +270,11 @@ pub(super) fn build(
             "eq-editor",
             eq::HELP,
             eq::EqCurve::new(fields, commit()?, columns, ui).map(|e| Element::new("editor", e)),
+        ),
+        Kind::FmTopology => (
+            "fm-topology",
+            fm_topology::HELP,
+            fm_topology::FmTopologyView::new(fields, columns).map(|e| Element::new("editor", e)),
         ),
         Kind::Faders => ("faders", faders::HELP, faders::bank(fields)?),
         Kind::Mseg => (

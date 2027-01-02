@@ -12,6 +12,7 @@ modules! {
     ChaoticOsc "chaotic_osc" ChaoticOsc
     Chorus "chorus" Chorus
     ClockDivider "clock_divider" ClockDivider
+    CombFilter "comb_filter" CombFilter
     Compressor "compressor" Compressor
     Convolver "convolver" Convolver
     CrossoverSplitter "crossover_splitter" CrossoverSplitter
@@ -25,6 +26,7 @@ modules! {
     Euclidean "euclidean" Euclidean
     Filter "filter" MultimodeFilter
     Flanger "flanger" Flanger
+    FmSynth "fm_synth" FmSynth
     Fof "fof" Fof
     Fooglers "fooglers" Fooglers
     FormantFilter "formant_filter" FormantFilter
