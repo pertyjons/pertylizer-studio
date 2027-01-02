@@ -340,44 +340,38 @@ impl Roll {
     ) -> Result<bool, RuntimeError> {
         let local = cx.to_local(event.position());
         if let Some(mut drag) = self.level {
-            let VelocityDrag {
-                note,
-                grid: g,
-                revision,
-                ..
-            } = drag;
-            if self.grid.get() != Some(g) || local.is_none() {
+            let Some(at) = local.filter(|_| self.grid.get() == Some(drag.grid)) else {
                 self.cancel_input(cx);
                 return Ok(true);
-            }
-            if let Some(at) = local {
-                let value = velocity(drag.axis.level(at.y(), LANE, cx.modifiers().shift))?;
+            };
+            let value = velocity(drag.axis.level(at.y(), LANE, cx.modifiers().shift))?;
+            if event.kind() == PointerKind::Release(PointerButton::Primary) {
+                let note = drag.note;
+                self.level = None;
+                cx.release_pointer();
+                if let Ok(bar) = &self.bar
+                    && self.selected.get()? == Some(bar.id)
+                    && self.owner.borrow().core.snapshot().revision() == drag.revision
+                    && let Some((_, tone)) = bar.notes.iter().find(|(id, _)| *id == note)
+                {
+                    self.apply(Op::Musical(MusicalEdit::ReplaceNote {
+                        pattern: PatternTarget::Existing(bar.id),
+                        note,
+                        draft: bar
+                            .replacement(
+                                note,
+                                Tone {
+                                    velocity: value,
+                                    ..*tone
+                                },
+                            )
+                            .map_err(crate::document::app_error)?,
+                    }))?;
+                    self.publish_selection()?;
+                }
+            } else {
                 drag.value = value;
                 self.level = Some(drag);
-                if event.kind() == PointerKind::Release(PointerButton::Primary) {
-                    self.level = None;
-                    cx.release_pointer();
-                    if let Ok(bar) = &self.bar
-                        && self.selected.get()? == Some(bar.id)
-                        && self.owner.borrow().core.snapshot().revision() == revision
-                        && let Some((_, tone)) = bar.notes.iter().find(|(id, _)| *id == note)
-                    {
-                        self.apply(Op::Musical(MusicalEdit::ReplaceNote {
-                            pattern: PatternTarget::Existing(bar.id),
-                            note,
-                            draft: bar
-                                .replacement(
-                                    note,
-                                    Tone {
-                                        velocity: value,
-                                        ..*tone
-                                    },
-                                )
-                                .map_err(crate::document::app_error)?,
-                        }))?;
-                        self.publish_selection()?;
-                    }
-                }
             }
             cx.invalidate(Invalidation::Paint);
             return Ok(true);

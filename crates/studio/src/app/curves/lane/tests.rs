@@ -150,13 +150,11 @@ fn automation_drag_discards_excess_at_group_and_bend_limits() -> Result<(), Erro
     let mut drag = Motion::new(&points, Handle::Knot(1), &group, step, end);
     assert_eq!(drag.value(0., 200., 100., false, SLIP), 0.25);
     assert_eq!(drag.value(0., 190., 100., true, SLIP), 0.24);
-    assert_eq!(drag.time(0., 200., 12., false, 0.), Some(720.));
-    assert_eq!(drag.time(0., 180., 12., false, 0.), Some(480.));
-    for rising in [true, false] {
-        if !rising {
-            points[1].value = UnitValue::try_from(0.75)?;
-            points[2].value = UnitValue::try_from(0.25)?;
-        }
+    assert_eq!(drag.time(0., 200., 12., false, 0.), 720.);
+    assert_eq!(drag.time(0., 180., 12., false, 0.), 480.);
+    for (from, to) in [(0.25, 0.75), (0.75, 0.25)] {
+        points[1].value = UnitValue::try_from(from)?;
+        points[2].value = UnitValue::try_from(to)?;
         points[1].curve = AutomationCurve::Linear;
         points[1].curve = shape::bent(&points[1], &points[2], 0.2);
         let mut bend = Motion::new(&points, Handle::Bend(1), &group, step, end);

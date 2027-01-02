@@ -4,16 +4,13 @@ use crate::{app::curves::SLIP, document::Error};
 impl Pull {
     fn update(&mut self, lane: &RowLane, at: Point, fine: bool) -> Result<(), RuntimeError> {
         let grid = self.grid;
-        let ticks = self
-            .motion
-            .time(
-                self.start.y(),
-                at.y(),
-                grid.step.as_u64() as f64 / f64::from(ROW),
-                fine,
-                0.,
-            )
-            .unwrap_or(0.);
+        let ticks = self.motion.time(
+            self.start.y(),
+            at.y(),
+            grid.step.as_u64() as f64 / f64::from(ROW),
+            fine,
+            0.,
+        );
         let pull = if lane.stepped() {
             if (at.x() - self.start.x()).abs() < SLIP {
                 0.

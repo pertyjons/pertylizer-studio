@@ -99,7 +99,7 @@ impl RowLane {
         )
     }
 
-    /// Recompute from the press so a detour past a limit never changes the result.
+    /// Apply the accumulated movement to the original points.
     pub fn preview(
         &self,
         handle: Handle,

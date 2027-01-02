@@ -44,14 +44,14 @@ impl Motion {
         ticks_per_pixel: f64,
         fine: bool,
         offset: f64,
-    ) -> Option<f64> {
+    ) -> f64 {
         if self.time.is_none() && (at - start).abs() < SLIP {
-            return None;
+            return 0.;
         }
         let axis = self
             .time
             .get_or_insert_with(|| DragAxis::new(start, offset));
-        Some(axis.advance(at, ticks_per_pixel, fine, self.ticks))
+        axis.advance(at, ticks_per_pixel, fine, self.ticks)
     }
 
     pub fn value(&mut self, start: f32, at: f32, span: f32, fine: bool, slip: f32) -> f32 {

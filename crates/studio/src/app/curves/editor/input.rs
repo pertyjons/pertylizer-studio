@@ -163,9 +163,8 @@ impl Editor {
     /// The points as the drag leaves them, measured from the press so that a grab
     /// beside a handle does not move it.
     fn dragged(&self, drag: &mut Drag, at: Point, fine: bool) -> Result<Vec<Knot>, RuntimeError> {
-        let mut points = drag.origin.clone();
         let Ok(plot) = &self.plot else {
-            return Ok(points);
+            return Ok(drag.origin.clone());
         };
         let g = drag.grid;
         let height = Self::value_height(g);
@@ -179,15 +178,16 @@ impl Editor {
         };
         match drag.handle {
             Handle::Bend(index) => {
-                if let (Some(from), Some(to)) = (drag.origin.get(index), drag.origin.get(index + 1))
-                    && let Some(point) = points.get_mut(index)
+                let mut points = drag.origin.clone();
+                if let (Some(point), Some(to)) = (points.get_mut(index), drag.origin.get(index + 1))
                 {
-                    point.curve = shape::bent(from, to, up);
+                    point.curve = shape::bent(point, to, up);
                 }
+                Ok(points)
             }
             Handle::Knot(index) => {
                 let Some(origin) = drag.origin.get(index) else {
-                    return Ok(points);
+                    return Ok(drag.origin.clone());
                 };
                 let mut time = origin.at;
                 // A new point follows the pointer from its unsnapped position.
@@ -196,14 +196,14 @@ impl Editor {
                 } else {
                     0.
                 };
-                if let Some(delta) = drag.motion.time(
+                let delta = drag.motion.time(
                     drag.start.x(),
                     at.x(),
                     self.sheet.ticks(1.) / f64::from(g.width()),
                     fine,
                     offset,
-                ) && delta != 0.
-                {
+                );
+                if delta != 0. {
                     let wanted = snapped(origin.at.as_u64() as f64 + delta, self.snap);
                     time = between(
                         &drag.origin,
@@ -219,11 +219,10 @@ impl Editor {
                 } else {
                     (up != 0.).then(|| shape::level(origin) + up)
                 };
-                points = shifted(&drag.origin, &drag.group, index, time, level, plot.scale)
-                    .map_err(pert_ui::ApplicationError::from)?;
+                shifted(&drag.origin, &drag.group, index, time, level, plot.scale)
+                    .map_err(crate::document::app_error)
             }
         }
-        Ok(points)
     }
 
     fn readout(&self, drag: &Drag) -> Option<String> {

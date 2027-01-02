@@ -303,11 +303,11 @@ pub(super) fn shifted(
     let held = *points.get(index).ok_or("Select the points again")?;
     // Twice the precision of a value, so that a sum of them is exact.
     let value = |point: &Knot| f64::from(shape::level(point));
-    let (down, up) = level_room(&points, group);
     let up = match level {
         Some(level) => {
+            let (min, max) = level_room(&points, group);
             let wanted = f64::from(scale.value(level)?.as_normalized().as_f32());
-            (wanted - value(&held)).clamp(down, up)
+            (wanted - value(&held)).clamp(min, max)
         }
         None => 0.,
     };
