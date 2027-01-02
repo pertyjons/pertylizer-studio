@@ -227,8 +227,8 @@ New capabilities:
   channel, a return or a Mod Grid signal. Tracks that share an instrument share its
   channel and cannot be separated.
 - [x] **Render a note with a Mod Grid.** The note is played through the arrangement,
-  where the other tracks are silent. Playing the keyboard with a Mod Grid is still
-  refused, because live input reaches only a plan with one instrument.
+  where the other tracks are silent. Since 2027-01-02 held keys and pattern loops also
+  play what the grids do to the instrument and the master.
 - [x] **Read control signals.** Every Mod Grid output can be rendered or followed
   live, and is reported as values. Two cases have none: a lone Macro on the master
   volume, which is compiled as a fixed gain, and a project that has no room for them
