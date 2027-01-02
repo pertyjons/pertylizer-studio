@@ -163,3 +163,27 @@ fn playback_warnings_keep_their_own_limits_and_search_results() -> Result<(), Ru
     assert!(result.text.contains(" UTC +"));
     Ok(())
 }
+
+#[test]
+fn identical_footer_text_can_represent_different_warnings() -> Result<(), RuntimeError> {
+    let ui = crate::test_runtime();
+    let console = Console::new(&ui);
+    let status = console
+        .status(&ui, Source::Audio)
+        .with_level(Level::Warning);
+    let single = "A · B";
+    let pair = ["A".to_owned(), "B".to_owned()];
+
+    status.set(single.into())?;
+    status.set_messages(&pair)?;
+    status.clone().set_messages(&pair)?;
+    assert_eq!(status.get()?, single);
+    status.set_messages(&[single.into()])?;
+    status.set(single.into())?;
+    assert_eq!(status.get()?, single);
+
+    let entries = console.entries()?;
+    let texts: Vec<_> = entries.iter().map(|entry| entry.message.as_str()).collect();
+    assert_eq!(texts, [single, "B", "A", single]);
+    Ok(())
+}

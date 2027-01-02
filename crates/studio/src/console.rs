@@ -183,7 +183,12 @@ impl Status {
 
     /// Keep a single footer line while giving each diagnostic its own history entry.
     pub(crate) fn set_messages(&self, messages: &[String]) -> Result<(), RuntimeError> {
-        let shown = Message::at(self.level, messages.join(" · "));
+        // Preserve boundaries for equality even when a message contains the separator.
+        let parts: Vec<_> = messages
+            .iter()
+            .map(|text| Message::at(self.level, text.clone()))
+            .collect();
+        let shown = Message::joined(&parts);
         if self.line.value.set_changed(shown)?
             && let Some(console) = &self.line.console
         {
