@@ -119,6 +119,45 @@ fn a_seek_leaves_the_loop_and_another_loop_takes_playback_back() -> Checked<()> 
 }
 
 #[test]
+fn another_loop_can_come_before_a_jump_is_heard() -> Checked<()> {
+    let [song] = songs([120.])?;
+    let (early, late) = (region(0, QUARTER), region(2 * QUARTER, 3 * QUARTER));
+    // As it starts.
+    let mut playback = ArrangementPlayback::prepare_looped(&song, RATE, late)?;
+    playback.set_loop(early);
+    let (_, places) = play(&mut playback, 24_000)?;
+    assert!(places[1..].iter().all(|at| *at <= QUARTER), "{places:?}");
+    // After a seek, at every place in a quantum.
+    for frames in 1..=64 {
+        playback.set_loop(None);
+        playback.seek(SongTick::new(2 * QUARTER))?;
+        let _ = playback.render(&mut vec![0.; frames * 2], false)?;
+        playback.set_loop(early);
+        let (_, places) = play(&mut playback, 2 * BLOCK)?;
+        assert!(places[1] <= QUARTER, "{frames} {places:?}");
+    }
+    Ok(playback.stop()?)
+}
+
+#[test]
+fn a_seek_reaches_a_loop_after_the_last_clip() -> Checked<()> {
+    let [song] = songs([120.])?;
+    let end = ArrangementPlayback::prepare(&song, RATE)?
+        .end_tick()
+        .as_u64();
+    let around = region(end - QUARTER, end + 3 * QUARTER);
+    let mut playback = ArrangementPlayback::prepare_looped(&song, RATE, around)?;
+    let _ = play(&mut playback, BLOCK)?;
+    let target = SongTick::new(end + 2 * QUARTER);
+    assert!(target < playback.reach());
+    playback.seek(target)?;
+    let _ = play(&mut playback, BLOCK)?;
+    let (_, places) = play(&mut playback, BLOCK)?;
+    assert!(places[0] >= target.as_u64(), "{places:?}");
+    Ok(playback.stop()?)
+}
+
+#[test]
 fn a_loop_can_lie_after_the_last_clip() -> Checked<()> {
     let [song] = songs([120.])?;
     let end = ArrangementPlayback::prepare(&song, RATE)?

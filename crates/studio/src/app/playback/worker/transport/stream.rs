@@ -216,7 +216,7 @@ impl Stream<'_> {
             return Ok(());
         };
         self.seeking = Some(generation);
-        if target < self.playback.end_tick() {
+        if target < self.playback.reach() {
             self.playback.seek(target)?;
             // A seek can take effect synchronously, even at the same output
             // origin as a wrap. Deferred jumps also reset when render applies them.

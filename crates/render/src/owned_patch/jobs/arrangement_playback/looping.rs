@@ -10,8 +10,9 @@ pub(super) struct Around {
     past: bool,
 }
 
-/// A new plan needs a whole quantum before the loop turns. This is under 3 ms at 48 kHz.
-const LEAST: u64 = 2 * QUANTUM_FRAMES as u64;
+/// A new plan comes in between two blocks, and a loop that ends with each of them would keep it
+/// out. This is longer than a block, and 11 ms at 48 kHz.
+const LEAST: u64 = 8 * QUANTUM_FRAMES as u64;
 
 impl Around {
     pub(super) fn new(region: Option<TransportLoop>, clock: &TempoMap) -> Self {
@@ -78,6 +79,8 @@ impl ArrangementPlayback {
         self.pending_replacement.is_none()
             && self.pending_jump.is_none()
             && self.requested_seek.is_none()
+            // The last jump is taken with the next quantum, and only then can another follow.
+            && !self.control.has_outstanding()
             && self.audio_frames_pulled >= self.active_origin_output
             && self.current_musical_frame(self.audio_frames_pulled)
                 >= self.around.turn(self.end_frame)
@@ -85,6 +88,11 @@ impl ArrangementPlayback {
 
     pub(super) fn goes_on_at(&self, repeat: bool) -> Option<u64> {
         self.around.back(repeat)
+    }
+
+    /// The end of what a seek can go to: of the song, or of a loop that ends later.
+    pub fn reach(&self) -> SongTick {
+        self.last().1
     }
 
     /// The last place that can play. A loop can lie after the last clip.

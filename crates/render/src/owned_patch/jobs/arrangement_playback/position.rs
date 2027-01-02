@@ -10,14 +10,15 @@ impl ArrangementPlayback {
         let Some(target) = self.requested_seek.take() else {
             return Ok(());
         };
-        let target_tick = SongTick::new(target.as_u64().min(self.end_tick.as_u64()));
+        let (end, end_tick) = self.last();
+        let target_tick = target.min(end_tick);
         let mut frame = self
             .clock
             .position_of(MusicalTick::new(target_tick.as_u64()))
             .map_err(rendering)?
             .as_u64();
-        if frame >= self.end_frame.as_u64() {
-            frame = self.end_frame.as_u64().saturating_sub(1);
+        if frame >= end {
+            frame = end.saturating_sub(1);
         }
         let at = SampleTime::new(align_up_quantum(self.audio.clock().as_u64())?);
         let mut cmd = self

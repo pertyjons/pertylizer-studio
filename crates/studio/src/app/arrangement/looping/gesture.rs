@@ -127,17 +127,17 @@ impl Timeline {
     }
 
     fn finish_loop(&self, drag: &Drag) -> Result<(), RuntimeError> {
+        let revision = self.owner.borrow().core.snapshot().revision();
+        if self.grid.get() != Some(drag.grid) || revision != drag.revision {
+            let text = "Timeline changed during drag";
+            return self.message.set(Message::error(text));
+        }
         let Some((start, end)) = drag.span else {
             return match drag.zone {
                 Some(_) => self.looping.switch(),
                 None => self.message.set("Drag over the bars to loop".into()),
             };
         };
-        let revision = self.owner.borrow().core.snapshot().revision();
-        if self.grid.get() != Some(drag.grid) || revision != drag.revision {
-            let text = "Timeline changed during drag";
-            return self.message.set(Message::error(text));
-        }
         self.looping.marks.apply(|_| Ok(around(start, end)))?;
         Ok(())
     }
