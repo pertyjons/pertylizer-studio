@@ -1037,8 +1037,10 @@ that editor. Edits to a linked source affect all its placements.
    stay in their voices.
 6. The pattern's automation lanes are columns left of the first voice. Go there with Left,
    or click. Time runs down the graph and values increase to the right. Numbers mark points.
+   Column headings show the units. Values in Tracker show up to two decimal places.
    Hover over the graph to read the curve between points. The cursor also shows the value at
-   the start of an empty row after the first point. Compact hides the lanes.
+   the start of an empty row after the first point. Turn off **Automation** to hide the lanes
+   while keeping all note fields. **Compact** temporarily hides the lanes and shows only pitches.
    Double-click in the graph to add a point snapped to **Rows**. Drag a dot sideways to
    change its value or up and down to move it in time. Hold Shift at any time during a drag
    for one tenth of the usual sensitivity. Release Shift to resume normal movement.
@@ -1077,7 +1079,7 @@ in one row, and `17+` is a very short pattern that repeats many times in it. Cho
 **Rows** to see them. `?` marks a pattern that is too long to show. **Follow** scrolls with the arrangement.
 In **All tracks**, track curves use song time. Pattern curves appear inside each
 clip and repeat with it. Dragging a point changes the source pattern in every
-linked clip in one undo step. **Compact** hides the curves. Turn off **All tracks**
+linked clip in one undo step. **Automation** toggles both kinds of curve. Turn off **All tracks**
 to return to the selected pattern. **Map** is available in the single-pattern view.
 
 Notes are changed with the same keys as in one pattern: type in a column, `+`/`-`, Delete,

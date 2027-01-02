@@ -66,7 +66,7 @@ impl Roll {
                 let column = slot.and_then(|(slot, x, w)| Some((slot.checked_sub(lanes)?, x, w)));
                 if at.y() < ROW {
                     if let Some((v, _, _)) = column
-                        && !t.compact
+                        && t.column_mode != ColumnMode::Compact
                     {
                         if !t.folded.remove(&v) {
                             t.folded.insert(v);

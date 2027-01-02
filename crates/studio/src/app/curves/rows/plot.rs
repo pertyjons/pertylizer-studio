@@ -23,7 +23,7 @@ impl RowLane {
         };
         Some(
             self.scale
-                .number(if self.stepped() { level.round() } else { level }),
+                .tracker_value(if self.stepped() { level.round() } else { level }),
         )
     }
 

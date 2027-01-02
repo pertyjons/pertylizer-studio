@@ -9,7 +9,7 @@ mod song;
 mod voices;
 use super::*;
 use perty_project::editor::VoiceLaneIndex;
-pub(super) use settings::{Settings, rows};
+pub(super) use settings::{ColumnMode, Settings, rows};
 pub(super) use song::{SongTracker, Switch};
 use std::collections::BTreeMap;
 use voices::Voices;
@@ -56,7 +56,7 @@ pub(super) struct Tracker {
     rows: std::cell::Cell<usize>,
     columns: std::cell::Cell<usize>,
     width: std::cell::Cell<f32>,
-    pub compact: bool,
+    pub column_mode: ColumnMode,
     pub hex: bool,
     pub show_map: bool,
     nav: navigation::Navigation,
@@ -83,7 +83,7 @@ impl Default for Tracker {
             rows: std::cell::Cell::new(1),
             columns: std::cell::Cell::new(1),
             width: std::cell::Cell::new(VOICE),
-            compact: false,
+            column_mode: ColumnMode::Full,
             hex: true,
             show_map: true,
             nav: navigation::Navigation::default(),
@@ -146,7 +146,7 @@ impl Tracker {
         self.left.min(self.max_left())
     }
     fn compact_voice(&self, voice: usize) -> bool {
-        self.compact || self.folded.contains(&voice)
+        self.column_mode == ColumnMode::Compact || self.folded.contains(&voice)
     }
     fn voice_width(&self, voice: usize) -> f32 {
         if self.compact_voice(voice) {
@@ -183,7 +183,7 @@ impl Tracker {
                 .max(1),
         );
         let width = (size.width() - GUTTER - metrics.lane()).max(1.);
-        self.width.set(if self.compact {
+        self.width.set(if self.column_mode == ColumnMode::Compact {
             62_f32.min(width)
         } else {
             VOICE.min(width)

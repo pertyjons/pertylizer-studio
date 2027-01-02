@@ -58,7 +58,7 @@ impl Columns {
 
 impl Tracker {
     pub(super) fn lane_count(&self) -> usize {
-        if self.compact {
+        if self.column_mode != ColumnMode::Full {
             0
         } else {
             self.automation.lanes.len()
@@ -67,7 +67,10 @@ impl Tracker {
 
     /// The place of the cursor's lane, while the cursor is in one.
     pub(super) fn lane(&self) -> Option<usize> {
-        let cursor = self.automation.cursor.filter(|_| !self.compact)?;
+        let cursor = self
+            .automation
+            .cursor
+            .filter(|_| self.column_mode == ColumnMode::Full)?;
         (self.automation.lanes.iter()).position(|lane| lane.id == cursor)
     }
 

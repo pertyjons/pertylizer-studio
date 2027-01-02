@@ -139,6 +139,13 @@ fn shared_automation_moves_once_in_song_time_and_can_be_cancelled() -> TestResul
     song.apply(Op::Automation(AutomationEdit::Create(draft)))
         .map_err(app_error)?;
     let (mut lab, node) = mounted(song)?;
+    let columns = |lab: &Lab| entries(told(lab, &node, "columns")?, "shows");
+    let pan = Value::Text(format!("P{} · Pan (%)", pattern.as_u64()));
+    assert!(columns(&lab)?.contains(&pan));
+    lab.click("embedded-roll-automation")?;
+    assert!(!columns(&lab)?.contains(&pan));
+    lab.click("embedded-roll-automation")?;
+    assert!(columns(&lab)?.contains(&pan));
     let bounds = lab.ui.bounds(&node)?.ok_or("song")?;
     let start = Point::new(bounds.x() + 338., bounds.y() + 57.5)?;
     let end = start.offset(23., 23.)?;
