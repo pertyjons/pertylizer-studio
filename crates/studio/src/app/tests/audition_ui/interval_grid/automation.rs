@@ -784,3 +784,40 @@ fn all_points_of_a_lane_are_copied_to_another() -> TestResult {
     assert!(line.contains("end of the pattern"), "{line}");
     Ok(())
 }
+
+#[test]
+fn automation_reverses_outside_the_plot_and_can_start_in_fine_mode() -> TestResult {
+    let mut lab = arranged()?;
+    add(&mut lab, SONG, ("instrument", "Instrument"), "Pan")?;
+    let place = |value| at(&lab, SONG, arrangement::LEFT, 0.25, value);
+    let (start, beyond, back) = (place(0.5)?, place(2.)?, place(1.5)?);
+    let primary = PointerButton::Primary;
+    Driver::new(&mut lab.ui).click_at(start)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let before = lab.revision();
+    pointer(&mut lab.ui, start, PointerKind::Press(primary))?;
+    pointer(&mut lab.ui, beyond, PointerKind::Move)?;
+    lab.ui.native_modifiers(pert_ui::Modifiers {
+        shift: true,
+        ..Default::default()
+    })?;
+    pointer(&mut lab.ui, back, PointerKind::Move)?;
+    lab.ui.native_modifiers(pert_ui::Modifiers::default())?;
+    assert_eq!(before, lab.revision());
+    pointer(&mut lab.ui, back, PointerKind::Release(primary))?;
+    Driver::new(&mut lab.ui).settle()?;
+    let value = values(&lanes(&lab, 0)?[0])[0].1;
+    assert!((value - 0.95).abs() < 0.001, "{value}");
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    lab.ui.native_modifiers(pert_ui::Modifiers {
+        shift: true,
+        ..Default::default()
+    })?;
+    let upper = at(&lab, SONG, arrangement::LEFT, 0.25, 1.)?;
+    Driver::new(&mut lab.ui).drag(start, upper)?;
+    lab.ui.native_modifiers(pert_ui::Modifiers::default())?;
+    Driver::new(&mut lab.ui).settle()?;
+    let value = values(&lanes(&lab, 0)?[0])[0].1;
+    assert!((value - 0.55).abs() < 0.001, "{value}");
+    Ok(())
+}

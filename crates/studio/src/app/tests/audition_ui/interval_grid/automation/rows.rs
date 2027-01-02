@@ -372,3 +372,31 @@ fn shift_changes_only_new_motion_during_a_tracker_curve_drag() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn tracker_reverses_from_the_value_limit_outside_the_column() -> TestResult {
+    let (mut lab, node) = in_lane(EDITORS[0])?;
+    keys(&mut lab, &[KeyCode::Digit0, KeyCode::Enter])?;
+    let r = lab.ui.bounds(&node)?.ok_or("bounds")?;
+    let start = Point::new(r.x() + 214., r.y() + 34.5)?;
+    let beyond = start.offset(138., 0.)?;
+    pointer(
+        &mut lab.ui,
+        start,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(&mut lab.ui, beyond, PointerKind::Move)?;
+    lab.ui.native_modifiers(pert_ui::Modifiers {
+        shift: true,
+        ..Default::default()
+    })?;
+    pointer(
+        &mut lab.ui,
+        beyond.offset(-46., 0.)?,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    lab.ui.native_modifiers(pert_ui::Modifiers::default())?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert!((read(&lab)[0].1 - 0.95).abs() < 0.00001);
+    Ok(())
+}

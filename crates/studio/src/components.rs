@@ -1,4 +1,5 @@
 //! Reusable Studio controls independent of document and view state.
+pub(crate) mod drag;
 pub(crate) mod inspection;
 pub(crate) mod interval;
 pub(crate) mod panels;

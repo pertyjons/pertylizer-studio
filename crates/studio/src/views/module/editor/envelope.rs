@@ -4,6 +4,7 @@ mod input;
 mod paint;
 use super::native::{Native, Typed, differs};
 use super::{Commit, Fields, graph};
+use crate::components::drag::DragAxis;
 use pert_ui::GeometryError;
 use pert_ui::component::*;
 use perty_core::units::Seconds;
@@ -75,7 +76,8 @@ impl Stages {
 
 struct Drag {
     target: Target,
-    start: Point,
+    time: DragAxis,
+    value: DragAxis,
     origin: Stages,
     /// Pixels per second when the drag began. Holding it keeps the handle
     /// under the pointer while the other stages would rescale.
@@ -199,18 +201,21 @@ impl Envelope {
         Ok(graph::nearest(&self.bends(stages)?, at).map(Target::Bend))
     }
 
-    fn dragged(&self, drag: &Drag, at: Point) -> Result<Stages, RuntimeError> {
+    fn dragged(&self, drag: &mut Drag, at: Point, fine: bool) -> Result<Stages, RuntimeError> {
         let plot = graph::area(self.size.get())?;
-        let seconds = (at.x() - drag.start.x()) / drag.scale;
-        // Relative to the press, so a grab beside a handle does not jump it.
-        let level = || {
-            let raw = drag.origin.sustain.control() + (drag.start.y() - at.y()) / plot.height();
-            self.sustain.value(raw.clamp(0.0, 1.0))
+        let mut level = || {
+            self.sustain
+                .value(drag.value.level(at.y(), plot.height(), fine))
         };
-        // A time stays inside its own dial's range.
-        let time = |field: &Typed<AuthoredSeconds>, stage: usize, origin: AuthoredSeconds| {
+        let mut time = |field: &Typed<AuthoredSeconds>, stage: usize, origin: AuthoredSeconds| {
             let longest = self.longest[stage].map_or(f32::MAX, Native::control);
-            field.value((origin.control() + seconds).clamp(0.0, longest.max(origin.control())))
+            let seconds = drag.time.advance(
+                at.x(),
+                1. / f64::from(drag.scale),
+                fine,
+                (0., f64::from(longest.max(origin.control()))),
+            );
+            field.value(seconds as f32)
         };
         let mut stages = drag.origin;
         match drag.target {
@@ -227,9 +232,8 @@ impl Envelope {
             }
             Target::Bend(index) => {
                 let rising = index == 0;
-                let up = (drag.start.y() - at.y()) / plot.height() * 2.0;
-                let curve = drag.origin.curves[index].control() + if rising { -up } else { up };
-                stages.curves[index] = self.curves[index].value(curve.clamp(-1.0, 1.0))?;
+                let curve = graph::bend(&mut drag.value, at.y(), plot.height(), rising, fine);
+                stages.curves[index] = self.curves[index].value(curve)?;
             }
         }
         Ok(stages)

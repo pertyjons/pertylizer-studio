@@ -27,32 +27,42 @@ impl Envelope {
                 };
                 let plot = graph::area(self.size.get())?;
                 cx.capture_pointer()?;
+                let seconds = match target {
+                    Target::Handle(Handle::Attack) => stages.attack.control(),
+                    Target::Handle(Handle::Decay) => stages.decay.control(),
+                    Target::Handle(Handle::Release) => stages.release.control(),
+                    _ => 0.,
+                };
+                let value = match target {
+                    Target::Bend(index) => stages.curves[index].control(),
+                    _ => stages.sustain.control(),
+                };
                 self.drag = Some(Drag {
                     target,
-                    start: at,
+                    time: DragAxis::new(at.x(), seconds),
+                    value: DragAxis::new(at.y(), value),
                     origin: stages,
                     scale: self.scale(stages, plot),
                     current: stages,
                     revision: self.commit.revision(),
                 });
             }
-            PointerKind::Move => {
-                if let Some(drag) = &self.drag {
-                    let current = self.dragged(drag, at)?;
-                    if let Some(drag) = &mut self.drag {
-                        drag.current = current;
-                    }
-                } else if let Some(stages) = self.stages {
-                    let hovered = self.hit(stages, at)?;
-                    if hovered == self.hovered {
-                        return Ok(InputOutcome::Ignored);
-                    }
-                    self.hovered = hovered;
+            PointerKind::Move | PointerKind::Release(PointerButton::Primary)
+                if let Some(mut drag) = self.drag.take() =>
+            {
+                drag.current = self.dragged(&mut drag, at, cx.modifiers().shift)?;
+                self.drag = Some(drag);
+                if event.kind() == PointerKind::Release(PointerButton::Primary) {
+                    self.tip.finish(cx);
+                    self.finish()?;
                 }
             }
-            PointerKind::Release(PointerButton::Primary) if self.drag.is_some() => {
-                self.tip.finish(cx);
-                self.finish()?;
+            PointerKind::Move if let Some(stages) = self.stages => {
+                let hovered = self.hit(stages, at)?;
+                if hovered == self.hovered {
+                    return Ok(InputOutcome::Ignored);
+                }
+                self.hovered = hovered;
             }
             _ => return Ok(InputOutcome::Ignored),
         }

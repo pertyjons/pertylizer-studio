@@ -1,4 +1,5 @@
 use super::*;
+use crate::components::drag::EdgeDrag;
 
 pub(super) struct Drag {
     window: PlotAxis,
@@ -16,8 +17,7 @@ enum Gesture {
     Select {
         anchor: usize,
         edge: usize,
-        pressed: usize,
-        resize: bool,
+        resize: Option<EdgeDrag>,
     },
 }
 
@@ -182,8 +182,9 @@ impl Scene {
                             Gesture::Select {
                                 anchor,
                                 edge: edge_at,
-                                pressed: at,
-                                resize: edge.is_some(),
+                                resize: edge.map(|_| {
+                                    EdgeDrag::new(pos.x() - 8., time.audio.seconds(edge_at))
+                                }),
                             }
                         }
                         _ => return Ok(false),
@@ -206,7 +207,7 @@ impl Scene {
                 _ => return Ok(map || ruler),
             }
         }
-        let Some(drag) = &self.drag else {
+        let Some(drag) = &mut self.drag else {
             return Ok(true);
         };
         let release = event.kind() == PointerKind::Release(drag.button);
@@ -236,22 +237,27 @@ impl Scene {
             Gesture::Select {
                 anchor,
                 edge,
-                pressed,
-                resize,
+                ref mut resize,
             } => {
-                let moved = edge.saturating_add(at).saturating_sub(pressed);
-                let end = if x <= 0. || x >= 1. {
-                    at
+                let end = if let Some(axis) = resize {
+                    let (lo, hi) = self.interval;
+                    let limits = (
+                        time.audio.seconds(time.audio.frame(lo)),
+                        time.audio.seconds(time.audio.frame(hi)),
+                    );
+                    time.audio.frame(axis.resize(
+                        pos.x() - 8.,
+                        size.width() - 16.,
+                        cx.modifiers().shift,
+                        limits,
+                    ))
                 } else {
-                    moved.clamp(
-                        time.audio.frame(self.interval.0),
-                        time.audio.frame(self.interval.1),
-                    )
+                    at
                 };
-                if at != pressed {
+                if end != edge {
                     time.range
                         .set_changed(Some(anchor.min(end)..anchor.max(end) + 1))?;
-                } else if release && !resize {
+                } else if release && resize.is_none() {
                     time.range.set(None)?;
                 } else {
                     time.range.set_changed(drag.range.clone())?;

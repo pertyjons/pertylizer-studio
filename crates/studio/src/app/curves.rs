@@ -8,6 +8,8 @@ mod clipboard;
 mod editor;
 pub(super) use editor::{BEND_SPAN, Handle, SLIP};
 mod lane;
+mod motion;
+pub(super) use motion::Motion;
 mod notice;
 mod picked;
 mod rows;

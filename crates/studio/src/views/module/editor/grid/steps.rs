@@ -1,5 +1,6 @@
 //! Draw across the bank locally and publish one ordered vector on release.
 use super::super::{Commit, graph, width};
+use crate::components::drag::DragAxis;
 use crate::document::{Error, app_error};
 use pert_ui::IntoElement;
 use pert_ui::component::*;
@@ -48,23 +49,31 @@ struct Drag {
     revision: ExpectedRevision,
     levels: Vec<UnitValue>,
     last: usize,
+    height: DragAxis,
 }
 impl Steps {
-    fn draw(&mut self, point: Point) -> Result<(), RuntimeError> {
+    fn draw(&mut self, point: Point, fine: bool) -> Result<(), RuntimeError> {
         let area = graph::area(self.size.get())?;
         let count = self.values.len();
         let stride = area.width() / count as f32;
         let index = (0..count)
             .find(|&i| point.x() < area.x() + (i + 1) as f32 * stride)
             .unwrap_or(count - 1);
-        let level =
-            UnitValue::try_from((1. - (point.y() - area.y()) / area.height()).clamp(0., 1.))
-                .map_err(|e| app_error(e.into()))?;
-        let drag = self.drag.get_or_insert_with(|| Drag {
-            revision: self.commit.revision(),
-            levels: self.values.clone(),
-            last: index,
+        let drag = self.drag.get_or_insert_with(|| {
+            let start = if fine {
+                self.values[index].as_normalized().as_f32()
+            } else {
+                (1. - (point.y() - area.y()) / area.height()).clamp(0., 1.)
+            };
+            Drag {
+                revision: self.commit.revision(),
+                levels: self.values.clone(),
+                last: index,
+                height: DragAxis::new(point.y(), start),
+            }
         });
+        let level = UnitValue::try_from(drag.height.level(point.y(), area.height(), fine))
+            .map_err(|e| app_error(e.into()))?;
         if index > drag.last {
             drag.levels[drag.last + 1..=index].fill(level);
         } else if index < drag.last {
@@ -99,11 +108,13 @@ impl Component for Steps {
             PointerKind::Press(PointerButton::Primary) => {
                 cx.request_focus();
                 cx.capture_pointer()?;
-                self.draw(at)?;
+                self.draw(at, cx.modifiers().shift)?;
             }
-            PointerKind::Move if !event.is_refresh() && self.drag.is_some() => self.draw(at)?,
+            PointerKind::Move if !event.is_refresh() && self.drag.is_some() => {
+                self.draw(at, cx.modifiers().shift)?
+            }
             PointerKind::Release(PointerButton::Primary) if self.drag.is_some() => {
-                self.draw(at)?;
+                self.draw(at, cx.modifiers().shift)?;
                 cx.release_pointer();
                 if let Some(drag) = self.drag.take()
                     && drag.levels != self.values

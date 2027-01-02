@@ -34,6 +34,8 @@ struct Drag {
     handle: Handle,
     /// The points that move with the handle.
     group: Group,
+    motion: Motion,
+    toggle: bool,
     start: Point,
     grid: Geometry,
     /// The points at the press, with a new one already among them.
@@ -130,13 +132,17 @@ impl Editor {
         }
     }
 
+    fn value_height(g: Geometry) -> f32 {
+        (g.body.height() - 2. * INSET).max(1.)
+    }
+
     fn y(g: Geometry, value: f32) -> f32 {
-        let height = (g.body.height() - 2. * INSET).max(1.);
+        let height = Self::value_height(g);
         g.body.y() + INSET + (1. - value) * height
     }
 
     fn level(g: Geometry, y: f32) -> f32 {
-        let height = (g.body.height() - 2. * INSET).max(1.);
+        let height = Self::value_height(g);
         1. - (y - g.body.y() - INSET) / height
     }
 

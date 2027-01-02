@@ -1,6 +1,7 @@
 mod navigation;
 mod paint;
 use super::*;
+use crate::components::drag::EdgeDrag;
 use navigation::Navigation;
 use pert_ui::component::*;
 use pert_ui_extras::plot::{Plot, PlotAxis, PlotAxisStyle, PlotSeries, PlotStyle};
@@ -107,7 +108,7 @@ pub(super) fn wave(
 
 struct Drag {
     anchor: SampleFrame,
-    pressed: SampleFrame,
+    resize: Option<EdgeDrag>,
     edge: SampleFrame,
     before: (String, String),
 }
@@ -366,14 +367,15 @@ impl Component for Wave {
                 cx.request_focus();
                 cx.capture_pointer()?;
                 self.selection = self.state.selected().ok();
-                let (anchor, edge) = match (self.handle(at), self.selection) {
+                let handle = self.handle(at);
+                let (anchor, edge) = match (handle, self.selection) {
                     (Some(ResizeHandle::Left), Some(r)) => (r.end(), r.start()),
                     (Some(ResizeHandle::Right), Some(r)) => (r.start(), r.end()),
                     _ => (frame, frame),
                 };
                 self.drag = Some(Drag {
                     anchor,
-                    pressed: frame,
+                    resize: handle.map(|_| EdgeDrag::new(at.x(), edge.as_u64() as f64)),
                     edge,
                     before: (self.state.range.start.get()?, self.state.range.end.get()?),
                 });
@@ -381,20 +383,20 @@ impl Component for Wave {
             PointerKind::Move | PointerKind::Release(PointerButton::Primary)
                 if !event.is_refresh() && self.drag.is_some() =>
             {
-                if let Some(drag) = &self.drag {
-                    let target = drag
-                        .edge
-                        .as_u64()
-                        .saturating_add(frame.as_u64())
-                        .saturating_sub(drag.pressed.as_u64());
-                    let edge = if frame == self.window.start() || frame == self.window.end() {
-                        frame
-                    } else {
+                if let Some(drag) = &mut self.drag {
+                    let edge = if let Some(axis) = &mut drag.resize {
+                        let limits = (
+                            self.window.start().as_u64() as f64,
+                            self.window.end().as_u64() as f64,
+                        );
                         SampleFrame::new(
-                            target.clamp(self.window.start().as_u64(), self.window.end().as_u64()),
+                            axis.resize(at.x(), size.width(), cx.modifiers().shift, limits)
+                                .round() as u64,
                         )
+                    } else {
+                        frame
                     };
-                    if frame == drag.pressed || drag.anchor == edge {
+                    if edge == drag.edge || drag.anchor == edge {
                         self.state.range.start.set(drag.before.0.clone())?;
                         self.state.range.end.set(drag.before.1.clone())?;
                     } else {

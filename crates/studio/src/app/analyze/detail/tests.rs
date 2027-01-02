@@ -268,6 +268,12 @@ fn overview_ruler_and_handles_share_the_inspected_interval() -> Result<(), Error
             Driver::new(&mut ui).drag(body(0.25)?, body(0.5)?)?;
             Driver::new(&mut ui).settle()?;
             assert_eq!(time.range.get()?, Some(24000..33601));
+            ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
+            Driver::new(&mut ui).drag(body(0.5)?, body(0.25)?)?;
+            assert_eq!(time.range.get()?, Some(23040..33601));
+            Driver::new(&mut ui).drag(body(0.475)?, body(0.725)?)?;
+            ui.key_input(KeyCode::ShiftLeft, KeyAction::Release)?;
+            assert_eq!(time.range.get()?, Some(24000..33601));
             click(&mut ui, "time-zoom")?;
             assert_eq!(bounds()?, (0.5, time.audio.seconds(33601)));
             click(&mut ui, "time-fit")?;

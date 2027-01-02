@@ -24,8 +24,7 @@ struct Pull {
     handle: Handle,
     start: Point,
     grid: Grid,
-    previous_x: Option<f32>,
-    travel: f64,
+    motion: crate::app::curves::Motion,
     preview: RowLane,
 }
 

@@ -88,6 +88,17 @@ impl RowLane {
         self.save(&points)
     }
 
+    pub fn motion(&self, handle: Handle, step: TickSpan) -> Motion {
+        let (Handle::Knot(index) | Handle::Bend(index)) = handle;
+        Motion::new(
+            &self.lane.points,
+            handle,
+            &Group::from([index]),
+            step,
+            self.end,
+        )
+    }
+
     /// Recompute from the press so a detour past a limit never changes the result.
     pub fn preview(
         &self,

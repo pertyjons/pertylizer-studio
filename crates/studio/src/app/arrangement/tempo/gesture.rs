@@ -1,14 +1,14 @@
 //! Adds, moves and tunes points. Release makes one edit.
 use super::*;
+use crate::components::drag::DragAxis;
 
 /// How far from a point a press still takes it.
 const REACH: f32 = 7.;
 
 /// A drag changes the place or the tempo, whichever it starts along.
-#[derive(Clone, Copy, PartialEq, Eq)]
 enum Along {
-    Time,
-    Tempo,
+    Time(DragAxis),
+    Tempo(DragAxis),
 }
 
 pub(in crate::app::arrangement) struct Drag {
@@ -48,40 +48,52 @@ pub(super) fn take(
 
 /// Gives a point another place, or the nearest beat that is free between its neighbours.
 pub(super) fn place(points: &mut [TempoChange], index: usize, to: SongTick) {
-    let beat = SongTick::TICKS_PER_QUARTER;
-    // The first point stays at the start of the song.
-    let Some(last) = index.checked_sub(1).and_then(|last| points.get(last)) else {
-        return;
-    };
-    let least = (last.at.as_u64() / beat + 1) * beat;
-    let most = points.get(index + 1).map_or(u64::MAX, |next| {
-        (next.at.as_u64().div_ceil(beat) - 1) * beat
-    });
-    if let Some(point) = points.get_mut(index).filter(|_| least <= most) {
+    if let Some((least, most)) = limits(points, index)
+        && let Some(point) = points.get_mut(index)
+    {
         point.at = SongTick::new(to.as_u64().clamp(least, most));
     }
 }
 
+fn limits(points: &[TempoChange], index: usize) -> Option<(u64, u64)> {
+    let beat = SongTick::TICKS_PER_QUARTER;
+    // The first point stays at the start of the song.
+    let last = points.get(index.checked_sub(1)?)?;
+    let least = (last.at.as_u64() / beat + 1) * beat;
+    let most = points.get(index + 1).map_or(u64::MAX, |next| {
+        (next.at.as_u64().div_ceil(beat) - 1) * beat
+    });
+    (least <= most).then_some((least, most))
+}
+
 impl Drag {
-    fn follow(&mut self, at: Point) {
+    fn follow(&mut self, at: Point, fine: bool) {
         let (right, up) = (at.x() - self.pressed.x(), self.pressed.y() - at.y());
         if self.along.is_none() && at.distance(self.pressed) >= pert_ui::DRAG_THRESHOLD {
             let time = right.abs() > up.abs();
-            self.along = Some(if time { Along::Time } else { Along::Tempo });
+            self.along = Some(if time {
+                Along::Time(DragAxis::new(self.pressed.x(), x(self.grid, &self.from)))
+            } else {
+                Along::Tempo(DragAxis::new(self.pressed.y(), self.from.bpm.as_f64()))
+            });
         }
-        match self.along {
-            Some(Along::Time) => {
+        match &mut self.along {
+            Some(Along::Time(axis)) => {
                 let g = self.grid;
-                let x = x(g, &self.from) + right;
-                let x = x.clamp(g.body.x(), g.body.x() + g.body.width() - 0.01);
-                place(&mut self.points, self.index, beat(g.column(x)));
+                let Some((first, last)) = limits(&self.points, self.index) else {
+                    return;
+                };
+                let left = g.body.x().max(g.x(bars(first)));
+                let right = (g.body.x() + g.body.width() - 0.01).min(g.x(bars(last)));
+                if left <= right {
+                    let x = axis.advance(at.x(), 1., fine, (left.into(), right.into())) as f32;
+                    place(&mut self.points, self.index, beat(g.column(x)));
+                }
             }
-            Some(Along::Tempo) => {
-                // A pixel is one beat per minute, also outside the row.
-                let (least, most) = range(self.from.bpm);
-                let tempo = self.from.bpm.as_f64() + f64::from(up).round();
+            Some(Along::Tempo(axis)) => {
+                let tempo = axis.advance(at.y(), -1., fine, range(self.from.bpm));
                 if let Some(point) = self.points.get_mut(self.index)
-                    && let Ok(bpm) = TempoBpm::try_from(tempo.clamp(least, most))
+                    && let Ok(bpm) = TempoBpm::try_from(tempo)
                 {
                     point.bpm = bpm;
                 }
@@ -196,7 +208,7 @@ impl Timeline {
         };
         let at = cx.to_local(event.position());
         if let Some(at) = at {
-            drag.follow(at);
+            drag.follow(at, cx.modifiers().shift);
         }
         if event.kind() == PointerKind::Release(PointerButton::Primary) {
             self.tip.finish(cx);

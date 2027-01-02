@@ -311,6 +311,31 @@ fn poly_velocity_and_pattern_length_round_trip() -> TestResult {
     );
     lab.history(pert_ui::KeyChord::primary('z'))?;
     assert_eq!(Bar::read(&lab.snapshot(), id)?.notes, before.notes);
+    let start = Point::new(x, r.y() + r.height() - 27.)?;
+    let beyond = start.offset(0., -120.)?;
+    pointer(
+        &mut lab.ui,
+        start,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(&mut lab.ui, beyond, PointerKind::Move)?;
+    lab.ui.native_modifiers(pert_ui::Modifiers {
+        shift: true,
+        ..Default::default()
+    })?;
+    pointer(
+        &mut lab.ui,
+        beyond.offset(0., 27.)?,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    lab.ui.native_modifiers(pert_ui::Modifiers::default())?;
+    let after = Bar::read(&lab.snapshot(), id)?;
+    assert!(
+        after
+            .notes
+            .iter()
+            .any(|(_, n)| (n.velocity.as_unit().as_normalized().as_f32() - 0.95).abs() < 0.00001)
+    );
     Ok(())
 }
 

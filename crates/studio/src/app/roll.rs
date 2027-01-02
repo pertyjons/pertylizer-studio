@@ -81,7 +81,7 @@ struct Roll {
     high: MidiNote,
     low: MidiNote,
     lane: bool,
-    level: Option<(NoteId, NoteVelocity, Geometry, ProjectRevision)>,
+    level: Option<controls::VelocityDrag>,
     ghosts: Vec<Tone>,
     /// The grace notes of ornaments, which are only drawn.
     hits: articulation::ornament::Hits,
@@ -107,11 +107,14 @@ impl Roll {
     }
     fn show_tip(&mut self, cx: &EventContext, at: Option<Point>) -> Result<(), RuntimeError> {
         if let (Some(at), Ok(bar)) = (at, &self.bar) {
-            let value = if let Some((note, v, _, _)) = self.level {
+            let value = if let Some(drag) = self.level {
                 bar.notes
                     .iter()
-                    .find(|(id, _)| *id == note)
-                    .map(|(_, n)| Tone { velocity: v, ..*n })
+                    .find(|(id, _)| *id == drag.note)
+                    .map(|(_, n)| Tone {
+                        velocity: drag.value,
+                        ..*n
+                    })
             } else {
                 self.drag.as_ref().and_then(|d| d.preview)
             };

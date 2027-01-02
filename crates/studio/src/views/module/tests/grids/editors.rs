@@ -17,6 +17,24 @@ fn drawing_steps_is_one_edit_and_preserves_untouched_levels() -> Result<(), Erro
     let r = m.ui.bounds(&plot)?.ok_or("plot bounds")?;
     let start = pert_ui::Point::new(r.x() + 12., r.y() + r.height() - 6.)?;
     let end = pert_ui::Point::new(r.center().x() + 1., r.y() + 5.)?;
+    // Shift starts from the first level at 1. Movement past the top is discarded.
+    let first = pert_ui::Point::new(start.x(), r.center().y())?;
+    m.ui.native_modifiers(pert_ui::Modifiers {
+        shift: true,
+        ..Default::default()
+    })?;
+    pointer(&mut m.ui, first, PointerKind::Press(PointerButton::Primary))?;
+    pointer(&mut m.ui, first.offset(0., -100.)?, PointerKind::Move)?;
+    pointer(
+        &mut m.ui,
+        first.offset(0., -80.)?,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    m.ui.native_modifiers(pert_ui::Modifiers::default())?;
+    let level = owner.borrow().module_values(node.id)?["/steps"][0]
+        .as_f64()
+        .ok_or("level")?;
+    assert!((0.96..0.99).contains(&level), "{level}");
     let before = revision(&owner);
     pointer(&mut m.ui, start, PointerKind::Press(PointerButton::Primary))?;
     pointer(&mut m.ui, end, PointerKind::Move)?;

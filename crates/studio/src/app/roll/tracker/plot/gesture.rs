@@ -4,34 +4,30 @@ use crate::{app::curves::SLIP, document::Error};
 impl Pull {
     fn update(&mut self, lane: &RowLane, at: Point, fine: bool) -> Result<(), RuntimeError> {
         let grid = self.grid;
-        let dy = at.y() - self.start.y();
-        // Ignore small slips on the other axis while moving a point.
-        let ticks = if dy.abs() < SLIP {
-            0.
+        let ticks = self
+            .motion
+            .time(
+                self.start.y(),
+                at.y(),
+                grid.step.as_u64() as f64 / f64::from(ROW),
+                fine,
+                0.,
+            )
+            .unwrap_or(0.);
+        let pull = if lane.stepped() {
+            if (at.x() - self.start.x()).abs() < SLIP {
+                0.
+            } else {
+                grid.level(at.x()) - grid.level(self.start.x()).round()
+            }
         } else {
-            grid.tick(at.y()) - grid.tick(self.start.y())
+            self.motion
+                .value(self.start.x(), at.x(), grid.width, fine, SLIP)
         };
-        let pull = self.horizontal_pull(at.x(), lane.stepped(), fine);
         self.preview = lane
             .preview(self.handle, ticks, grid.step, pull)
             .map_err(pert_ui::ApplicationError::from)?;
         Ok(())
-    }
-
-    fn horizontal_pull(&mut self, x: f32, stepped: bool, fine: bool) -> f32 {
-        let start = self.start.x();
-        if self.previous_x.is_none() && (x - start).abs() < SLIP {
-            return 0.;
-        }
-        if stepped {
-            return self.grid.level(x) - self.grid.level(start).round();
-        }
-
-        // Shift scales only new travel, even when crossing the press position again.
-        let previous = self.previous_x.replace(x).unwrap_or(start);
-        let distance = f64::from(x) - f64::from(previous);
-        self.travel += distance * if fine { 0.1 } else { 1. };
-        self.travel as f32 / self.grid.width
     }
 }
 
@@ -122,8 +118,7 @@ impl Roll {
                 handle,
                 grid,
                 start: at,
-                previous_x: None,
-                travel: 0.,
+                motion: lane.motion(handle, grid.step),
                 preview: lane.clone(),
             });
         } else if !cx.modifiers().shift && t.plot.clicks.press_event(cx, event) == Some(2) {

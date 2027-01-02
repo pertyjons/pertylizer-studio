@@ -383,3 +383,52 @@ fn an_envelope_stage_keeps_its_own_time_range() -> Result<(), Error> {
     assert_eq!(number(&song, &node, "/release")?, longest);
     Ok(())
 }
+
+#[test]
+fn envelope_and_mseg_reverse_at_the_level_limit_with_shift() -> Result<(), Error> {
+    for (variant, key, points) in [
+        ("envelope", "envelope-editor", "handles"),
+        ("mseg", "mseg-editor", "nodes"),
+    ] {
+        let (song, node) = document(variant, &configuration(variant)?)?;
+        let mut mounted = mount(&song, &node)?;
+        let (_, bounds) = editor(&mounted, key)?;
+        let position =
+            |m: &Mounted| -> Result<_, Error> { Ok(on_screen(&reported(m, points)?, bounds)?[1]) };
+        let start = position(&mounted)?;
+        let beyond = start.offset(0., -300.)?;
+        let before = revision(&song);
+        pointer(
+            &mut mounted.ui,
+            start,
+            PointerKind::Press(PointerButton::Primary),
+        )?;
+        pointer(&mut mounted.ui, beyond, PointerKind::Move)?;
+        let top = position(&mounted)?;
+        mounted.ui.native_modifiers(pert_ui::Modifiers {
+            shift: true,
+            ..Default::default()
+        })?;
+        let back = beyond.offset(0., 20.)?;
+        pointer(&mut mounted.ui, back, PointerKind::Move)?;
+        assert!(
+            (position(&mounted)?.y() - top.y() - 2.).abs() < 0.5,
+            "{variant}"
+        );
+        mounted.ui.native_modifiers(pert_ui::Modifiers::default())?;
+        let end = back.offset(0., 10.)?;
+        pointer(&mut mounted.ui, end, PointerKind::Move)?;
+        assert!(
+            (position(&mounted)?.y() - top.y() - 12.).abs() < 0.5,
+            "{variant}"
+        );
+        assert_eq!(revision(&song), before);
+        pointer(
+            &mut mounted.ui,
+            end,
+            PointerKind::Release(PointerButton::Primary),
+        )?;
+        assert_eq!(revision(&song), before + 1);
+    }
+    Ok(())
+}

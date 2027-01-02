@@ -138,3 +138,32 @@ fn moved_points_keep_the_shape_between_them() -> Result<(), Error> {
     );
     Ok(())
 }
+
+#[test]
+fn automation_drag_discards_excess_at_group_and_bend_limits() -> Result<(), Error> {
+    let mut points = knots(&[0, 480, 960, 1920]);
+    points[1].value = UnitValue::try_from(0.25)?;
+    points[2].value = UnitValue::try_from(0.75)?;
+    let group = Group::from([1, 2]);
+    let step = TickSpan::new(240);
+    let end = TickSpan::new(3840);
+    let mut drag = Motion::new(&points, Handle::Knot(1), &group, step, end);
+    assert_eq!(drag.value(0., 200., 100., false, SLIP), 0.25);
+    assert_eq!(drag.value(0., 190., 100., true, SLIP), 0.24);
+    assert_eq!(drag.time(0., 200., 12., false, 0.), Some(720.));
+    assert_eq!(drag.time(0., 180., 12., false, 0.), Some(480.));
+    for rising in [true, false] {
+        if !rising {
+            points[1].value = UnitValue::try_from(0.75)?;
+            points[2].value = UnitValue::try_from(0.25)?;
+        }
+        points[1].curve = AutomationCurve::Linear;
+        points[1].curve = shape::bent(&points[1], &points[2], 0.2);
+        let mut bend = Motion::new(&points, Handle::Bend(1), &group, step, end);
+        let high = bend.value(0., 200., 100., false, 0.);
+        let back = bend.value(0., 190., 100., true, 0.);
+        assert!((high - 0.3).abs() < 0.003);
+        assert!((high - back - 0.01).abs() < 0.00001);
+    }
+    Ok(())
+}

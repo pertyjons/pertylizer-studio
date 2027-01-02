@@ -23,7 +23,9 @@ impl Editor {
             if let Some(at) = local {
                 let (x, y) = (at.x() - drag.start.x(), at.y() - drag.start.y());
                 drag.away |= x.abs() >= SLIP || y.abs() >= SLIP;
-                drag.current = self.dragged(&drag, at)?;
+                if !drag.toggle || drag.away {
+                    drag.current = self.dragged(&mut drag, at, cx.modifiers().shift)?;
+                }
             }
             if event.kind() == PointerKind::Release(PointerButton::Primary) {
                 self.tip.finish(cx);
@@ -64,14 +66,9 @@ impl Editor {
                 let Some((g, at, handle)) = hit.filter(|(g, at, _)| g.body.contains(*at)) else {
                     return Ok(InputOutcome::Ignored);
                 };
-                if cx.modifiers().shift {
-                    if let Some(Handle::Knot(index)) = handle {
-                        // It joins the selected points, or leaves them.
-                        self.pick(&(&self.selected ^ &Group::from([index])))?;
-                    } else {
-                        cx.capture_pointer()?;
-                        self.band = Some((at, at, g));
-                    }
+                if cx.modifiers().shift && handle.is_none() {
+                    cx.capture_pointer()?;
+                    self.band = Some((at, at, g));
                 } else {
                     self.press(cx, g, at, handle)?;
                 }
@@ -140,13 +137,17 @@ impl Editor {
             } else {
                 Group::from([index])
             };
-        if !created {
+        // Defer Shift-click until release so Shift-drag can start in fine mode.
+        let toggle = cx.modifiers().shift && matches!(handle, Handle::Knot(_));
+        if !created && !toggle {
             (self.curves.picked).set(Picked::group(plot.lane.id, &points, &group))?;
         }
         cx.capture_pointer()?;
         self.drag = Some(Drag {
             revision: inputs.revision,
             lane: plot.lane.id,
+            motion: Motion::new(&points, handle, &group, self.snap, self.end),
+            toggle,
             handle,
             group,
             start: at,
@@ -161,13 +162,21 @@ impl Editor {
 
     /// The points as the drag leaves them, measured from the press so that a grab
     /// beside a handle does not move it.
-    fn dragged(&self, drag: &Drag, at: Point) -> Result<Vec<Knot>, RuntimeError> {
+    fn dragged(&self, drag: &mut Drag, at: Point, fine: bool) -> Result<Vec<Knot>, RuntimeError> {
         let mut points = drag.origin.clone();
         let Ok(plot) = &self.plot else {
             return Ok(points);
         };
         let g = drag.grid;
-        let up = Self::level(g, at.y()) - Self::level(g, drag.start.y());
+        let height = Self::value_height(g);
+        let stepped = plot.scale.stepped();
+        let up = if stepped {
+            0.
+        } else {
+            let slip = if drag.group.len() > 1 { SLIP } else { 0. };
+            drag.motion
+                .value(drag.start.y(), at.y(), -height, fine, slip)
+        };
         match drag.handle {
             Handle::Bend(index) => {
                 if let (Some(from), Some(to)) = (drag.origin.get(index), drag.origin.get(index + 1))
@@ -181,17 +190,21 @@ impl Editor {
                     return Ok(points);
                 };
                 let mut time = origin.at;
-                // A small sideways slip while setting a value keeps the time.
-                if (at.x() - drag.start.x()).abs() >= SLIP {
-                    // A new point was snapped away from the pointer, so it follows the
-                    // pointer itself.
-                    let column = if drag.created {
-                        g.column(at.x())
-                    } else {
-                        let moved = g.column(at.x()) - g.column(drag.start.x());
-                        self.sheet.column(origin.at) + moved
-                    };
-                    let wanted = snapped(self.sheet.ticks(column), self.snap);
+                // A new point follows the pointer from its unsnapped position.
+                let offset = if drag.created {
+                    self.sheet.ticks(g.column(drag.start.x())) - origin.at.as_u64() as f64
+                } else {
+                    0.
+                };
+                if let Some(delta) = drag.motion.time(
+                    drag.start.x(),
+                    at.x(),
+                    self.sheet.ticks(1.) / f64::from(g.width()),
+                    fine,
+                    offset,
+                ) && delta != 0.
+                {
+                    let wanted = snapped(origin.at.as_u64() as f64 + delta, self.snap);
                     time = between(
                         &drag.origin,
                         &drag.group,
@@ -201,17 +214,11 @@ impl Editor {
                         self.end,
                     );
                 }
-                // A switch turns over where the pointer passes the middle. Several points
-                // keep their values through a small slip, as they keep their time.
-                let stepped = plot.scale.stepped();
-                let slipped =
-                    (at.y() - drag.start.y()).abs() < SLIP && (stepped || drag.group.len() > 1);
-                let level = if drag.created || stepped {
-                    Self::level(g, at.y())
+                let level = if stepped {
+                    ((at.y() - drag.start.y()).abs() >= SLIP).then(|| Self::level(g, at.y()))
                 } else {
-                    shape::level(origin) + up
+                    (up != 0.).then(|| shape::level(origin) + up)
                 };
-                let level = (up != 0. && !slipped).then_some(level);
                 points = shifted(&drag.origin, &drag.group, index, time, level, plot.scale)
                     .map_err(pert_ui::ApplicationError::from)?;
             }
@@ -236,6 +243,12 @@ impl Editor {
     }
 
     fn commit(&mut self, drag: Drag) -> Result<(), RuntimeError> {
+        if drag.toggle
+            && !drag.away
+            && let Handle::Knot(index) = drag.handle
+        {
+            return self.pick(&(&self.selected ^ &Group::from([index])));
+        }
         if drag.created || drag.current != drag.origin {
             if self.write(drag.revision, &drag.current)? {
                 let moved = Picked::group(drag.lane, &drag.current, &drag.group);

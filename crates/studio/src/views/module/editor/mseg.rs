@@ -3,6 +3,7 @@ mod input;
 mod paint;
 use super::native::{Native, Typed, differs, index};
 use super::{Commit, Fields, Slot, graph};
+use crate::components::drag::DragAxis;
 use pert_ui::GeometryError;
 use pert_ui::component::*;
 use perty_core::units::Seconds;
@@ -52,7 +53,8 @@ impl Target {
 
 struct Drag {
     target: Target,
-    start: Point,
+    time: DragAxis,
+    value: DragAxis,
     origin: Vec<Shape>,
     scale: f32,
     current: Vec<Shape>,
@@ -198,7 +200,7 @@ impl Mseg {
         Ok(graph::nearest(&self.bends(shapes, &nodes)?, at).map(Target::Bend))
     }
 
-    fn dragged(&self, drag: &Drag, at: Point) -> Result<Vec<Shape>, RuntimeError> {
+    fn dragged(&self, drag: &mut Drag, at: Point, fine: bool) -> Result<Vec<Shape>, RuntimeError> {
         let plot = graph::area(self.size.get())?;
         let mut shapes = drag.origin.clone();
         let (Some(shape), Some(segment)) = (
@@ -209,7 +211,6 @@ impl Mseg {
         };
         match drag.target {
             Target::Node(index) => {
-                let moved = (at.x() - drag.start.x()) / drag.scale;
                 let longest =
                     |slot: usize| self.longest.get(slot).map_or(f32::MAX, |l| l.control());
                 let own = shape.time.control();
@@ -225,14 +226,18 @@ impl Mseg {
                     highest = highest.min(next.time.control());
                 }
                 // Holding still keeps both times as authored.
-                let moved = moved.clamp(lowest.min(0.0), highest.max(0.0));
+                let moved = drag.time.advance(
+                    at.x(),
+                    1. / f64::from(drag.scale),
+                    fine,
+                    (f64::from(lowest.min(0.)), f64::from(highest.max(0.))),
+                ) as f32;
                 shapes[index].time = segment.time.value(own + moved)?;
                 if let Some((next, field)) = next {
                     shapes[index + 1].time = field.time.value(next.time.control() - moved)?;
                 }
-                // Relative to the press, so a grab beside a node does not jump it.
-                let level = shape.level.control() + (drag.start.y() - at.y()) / plot.height();
-                shapes[index].level = segment.level.value(level.clamp(0.0, 1.0))?;
+                let level = drag.value.level(at.y(), plot.height(), fine);
+                shapes[index].level = segment.level.value(level)?;
             }
             Target::Bend(index) => {
                 let previous = index
@@ -240,9 +245,8 @@ impl Mseg {
                     .and_then(|i| drag.origin.get(i))
                     .map_or(0.0, |shape| shape.level.control());
                 let rising = shape.level.control() >= previous;
-                let up = (drag.start.y() - at.y()) / plot.height() * 2.0;
-                let curve = shape.curve.control() + if rising { -up } else { up };
-                shapes[index].curve = segment.curve.value(curve.clamp(-1.0, 1.0))?;
+                let curve = graph::bend(&mut drag.value, at.y(), plot.height(), rising, fine);
+                shapes[index].curve = segment.curve.value(curve)?;
             }
         }
         Ok(shapes)
