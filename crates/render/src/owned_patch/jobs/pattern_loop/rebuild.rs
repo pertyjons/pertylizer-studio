@@ -9,7 +9,9 @@ impl PatternLoopPlayback {
         let mut next =
             Self::prepare_pattern(after, self.pattern, self.instrument, self.clock.rate())?;
         for message in self.controllers.iter() {
-            let _taken = next.monitor_expression(message)?;
+            if !next.monitor_expression(message)? {
+                return Err(JobError::Limit("controllers of a loop"));
+            }
         }
         for &(key, velocity) in &self.active_monitor {
             next.press_monitored(SampleTime::ZERO, key, velocity)?;

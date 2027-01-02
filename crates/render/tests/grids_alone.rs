@@ -271,6 +271,12 @@ fn a_part_that_belongs_to_the_key_and_cannot_play_is_named() -> Test {
         warning.contains("can only listen to all MIDI channels"),
         "{warning}"
     );
+
+    let pitch = json!({"relative": "this_track_pitch"});
+    let song = self::song(RETURNS, &[grid(100, &[10], &lfo(), &pitch, 0.5)], |_| {})?;
+    let key = self::key(&song.snapshot())?;
+    let warning = key.live_warning().ok_or("no warning")?;
+    assert!(warning.contains("track pitch"), "{warning}");
     Ok(())
 }
 
@@ -312,6 +318,13 @@ fn a_grid_on_the_second_track_of_an_instrument_is_heard() -> Test {
     let second_only = pan(&[90])?;
     assert!(most(&plain, &second_only) > 0.01);
     assert_eq!(pan(&[10, 90])?, second_only);
+
+    // A target without a cable moves nothing, so it does not choose the track.
+    let mut loose = grid(110, &[10], &lfo(), &this_track("volume"), 0.9);
+    loose["edges"] = json!([]);
+    let wired = grid(100, &[90], &lfo(), &this_track("pan"), 0.9);
+    let song = song(RETURNS, &[loose, wired], second)?;
+    assert_eq!(held(&mut key(&song.snapshot())?, 100)?, second_only);
     Ok(())
 }
 

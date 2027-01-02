@@ -57,8 +57,13 @@ impl<'a> Alone<'a> {
     }
 
     fn has_target(&self, target: &ModGridTarget, run: Option<TrackId>) -> bool {
-        let ModGridTarget::Absolute(target) = target else {
-            return run.is_some() && run == self.track();
+        let target = match target {
+            ModGridTarget::Absolute(target) => target,
+            ModGridTarget::Relative(RelativeTarget::ThisTrackPerformanceMix(_)) => {
+                return run.is_some() && run == self.track();
+            }
+            // Nothing else of a track can move yet, and the one who plays it is told so.
+            ModGridTarget::Relative(_) => return run.is_some_and(|track| self.plays_for(track)),
         };
         match &target.owner {
             TargetOwner::Track(id) => Some(*id) == self.track(),
@@ -73,18 +78,20 @@ impl<'a> Alone<'a> {
         }
     }
 
+    fn plays_for(&self, track: TrackId) -> bool {
+        self.data.tracks.iter().any(|entry| {
+            matches!(entry, Track::Instrument(entry)
+                if entry.id == track && entry.instrument == Some(self.instrument.id))
+        })
+    }
+
     fn has_source(&self, config: &ModGridConfig) -> bool {
         let ModGridConfig::AudioTap { source } = config else {
             return true;
         };
         match source {
             // Tracks that share an instrument have one channel.
-            ModGridAudioTap::TrackSourceChannel { track, .. } => {
-                self.data.tracks.iter().any(|entry| {
-                    matches!(entry, Track::Instrument(entry)
-                        if entry.id == *track && entry.instrument == Some(self.instrument.id))
-                })
-            }
+            ModGridAudioTap::TrackSourceChannel { track, .. } => self.plays_for(*track),
             ModGridAudioTap::Point(tap) => match tap.owner {
                 AudioTapOwner::Channel(id) => id == self.instrument.channel.id,
                 AudioTapOwner::Bus(id) => id == self.data.master.id,
@@ -93,12 +100,13 @@ impl<'a> Alone<'a> {
     }
 }
 
-/// Whether a grid moves the volume, pan or mute of a track.
+/// Whether a grid has a cable to the volume, pan or mute of a track.
 fn moves_mix(data: &ProjectCandidate, track: TrackId) -> bool {
     data.mod_grids.iter().any(|grid| {
         let assigned = || invocations(grid).any(|run| run == Some(track));
+        let wired = |node| grid.data().edges.iter().any(|edge| edge.to.node == node);
         (grid.data().nodes.iter()).any(|node| match &node.config {
-            ModGridConfig::Target { target, .. } => match target {
+            ModGridConfig::Target { target, .. } if wired(node.id) => match target {
                 ModGridTarget::Relative(RelativeTarget::ThisTrackPerformanceMix(_)) => assigned(),
                 ModGridTarget::Relative(_) => false,
                 ModGridTarget::Absolute(target) => target.owner == TargetOwner::Track(track),
