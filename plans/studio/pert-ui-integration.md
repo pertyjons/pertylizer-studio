@@ -136,8 +136,8 @@ A VirtualList keeps its first source when it is described again under the same
 key. Samples now updates one `ListSource` signal per list, which
 `an_imported_sample_is_listed_with_its_map` checks.
 
-Studio is designed for windows from 900 × 600. The layout checks and
-references cover 900 × 600, 1280 × 820 and 1920 × 1080 at 100% and 125% zoom.
+The [window size](../../crates/studio/CLAUDE.md#window-size) that Studio is designed for
+has its own rule. The layout checks and references then covered 900 × 600, 1280 × 820 and 1920 × 1080 at 100% and 125% zoom.
 
 ## Upgrade from 8e03fd1c to 1aa24762 · 2026-12-22
 
