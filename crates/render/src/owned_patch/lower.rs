@@ -370,15 +370,20 @@ fn lower_rows(
     validate_settings(snapshot, instance, host)?;
     let master_gain = master_gain(snapshot)?;
     let extra_edges = effects::source_budget(snapshot, instance, limits)?;
+    let mut bank = SamplerResourceBank::new(snapshot, limits.pcm);
     let channel_effects = effects::PreparedChain::prepare(
         &instance.channel.inserts,
         ExecutionScope::Channel(ChannelTag::new(0)),
         namespace(snapshot),
+        &mut bank,
+        host,
     )?;
     let master_effects = effects::PreparedChain::prepare(
         &data.master.effects,
         ExecutionScope::Global,
         namespace(snapshot),
+        &mut bank,
+        host,
     )?;
     let (routes, audible) = modulation::routes(
         graph,
@@ -530,7 +535,6 @@ fn lower_rows(
     let mut authored = BTreeMap::new();
     let mut derived = BTreeMap::new();
     let mut next = 1_u32;
-    let mut bank = SamplerResourceBank::new(snapshot, limits.pcm);
     let mut map_index = 0_u32;
     let mut pending_scripts = Vec::new();
     for node in &nodes {
@@ -560,6 +564,64 @@ fn lower_rows(
                 builder = builder.sample_map(content.map);
                 kind
             }
+            NodeDefinition::WavetableOscillator(value) => match value.source {
+                perty_project::native::WavetableSource::Bank(wt_bank) => {
+                    native_kinds::wavetable_kind(
+                        value,
+                        perty_engine::voice::WavetableSource::Bank(wt_bank),
+                    )
+                }
+                perty_project::native::WavetableSource::Sample { sample, frame_size } => {
+                    let (sample_ref, _channels, total_frames) = bank
+                        .prepare_sample(sample, None, host, false)
+                        .map_err(|source| Fault::Sampler {
+                            node: node.id,
+                            source,
+                        })?;
+                    let fs = frame_size.as_u16();
+                    let waves = total_frames / u32::from(fs);
+                    if waves == 0 || waves > 256 {
+                        return Err(unsupported(node.id, "wavetable wave count"));
+                    }
+                    let waves = u16::try_from(waves)
+                        .map_err(|_| unsupported(node.id, "wavetable wave count"))?;
+                    native_kinds::wavetable_kind(
+                        value,
+                        perty_engine::voice::WavetableSource::Sample {
+                            sample: sample_ref,
+                            frame_size: fs,
+                            waves,
+                        },
+                    )
+                }
+            },
+            NodeDefinition::GranularOsc(value) => match value.source {
+                perty_project::native::GranularSource::Waveform(wf) => {
+                    native_kinds::granular_osc_kind(
+                        value,
+                        perty_engine::voice::GrainSourceKind::Waveform(wf),
+                    )
+                }
+                perty_project::native::GranularSource::Sample {
+                    sample,
+                    region,
+                    root_key,
+                } => {
+                    let (sample_ref, _channels, _frames) = bank
+                        .prepare_sample(sample, region, host, true)
+                        .map_err(|source| Fault::Sampler {
+                            node: node.id,
+                            source,
+                        })?;
+                    native_kinds::granular_osc_kind(
+                        value,
+                        perty_engine::voice::GrainSourceKind::Sample {
+                            sample: sample_ref,
+                            root_key,
+                        },
+                    )
+                }
+            },
             _ => simple
                 .0
                 .get(&node.id)

@@ -331,7 +331,7 @@ fn registered_editor_values_survive_the_native_codec_for_every_static_field() {
             );
         }
     }
-    assert_eq!(addresses.len(), 611);
+    assert_eq!(addresses.len(), 616);
 }
 
 #[test]
@@ -375,6 +375,13 @@ fn every_static_native_leaf_has_a_registered_editor_address() {
                 assert!(actual.remove(&format!("/slots/{slot}/position")));
                 assert!(actual.remove(&format!("/slots/{slot}/script")));
             }
+        }
+        if matches!(
+            variant.as_str(),
+            "convolver" | "granular_osc" | "wavetable_oscillator"
+        ) {
+            actual.retain(|path| !path.starts_with("/source/"));
+            actual.insert("/source".to_owned());
         }
         let registered = fields(variant)
             .flat_map(addresses_of)
@@ -480,8 +487,8 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         };
         *counts.entry(key).or_insert(0_usize) += 1;
     }
-    assert_eq!(counts["played"], 429);
-    assert_eq!(counts["reference"], 5);
+    assert_eq!(counts["played"], 431);
+    assert_eq!(counts["reference"], 8);
     assert_eq!(counts.get("refused").copied().unwrap_or(0), 0);
     assert_eq!(counts.get("declared_inert").copied().unwrap_or(0), 0);
     assert_eq!(counts["observation"], 10);

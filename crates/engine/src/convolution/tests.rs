@@ -7,7 +7,7 @@ fn partitioned_stereo_impulses_follow_direct_ir_samples_and_linked_stereo_rms() 
     for dynamic in [0.0, 1.0] {
         for rate in [SampleRate::CD_QUALITY, SampleRate::DVD_QUALITY] {
             let settings = ConvolverSettings {
-                ir_type: ImpulseResponse::Room,
+                source: crate::inserts::ConvolverSource::Generated(ImpulseResponse::Room),
                 decay: ConvolverDecay::new(0.15).unwrap(),
                 mix: NormalizedValue::MAX,
                 pre_delay: Milliseconds::new(0.0).unwrap(),
@@ -17,7 +17,7 @@ fn partitioned_stereo_impulses_follow_direct_ir_samples_and_linked_stereo_rms() 
             let layout = Layout::new(settings, rate);
             let mut ir = vec![0.0; layout.bank_samples()];
             let mut history = vec![0.0; 2 * layout.frames()];
-            assert!(initialize(settings, rate, layout, &mut ir));
+            assert!(initialize(settings, rate, layout, &[], &mut ir));
             let mut state = State::default();
             let mut audio = vec![0.0; 2 * (HALF * 6)];
             audio[0] = 1.0;
@@ -73,7 +73,7 @@ fn partitioned_stereo_impulses_follow_direct_ir_samples_and_linked_stereo_rms() 
 #[test]
 fn reset_after_ring_wrap_matches_a_fresh_stream_with_pre_delay_and_filtering() {
     let settings = ConvolverSettings {
-        ir_type: ImpulseResponse::Room,
+        source: crate::inserts::ConvolverSource::Generated(ImpulseResponse::Room),
         decay: ConvolverDecay::MIN,
         mix: NormalizedValue::MAX,
         dynamic: NormalizedValue::MAX,
@@ -84,7 +84,7 @@ fn reset_after_ring_wrap_matches_a_fresh_stream_with_pre_delay_and_filtering() {
     let layout = Layout::new(settings, rate);
     let mut ir = vec![0.0; layout.bank_samples()];
     let mut history = vec![0.0; 2 * layout.frames()];
-    assert!(initialize(settings, rate, layout, &mut ir));
+    assert!(initialize(settings, rate, layout, &[], &mut ir));
     let mut fresh = history.clone();
     let mut state = State::default();
     let mut block = [0.8; 128];
@@ -131,7 +131,7 @@ fn reset_after_ring_wrap_matches_a_fresh_stream_with_pre_delay_and_filtering() {
 #[ignore = "manual worst-case callback timing on the current machine"]
 fn hall_dynamic_quantum_timing() {
     let settings = ConvolverSettings {
-        ir_type: ImpulseResponse::Hall,
+        source: crate::inserts::ConvolverSource::Generated(ImpulseResponse::Hall),
         decay: ConvolverDecay::FULL,
         mix: NormalizedValue::MAX,
         pre_delay: Milliseconds::new(0.0).unwrap(),
@@ -142,7 +142,7 @@ fn hall_dynamic_quantum_timing() {
     let layout = Layout::new(settings, rate);
     let mut ir = vec![0.0; layout.bank_samples()];
     let mut history = vec![0.0; 2 * layout.frames()];
-    assert!(initialize(settings, rate, layout, &mut ir));
+    assert!(initialize(settings, rate, layout, &[], &mut ir));
     let mut state = State::default();
     let mut durations = Vec::with_capacity(4096);
     let mut frame = [0.0; 128];

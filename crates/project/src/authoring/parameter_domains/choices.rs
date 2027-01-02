@@ -46,7 +46,8 @@ macro_rules! with_choice_types {
             TuringScale,
             Waveform,
             WaveshaperCurve,
-            WavetableSelect
+            WavetableSelect,
+            WavetableWarp
         )
     };
 }

@@ -21,6 +21,70 @@ pub struct SamplerContent {
     pub requirements: SelectionRequirements,
 }
 
+fn decode_pcm_sample(
+    lease: &CanonicalAssetLease,
+    geometry: PcmPreparationGeometry,
+    region: perty_project::sampling::SampleRegion,
+    channels: ChannelLayout,
+    rate: perty_engine::quantities::SampleRate,
+    resample: bool,
+) -> Result<PreparedSample> {
+    let asset = lease.asset();
+    let shape = asset
+        .pcm_shape()
+        .ok_or(BridgeError::Unsupported("PCM shape"))?;
+    let key = BankPcmKey {
+        source: asset.id(),
+        geometry,
+    };
+    if let Some(cached) = shared::find(key)
+        && cached.rate() == rate
+    {
+        return Ok(cached);
+    }
+    let frames = if !resample || shape.rate().as_device_rate() == geometry.profile().rate() {
+        let bytes = asset
+            .bytes()
+            .get(24..)
+            .ok_or(BridgeError::Unsupported("PCM payload"))?;
+        let (samples, remainder) = bytes.as_chunks::<4>();
+        if !remainder.is_empty() {
+            return Err(BridgeError::Unsupported("PCM scalar alignment"));
+        }
+        let ch = shape.channels().as_u32() as usize;
+        let start = usize::try_from(region.start().as_u64())
+            .ok()
+            .and_then(|f| f.checked_mul(ch))
+            .ok_or(BridgeError::Unsupported("sample region overflow"))?;
+        let end = usize::try_from(region.end().as_u64())
+            .ok()
+            .and_then(|f| f.checked_mul(ch))
+            .ok_or(BridgeError::Unsupported("sample region overflow"))?;
+        let slice = samples
+            .get(start..end)
+            .ok_or(BridgeError::Unsupported("sample region bounds"))?;
+        slice
+            .iter()
+            .map(|bytes| f32::from_le_bytes(*bytes))
+            .collect()
+    } else {
+        let prepared = prepare_derived_pcm(lease, geometry.source_region(), geometry.profile())?;
+        let (_source, actual_geometry, frames) = prepared.into_parts();
+        if actual_geometry != geometry {
+            return Err(BridgeError::Unsupported("changed PCM geometry"));
+        }
+        frames
+    };
+    let prepared = checked(
+        PreparedSample::prepare(frames, channels, rate),
+        "prepared PCM",
+    )?;
+    if resample {
+        shared::keep(key, &prepared);
+    }
+    Ok(prepared)
+}
+
 /// One capture's unique decoded PCM under an explicit payload-byte limit.
 /// Failed preparation never commits partial sample/cache entries.
 pub struct SamplerResourceBank {
@@ -47,6 +111,108 @@ impl SamplerResourceBank {
     }
     pub const fn used(&self) -> PreparedBytes {
         self.used
+    }
+
+    /// Prepare a single project sample (optionally cropped to `region` and optionally resampled to
+    /// `host`'s sample rate) for asset-backed oscillators and convolvers.
+    ///
+    /// Pass `resample = false` for cycle-indexed wavetable assets so single-cycle frame boundaries
+    /// stay exact regardless of host sample rate.
+    pub fn prepare_sample(
+        &mut self,
+        sample_id: perty_project::identity::SampleId,
+        region: Option<perty_project::sampling::SampleRegion>,
+        host: HostProfile,
+        resample: bool,
+    ) -> Result<(SampleRef, ChannelLayout, u32)> {
+        let snapshot = &self.capture;
+        let data = snapshot.document().data();
+        let source = data
+            .sampling
+            .samples()
+            .iter()
+            .find(|sample| sample.id() == sample_id)
+            .ok_or(BridgeError::Unsupported("sample identity"))?;
+        let asset = checked(
+            snapshot
+                .assets()
+                .get(source.pcm(), AssetEncoding::PcmF32LeV1),
+            "PCM asset",
+        )?;
+        let shape = asset
+            .pcm_shape()
+            .ok_or(BridgeError::Unsupported("PCM shape"))?;
+        let channels = match shape.channels().as_u32() {
+            1 => ChannelLayout::Mono,
+            2 => ChannelLayout::Stereo,
+            _ => return Err(BridgeError::Unsupported("source channels")),
+        };
+        let effective_region = match region {
+            Some(crop) => {
+                crop.validate_source(shape.frames())
+                    .map_err(|_| BridgeError::Unsupported("sample region"))?;
+                crop
+            }
+            None => checked(
+                perty_project::sampling::SampleRegion::new(
+                    perty_project::sampling::SampleFrame::new(0),
+                    perty_project::sampling::SampleFrame::new(shape.frames().as_u64()),
+                ),
+                "full source region",
+            )?,
+        };
+        let profile = if resample {
+            preparation_profile(host)?
+        } else {
+            PcmPreparationProfile::linear_clamped_v1(shape.rate().as_device_rate())?
+        };
+        let geometry = PcmPreparationGeometry::for_source(shape, effective_region, profile)?;
+        let frame_count = checked(
+            u32::try_from(geometry.frames().as_usize()),
+            "Core PCM frame count",
+        )?;
+        let cache_key = BankPcmKey {
+            source: source.pcm(),
+            geometry,
+        };
+        if let Some(&(_, index)) = self.assets.iter().find(|(key, _)| *key == cache_key) {
+            return Ok((index, channels, frame_count));
+        }
+        let payload = u64::try_from(geometry.frames().as_usize())
+            .ok()
+            .and_then(|frames| frames.checked_mul(u64::from(shape.channels().as_u32())))
+            .and_then(|values| values.checked_mul(4))
+            .ok_or(BridgeError::Unsupported("PCM size overflow"))?;
+        let total_bytes = self
+            .used
+            .get()
+            .checked_add(payload)
+            .ok_or(BridgeError::Unsupported("PCM aggregate overflow"))?;
+        if total_bytes > self.limit.get() {
+            return Err(BridgeError::Unsupported("PCM decode budget"));
+        }
+        let index = SampleRef::new(checked(
+            u32::try_from(self.samples.len()),
+            "sample table size",
+        )?);
+        let lease = checked(
+            snapshot
+                .assets()
+                .lease(source.pcm(), AssetEncoding::PcmF32LeV1),
+            "PCM asset lease",
+        )?;
+        let sample = decode_pcm_sample(
+            &lease,
+            geometry,
+            effective_region,
+            channels,
+            host.capabilities().sample_rate(),
+            resample,
+        )?;
+        self.samples.push(sample);
+        self.assets.push((cache_key, index));
+        self.used = PreparedBytes::measured(total_bytes);
+        Ok((index, channels, frame_count))
     }
     pub fn prepare(
         &mut self,
@@ -189,54 +355,24 @@ impl SamplerResourceBank {
         let prepared_tuning = prepare_tuning(tuning)?;
         let mut decoded = Vec::new();
         for staged in leases {
-            let lease = staged.source;
-            let geometry = staged.geometry;
-            let asset = lease.asset();
-            let shape = asset
+            let shape = staged
+                .source
+                .asset()
                 .pcm_shape()
                 .ok_or(BridgeError::Unsupported("PCM shape"))?;
-            let key = BankPcmKey {
-                source: asset.id(),
-                geometry,
-            };
-            let sample = if let Some(sample) = shared::find(key) {
-                sample
+            let channels = if shape.channels().as_u32() == 1 {
+                ChannelLayout::Mono
             } else {
-                let frames = if shape.rate().as_device_rate() == geometry.profile().rate() {
-                    let bytes = asset
-                        .bytes()
-                        .get(24..)
-                        .ok_or(BridgeError::Unsupported("PCM payload"))?;
-                    let (samples, remainder) = bytes.as_chunks::<4>();
-                    if !remainder.is_empty() {
-                        return Err(BridgeError::Unsupported("PCM scalar alignment"));
-                    }
-                    samples
-                        .iter()
-                        .map(|bytes| f32::from_le_bytes(*bytes))
-                        .collect()
-                } else {
-                    let prepared =
-                        prepare_derived_pcm(&lease, geometry.source_region(), geometry.profile())?;
-                    let (_source, actual_geometry, frames) = prepared.into_parts();
-                    if actual_geometry != geometry {
-                        return Err(BridgeError::Unsupported("changed PCM geometry"));
-                    }
-                    frames
-                };
-                let channels = if shape.channels().as_u32() == 1 {
-                    ChannelLayout::Mono
-                } else {
-                    ChannelLayout::Stereo
-                };
-                let rate = host.capabilities().sample_rate();
-                let sample = checked(
-                    PreparedSample::prepare(frames, channels, rate),
-                    "prepared PCM",
-                )?;
-                shared::keep(key, &sample);
-                sample
+                ChannelLayout::Stereo
             };
+            let sample = decode_pcm_sample(
+                &staged.source,
+                staged.geometry,
+                staged.geometry.source_region(),
+                channels,
+                host.capabilities().sample_rate(),
+                true,
+            )?;
             decoded.push(sample);
         }
         let kind = IrNodeKind::Sampler {

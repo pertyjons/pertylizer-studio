@@ -59,6 +59,8 @@ impl PreparedChain {
         chain: &EffectChain,
         scope: ExecutionScope,
         ns: ProjectNamespace,
+        bank: &mut SamplerResourceBank,
+        host: HostProfile,
     ) -> Result<Self> {
         let mut effects = Vec::new();
         let mut dormant = Vec::new();
@@ -67,7 +69,7 @@ impl PreparedChain {
                 continue;
             }
             let node = &effect.node;
-            let (kind, fields) = kind(node)?;
+            let (kind, fields) = kind(node, bank, host)?;
             if let Some(field) = fields {
                 dormant.push(Disposition::DormantEffectField {
                     node: node.id,
@@ -91,6 +93,22 @@ impl PreparedChain {
     }
     pub(in super::super) fn kinds(&self) -> impl Iterator<Item = (NodeId, IrNodeKind)> + '_ {
         (self.effects.iter()).map(|effect| (effect.source, effect.kind))
+    }
+    pub(in super::super) fn remap_samples(
+        &mut self,
+        remap: &BTreeMap<perty_engine::sample::SampleRef, perty_engine::sample::SampleRef>,
+    ) -> Result<()> {
+        for effect in &mut self.effects {
+            if let IrNodeKind::Convolver { settings } = &mut effect.kind
+                && let perty_engine::inserts::ConvolverSource::Sample { sample, .. } =
+                    &mut settings.source
+            {
+                *sample = *remap
+                    .get(sample)
+                    .ok_or(Fault::ProjectGraph("project convolver sample relocation"))?;
+            }
+        }
+        Ok(())
     }
     pub(in super::super) fn emit(
         &self,

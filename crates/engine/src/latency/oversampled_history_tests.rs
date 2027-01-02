@@ -2,12 +2,12 @@ use super::*;
 use crate::oversampling::InstrumentRate;
 use crate::quantities::{Gain, Milliseconds, NormalizedValue, Seconds};
 use crate::tuning::PreparedTuning;
-use crate::voice::{GrainSource, GrainWindow, GranularOscSettings};
+use crate::voice::{GrainSource, GrainSourceKind, GrainWindow, GranularOscSettings, PlayDirection};
 
 #[test]
 fn guarded_history_bytes_uses_effective_oversampled_rate_and_decimator_history() {
     let settings = GranularOscSettings {
-        source: GrainSource::Sine,
+        source: GrainSourceKind::Waveform(GrainSource::Sine),
         grain_size: Milliseconds::new(20.0).unwrap(),
         density: NormalizedValue::new(0.5).unwrap(),
         position: NormalizedValue::new(0.5).unwrap(),
@@ -18,6 +18,9 @@ fn guarded_history_bytes_uses_effective_oversampled_rate_and_decimator_history()
         level: Gain::UNITY,
         freeze: false,
         glide_time: Seconds::ZERO,
+        pitch_tracking: true,
+        direction: PlayDirection::Forward,
+        scan_rate: Gain::UNITY,
     };
     let build = |rate: InstrumentRate| {
         GraphIr::builder()

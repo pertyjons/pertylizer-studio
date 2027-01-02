@@ -179,7 +179,7 @@ fn spectral_and_convolver_declare_exact_latency_and_align_dry_wet() {
     // 1. Convolver declared latency = 511 frames, dry aligned at frame 511.
     let conv_dry = IrNodeKind::Convolver {
         settings: ConvolverSettings {
-            ir_type: ImpulseResponse::Room,
+            source: perty_engine::inserts::ConvolverSource::Generated(ImpulseResponse::Room),
             mix: norm(0.0),
             pre_delay: Milliseconds::ZERO,
             decay: ConvolverDecay::new(0.3).unwrap(),
@@ -211,7 +211,7 @@ fn spectral_and_convolver_declare_exact_latency_and_align_dry_wet() {
     // Partial mix=0.5 must have zero pre-echo before frame 511 and simultaneous onset at frame 511.
     let conv_half = IrNodeKind::Convolver {
         settings: ConvolverSettings {
-            ir_type: ImpulseResponse::Room,
+            source: perty_engine::inserts::ConvolverSource::Generated(ImpulseResponse::Room),
             mix: norm(0.5),
             pre_delay: Milliseconds::ZERO,
             decay: ConvolverDecay::new(0.3).unwrap(),
@@ -619,7 +619,9 @@ fn oversampled_instrument_reports_exact_insert_latency_and_refuses_odd_voice_lat
             "Convolver",
             IrNodeKind::Convolver {
                 settings: ConvolverSettings {
-                    ir_type: ImpulseResponse::Room,
+                    source: perty_engine::inserts::ConvolverSource::Generated(
+                        ImpulseResponse::Room,
+                    ),
                     mix: norm(0.5),
                     pre_delay: Milliseconds::ZERO,
                     decay: ConvolverDecay::new(0.3).unwrap(),

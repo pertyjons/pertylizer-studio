@@ -23,7 +23,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "convolver",
-            json!({"ir_type": "Plate", "mix": 0.30000001192092896, "pre_delay": 0.0, "decay": 1.0, "brightness": 0.800000011920929, "dynamic": 0.0}),
+            json!({"source": {"generated": "Plate"}, "mix": 0.30000001192092896, "pre_delay": 0.0, "decay": 1.0, "brightness": 0.800000011920929, "dynamic": 0.0}),
         ),
         (
             "euclidean",
@@ -43,7 +43,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "granular_osc",
-            json!({"grain_size": 50.0, "density": 0.5, "position": 0.0, "pos_spread": 0.10000000149011612, "pitch_spread": 0.0, "pan_spread": 0.0, "freeze": false, "window": "Hann", "source": "Saw", "level": 1.0, "glide_time": 0.0}),
+            json!({"grain_size": 50.0, "density": 0.5, "position": 0.0, "pos_spread": 0.10000000149011612, "pitch_spread": 0.0, "pan_spread": 0.0, "freeze": false, "window": "Hann", "source": {"waveform": "Saw"}, "level": 1.0, "glide_time": 0.0, "pitch_tracking": true, "direction": "Forward", "scan_rate": 1.0}),
         ),
         (
             "keyboard_panner",
@@ -309,7 +309,7 @@ pub fn cases() -> Vec<(&'static str, Value)> {
         ),
         (
             "wavetable_oscillator",
-            json!({"table":WavetableSelect::default(),"position":0.875,"detune":-0.0,"octave":7,"level":0.625,"glide_time":0.375}),
+            json!({"source": {"bank": WavetableSelect::default()}, "position": 0.875, "warp_mode": "None", "warp_amount": 0.0, "detune": -0.0, "octave": 7, "level": 0.625, "glide_time": 0.375}),
         ),
     ]
 }

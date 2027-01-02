@@ -528,3 +528,182 @@ fn neutral_pattern_storage_order_is_independent_from_authored_tie_order() {
         )))
     ));
 }
+
+#[test]
+fn asset_backed_nodes_protect_referenced_samples_and_validate_regions() {
+    use perty_project::sampling::{SampleFrame, SampleRegion, SamplingError};
+    let (mut candidate, assets) = fixture();
+    let sample_id = candidate.sampling.samples()[0].id();
+    let authority = AllocationAuthority::open(candidate.allocation.clone());
+    let mut batch = authority.begin();
+
+    let granular: perty_project::native::GranularOscDefinition = serde_json::from_value(json!({
+        "grain_size": 50.0,
+        "density": 0.5,
+        "position": 0.0,
+        "pos_spread": 0.1,
+        "pitch_spread": 0.0,
+        "pan_spread": 0.0,
+        "freeze": false,
+        "window": "Hann",
+        "source": {"sample": {"sample": sample_id, "region": null, "root_key": 60}},
+        "level": 1.0,
+        "glide_time": 0.0,
+        "pitch_tracking": true,
+        "direction": "Forward",
+        "scan_rate": 1.0
+    }))
+    .unwrap();
+    let wavetable: perty_project::native::WavetableOscillatorDefinition =
+        serde_json::from_value(json!({
+            "source": {"sample": {"sample": sample_id, "frame_size": 64}},
+            "position": 0.0,
+            "warp_mode": "None",
+            "warp_amount": 0.0,
+            "detune": 0.0,
+            "octave": 0,
+            "level": 0.8,
+            "glide_time": 0.0
+        }))
+        .unwrap();
+    let convolver: perty_project::native::ConvolverDefinition = serde_json::from_value(json!({
+        "source": {"sample": {"sample": sample_id, "region": null, "normalize": true}},
+        "mix": 0.5,
+        "pre_delay": 0.0,
+        "decay": 1.0,
+        "brightness": 0.8,
+        "dynamic": 0.0
+    }))
+    .unwrap();
+
+    let g_id = mint(&mut batch);
+    let w_id = mint(&mut batch);
+    let c_id = mint(&mut batch);
+    candidate.instruments[0].patch.graph.nodes.push(GraphNode {
+        id: g_id,
+        description: "Sample granular".into(),
+        definition: NodeDefinition::GranularOsc(granular),
+    });
+    candidate.instruments[0].patch.graph.nodes.push(GraphNode {
+        id: w_id,
+        description: "Sample wavetable".into(),
+        definition: NodeDefinition::WavetableOscillator(wavetable),
+    });
+    candidate.master.effects.effects.push(Effect {
+        node: GraphNode {
+            id: c_id,
+            description: "Sample convolver".into(),
+            definition: NodeDefinition::Convolver(convolver),
+        },
+        bypassed: false,
+    });
+    candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
+
+    let document = candidate.clone().validate(&assets).unwrap();
+    let uses = document.candidate().uses(sample_id).unwrap();
+    let node_sample_uses: Vec<_> = uses.iter().filter(|u| u.field == "node.sample").collect();
+    assert_eq!(
+        node_sample_uses.len(),
+        3,
+        "all 3 asset-backed nodes must report node.sample references: {uses:?}"
+    );
+    assert!(
+        node_sample_uses
+            .iter()
+            .any(|u| u.by == EntityIdentity::of(document.data().instruments[0].id))
+    );
+    assert!(
+        node_sample_uses
+            .iter()
+            .any(|u| u.by == EntityIdentity::of(document.data().master.id))
+    );
+
+    // Deleting the referenced sample (when only an asset-backed node references it) must fail
+    // with Missing on `node.sample` for each of GranularOsc, WavetableOscillator, and Convolver.
+    let mut without_sample = document.candidate();
+    without_sample.sampling = perty_project::sampling::SamplingData::new(vec![], vec![]).unwrap();
+    without_sample.instruments.retain(|_| true);
+    for inst in &mut without_sample.instruments {
+        inst.patch
+            .graph
+            .nodes
+            .retain(|n| !matches!(n.definition, NodeDefinition::Sampler(_)));
+    }
+    assert!(matches!(
+        without_sample.validate(&assets),
+        Err(DocumentError::Reference {
+            field: "node.sample",
+            error: IdentityTableError::Missing(_),
+        })
+    ));
+
+    // Out-of-bounds SampleRegion on Convolver must be refused cleanly during validation.
+    let mut bad_region = document.candidate();
+    if let NodeDefinition::Convolver(conv) = &mut bad_region
+        .master
+        .effects
+        .effects
+        .last_mut()
+        .unwrap()
+        .node
+        .definition
+    {
+        conv.source = perty_project::native::IrSource::Sample {
+            sample: sample_id,
+            region: Some(
+                SampleRegion::new(SampleFrame::new(0), SampleFrame::new(999_999)).unwrap(),
+            ),
+            normalize: true,
+        };
+    }
+    assert!(matches!(
+        bad_region.validate(&assets),
+        Err(DocumentError::Sampling(SamplingError::RegionOutsideSource))
+    ));
+
+    // Strict serde refusals for the three tagged source enums and WavetableFrameSize.
+    use perty_project::native::{GranularSource, IrSource, WavetableFrameSize, WavetableSource};
+    // Missing required `region` field (must not default to None):
+    assert!(
+        serde_json::from_value::<GranularSource>(json!({
+            "sample": {"sample": sample_id, "root_key": 60}
+        }))
+        .is_err()
+    );
+    assert!(
+        serde_json::from_value::<IrSource>(json!({
+            "sample": {"sample": sample_id, "normalize": true}
+        }))
+        .is_err()
+    );
+    // Unknown field rejected on all three:
+    assert!(
+        serde_json::from_value::<GranularSource>(json!({
+            "sample": {"sample": sample_id, "region": null, "root_key": 60, "extra": 1}
+        }))
+        .is_err()
+    );
+    assert!(
+        serde_json::from_value::<IrSource>(json!({
+            "sample": {"sample": sample_id, "region": null, "normalize": true, "extra": 1}
+        }))
+        .is_err()
+    );
+    assert!(
+        serde_json::from_value::<WavetableSource>(json!({
+            "sample": {"sample": sample_id, "frame_size": 256, "extra": 1}
+        }))
+        .is_err()
+    );
+    // Invalid WavetableFrameSize values (non-pow2 or out of 64..=2048):
+    for bad in [0_u16, 32, 63, 100, 300, 4096] {
+        assert!(WavetableFrameSize::try_from(bad).is_err(), "{bad}");
+        assert!(
+            serde_json::from_value::<WavetableSource>(json!({
+                "sample": {"sample": sample_id, "frame_size": bad}
+            }))
+            .is_err(),
+            "{bad}"
+        );
+    }
+}

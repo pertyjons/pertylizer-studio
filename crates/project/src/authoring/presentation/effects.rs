@@ -77,10 +77,10 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
         }
     }
     "convolver" Effect "Convolver" / "Convolver"
-    "Places the signal in a generated impulse response."
-    ["reverb", "convolution", "ir"] {
+    "Places the signal in a generated or sampled impulse response."
+    ["reverb", "convolution", "ir", "sample"] {
         Primary "" {
-            "ir_type" "Impulse response" / "Type" "Kind of space or device.";
+            "source" "Impulse response" / "Source" "Generated space or project WAV impulse response.";
             "decay" "Decay" / "Decay" "Trims the length of the response.";
             "brightness" "Brightness" / "Brightness" "High-frequency content of the response.";
             "pre_delay" "Pre-delay" / "Pre-delay" "Time before the response is heard.";

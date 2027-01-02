@@ -12,6 +12,8 @@ pub(super) fn parameter<T, E>(
 
 pub(in super::super) fn kind(
     node: &perty_project::graph::GraphNode,
+    bank: &mut SamplerResourceBank,
+    host: HostProfile,
 ) -> Result<(IrNodeKind, Option<&'static str>)> {
     Ok(match &node.definition {
         NodeDefinition::Waveshaper(fx) => (
@@ -246,23 +248,51 @@ pub(in super::super) fn kind(
             },
             None,
         ),
-        NodeDefinition::Convolver(fx) => (
-            IrNodeKind::Convolver {
-                settings: perty_engine::inserts::ConvolverSettings {
-                    ir_type: fx.ir_type,
-                    mix: fx.mix.as_normalized(),
-                    pre_delay: fx.pre_delay.as_milliseconds(),
-                    decay: parameter(
-                        node.id,
-                        "decay",
-                        perty_engine::inserts::ConvolverDecay::new(fx.decay.as_f32()),
-                    )?,
-                    brightness: fx.brightness.as_normalized(),
-                    dynamic: fx.dynamic.as_normalized(),
+        NodeDefinition::Convolver(fx) => {
+            let source = match fx.source {
+                perty_project::native::IrSource::Generated(ir_type) => {
+                    perty_engine::inserts::ConvolverSource::Generated(ir_type)
+                }
+                perty_project::native::IrSource::Sample {
+                    sample,
+                    region,
+                    normalize,
+                } => {
+                    let (sample_ref, channels, frames) = bank
+                        .prepare_sample(sample, region, host, true)
+                        .map_err(|source| Fault::Sampler {
+                            node: node.id,
+                            source,
+                        })?;
+                    perty_engine::inserts::ConvolverSource::Sample {
+                        sample: sample_ref,
+                        frames,
+                        channels,
+                        normalize,
+                    }
+                }
+            };
+            let dormant = (matches!(fx.source, perty_project::native::IrSource::Sample { .. })
+                && fx.dynamic.as_normalized().as_f32() > 0.0)
+                .then_some("dynamic");
+            (
+                IrNodeKind::Convolver {
+                    settings: perty_engine::inserts::ConvolverSettings {
+                        source,
+                        mix: fx.mix.as_normalized(),
+                        pre_delay: fx.pre_delay.as_milliseconds(),
+                        decay: parameter(
+                            node.id,
+                            "decay",
+                            perty_engine::inserts::ConvolverDecay::new(fx.decay.as_f32()),
+                        )?,
+                        brightness: fx.brightness.as_normalized(),
+                        dynamic: fx.dynamic.as_normalized(),
+                    },
                 },
-            },
-            None,
-        ),
+                dormant,
+            )
+        }
         NodeDefinition::PhaseVocoder(fx) => (
             IrNodeKind::PhaseVocoder {
                 settings: perty_engine::inserts::PhaseVocoderSettings {

@@ -164,8 +164,22 @@ definition!(BodyResonanceDefinition {
     bright: UnitValue,
     mix: UnitValue
 });
+/// Impulse-response source for `Convolver`: either a built-in generated IR or a project WAV sample.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[must_use]
+pub enum IrSource {
+    Generated(ImpulseResponse),
+    Sample {
+        sample: SampleId,
+        #[serde(deserialize_with = "crate::schema::required_option")]
+        region: Option<SampleRegion>,
+        normalize: bool,
+    },
+}
+
 definition!(ConvolverDefinition {
-    ir_type: ImpulseResponse,
+    source: IrSource,
     mix: UnitValue,
     pre_delay: AuthoredMilliseconds,
     decay: ConvolverDecay,

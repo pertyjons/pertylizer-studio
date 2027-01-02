@@ -58,8 +58,9 @@ fn a_moved_parameter_gives_the_record_of_that_setting() {
     );
     // Far outside, it clamps to the kernel's admitted range and produces finite sections.
     values[8] = 1e9;
-    let Some(PreparedNode::Eq { settings: clamped, .. }) =
-        hot::record(&resting, rate, slots(values))
+    let Some(PreparedNode::Eq {
+        settings: clamped, ..
+    }) = hot::record(&resting, rate, slots(values))
     else {
         panic!("a record");
     };

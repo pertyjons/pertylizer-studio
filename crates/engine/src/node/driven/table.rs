@@ -245,8 +245,10 @@ driven! {
         3 level (level): Gain, -100.0 to 100.0;
         4 pan_spread (pan_spread): NormalizedValue, 0.0 to 1.0;
         5 pitch_spread (pitch_spread): NormalizedValue, 0.0 to 1.0;
-        6 pos_spread (pos_spread): NormalizedValue, 0.0 to 1.0;
-        7 position (position): NormalizedValue, 0.0 to 1.0;
+        6 pitch_tracking (pitch_tracking): bool, 0.0 to 1.0;
+        7 pos_spread (pos_spread): NormalizedValue, 0.0 to 1.0;
+        8 position (position): NormalizedValue, 0.0 to 1.0;
+        9 scan_rate (scan_rate): Gain, -4.0 to 4.0;
     }
     KeyboardPanner {
         0 center (center): MidiNote, 0.0 to 127.0;
@@ -615,5 +617,6 @@ driven! {
         1 level (level): Gain, 0.0 to 100.0;
         2 octave (octave): Octaves, -8.0 to 8.0;
         3 position (position): NormalizedValue, 0.0 to 1.0;
+        4 warp_amount (warp_amount): NormalizedValue, 0.0 to 1.0;
     }
 }

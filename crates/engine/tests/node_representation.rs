@@ -819,7 +819,9 @@ fn discovery_and_validation_describe_the_same_ports() {
             },
             NodeKindId::Convolver => IrNodeKind::Convolver {
                 settings: perty_engine::inserts::ConvolverSettings {
-                    ir_type: perty_engine::inserts::ImpulseResponse::Plate,
+                    source: perty_engine::inserts::ConvolverSource::Generated(
+                        perty_engine::inserts::ImpulseResponse::Plate,
+                    ),
                     mix: perty_engine::quantities::NormalizedValue::new(0.3).unwrap(),
                     pre_delay: perty_engine::quantities::Milliseconds::new(0.0).unwrap(),
                     decay: perty_engine::inserts::ConvolverDecay::FULL,
@@ -955,8 +957,12 @@ fn discovery_and_validation_describe_the_same_ports() {
             },
             NodeKindId::Wavetable => IrNodeKind::Wavetable {
                 settings: perty_engine::voice::WavetableSettings {
-                    bank: perty_engine::voice::WavetableSelect::Basic,
+                    source: perty_engine::voice::WavetableSource::Bank(
+                        perty_engine::voice::WavetableSelect::Basic,
+                    ),
                     position: perty_engine::quantities::NormalizedValue::ZERO,
+                    warp_mode: perty_engine::voice::WavetableWarp::None,
+                    warp_amount: perty_engine::quantities::NormalizedValue::ZERO,
                     detune: perty_engine::quantities::PitchCents::new(0.0).unwrap(),
                     octave: perty_engine::quantities::Octaves::ZERO,
                     level: perty_engine::quantities::Gain::new(1.0).unwrap(),
@@ -1114,9 +1120,14 @@ fn discovery_and_validation_describe_the_same_ports() {
                     pan_spread: perty_engine::quantities::NormalizedValue::new(0.0).unwrap(),
                     freeze: false,
                     window: perty_engine::voice::GrainWindow::Hann,
-                    source: perty_engine::voice::GrainSource::Saw,
+                    source: perty_engine::voice::GrainSourceKind::Waveform(
+                        perty_engine::voice::GrainSource::Saw,
+                    ),
                     level: perty_engine::quantities::Gain::new(1.0).unwrap(),
                     glide_time: perty_engine::quantities::Seconds::new(0.0).unwrap(),
+                    pitch_tracking: true,
+                    direction: perty_engine::voice::PlayDirection::Forward,
+                    scan_rate: perty_engine::quantities::Gain::UNITY,
                 },
             },
             NodeKindId::VocalTract => IrNodeKind::VocalTract {

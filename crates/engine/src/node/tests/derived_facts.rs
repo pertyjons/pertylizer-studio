@@ -391,10 +391,7 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
                     IrNodeKind::Compressor { .. },
                     PreparedNode::Compressor { .. }
                 )
-                | (
-                    IrNodeKind::NoiseGate { .. },
-                    PreparedNode::NoiseGate { .. }
-                )
+                | (IrNodeKind::NoiseGate { .. }, PreparedNode::NoiseGate { .. })
                 | (
                     IrNodeKind::SlewLimiter { .. },
                     PreparedNode::SlewLimiter { .. }

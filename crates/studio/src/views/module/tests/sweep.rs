@@ -118,7 +118,7 @@ fn control(m: &Mounted, f: &Field, side: &str) -> Result<WidgetId, Error> {
     let part = match f.kind {
         Kind::Choice { .. } => "select",
         Kind::Switch => "toggle",
-        Kind::Reference(_) if f.key() == "detector_source" => "menu",
+        Kind::Reference(_) if matches!(f.key(), "detector_source" | "source") => "menu",
         _ => "value",
     };
     m.part(side, &key, part)
@@ -332,6 +332,33 @@ fn exercise(
     f: &Field,
     map: &Value,
 ) -> Result<Value, Error> {
+    if f.key() == "source"
+        && matches!(
+            variant,
+            "convolver" | "granular_osc" | "wavetable_oscillator"
+        )
+    {
+        let expected_name = match variant {
+            "convolver" => "Plate",
+            "granular_osc" => "Saw",
+            "wavetable_oscillator" => "Basic",
+            _ => unreachable!(),
+        };
+        let tree_id = control(m, f, "tree")?;
+        let card_id = card(m, variant, f)?;
+        for (side, id) in [("tree", tree_id), ("card", card_id)] {
+            let driver = Driver::new(&mut m.ui);
+            let trigger = driver.exposed_part(&id, "trigger")?;
+            let name = driver.semantics(&trigger)?.name;
+            if name.as_deref() != Some(expected_name) {
+                return Err(format!(
+                    "{side} {variant} source menu expected {expected_name}, got {name:?}"
+                )
+                .into());
+            }
+        }
+        return Ok(json!({"source_menu": expected_name}));
+    }
     if f.key() == "detector_source" {
         let native = read_back(song, node, &f.path)?;
         if native != json!("internal") {

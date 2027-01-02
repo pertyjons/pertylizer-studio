@@ -4039,6 +4039,40 @@ fn prepare_convolver(
     if !(0.1..=1.0).contains(&settings.decay.as_f32()) {
         return Err(insert_range(node, "decay"));
     }
+    let sample_meta = match settings.source {
+        crate::inserts::ConvolverSource::Generated(_) => None,
+        crate::inserts::ConvolverSource::Sample {
+            sample,
+            frames,
+            channels,
+            ..
+        } => {
+            let pcm = ctx
+                .ir
+                .samples()
+                .get(sample.index())
+                .ok_or_else(|| insert_range(node, "impulse response sample"))?;
+            if pcm.rate() != ctx.rate {
+                return Err(CompileError::NodeNotPreparable {
+                    node,
+                    fault: PreparationFault::SampleRateMismatch {
+                        sample,
+                        recorded: pcm.rate(),
+                        stream: ctx.rate,
+                    },
+                });
+            }
+            let max_frames = crate::convolution::Layout::max_sample_ir_frames(ctx.rate);
+            if frames == 0
+                || (frames as usize) > max_frames
+                || pcm.frame_count.as_u32() < frames
+                || pcm.channels != channels
+            {
+                return Err(insert_range(node, "impulse response duration"));
+            }
+            Some((pcm.digest(), pcm.frame_count.as_u32(), pcm.channels))
+        }
+    };
     let rate = ctx.rate;
     checked(
         node,
@@ -4046,6 +4080,7 @@ fn prepare_convolver(
             settings,
             rate,
             layout: crate::convolution::Layout::new(settings, rate),
+            sample_meta,
         },
     )
 }
@@ -4734,10 +4769,38 @@ fn prepare_wavetable(
     if !settings.transpose().is_normal() {
         return Err(insert_range(node, "detune or octave"));
     }
+    let sample_meta = match settings.source {
+        crate::voice::WavetableSource::Bank(_) => None,
+        crate::voice::WavetableSource::Sample {
+            sample,
+            frame_size,
+            waves,
+        } => {
+            if !frame_size.is_power_of_two()
+                || !(crate::voice::wavetable::MIN_FRAME_SIZE
+                    ..=crate::voice::wavetable::MAX_FRAME_SIZE)
+                    .contains(&frame_size)
+                || !(1..=crate::voice::wavetable::MAX_WAVES).contains(&waves)
+            {
+                return Err(insert_range(node, "wavetable geometry"));
+            }
+            let pcm = ctx
+                .ir
+                .samples()
+                .get(sample.index())
+                .ok_or_else(|| insert_range(node, "wavetable sample"))?;
+            let needed = (waves as usize).saturating_mul(frame_size as usize);
+            if (pcm.frame_count.as_u32() as usize) < needed {
+                return Err(insert_range(node, "wavetable sample length"));
+            }
+            Some((pcm.digest(), pcm.frame_count.as_u32(), pcm.channels))
+        }
+    };
     Ok(PreparedNode::Wavetable {
         settings,
         glide,
         rate: ctx.rate,
+        sample_meta,
     })
 }
 static WAVETABLE: NodeDeclaration = NodeDeclaration {
@@ -5326,11 +5389,60 @@ fn prepare_granularosc(
         return Err(declared_for_another_kind(node));
     };
     check_rate(node, 16.0, ctx)?;
+    if !(-4.0..=4.0).contains(&settings.scan_rate.as_f32()) {
+        return Err(insert_range(node, "scan_rate"));
+    }
+    let instrument_rate = ctx
+        .ir
+        .scope_of(node)
+        .map_or(crate::oversampling::InstrumentRate::Base, |scope| {
+            ctx.ir.scope_rate(scope)
+        });
+    let (sample_meta, sample_rate_scale, root_hz) = match settings.source {
+        crate::voice::GrainSourceKind::Waveform(_) => (None, 1.0_f32, 110.0_f32),
+        crate::voice::GrainSourceKind::Sample { sample, root_key } => {
+            let pcm = ctx
+                .ir
+                .samples()
+                .get(sample.index())
+                .ok_or_else(|| insert_range(node, "granular sample"))?;
+            if pcm.rate().as_f32() * f32::from(instrument_rate.multiplier()) != ctx.rate.as_f32() {
+                return Err(CompileError::NodeNotPreparable {
+                    node,
+                    fault: PreparationFault::SampleRateMismatch {
+                        sample,
+                        recorded: pcm.rate(),
+                        stream: ctx.rate,
+                    },
+                });
+            }
+            let frames = pcm.frame_count.as_u32() as usize;
+            if !(32..=crate::voice::MAX_GRANULAR_SAMPLE_FRAMES).contains(&frames) {
+                return Err(insert_range(node, "granular sample length"));
+            }
+            let root = ctx
+                .tuning
+                .map_or_else(
+                    || crate::dsp_math::midi_note_to_frequency_12tet(root_key),
+                    |tuning| tuning.frequency_of(root_key),
+                )
+                .as_f32()
+                .max(1.0);
+            (
+                Some((pcm.digest(), pcm.frame_count.as_u32(), pcm.channels)),
+                1.0_f32 / f32::from(instrument_rate.multiplier()),
+                root,
+            )
+        }
+    };
     let glide = prepare_oscillator_glide(node, settings.glide_time, ctx)?;
     Ok(PreparedNode::GranularOsc {
         settings,
         rate: ctx.rate,
         glide,
+        sample_meta,
+        sample_rate_scale,
+        root_hz,
     })
 }
 static GRANULAR_OSC: NodeDeclaration = NodeDeclaration {
@@ -7420,11 +7532,21 @@ fn prepare_voiceoutput(
 /// Build the cold-start immutable derived table for `prepared`, if its kind uses one.
 #[must_use]
 pub fn prepare_table(prepared: &kernels::PreparedNode) -> Option<Box<[f32]>> {
+    prepare_table_with_samples(prepared, &[])
+}
+
+/// Build the cold-start immutable derived table for `prepared`, resolving sample-backed tables
+/// against `samples`.
+#[must_use]
+pub fn prepare_table_with_samples(
+    prepared: &kernels::PreparedNode,
+    samples: &[crate::sample::PreparedSample],
+) -> Option<Box<[f32]>> {
     let Some((_, len)) = crate::tables::key_of_prepared(prepared) else {
         return Some(Box::default());
     };
     let mut table = vec![0.0_f32; len].into_boxed_slice();
-    crate::tables::fill(prepared, &mut table).then_some(table)
+    crate::tables::fill(prepared, samples, &mut table).then_some(table)
 }
 
 /// Whether `old` and `new` produce the same derived immutable table.

@@ -957,7 +957,9 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
     // starting at high table index (position = 0.75 -> sample 72,000 @ 48 kHz) must continue
     // advancing smoothly rather than stalling under f32 ULP quantization.
     {
-        use perty_engine::voice::{GrainSource, GrainWindow, GranularOscSettings};
+        use perty_engine::voice::{
+            GrainSource, GrainSourceKind, GrainWindow, GranularOscSettings, PlayDirection,
+        };
         let g_settings = GranularOscSettings {
             grain_size: ms(500.0),
             density: norm(0.0),
@@ -967,9 +969,12 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
             pan_spread: norm(0.0),
             freeze: true,
             window: GrainWindow::Trapezoid,
-            source: GrainSource::Saw,
+            source: GrainSourceKind::Waveform(GrainSource::Saw),
             level: gain(1.0),
             glide_time: sec(0.0),
+            pitch_tracking: true,
+            direction: PlayDirection::Forward,
+            scan_rate: gain(1.0),
         };
         let (p_gr, mut s_gr, t_gr, mut h_gr) = prepare_node_with_table(
             IrNodeKind::GranularOsc {
@@ -1031,7 +1036,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
         // Above-Nyquist grains under extended pitch CV (440 Hz + 7 oct = 56,320 Hz @ 48 kHz)
         // must be suppressed instead of aliasing back into the audible band at 8,320 Hz.
         let g_nyq = GranularOscSettings {
-            source: GrainSource::Sine,
+            source: GrainSourceKind::Waveform(GrainSource::Sine),
             ..g_settings
         };
         let (p_nyq, mut s_nyq, t_nyq, mut h_nyq) = prepare_node_with_table(
@@ -1085,7 +1090,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
 
         // Noise source has no 110 Hz fundamental and must remain audible even at 440 Hz + 7 oct.
         let g_noise = GranularOscSettings {
-            source: GrainSource::Noise,
+            source: GrainSourceKind::Waveform(GrainSource::Noise),
             ..g_settings
         };
         let (p_gn, mut s_gn, t_gn, mut h_gn) = prepare_node_with_table(
@@ -1402,7 +1407,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
 
     // 8. Convolver dynamic mode responds to hard-right audio (D4 linked stereo RMS).
     let conv = ConvolverSettings {
-        ir_type: ImpulseResponse::Room,
+        source: perty_engine::inserts::ConvolverSource::Generated(ImpulseResponse::Room),
         decay: ConvolverDecay::new(0.15).unwrap(),
         mix: norm(1.0),
         pre_delay: ms(0.0),
@@ -1462,7 +1467,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
     );
     // Small nonzero brightness (0.0001 -> 1e-8 at 48 kHz) must NOT cancel to exact 0.0 silence.
     let conv_dark = ConvolverSettings {
-        ir_type: ImpulseResponse::Room,
+        source: perty_engine::inserts::ConvolverSource::Generated(ImpulseResponse::Room),
         decay: ConvolverDecay::new(0.15).unwrap(),
         mix: norm(1.0),
         pre_delay: ms(0.0),

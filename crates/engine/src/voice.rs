@@ -13,6 +13,7 @@ pub use perty_core::{
         AntiAliasMode, ChaoticSystem, FmMode, GrainSource, GrainWindow, LaAttackType, MathAlgo,
         MechanicalNoiseType, NoiseType, SubOscOctave, SubOscWaveform, Waveform, WavetableSelect,
     },
+    sampler::PlayDirection,
     sid::{
         SidClock, SidFrequencyMask, SidFrequencyRegister, SidModel, SidPulseWidthRegister,
         SidQuality, SidSeed, SidSequenceLength, SidSequenceRate, SidWaveformMask,
@@ -938,6 +939,23 @@ impl Default for TuringMachineState {
     }
 }
 
+/// Waveform or PCM sample source for [`GranularOscSettings`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GrainSourceKind {
+    /// Synthesized 2-second 110 Hz periodic or noise grain table.
+    Waveform(GrainSource),
+    /// Loaded PCM sample grain source with explicit MIDI root key.
+    Sample {
+        /// Plan sample reference.
+        sample: crate::sample::SampleRef,
+        /// MIDI root key for pitch tracking (`0..=127`).
+        root_key: crate::quantities::MidiNote,
+    },
+}
+
+/// Maximum admitted PCM length for sample-backed granular synthesis (30 s at 192 kHz).
+pub(crate) const MAX_GRANULAR_SAMPLE_FRAMES: usize = 192_000 * 30;
+
 /// Authored GranularOsc controls.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GranularOscSettings {
@@ -953,12 +971,18 @@ pub struct GranularOscSettings {
     pub pitch_spread: crate::quantities::NormalizedValue,
     /// Pan spread.
     pub pan_spread: crate::quantities::NormalizedValue,
+    /// Whether grains transpose with incoming MIDI pitch.
+    pub pitch_tracking: bool,
+    /// Playback direction of spawned grains.
+    pub direction: crate::sample::PlayDirection,
+    /// Independent playhead scan rate multiplier (`-4.0..=4.0`).
+    pub scan_rate: crate::quantities::Gain,
     /// Freeze.
     pub freeze: bool,
     /// Window.
     pub window: GrainWindow,
-    /// Source.
-    pub source: GrainSource,
+    /// Waveform preset or loaded PCM sample source.
+    pub source: GrainSourceKind,
     /// Level.
     pub level: crate::quantities::Gain,
     /// Glide time.
@@ -975,7 +999,7 @@ pub(crate) fn grain_table_samples(rate: f32) -> usize {
     ((rate * 2.0) as usize).min(96_000)
 }
 pub(crate) fn prepare_grain_table(
-    settings: GranularOscSettings,
+    source: GrainSource,
     rate: crate::quantities::SampleRate,
     buffer: &mut [f32],
 ) -> bool {
@@ -987,7 +1011,7 @@ pub(crate) fn prepare_grain_table(
     let mut phase = 0.0;
     let increment = 110.0 / rate.as_f32();
     for v in &mut buffer[..count] {
-        *v = match settings.source {
+        *v = match source {
             GrainSource::Saw => 2.0 * phase - 1.0,
             GrainSource::Triangle => {
                 if phase < 0.5 {
@@ -1013,6 +1037,28 @@ pub(crate) fn prepare_grain_table(
     }
     true
 }
+
+/// Downmix a prepared PCM sample into a mono grain table buffer.
+pub(crate) fn prepare_grain_sample(
+    sample: &crate::sample::PreparedSample,
+    buffer: &mut [f32],
+) -> bool {
+    let count = sample.frame_count.as_u32() as usize;
+    if count < 32 || buffer.len() != count {
+        return false;
+    }
+    match sample.channels {
+        crate::quantities::ChannelLayout::Mono => {
+            buffer.copy_from_slice(&sample.frames[..count]);
+        }
+        crate::quantities::ChannelLayout::Stereo => {
+            for (dst, pair) in buffer.iter_mut().zip(sample.frames.as_chunks::<2>().0) {
+                *dst = (pair[0] + pair[1]) * 0.5;
+            }
+        }
+    }
+    true
+}
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GranularOscState {
     pub(crate) pitch: crate::quantities::Hertz,
@@ -1020,6 +1066,7 @@ pub struct GranularOscState {
     pub(crate) next: f32,
     pub(crate) playhead: f64,
     pub(crate) rng: u32,
+    pub(crate) ping_pong: bool,
 }
 impl Default for GranularOscState {
     fn default() -> Self {
@@ -1029,6 +1076,7 @@ impl Default for GranularOscState {
             next: 0.0,
             playhead: 0.0,
             rng: 42,
+            ping_pong: false,
         }
     }
 }
@@ -1332,7 +1380,7 @@ pub struct ModulationAmountSettings {
 }
 
 pub(crate) mod wavetable;
-pub use wavetable::{WavetableSettings, WavetableState};
+pub use wavetable::{WavetableSettings, WavetableSource, WavetableState, WavetableWarp};
 
 pub(crate) mod mseg;
 pub use mseg::{MsegSegment, MsegSettings, MsegSlot, MsegState};

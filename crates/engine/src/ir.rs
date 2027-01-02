@@ -2440,7 +2440,7 @@ impl GraphIr {
                 .scope_rate(node.scope())
                 .effective(base_rate)
                 .unwrap_or(base_rate);
-            if let Some((key, len)) = crate::tables::key_of_kind(node.kind(), rate)
+            if let Some((key, len)) = crate::tables::key_of_kind(node.kind(), rate, &self.samples)
                 && !seen.contains(&key)
             {
                 seen.push(key);

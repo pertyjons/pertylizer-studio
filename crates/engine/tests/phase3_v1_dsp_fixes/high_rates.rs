@@ -27,7 +27,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
 
     // 2. Convolver scales 2 s IR ceiling to 192 kHz (384,000 IR samples, > 4x 48 kHz frames).
     let conv_hall = ConvolverSettings {
-        ir_type: ImpulseResponse::Hall,
+        source: perty_engine::inserts::ConvolverSource::Generated(ImpulseResponse::Hall),
         decay: ConvolverDecay::FULL,
         mix: norm(1.0),
         pre_delay: ms(0.0),
@@ -1322,7 +1322,7 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
         let extreme_rate = SampleRate::new(f32::MAX).unwrap();
         let conv_kind = IrNodeKind::Convolver {
             settings: ConvolverSettings {
-                ir_type: ImpulseResponse::Hall,
+                source: perty_engine::inserts::ConvolverSource::Generated(ImpulseResponse::Hall),
                 decay: ConvolverDecay::new(1.0).unwrap(),
                 mix: norm(1.0),
                 pre_delay: ms(200.0),

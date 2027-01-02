@@ -340,7 +340,8 @@ fn what_a_running_state_cannot_follow_is_refused() {
         let mut other = kind;
         match &mut other {
             IrNodeKind::Wavetable { settings } => {
-                settings.bank = crate::voice::WavetableSelect::Digital;
+                settings.source =
+                    crate::voice::WavetableSource::Bank(crate::voice::WavetableSelect::Digital);
             }
             IrNodeKind::RandomGates { settings } => {
                 settings.seed = crate::voice::VoiceNoiseSeed::new(43);
@@ -498,8 +499,7 @@ fn the_snapshots_of_an_edge_are_charged() {
                 (SOURCE, parameters::SINE_AMPLITUDE),
                 read,
                 (SUBJECT, trim),
-                crate::ir::ModulationDepth::new(crate::ir::ModulationUnit::Physical, 0.5)
-                    .unwrap(),
+                crate::ir::ModulationDepth::new(crate::ir::ModulationUnit::Physical, 0.5).unwrap(),
             )
             .build()
             .unwrap();
@@ -664,6 +664,13 @@ fn audible(mut kind: IrNodeKind) -> IrNodeKind {
                 std::array::from_fn(|step| [4, 2, 1, 4][step % 4].try_into().unwrap());
             settings.freq_reg = crate::voice::SidFrequencyRegister::try_from(4_000).unwrap();
         }
+        IrNodeKind::Wavetable { settings } => {
+            settings.warp_mode = crate::voice::WavetableWarp::Fold;
+        }
+        IrNodeKind::GranularOsc { settings } => {
+            settings.density = half;
+            settings.grain_size = crate::quantities::Milliseconds::new(15.0).unwrap();
+        }
         IrNodeKind::Mseg { settings } => {
             settings.active = crate::voice::StepCount::new(16);
             settings.sustain = crate::voice::MsegSlot::new(15).unwrap();
@@ -715,7 +722,7 @@ fn a_slot_reaches_both_ends_of_every_setting() {
             covered += 1;
         }
     }
-    assert_eq!(covered, 460);
+    assert_eq!(covered, 463);
 }
 
 /// A frequency can go above what a low sample rate holds.
@@ -841,7 +848,7 @@ fn every_driven_setting_is_heard_and_never_runs_away() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(covered, 460);
+    assert_eq!(covered, 463);
 }
 
 #[test]
@@ -982,7 +989,7 @@ fn a_held_dial_sounds_as_if_its_value_were_the_setting_and_lets_go() {
             }
         }
     }
-    assert_eq!(covered, 460);
+    assert_eq!(covered, 463);
 
     let (before, after) = (chain(sine(), eq(440.0)), chain(sine(), eq(3000.0)));
     let mut held = Playing::start(&before);
@@ -1060,7 +1067,10 @@ fn noise_gate_sine_in_hysteresis_band_stays_open_and_range_edit_preserves_state(
         // Drop sine to -21.5 dBFS (inside [-24, -20] hysteresis band); zero crossings at 100 Hz
         // must NOT chatter the gate closed.
         let hyst_amp = 10.0_f32.powf(-21.5 / 20.0);
-        playing.change(&chain(sine_amp(hyst_amp), IrNodeKind::NoiseGate { settings }));
+        playing.change(&chain(
+            sine_amp(hyst_amp),
+            IrNodeKind::NoiseGate { settings },
+        ));
         let _ = playing.render(40);
         let tail = playing.render(40);
         let peak = tail.iter().fold(0.0_f32, |a, b| a.max(b.abs()));
@@ -1076,7 +1086,9 @@ fn noise_gate_sine_in_hysteresis_band_stays_open_and_range_edit_preserves_state(
         };
         playing.change(&chain(
             sine_amp(0.001),
-            IrNodeKind::NoiseGate { settings: new_range },
+            IrNodeKind::NoiseGate {
+                settings: new_range,
+            },
         ));
     }
 }

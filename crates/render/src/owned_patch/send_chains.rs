@@ -85,6 +85,7 @@ pub(super) fn emit(
     scope: ExecutionScope,
     next: &mut u32,
     derived: &mut BTreeMap<DerivedNodeIdentity, CoreNode>,
+    chain: effects::PreparedChain,
 ) -> Result<(GraphIrBuilder, CoreNode)> {
     let ns = namespace(snapshot);
     let owner = checked(LogicalTrackIdentity::new(ns, track.id.as_u64()))?;
@@ -94,7 +95,6 @@ pub(super) fn emit(
     let mut previous = *derived
         .get(&mix)
         .ok_or_else(|| unsupported(track.id, "track mix of a send"))?;
-    let chain = effects::PreparedChain::prepare(&instance.channel.inserts, scope, ns)?;
     let first = IrNodeKind::Trim {
         level: amplitude(instance.trim.as_gain().as_f32())?,
     };

@@ -558,10 +558,10 @@
       "decision": "0B-07",
       "v2_variant": "convolver",
       "parameters": {
-        "ir_type": {
+        "source": {
           "role": "value",
           "targets": [
-            "/ir_type"
+            "/source"
           ],
           "note": "Authored Convolver parameter."
         },
@@ -1740,6 +1740,27 @@
           "role": "value",
           "targets": [
             "/glide_time"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "pitch_tracking": {
+          "role": "value",
+          "targets": [
+            "/pitch_tracking"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "direction": {
+          "role": "value",
+          "targets": [
+            "/direction"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "scan_rate": {
+          "role": "value",
+          "targets": [
+            "/scan_rate"
           ],
           "note": "Authored GranularOsc parameter."
         }
@@ -5057,12 +5078,26 @@
           ],
           "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
         },
-        "table": {
+        "source": {
           "role": "value",
           "targets": [
-            "/table"
+            "/source"
           ],
           "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "warp_mode": {
+          "role": "value",
+          "targets": [
+            "/warp_mode"
+          ],
+          "note": "Authored WavetableOscillator parameter."
+        },
+        "warp_amount": {
+          "role": "value",
+          "targets": [
+            "/warp_amount"
+          ],
+          "note": "Authored WavetableOscillator parameter."
         }
       },
       "generated_fields": [],

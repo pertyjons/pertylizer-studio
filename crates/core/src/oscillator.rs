@@ -106,6 +106,18 @@ choice! {
 }
 
 choice! {
+    /// Phase and amplitude warp modes for the wavetable oscillator.
+    WavetableWarp {
+        #[default]
+        None = "None", "No phase or amplitude warping.";
+        Sync = "Sync", "Hard-sync phase multiplication for classic resonant sweep harmonics.";
+        Bend = "Bend", "Asymmetric phase bending that stretches one half of the cycle.";
+        Fold = "Fold", "West-Coast sine wavefolding that adds rich odd harmonics.";
+        Pwm = "PWM", "Compresses the cycle into a narrowing pulse width.";
+    }
+}
+
+choice! {
     /// Math oscillator algorithm types.
     MathAlgo {
         #[default]

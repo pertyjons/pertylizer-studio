@@ -283,7 +283,9 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         },
         IrNodeKind::Convolver {
             settings: crate::inserts::ConvolverSettings {
-                ir_type: crate::inserts::ImpulseResponse::Plate,
+                source: crate::inserts::ConvolverSource::Generated(
+                    crate::inserts::ImpulseResponse::Plate,
+                ),
                 mix: crate::quantities::NormalizedValue::new(0.3).unwrap(),
                 pre_delay: crate::quantities::Milliseconds::new(0.0).unwrap(),
                 decay: crate::inserts::ConvolverDecay::FULL,
@@ -419,8 +421,10 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         },
         IrNodeKind::Wavetable {
             settings: crate::voice::WavetableSettings {
-                bank: crate::voice::WavetableSelect::Basic,
+                source: crate::voice::WavetableSource::Bank(crate::voice::WavetableSelect::Basic),
                 position: crate::quantities::NormalizedValue::ZERO,
+                warp_mode: crate::voice::WavetableWarp::None,
+                warp_amount: crate::quantities::NormalizedValue::ZERO,
                 detune: crate::quantities::PitchCents::new(0.0).unwrap(),
                 octave: crate::quantities::Octaves::ZERO,
                 level: crate::quantities::Gain::new(1.0).unwrap(),
@@ -578,9 +582,12 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
                 pan_spread: crate::quantities::NormalizedValue::new(0.0).unwrap(),
                 freeze: false,
                 window: crate::voice::GrainWindow::Hann,
-                source: crate::voice::GrainSource::Saw,
+                source: crate::voice::GrainSourceKind::Waveform(crate::voice::GrainSource::Saw),
                 level: crate::quantities::Gain::new(1.0).unwrap(),
                 glide_time: crate::quantities::Seconds::new(0.0).unwrap(),
+                pitch_tracking: true,
+                direction: crate::voice::PlayDirection::Forward,
+                scan_rate: crate::quantities::Gain::UNITY,
             },
         },
         IrNodeKind::VocalTract {

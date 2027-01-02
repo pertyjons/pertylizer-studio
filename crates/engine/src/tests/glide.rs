@@ -274,9 +274,12 @@ fn default_granular(glide_time: Seconds) -> GranularOscSettings {
         pan_spread: NormalizedValue::ZERO,
         freeze: false,
         window: GrainWindow::Hann,
-        source: GrainSource::Sine,
+        source: crate::voice::GrainSourceKind::Waveform(GrainSource::Sine),
         level: Gain::UNITY,
         glide_time,
+        pitch_tracking: true,
+        direction: crate::voice::PlayDirection::Forward,
+        scan_rate: Gain::UNITY,
     }
 }
 
@@ -431,8 +434,10 @@ fn all_oscillator_kinds_glide_and_are_partition_invariant() {
     let glide_on = Seconds::new(0.1).unwrap();
     let wavetable = |glide_time| IrNodeKind::Wavetable {
         settings: crate::voice::WavetableSettings {
-            bank: crate::voice::WavetableSelect::Basic,
+            source: crate::voice::WavetableSource::Bank(crate::voice::WavetableSelect::Basic),
             position: NormalizedValue::ZERO,
+            warp_mode: crate::voice::WavetableWarp::None,
+            warp_amount: NormalizedValue::ZERO,
             detune: PitchCents::new(0.0).unwrap(),
             octave: crate::quantities::Octaves::ZERO,
             level: Gain::new(1.0).unwrap(),

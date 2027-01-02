@@ -143,17 +143,30 @@ Remove compatibility debt before adding new module schemas:
   - **`attenuverter`** (YAMS prefix `atv`): `in` → `out`; `scale` (−2..+2), `offset` (−1..+1),
     `clamp`.
 
-### 2C. Asset-Backed Sound Modules
+### 2C. Asset-Backed Sound Modules *(Implemented)*
 - **`granular_osc`** (in place): tagged `GranularSource::Waveform(GrainSource) | Sample { sample,
-  region, root_key }`, plus pitch tracking, playback direction and independent position scan rate.
-  Update kernel boundary/Nyquist handling (removing the 110 Hz periodic-table assumption for PCM).
-- **`convolver`** (in place): tagged `IrSource::Generated { ir_type, decay, brightness, dynamic } |
-  Sample { sample, region, normalize }`, supporting mono and stereo WAV IRs with explicit admission
-  cap on duration/partitions and immutable prepared spectra.
+  region, root_key }`, plus `pitch_tracking`, `direction` (`Forward`/`Reverse`/`PingPong`), and
+  independent `scan_rate` (−4×..+4×). Kernel boundary/Nyquist handling updated so PCM samples clamp
+  at endpoints without wrapping and omit the 110 Hz periodic-table assumption.
+- **`convolver`** (in place): tagged `IrSource::Generated(ImpulseResponse) | Sample { sample,
+  region, normalize }` alongside top-level `mix`, `pre_delay`, `decay`, `brightness`, and `dynamic`,
+  supporting mono and true stereo WAV IRs with a 4-second admission cap, `decay` length trimming
+  with click-free fade-out, max-channel unit-energy (L2-norm) normalization, explicit `dynamic`
+  dormancy reporting for sample IRs, and sample-digest-keyed immutable prepared spectra.
 - **`wavetable_oscillator`** (in place):
-  1. Band-limited mip-levels for existing built-in banks (fixing 5×512 aliasing).
-  2. Custom wavetable asset support with explicit cycle geometry (frame size / count).
-  3. Warp modes (`Sync` / `Bend` / `Fold` / `PWM`) with aliasing verification.
+  1. 11-level octave band-limited mip-maps for built-in 5×512 banks and custom wavetables up to
+     2048 samples/cycle (reaching fundamental-only at top mip).
+  2. Custom PCM wavetable asset support (`WavetableSource::Bank(WavetableSelect) | Sample { sample,
+     frame_size }`, `frame_size` power of 2 in `64..=2048`, up to 256 waves, cycle-indexed without
+     sample-rate resampling, refusing > 256 waves cleanly).
+  3. Phase/amplitude warp modes (`None` / `Sync` / `Bend` / `Fold` / `Pwm`) with `warp_amount`,
+     mip-compensated effective phase slope, Carson-bounded `Fold` drive, symmetric cosine edge
+     windowing, and above-Nyquist carrier suppression.
+- **Project, Render & Studio plumbing:** `NodeDefinition::sample_references()` protects samples
+  referenced by `GranularOsc`, `Convolver`, and `WavetableOscillator` and validates optional
+  `SampleRegion` bounds; `SamplerResourceBank::prepare_sample` and `project_graph/ir.rs` prepare,
+  budget, deduplicate, and relocate samples across voice, channel, return, and master graphs; Studio
+  provides unified built-in + project-sample source pickers in both card and tree views.
 
 ### 2D. Stereo Carrier/Modulator Vocoder & Audio-Dependent Mod Grid
 - **`vocoder`** (in place, after generalized sidechain): stereo carrier with linked mono analysis

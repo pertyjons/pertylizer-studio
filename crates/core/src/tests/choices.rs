@@ -68,6 +68,7 @@ fn the_saved_names_of_the_choices_stay() {
         WavetableSelect::ALL,
         "Basic Harmonics Pwm Formant Digital Warm",
     );
+    saved(WavetableWarp::ALL, "None Sync Bend Fold Pwm");
     saved(
         MathAlgo::ALL,
         "SineFM TanChaos SuperSaw BitWise WaveFolder Formant PhaseDist Metallic Fractal Chebyshev Bytebeat Lorenz KarplusStrong Walsh Logistic Pulsar Shepard FeedbackFM Vosim",

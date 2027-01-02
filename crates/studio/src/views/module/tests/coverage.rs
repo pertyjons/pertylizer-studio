@@ -10,6 +10,9 @@ fn references() -> BTreeSet<(&'static str, String)> {
         ("sampler", "/map".to_owned()),
         ("compressor", "/detector_source".to_owned()),
         ("noise_gate", "/detector_source".to_owned()),
+        ("convolver", "/source".to_owned()),
+        ("granular_osc", "/source".to_owned()),
+        ("wavetable_oscillator", "/source".to_owned()),
     ]);
     for end in ["source", "destination"] {
         expected.insert(("mod_matrix", format!("/slots/0/{end}")));
@@ -186,7 +189,7 @@ fn inventory_matches_the_complete_register_and_dynamic_declarations() -> Result<
     assert!(missing.is_empty(), "Expected reference fields: {missing:?}");
     assert_eq!(
         (numeric, selectors, options),
-        (458, 89, 305),
+        (460, 89, 300),
         "Review the UI-011 inventory when the register changes"
     );
     let scripts = declarations()?;

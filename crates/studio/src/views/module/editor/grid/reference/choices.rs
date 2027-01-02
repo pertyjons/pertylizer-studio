@@ -4,26 +4,34 @@ use crate::{
     document::Error,
     views::{module::addressable, patch::PatchNames},
 };
+use perty_core::{
+    effects::ImpulseResponse,
+    midi::MidiNote,
+    oscillator::{GrainSource, WavetableSelect},
+};
 use perty_project::{
+    assets::AssetEncoding,
     authoring::revision::ProjectSnapshot,
     automation::{AbsoluteTarget, TargetOwner},
     document::{AudioTap, AudioTapOwner, DetectorSource, TapPosition, Track},
     graph::{EffectChain, GraphNode},
     identity::NodeId,
     mod_grid::{ModGridAudioTap, ModGridDefinition, ModGridTarget},
+    native::{GranularSource, IrSource, WavetableFrameSize, WavetableSource},
     timeline::{MixParameter, RelativeTarget},
     values::ParameterKey,
 };
 use perty_render::owned_patch::{ModGridReach, ModGridRefusal, jobs::mod_grid_reach};
 
-/// One target or audio tap.
+/// One target, audio tap, or module source.
 pub(crate) struct Choice {
     pub key: String,
     pub label: String,
     /// The field's native token.
     pub token: String,
     /// Why the arrangement cannot play it.
-    pub refusal: Option<ModGridRefusal>,
+    pub refusal: Option<String>,
+    offered: bool,
 }
 
 impl Choice {
@@ -33,20 +41,37 @@ impl Choice {
         value: &impl serde::Serialize,
         refusal: Option<ModGridRefusal>,
     ) -> Result<Row, Error> {
+        let offered = !matches!(
+            refusal,
+            Some(ModGridRefusal::Parameter(_) | ModGridRefusal::TrackPitch)
+        );
+        Ok(Row::Choice(Self {
+            key: key.into(),
+            label: label.into(),
+            token: serde_json::to_string(value)?,
+            refusal: refusal.map(|r| r.to_string()),
+            offered,
+        }))
+    }
+
+    fn source_row(
+        key: impl Into<String>,
+        label: impl Into<String>,
+        value: &impl serde::Serialize,
+        refusal: Option<String>,
+    ) -> Result<Row, Error> {
         Ok(Row::Choice(Self {
             key: key.into(),
             label: label.into(),
             token: serde_json::to_string(value)?,
             refusal,
+            offered: true,
         }))
     }
 
     /// Whether the picker lists it. No edit elsewhere makes the others play.
     pub(crate) fn offered(&self) -> bool {
-        !matches!(
-            self.refusal,
-            Some(ModGridRefusal::Parameter(_) | ModGridRefusal::TrackPitch)
-        )
+        self.offered
     }
 }
 
@@ -370,6 +395,168 @@ pub(crate) fn detectors(snapshot: &ProjectSnapshot, node: NodeId) -> Result<Vec<
     }
     if !returns.is_empty() {
         rows.push(Group::kind("returns", "Returns", returns));
+    }
+    Ok(rows)
+}
+
+/// Built-in waveforms and project samples for `GranularOsc`.
+pub(crate) fn granular_sources(
+    snapshot: &ProjectSnapshot,
+    current: Option<GranularSource>,
+) -> Result<Vec<Row>, Error> {
+    let mut rows: Vec<Row> = GrainSource::ALL
+        .into_iter()
+        .map(|wf| Choice::source_row(wf.name(), wf.name(), &GranularSource::Waveform(wf), None))
+        .collect::<Result<_, _>>()?;
+    let samples = snapshot.document().data().sampling.samples();
+    if !samples.is_empty() {
+        let default_root = MidiNote::new(60).map_err(|e| Error::from(e.to_string()))?;
+        let mut sample_rows = Vec::with_capacity(samples.len());
+        for sample in samples {
+            // Preserve existing custom sample settings when the node already targets this sample;
+            // otherwise adopt the sample library's root key and crop defaults.
+            let source = match current {
+                Some(existing @ GranularSource::Sample { sample: id, .. }) if id == sample.id() => {
+                    existing
+                }
+                _ => GranularSource::Sample {
+                    sample: sample.id(),
+                    region: sample.defaults().crop(),
+                    root_key: sample.defaults().root_key().unwrap_or(default_root),
+                },
+            };
+            let frames = match source {
+                GranularSource::Sample {
+                    region: Some(crop), ..
+                } => Some(crop.length().as_u64()),
+                _ => snapshot
+                    .assets()
+                    .get(sample.pcm(), AssetEncoding::PcmF32LeV1)
+                    .ok()
+                    .and_then(|asset| asset.pcm_shape())
+                    .map(|shape| shape.frames().as_u64()),
+            };
+            let refusal = frames.and_then(|count| {
+                if count < 32 {
+                    Some("is shorter than the 32-frame granular minimum".to_owned())
+                } else if count > 5_760_000 {
+                    Some("exceeds the granular sample frame limit".to_owned())
+                } else {
+                    None
+                }
+            });
+            sample_rows.push(Choice::source_row(
+                format!("sample-{}", sample.id().as_u64()),
+                sample.name(),
+                &source,
+                refusal,
+            )?);
+        }
+        rows.push(Group::kind("samples", "Samples", sample_rows));
+    }
+    Ok(rows)
+}
+
+/// Built-in generated impulse responses and project WAV samples for `Convolver`.
+pub(crate) fn ir_sources(
+    snapshot: &ProjectSnapshot,
+    current: Option<IrSource>,
+) -> Result<Vec<Row>, Error> {
+    let mut rows: Vec<Row> = ImpulseResponse::ALL
+        .into_iter()
+        .map(|ir| Choice::source_row(ir.name(), ir.name(), &IrSource::Generated(ir), None))
+        .collect::<Result<_, _>>()?;
+    let samples = snapshot.document().data().sampling.samples();
+    if !samples.is_empty() {
+        let mut sample_rows = Vec::with_capacity(samples.len());
+        for sample in samples {
+            let source = match current {
+                Some(existing @ IrSource::Sample { sample: id, .. }) if id == sample.id() => {
+                    existing
+                }
+                _ => IrSource::Sample {
+                    sample: sample.id(),
+                    region: sample.defaults().crop(),
+                    normalize: true,
+                },
+            };
+            let refusal = snapshot
+                .assets()
+                .get(sample.pcm(), AssetEncoding::PcmF32LeV1)
+                .ok()
+                .and_then(|asset| asset.pcm_shape())
+                .and_then(|shape| {
+                    let frames = match source {
+                        IrSource::Sample {
+                            region: Some(crop), ..
+                        } => crop.length().as_u64(),
+                        _ => shape.frames().as_u64(),
+                    };
+                    let max_frames = u64::from(shape.rate().as_device_rate().as_u32()) * 4;
+                    (frames > max_frames)
+                        .then(|| "exceeds the 4-second impulse response limit".to_owned())
+                });
+            sample_rows.push(Choice::source_row(
+                format!("sample-{}", sample.id().as_u64()),
+                sample.name(),
+                &source,
+                refusal,
+            )?);
+        }
+        rows.push(Group::kind("samples", "Samples", sample_rows));
+    }
+    Ok(rows)
+}
+
+/// Built-in wavetable banks and project PCM samples for `WavetableOscillator`.
+pub(crate) fn wavetable_sources(snapshot: &ProjectSnapshot) -> Result<Vec<Row>, Error> {
+    let mut rows: Vec<Row> = WavetableSelect::ALL
+        .into_iter()
+        .map(|bank| {
+            Choice::source_row(bank.name(), bank.name(), &WavetableSource::Bank(bank), None)
+        })
+        .collect::<Result<_, _>>()?;
+    let samples = snapshot.document().data().sampling.samples();
+    if !samples.is_empty() {
+        let mut sample_groups = Vec::new();
+        for sample in samples {
+            let max_frames = snapshot
+                .assets()
+                .get(sample.pcm(), AssetEncoding::PcmF32LeV1)
+                .ok()
+                .and_then(|asset| asset.pcm_shape())
+                .map_or(u64::MAX, |shape| shape.frames().as_u64());
+            let mut size_rows = Vec::new();
+            for fs in [64_u16, 128, 256, 512, 1024, 2048] {
+                let waves = max_frames / u64::from(fs);
+                if waves == 0 || waves > 256 {
+                    continue;
+                }
+                let frame_size =
+                    WavetableFrameSize::try_from(fs).map_err(|e| Error::from(e.to_string()))?;
+                let source = WavetableSource::Sample {
+                    sample: sample.id(),
+                    frame_size,
+                };
+                size_rows.push(Choice::source_row(
+                    format!("fs-{fs}"),
+                    format!("{fs} samples/cycle ({waves} waves)"),
+                    &source,
+                    None,
+                )?);
+            }
+            if !size_rows.is_empty() {
+                sample_groups.push(Group::object(
+                    sample.id().as_u64(),
+                    "Sample",
+                    sample.name(),
+                    size_rows,
+                ));
+            }
+        }
+        if !sample_groups.is_empty() {
+            rows.push(Group::kind("samples", "Samples", sample_groups));
+        }
     }
     Ok(rows)
 }

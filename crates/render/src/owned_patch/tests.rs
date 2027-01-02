@@ -86,7 +86,24 @@ fn direct_cable_checks_agree_with_native_compilation() {
 fn instrument_destinations_agree_with_native_insert_lowering() {
     use perty_project::authoring::{operations::InstrumentGraph, presentation};
     use perty_project::test_fixtures::module_cases;
-    let (data, _) = crate::tests::owned_patch_cases::fixture();
+    let (data, assets) = crate::tests::owned_patch_cases::fixture();
+    let mut registry = perty_project::authoring::revision::OpenInstanceRegistry::new(
+        perty_project::authoring::revision::OpenInstanceCount::new(1),
+    );
+    let owner = registry
+        .open_with(data.clone(), assets, |bytes| {
+            bytes.fill(7);
+            Ok(())
+        })
+        .unwrap();
+    let snapshot = owner.snapshot();
+    let host = HostProfile::harness(
+        perty_engine::quantities::SampleRate::DVD_QUALITY,
+        perty_engine::time::FrameCount::new(64),
+        ChannelLayout::Stereo,
+    )
+    .unwrap();
+    let mut bank = SamplerResourceBank::new(&snapshot, PreparedBytes::measured(1024));
     let mut node = data.instruments[0].patch.graph.nodes[0].clone();
     let mut checked = std::collections::BTreeSet::new();
     for (kind, saved) in module_cases::serialized_cases() {
@@ -94,7 +111,7 @@ fn instrument_destinations_agree_with_native_insert_lowering() {
         checked.insert(variant.to_owned());
         node.definition = module_cases::defaulted(&kind, &saved);
         let placement = presentation::module(variant).unwrap().instrument_graph;
-        match effects::kind(&node) {
+        match effects::kind(&node, &mut bank, host) {
             Ok(_) => {
                 assert_eq!(placement, Some(InstrumentGraph::Channel), "{variant}");
                 assert!(

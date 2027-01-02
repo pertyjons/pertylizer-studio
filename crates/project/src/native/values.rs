@@ -526,6 +526,7 @@ bounded_effect_value!(
     serialize_fooglers_fraction
 );
 bounded_effect_value!(AttenuverterScale, Gain, as_gain, -2.0, 2.0);
+bounded_effect_value!(GranularScanRate, Gain, as_gain, -4.0, 4.0);
 bounded_effect_value!(TrackerMinimum, Hertz, as_hertz, 20.0, 500.0);
 bounded_effect_value!(TrackerMaximum, Hertz, as_hertz, 200.0, 8000.0);
 fn serialize_fooglers_fraction_f32<S: Serializer>(
@@ -580,6 +581,9 @@ checked_integer!(ChoirVoices, u8, "u8", as_u8, |v: u8| (1..=16).contains(&v));
 checked_integer!(EnsembleVoices, u8, "u8", as_u8, |v: u8| (2..=3)
     .contains(&v));
 checked_integer!(ChorusVoiceCount, u32, "u32", as_u32, |v: u32| v > 0);
+checked_integer!(WavetableFrameSize, u16, "u16", as_u16, |v: u16| (64..=2048)
+    .contains(&v)
+    && v.is_power_of_two());
 
 /// An authored compressor ratio, checked against exact decimal one before rounding.
 #[derive(Debug, Clone, Copy, PartialEq)]

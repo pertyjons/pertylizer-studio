@@ -229,6 +229,7 @@ pub fn convolver(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
             settings,
             rate,
             layout,
+            ..
         },
         NodeState::Convolver(memory),
     ) = (prepared, state)
@@ -864,6 +865,8 @@ pub enum PreparedNode {
         rate: SampleRate,
         /// Sized and admitted partition bank.
         layout: crate::convolution::Layout,
+        /// Sample identity metadata for `same_tables` when backed by a PCM IR.
+        sample_meta: Option<(crate::sample::SampleDigest, u32, ChannelLayout)>,
     },
     /// Prepared PhaseVocoder spectral operation.
     PhaseVocoder {
@@ -978,6 +981,8 @@ pub enum PreparedNode {
         settings: crate::voice::WavetableSettings,
         rate: SampleRate,
         glide: crate::voice::PreparedPitchGlide,
+        /// Sample identity metadata for `same_tables` when backed by a custom PCM wavetable.
+        sample_meta: Option<(crate::sample::SampleDigest, u32, ChannelLayout)>,
     },
     /// Prepared Mseg controls.
     Mseg {
@@ -1105,6 +1110,13 @@ pub enum PreparedNode {
         rate: SampleRate,
         /// Prepared pitch glide coefficient.
         glide: crate::voice::PreparedPitchGlide,
+        /// Sample identity metadata for `same_tables` when backed by a PCM sample.
+        sample_meta: Option<(crate::sample::SampleDigest, u32, ChannelLayout)>,
+        /// Source-to-processing sample rate ratio (`1.0 / oversampling_factor`) for PCM samples.
+        sample_rate_scale: f32,
+        /// Prepared reference frequency for the active source (`110 Hz` for waveforms,
+        /// tuning-resolved `root_key` for PCM samples).
+        root_hz: f32,
     },
     /// Prepared VocalTract voice controls.
     VocalTract {
@@ -1718,10 +1730,7 @@ pub enum NodeState {
         times: [crate::dsp::Glide; 2],
     },
     /// Stereo DC-blocker memory for AudioUtility.
-    AudioUtility {
-        dc_x: [f64; 2],
-        dc_y: [f64; 2],
-    },
+    AudioUtility { dc_x: [f64; 2], dc_y: [f64; 2] },
     /// Detector envelope, RMS energy and per-channel pre-rectification high-pass history.
     Compressor {
         envelope: f32,
@@ -2201,11 +2210,9 @@ impl NodeState {
                 gain: 1.0,
             },
             PreparedNode::SlewLimiter { .. } => Self::SlewLimiter(Default::default()),
-            PreparedNode::SampleHold { settings, .. } => {
-                Self::SampleHold(crate::voice::SampleHoldState::for_seed(
-                    settings.seed.as_u32(),
-                ))
-            }
+            PreparedNode::SampleHold { settings, .. } => Self::SampleHold(
+                crate::voice::SampleHoldState::for_seed(settings.seed.as_u32()),
+            ),
             PreparedNode::ClockDivider { .. } => Self::ClockDivider(Default::default()),
             PreparedNode::Attenuverter { .. }
             | PreparedNode::MidSide { .. }
@@ -7622,10 +7629,8 @@ const COMPRESSOR_SILENCE_DB: f32 = -120.0;
 
 /// Stereo audio utility: channel routing, L/R swap, polarity invert, 10 Hz DC block and gain.
 pub fn audio_utility(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (
-        PreparedNode::AudioUtility { settings, rate },
-        NodeState::AudioUtility { dc_x, dc_y },
-    ) = (prepared, state)
+    let (PreparedNode::AudioUtility { settings, rate }, NodeState::AudioUtility { dc_x, dc_y }) =
+        (prepared, state)
     else {
         return;
     };
@@ -7667,7 +7672,10 @@ pub fn audio_utility(prepared: &PreparedNode, state: &mut NodeState, io: &mut No
             *dc_x = [0.0; 2];
             *dc_y = [0.0; 2];
         }
-        [finite_or_zero(pair[0] * gain), finite_or_zero(pair[1] * gain)]
+        [
+            finite_or_zero(pair[0] * gain),
+            finite_or_zero(pair[1] * gain),
+        ]
     });
 }
 
@@ -7782,7 +7790,11 @@ pub fn compressor(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
             }
         };
         let level_db = finite_or_zero(20.0 * level.max(1e-6).log10());
-        let coefficient = if level_db > *envelope { attack } else { release };
+        let coefficient = if level_db > *envelope {
+            attack
+        } else {
+            release
+        };
         *envelope = finite_or_zero(coefficient * *envelope + (1.0 - coefficient) * level_db);
         let gr_db = finite_or_zero(soft_knee_gr(*envelope - threshold, slope, knee).max(0.0));
         if let Some(buf) = gr_out.as_deref_mut()
@@ -7828,8 +7840,9 @@ pub fn noise_gate(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
         .clamp(0.0, 1_000_000_000.0) as u32;
     let open_thresh = settings.threshold.as_f32();
     let close_thresh = open_thresh - settings.hysteresis.as_f32().max(0.0);
-    let closed_gain =
-        finite_or_zero(dsp_math::db_to_linear_f32(-settings.range.as_f32().max(0.0)));
+    let closed_gain = finite_or_zero(dsp_math::db_to_linear_f32(
+        -settings.range.as_f32().max(0.0),
+    ));
     if !*initialized {
         *gain = closed_gain;
         *initialized = true;
@@ -10154,14 +10167,17 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
             settings,
             rate,
             glide,
+            sample_rate_scale,
+            root_hz,
+            ..
         },
         NodeState::GranularOsc(s),
     ) = (prepared, state)
     else {
         return;
     };
-    let len = crate::voice::grain_table_samples(rate.as_f32());
-    if len < 32 || io.table.len() != len || io.history.len() != crate::voice::GRAIN_POOL_SAMPLES {
+    let len = io.table.len();
+    if len < 32 || io.history.len() != crate::voice::GRAIN_POOL_SAMPLES {
         io.out.fill(0.0);
         return;
     }
@@ -10172,6 +10188,19 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
         .0;
     let size = (settings.grain_size.as_f32() * 0.001 * rate.as_f32()) as usize;
     let length = size.max(16).min(len / 2) as f32;
+    let (is_sample, is_periodic_wave) = match settings.source {
+        crate::voice::GrainSourceKind::Waveform(wf) => {
+            (false, wf != crate::voice::GrainSource::Noise)
+        }
+        crate::voice::GrainSourceKind::Sample { .. } => (true, false),
+    };
+    let root_hz = f64::from(*root_hz).max(1.0);
+    let rate_scale = if is_sample {
+        f64::from(*sample_rate_scale)
+    } else {
+        1.0
+    };
+    let scan_rate = f64::from(settings.scan_rate.as_f32()).clamp(-4.0, 4.0);
     let mut next = 0;
     for i in 0..io.out.len() {
         while let Some(event) = voice_control(io.controls, &mut next, i) {
@@ -10191,13 +10220,12 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
         let glided_pitch =
             s.glide
                 .next_sample_articulated(s.pitch, *glide, io.timeline.pitch_sample(i));
-        let playback = f64::from(
-            dsp_math::apply_cv(
-                glided_pitch,
-                dsp_math::PitchCvOctaves::saturating(voice_cv(io.inputs[0], io.out, i)),
-            )
-            .as_f32(),
-        ) / 110.0;
+        let pitch_cv = dsp_math::PitchCvOctaves::saturating(voice_cv(io.inputs[0], io.out, i));
+        let playback = if settings.pitch_tracking {
+            f64::from(dsp_math::apply_cv(glided_pitch, pitch_cv).as_f32()) / root_hz * rate_scale
+        } else {
+            f64::from(dsp_math::apply_cv(Hertz::A4, pitch_cv).as_f32()) / 440.0 * rate_scale
+        };
         s.next -= 1.0;
         if s.next <= 0.0 {
             for grain in &mut *grains {
@@ -10206,25 +10234,37 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
                 }
                 let position = (settings.position.as_f32() + voice_cv(io.inputs[1], io.out, i))
                     .clamp(0.0, 1.0);
-                let start_f64 = (s.playhead
-                    + f64::from(
-                        position
-                            + (clock_random(&mut s.rng) * 2.0 - 1.0)
-                                * settings.pos_spread.as_f32()
-                                * 0.5,
-                    ) * len as f64)
-                    .rem_euclid(len as f64);
+                // Wrap the combined scan base `(playhead + position * len)` cleanly over the
+                // table so scanning works uniformly at every `position`, then apply random spread.
+                let scan_base =
+                    (s.playhead + f64::from(position) * len as f64).rem_euclid(len as f64);
+                let jitter = f64::from(
+                    (clock_random(&mut s.rng) * 2.0 - 1.0) * settings.pos_spread.as_f32() * 0.5,
+                ) * len as f64;
+                let start_f64 = if is_sample {
+                    (scan_base + jitter).max(0.0).min((len - 1) as f64)
+                } else {
+                    (scan_base + jitter).rem_euclid(len as f64)
+                };
                 let start_int = start_f64.floor();
                 let start_frac = (start_f64 - start_int) as f32;
                 let semitones = (clock_random(&mut s.rng) * 2.0 - 1.0)
                     * (settings.pitch_spread.as_f32() * 24.0);
+                let dir_sign = match settings.direction {
+                    crate::sample::PlayDirection::Forward => 1.0_f32,
+                    crate::sample::PlayDirection::Reverse => -1.0_f32,
+                    crate::sample::PlayDirection::PingPong => {
+                        s.ping_pong = !s.ping_pong;
+                        if s.ping_pong { 1.0 } else { -1.0 }
+                    }
+                };
                 let pan = (2.0 * clock_random(&mut s.rng) - 1.0) * settings.pan_spread.as_f32();
                 let (right, left) = ((pan + 1.0) * std::f32::consts::FRAC_PI_4).sin_cos();
                 *grain = [
                     start_int as f32,
                     0.0,
                     length,
-                    crate::voice::grain_pitch_ratio(semitones),
+                    crate::voice::grain_pitch_ratio(semitones) * dir_sign,
                     left,
                     right,
                     start_frac,
@@ -10236,19 +10276,19 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
             s.next = (s.next + rate.as_f32() / (1.0 + density * 99.0)).max(1.0);
         }
         let nyquist = f64::from(rate.as_f32()) * 0.5;
-        let is_noise = settings.source == crate::voice::GrainSource::Noise;
         let mut left = 0.0;
         let mut right = 0.0;
+        let last_idx = len - 1;
         for g in &mut *grains {
             if g[1] >= g[2] {
                 g[2] = 0.0;
                 continue;
             }
-            let step = playback * f64::from(g[3]);
-            // Suppress periodic-source grains whose effective playback fundamental (`110 Hz * step`)
-            // reaches or exceeds Nyquist under extended pitch CV / pitch spread so they do not alias
-            // back into the audible band. Noise tables have no 110 Hz fundamental and remain active.
-            if is_noise || 110.0 * step < nyquist {
+            let raw_step = playback * f64::from(g[3]);
+            let step = raw_step.clamp(-64.0, 64.0);
+            // Suppress periodic-waveform grains whose effective fundamental (`110 Hz * |raw_step|`)
+            // reaches Nyquist; Noise and PCM Sample tables carry no 110 Hz assumption.
+            if !is_periodic_wave || 110.0 * raw_step.abs() < nyquist {
                 let t = g[1] / g[2];
                 let env = match settings.window {
                     crate::voice::GrainWindow::Hann => {
@@ -10268,17 +10308,36 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
                         }
                     }
                 };
-                let index = (g[0].rem_euclid(len as f32) as usize).min(len - 1);
-                let frac = g[6].clamp(0.0, 1.0);
-                let sample =
-                    (table[index] + (table[(index + 1) % len] - table[index]) * frac) * env;
+                let (index, next_index, frac) = if is_sample {
+                    let pos = f64::from(g[0]).max(0.0).min(last_idx as f64);
+                    let idx = (pos as usize).min(last_idx);
+                    (idx, (idx + 1).min(last_idx), g[6].clamp(0.0, 1.0))
+                } else {
+                    let idx = (g[0].rem_euclid(len as f32) as usize).min(last_idx);
+                    (idx, (idx + 1) % len, g[6].clamp(0.0, 1.0))
+                };
+                let sample = (table[index] + (table[next_index] - table[index]) * frac) * env;
                 left += sample * g[4];
                 right += sample * g[5];
             }
             let next_frac = f64::from(g[6]) + step;
             let whole = next_frac.floor();
-            g[0] = (f64::from(g[0]) + whole).rem_euclid(len as f64) as f32;
-            g[6] = (next_frac - whole) as f32;
+            let raw_pos = f64::from(g[0]) + whole;
+            if is_sample {
+                if raw_pos < 0.0 {
+                    g[0] = 0.0;
+                    g[6] = 0.0;
+                } else if raw_pos >= last_idx as f64 {
+                    g[0] = last_idx as f32;
+                    g[6] = 0.0;
+                } else {
+                    g[0] = raw_pos as f32;
+                    g[6] = (next_frac - whole) as f32;
+                }
+            } else {
+                g[0] = raw_pos.rem_euclid(len as f64) as f32;
+                g[6] = (next_frac - whole) as f32;
+            }
             g[1] += 1.0;
         }
         let left = finite_audio(left * settings.level.as_f32());
@@ -10290,7 +10349,12 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
             }
         }
         if !settings.freeze {
-            s.playhead = (s.playhead + playback).rem_euclid(len as f64);
+            let advance = if is_sample {
+                scan_rate * rate_scale
+            } else {
+                playback * scan_rate
+            };
+            s.playhead = (s.playhead + advance).rem_euclid(len as f64);
         }
     }
 }
@@ -10804,6 +10868,7 @@ pub fn wavetable(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
             settings,
             rate,
             glide,
+            ..
         },
         NodeState::Wavetable(memory),
     ) = (prepared, state)
@@ -10811,6 +10876,9 @@ pub fn wavetable(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
         return;
     };
     let transpose = settings.transpose();
+    let (waves, frame_size) = settings.geometry();
+    let warp_mode = settings.warp_mode;
+    let warp_amount = settings.warp_amount.as_f32();
     let mut next = 0;
     for frame in 0..io.out.len() {
         while let Some(event) = voice_control(io.controls, &mut next, frame) {
@@ -10834,13 +10902,22 @@ pub fn wavetable(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
         let fm = dsp_math::PitchCvOctaves::saturating(voice_cv(io.inputs[0], io.out, frame));
         let frequency = dsp_math::apply_cv(pitch, fm).as_f32() * transpose;
         let position = settings.position.as_f32() + voice_cv(io.inputs[1], io.out, frame);
+        let dt = (frequency / rate.as_f32()).clamp(0.0, 0.499);
         io.out[frame] = if frequency >= rate.as_f32() * 0.5 {
             0.0
         } else {
             settings.level.as_f32()
-                * crate::voice::wavetable::read(io.table, memory.phase.as_f32(), position)
+                * crate::voice::wavetable::read(
+                    io.table,
+                    waves,
+                    frame_size,
+                    memory.phase.as_f32(),
+                    position,
+                    dt,
+                    warp_mode,
+                    warp_amount,
+                )
         };
-        let dt = (frequency / rate.as_f32()).clamp(0.0, 0.499);
         if dt < 1e-5 || memory.phase_sub != 0.0 {
             advance_phase_compensated(&mut memory.phase, &mut memory.phase_sub, dt);
         } else {

@@ -2,6 +2,48 @@
 use super::*;
 use perty_engine::{output::OutputLimiting, voice as ev};
 
+pub(super) fn wavetable_kind(
+    value: &perty_project::native::WavetableOscillatorDefinition,
+    source: perty_engine::voice::WavetableSource,
+) -> IrNodeKind {
+    IrNodeKind::Wavetable {
+        settings: perty_engine::voice::WavetableSettings {
+            source,
+            level: value.level.as_gain(),
+            position: value.position.as_normalized(),
+            warp_mode: value.warp_mode,
+            warp_amount: value.warp_amount.as_normalized(),
+            glide_time: value.glide_time.as_seconds(),
+            detune: value.detune.as_cents(),
+            octave: value.octave,
+        },
+    }
+}
+
+pub(super) fn granular_osc_kind(
+    value: &perty_project::native::GranularOscDefinition,
+    source: perty_engine::voice::GrainSourceKind,
+) -> IrNodeKind {
+    IrNodeKind::GranularOsc {
+        settings: perty_engine::voice::GranularOscSettings {
+            grain_size: value.grain_size.as_milliseconds(),
+            density: value.density.as_normalized(),
+            position: value.position.as_normalized(),
+            pos_spread: value.pos_spread.as_normalized(),
+            pitch_spread: value.pitch_spread.as_normalized(),
+            pan_spread: value.pan_spread.as_normalized(),
+            freeze: value.freeze,
+            window: value.window,
+            source,
+            level: value.level.as_gain(),
+            glide_time: value.glide_time.as_seconds(),
+            pitch_tracking: value.pitch_tracking,
+            direction: value.direction,
+            scan_rate: value.scan_rate.as_gain(),
+        },
+    }
+}
+
 pub(super) fn kind(
     node: &perty_project::graph::GraphNode,
     transport: Option<&perty_project::transport::Transport>,
@@ -96,15 +138,11 @@ pub(super) fn kind(
                 seed: ev::VoiceNoiseSeed::from_identity(node.id.as_u64()),
             },
         },
-        NodeDefinition::WavetableOscillator(value) => IrNodeKind::Wavetable {
-            settings: ev::WavetableSettings {
-                bank: value.table,
-                level: value.level.as_gain(),
-                position: value.position.as_normalized(),
-                glide_time: value.glide_time.as_seconds(),
-                detune: value.detune.as_cents(),
-                octave: value.octave,
-            },
+        NodeDefinition::WavetableOscillator(value) => match value.source {
+            perty_project::native::WavetableSource::Bank(bank) => {
+                wavetable_kind(value, ev::WavetableSource::Bank(bank))
+            }
+            perty_project::native::WavetableSource::Sample { .. } => return Ok(None),
         },
         NodeDefinition::Mseg(value) => {
             let slot = |slot: perty_project::native::MsegSegmentSlot| {
@@ -260,20 +298,11 @@ pub(super) fn kind(
                 length: ev::StepCount::new(value.length.as_u8()),
             },
         },
-        NodeDefinition::GranularOsc(value) => IrNodeKind::GranularOsc {
-            settings: perty_engine::voice::GranularOscSettings {
-                grain_size: value.grain_size.as_milliseconds(),
-                density: value.density.as_normalized(),
-                position: value.position.as_normalized(),
-                pos_spread: value.pos_spread.as_normalized(),
-                pitch_spread: value.pitch_spread.as_normalized(),
-                pan_spread: value.pan_spread.as_normalized(),
-                freeze: value.freeze,
-                window: value.window,
-                source: value.source,
-                level: value.level.as_gain(),
-                glide_time: value.glide_time.as_seconds(),
-            },
+        NodeDefinition::GranularOsc(value) => match value.source {
+            perty_project::native::GranularSource::Waveform(wf) => {
+                granular_osc_kind(value, ev::GrainSourceKind::Waveform(wf))
+            }
+            perty_project::native::GranularSource::Sample { .. } => return Ok(None),
         },
         NodeDefinition::VocalTract(value) => IrNodeKind::VocalTract {
             settings: perty_engine::voice::VocalTractSettings {

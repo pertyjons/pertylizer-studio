@@ -127,11 +127,13 @@ fn held_renderer_prepared_bytes(plan: &crate::plan::CompiledPlan) -> PreparedByt
 fn immutable_derived_tables_deduplicate_across_voices_and_charge_prepared_bytes() {
     use crate::ir::PlanDeclarations;
     use crate::quantities::{Gain, Octaves, PitchCents, Seconds, VoiceCount};
-    use crate::voice::{WavetableSelect, WavetableSettings};
+    use crate::voice::{WavetableSelect, WavetableSettings, WavetableSource, WavetableWarp};
 
     let settings = WavetableSettings {
-        bank: WavetableSelect::Basic,
+        source: WavetableSource::Bank(WavetableSelect::Basic),
         position: crate::quantities::NormalizedValue::ZERO,
+        warp_mode: WavetableWarp::None,
+        warp_amount: crate::quantities::NormalizedValue::ZERO,
         detune: PitchCents::ZERO,
         octave: Octaves::ZERO,
         level: Gain::UNITY,
@@ -175,7 +177,10 @@ fn immutable_derived_tables_deduplicate_across_voices_and_charge_prepared_bytes(
     let ir_one = build(1, 1);
     let ir_many = build(8, 1);
     let ir_two = build(8, 2);
-    let expected_table = (crate::voice::wavetable::SAMPLES * size_of::<f32>()) as u64;
+    let expected_table = (crate::voice::wavetable::table_samples(
+        crate::voice::wavetable::WAVES,
+        crate::voice::wavetable::LENGTH,
+    ) * size_of::<f32>()) as u64;
     for ir in [&ir_one, &ir_many, &ir_two] {
         let outcome = compile(ir, &RenderConfig::new(profile()));
         let reported = immutable(&outcome);

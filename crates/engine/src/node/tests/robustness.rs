@@ -28,6 +28,9 @@ fn extreme_retained_grain_gain_and_vibrato_render_finite_audio_and_history() {
                         settings,
                         rate,
                         glide: crate::voice::PreparedPitchGlide::SNAP,
+                        sample_meta: None,
+                        sample_rate_scale: 1.0,
+                        root_hz: 110.0,
                     },
                     kernels::GRANULAR_OSC,
                 )

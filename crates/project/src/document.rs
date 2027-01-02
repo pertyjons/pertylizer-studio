@@ -142,6 +142,18 @@ impl ProjectCandidate {
         self.canonicalize();
         let _identities = self.walk()?.validate(&self.allocation)?;
         self.sampling.validate(&self.allocation, assets)?;
+        for node in self.dsp_nodes() {
+            if let Some((sample_id, region)) = node.definition.sample_region() {
+                let sample = self
+                    .sampling
+                    .samples()
+                    .iter()
+                    .find(|sample| sample.id() == sample_id)
+                    .ok_or(crate::sampling::SamplingError::MissingSample(sample_id))?;
+                let frames = sample.validate_assets(assets)?;
+                region.validate_source(frames)?;
+            }
+        }
         self.validate_structure()?;
         self.validate_parameter_references()?;
         Ok(ProjectDocument(self))

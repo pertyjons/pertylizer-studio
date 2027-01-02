@@ -33,6 +33,144 @@ fn relocated_map(map: &SampleMap, samples: &BTreeMap<SampleRef, SampleRef>) -> R
     })
 }
 
+struct ProjectSamples {
+    samples: Vec<perty_engine::sample::PreparedSample>,
+    payload_bytes: u64,
+    limit: PreparedBytes,
+}
+
+impl ProjectSamples {
+    fn new(limit: PreparedBytes) -> Self {
+        Self {
+            samples: Vec::new(),
+            payload_bytes: 0,
+            limit,
+        }
+    }
+
+    fn merge(
+        &mut self,
+        mut builder: perty_engine::ir::GraphIrBuilder,
+        incoming: &[perty_engine::sample::PreparedSample],
+    ) -> Result<(
+        perty_engine::ir::GraphIrBuilder,
+        BTreeMap<SampleRef, SampleRef>,
+    )> {
+        let mut sample_remap = BTreeMap::new();
+        for (index, sample) in incoming.iter().enumerate() {
+            let existing =
+                self.samples
+                    .iter()
+                    .position(|old: &perty_engine::sample::PreparedSample| {
+                        old.digest() == sample.digest()
+                            && old.channels() == sample.channels()
+                            && old.rate() == sample.rate()
+                            && old.frames().len() == sample.frames().len()
+                            && old
+                                .frames()
+                                .iter()
+                                .zip(sample.frames())
+                                .all(|(a, b)| a.to_bits() == b.to_bits())
+                    });
+            let global = match existing {
+                Some(index) => index,
+                None => {
+                    let bytes = sample
+                        .frames()
+                        .len()
+                        .checked_mul(size_of::<f32>())
+                        .and_then(|n| u64::try_from(n).ok())
+                        .ok_or(Fault::Overflow("project decoded PCM"))?;
+                    self.payload_bytes = self
+                        .payload_bytes
+                        .checked_add(bytes)
+                        .ok_or(Fault::Overflow("project decoded PCM"))?;
+                    if self.payload_bytes > self.limit.get() {
+                        return Err(Fault::ProjectPcmLimit {
+                            required: PreparedBytes::measured(self.payload_bytes),
+                            limit: self.limit,
+                        });
+                    }
+                    let index = self.samples.len();
+                    self.samples.push(sample.clone());
+                    builder = builder.sample(sample.clone());
+                    index
+                }
+            };
+            if sample_remap
+                .insert(
+                    SampleRef::new(
+                        u32::try_from(index).map_err(|_| Fault::Overflow("part sample index"))?,
+                    ),
+                    SampleRef::new(
+                        u32::try_from(global)
+                            .map_err(|_| Fault::Overflow("project sample index"))?,
+                    ),
+                )
+                .is_some()
+            {
+                return Err(Fault::ProjectGraph("duplicate part sample index"));
+            }
+        }
+        Ok((builder, sample_remap))
+    }
+
+    fn prepare_chain(
+        &mut self,
+        builder: perty_engine::ir::GraphIrBuilder,
+        effects_chain: &perty_project::graph::EffectChain,
+        scope: ExecutionScope,
+        snapshot: &ProjectSnapshot,
+        host: HostProfile,
+    ) -> Result<(perty_engine::ir::GraphIrBuilder, effects::PreparedChain)> {
+        let mut chain_bank = SamplerResourceBank::new(snapshot, self.limit);
+        let mut chain = effects::PreparedChain::prepare(
+            effects_chain,
+            scope,
+            namespace(snapshot),
+            &mut chain_bank,
+            host,
+        )?;
+        let (builder, chain_remap) = self.merge(builder, chain_bank.samples())?;
+        chain.remap_samples(&chain_remap)?;
+        Ok((builder, chain))
+    }
+}
+
+fn remap_kind_samples(kind: &mut IrNodeKind, map: &BTreeMap<SampleRef, SampleRef>) -> Result<()> {
+    match kind {
+        IrNodeKind::GranularOsc { settings } => {
+            if let perty_engine::voice::GrainSourceKind::Sample { sample, .. } =
+                &mut settings.source
+            {
+                *sample = *map
+                    .get(sample)
+                    .ok_or(Fault::ProjectGraph("project granular sample relocation"))?;
+            }
+        }
+        IrNodeKind::Wavetable { settings } => {
+            if let perty_engine::voice::WavetableSource::Sample { sample, .. } =
+                &mut settings.source
+            {
+                *sample = *map
+                    .get(sample)
+                    .ok_or(Fault::ProjectGraph("project wavetable sample relocation"))?;
+            }
+        }
+        IrNodeKind::Convolver { settings } => {
+            if let perty_engine::inserts::ConvolverSource::Sample { sample, .. } =
+                &mut settings.source
+            {
+                *sample = *map
+                    .get(sample)
+                    .ok_or(Fault::ProjectGraph("project convolver sample relocation"))?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// Builds one IR only. No Core compilation, renderer, minter or source execution.
 pub(crate) fn prepare(
     snapshot: &ProjectSnapshot,
@@ -57,7 +195,7 @@ pub(crate) fn prepare(
     let mut groups = Vec::new();
     let mut grants = Vec::new();
     let mut outputs = Vec::new();
-    let mut samples = Vec::new();
+    let mut samples = ProjectSamples::new(limits.pcm);
     let mut modulations = Vec::new();
     let mut dispositions = Vec::new();
     let mut next = 1u32;
@@ -65,7 +203,6 @@ pub(crate) fn prepare(
     let mut master_input = None;
     let mut voices = 0u32;
     let mut maximum = VoiceCount::NONE;
-    let mut payload_bytes = 0u64;
     for (ordinal, binding) in input.iter().enumerate() {
         let binding = binding?;
         let part = lower_project_part(snapshot, &binding, host, limits)
@@ -91,60 +228,8 @@ pub(crate) fn prepare(
             .with_stealing(stealing_policy(binding.instance)),
         );
         let mut remap = BTreeMap::new();
-        let mut sample_remap = BTreeMap::new();
-        for (index, sample) in part.ir.samples().iter().enumerate() {
-            let existing = samples
-                .iter()
-                .position(|old: &perty_engine::sample::PreparedSample| {
-                    old.digest() == sample.digest()
-                        && old.channels() == sample.channels()
-                        && old.rate() == sample.rate()
-                        && old.frames().len() == sample.frames().len()
-                        && old
-                            .frames()
-                            .iter()
-                            .zip(sample.frames())
-                            .all(|(a, b)| a.to_bits() == b.to_bits())
-                });
-            let global = match existing {
-                Some(index) => index,
-                None => {
-                    let bytes = sample
-                        .frames()
-                        .len()
-                        .checked_mul(size_of::<f32>())
-                        .and_then(|n| u64::try_from(n).ok())
-                        .ok_or(Fault::Overflow("project decoded PCM"))?;
-                    payload_bytes = payload_bytes
-                        .checked_add(bytes)
-                        .ok_or(Fault::Overflow("project decoded PCM"))?;
-                    if payload_bytes > limits.pcm.get() {
-                        return Err(Fault::ProjectPcmLimit {
-                            required: PreparedBytes::measured(payload_bytes),
-                            limit: limits.pcm,
-                        });
-                    }
-                    let index = samples.len();
-                    samples.push(sample.clone());
-                    builder = builder.sample(sample.clone());
-                    index
-                }
-            };
-            if sample_remap
-                .insert(
-                    SampleRef::new(
-                        u32::try_from(index).map_err(|_| Fault::Overflow("part sample index"))?,
-                    ),
-                    SampleRef::new(
-                        u32::try_from(global)
-                            .map_err(|_| Fault::Overflow("project sample index"))?,
-                    ),
-                )
-                .is_some()
-            {
-                return Err(Fault::ProjectGraph("duplicate part sample index"));
-            }
-        }
+        let (next_builder, sample_remap) = samples.merge(builder, part.ir.samples())?;
+        builder = next_builder;
         for map in part.ir.maps() {
             builder = builder.sample_map(relocated_map(map, &sample_remap)?);
         }
@@ -182,6 +267,7 @@ pub(crate) fn prepare(
                         .map_err(|_| Fault::Overflow("project sampler map address"))?,
                 );
             }
+            remap_kind_samples(&mut kind, &sample_remap)?;
             builder = match (node.logical_identity(), node.derived_identity()) {
                 (Some(logical), None) => builder.logical_node(id, logical, kind, scope),
                 (None, Some(logical)) => builder.derived_node(id, logical, kind, scope),
@@ -364,8 +450,10 @@ pub(crate) fn prepare(
         let sum_node = *return_sums
             .get(&bus.id)
             .ok_or_else(|| unsupported(bus.id, "missing return bus sum"))?;
-        let chain = effects::PreparedChain::prepare(&bus.effects, bus_scope, ns)?;
-        let (next_builder, previous) = chain.emit(builder, sum_node, &mut next, &mut authored)?;
+        let (next_builder, chain) =
+            samples.prepare_chain(builder, &bus.effects, bus_scope, snapshot, host)?;
+        let (next_builder, previous) =
+            chain.emit(next_builder, sum_node, &mut next, &mut authored)?;
         builder = next_builder;
         for item in chain.dispositions() {
             if !dispositions.contains(item) {
@@ -455,13 +543,21 @@ pub(crate) fn prepare(
                     .map_err(|_| Fault::Overflow("project channel grouping key"))?,
             ));
             let pre_strip = if binding.shares_instrument() {
-                let (next_builder, tap) = send_chains::emit(
+                let (next_builder, send_chain) = samples.prepare_chain(
                     builder,
+                    &instance.channel.inserts,
+                    scope,
+                    snapshot,
+                    host,
+                )?;
+                let (next_builder, tap) = send_chains::emit(
+                    next_builder,
                     snapshot,
                     (instance, track),
                     scope,
                     &mut next,
                     &mut derived,
+                    send_chain,
                 )?;
                 builder = next_builder;
                 tap
@@ -589,7 +685,8 @@ pub(crate) fn prepare(
             builder,
             sum_node,
             &mut next,
-            snapshot,
+            (snapshot, host),
+            &mut samples,
             (&mut authored, &mut derived),
             &mut dispositions,
         )?;
@@ -674,20 +771,24 @@ fn empty_master(
     builder: perty_engine::ir::GraphIrBuilder,
     input: CoreNode,
     next: &mut u32,
-    snapshot: &ProjectSnapshot,
+    context: (&ProjectSnapshot, HostProfile),
+    samples: &mut ProjectSamples,
     bindings: (
         &mut BTreeMap<NodeId, CoreNode>,
         &mut BTreeMap<DerivedNodeIdentity, CoreNode>,
     ),
     dispositions: &mut Vec<Disposition>,
 ) -> Result<perty_engine::ir::GraphIrBuilder> {
+    let (snapshot, host) = context;
     let (authored, derived) = bindings;
     let data = snapshot.document().data();
     let owner = LogicalBusIdentity::new(namespace(snapshot), data.master.id.as_u64())?;
-    let chain = effects::PreparedChain::prepare(
+    let (builder, chain) = samples.prepare_chain(
+        builder,
         &data.master.effects,
         ExecutionScope::Global,
-        namespace(snapshot),
+        snapshot,
+        host,
     )?;
     let (mut builder, mut previous) = chain.emit(builder, input, next, authored)?;
     let gain = master_gain(snapshot)?;

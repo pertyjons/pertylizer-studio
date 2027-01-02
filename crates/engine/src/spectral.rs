@@ -25,8 +25,17 @@ pub(crate) fn transform(
     real: &mut [f32],
     imag: &mut [f32],
 ) -> bool {
-    let n = size.size();
-    if real.len() != n || imag.len() != n {
+    transform_pow2(size.size(), direction, real, imag)
+}
+
+/// Unnormalized radix-2 FFT for any power-of-two size in `2..=4096`.
+pub(crate) fn transform_pow2(
+    n: usize,
+    direction: Direction,
+    real: &mut [f32],
+    imag: &mut [f32],
+) -> bool {
+    if n.count_ones() != 1 || !(2..=4096).contains(&n) || real.len() != n || imag.len() != n {
         return false;
     }
 

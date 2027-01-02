@@ -13,6 +13,7 @@ use crate::{
     document::{DetectorSource, DocumentError, DocumentWalk},
     identity::{EdgeId, GraphId, NodeId, PersistentId, SampleId, SampleMapId},
     identity_table::{EntityIdentity, EntityOwner},
+    native::{GranularSource, IrSource, WavetableSource},
     sampling::UnitValue,
     schema::required_option,
     values::{
@@ -429,7 +430,46 @@ impl NodeDefinition {
     /// oscillators and convolvers). Checked during document walk so deleting a
     /// referenced sample is refused cleanly.
     pub fn sample_references(&self) -> impl Iterator<Item = SampleId> {
-        std::iter::empty()
+        let id = match self {
+            Self::GranularOsc(node) => match node.source {
+                GranularSource::Sample { sample, .. } => Some(sample),
+                GranularSource::Waveform(_) => None,
+            },
+            Self::WavetableOscillator(node) => match node.source {
+                WavetableSource::Sample { sample, .. } => Some(sample),
+                WavetableSource::Bank(_) => None,
+            },
+            Self::Convolver(node) => match node.source {
+                IrSource::Sample { sample, .. } => Some(sample),
+                IrSource::Generated(_) => None,
+            },
+            _ => None,
+        };
+        id.into_iter()
+    }
+
+    /// Optional `(SampleId, SampleRegion)` held by a non-sampler node, for bounds validation
+    /// against the referenced sample's frame count.
+    pub(crate) const fn sample_region(&self) -> Option<(SampleId, crate::sampling::SampleRegion)> {
+        match self {
+            Self::GranularOsc(node) => match node.source {
+                GranularSource::Sample {
+                    sample,
+                    region: Some(region),
+                    ..
+                } => Some((sample, region)),
+                _ => None,
+            },
+            Self::Convolver(node) => match node.source {
+                IrSource::Sample {
+                    sample,
+                    region: Some(region),
+                    ..
+                } => Some((sample, region)),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
     pub(crate) fn walk_in_mod_grid(&self, node: NodeId, graph: GraphId, walk: &mut DocumentWalk) {

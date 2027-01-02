@@ -352,7 +352,7 @@ fn finish(
     paths: crate::latency::PathLatencies,
 ) -> Result<CompiledPlan, CompileError> {
     let mut plan = lowered.into_plan(profile, ir.declarations(), paths);
-    let tables = crate::tables::prepare_tables(plan.prepared_nodes())?;
+    let tables = crate::tables::prepare_tables(plan.prepared_nodes(), ir.samples())?;
     plan.install_tables(tables.data, tables.ranges);
     let mut scripts = Vec::with_capacity(ir.scripts().len());
     for program in ir.scripts() {

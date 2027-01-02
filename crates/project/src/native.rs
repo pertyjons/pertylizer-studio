@@ -4,7 +4,8 @@
 pub(crate) mod decimal;
 mod values;
 use crate::{
-    sampling::UnitValue,
+    identity::SampleId,
+    sampling::{SampleRegion, UnitValue},
     values::{AuthoredCents, BipolarAmount, Frequency, GlideTime, LinearGain, ModulationRate, Pan},
 };
 use perty_core::{
@@ -14,14 +15,16 @@ use perty_core::{
         WaveshaperCurve,
     },
     filter::{FilterMode, FilterModel},
+    midi::MidiNote,
     modulation::{
         EasingCurve, KineticLoopMode, LfoWaveform, Polarity, SampleHoldMode, SampleHoldSource,
         SlewShape, TuringScale,
     },
     oscillator::{
         ChaoticSystem, GrainSource, GrainWindow, LaAttackType, MathAlgo, MechanicalNoiseType,
-        NoiseType, SubOscOctave, SubOscWaveform, Waveform, WavetableSelect,
+        NoiseType, SubOscOctave, SubOscWaveform, Waveform, WavetableSelect, WavetableWarp,
     },
+    sampler::PlayDirection,
     sid::{SidClock, SidModel, SidQuality},
 };
 use serde::{Deserialize, Serialize};
@@ -38,13 +41,13 @@ pub use values::{
     DelayHighCut, DetectorFilter, DetectorHold, DriftRate, EnsembleDelay, EnsembleDepth,
     EnsembleRate, EnsembleVoices, EuclideanPulses, EuclideanRotation, EuclideanSteps, FlangerDelay,
     FollowerAttack, FollowerRelease, FooglersFeedback, FooglersTap, FormantCutoff, GateSeed,
-    GateTime, GrainBufferTime, GrainSize, KeyboardCenter, KineticDuration, LaCrossfadeTime,
-    LadderCutoff, MidSideGain, ModalModes, ModalNote, MsegActiveCount, MsegSegmentSlot, Octaves,
-    PhaseCycle, PhaserCenter, QualityFactor, ReverseThreshold, ReverseWindow, RingFrequency,
-    SampleHoldSlew, ShiftFrequency, ShimmerPitch, ShimmerPreDelay, SignedAmplitude, SlewTime,
-    SweepFeedback, SweepRate, TiltCenterFrequency, TimeMultiplier, TrackerMaximum, TrackerMinimum,
-    TransientGain, TransientWindow, TuringLength, VibeFeedback, VibeRate, VocoderOrder,
-    VocoderWindow, VoiceFrequency, VoiceLevel,
+    GateTime, GrainBufferTime, GrainSize, GranularScanRate, KeyboardCenter, KineticDuration,
+    LaCrossfadeTime, LadderCutoff, MidSideGain, ModalModes, ModalNote, MsegActiveCount,
+    MsegSegmentSlot, Octaves, PhaseCycle, PhaserCenter, QualityFactor, ReverseThreshold,
+    ReverseWindow, RingFrequency, SampleHoldSlew, ShiftFrequency, ShimmerPitch, ShimmerPreDelay,
+    SignedAmplitude, SlewTime, SweepFeedback, SweepRate, TiltCenterFrequency, TimeMultiplier,
+    TrackerMaximum, TrackerMinimum, TransientGain, TransientWindow, TuringLength, VibeFeedback,
+    VibeRate, VocoderOrder, VocoderWindow, VoiceFrequency, VoiceLevel, WavetableFrameSize,
 };
 pub use values::{BbdSecondsToken, DriftHertzToken, FooglersFractionToken};
 

@@ -649,11 +649,29 @@ pub struct SpectralBlurSettings {
     pub blur_freq: crate::quantities::NormalizedValue,
 }
 
+/// Impulse response source for [`ConvolverSettings`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConvolverSource {
+    /// Synthetic room/plate/spring/hall impulse response.
+    Generated(ImpulseResponse),
+    /// Loaded mono or stereo PCM impulse response asset.
+    Sample {
+        /// Plan sample reference.
+        sample: crate::sample::SampleRef,
+        /// Exact frame count of the loaded IR region.
+        frames: u32,
+        /// Mono or stereo layout of the loaded IR.
+        channels: crate::quantities::ChannelLayout,
+        /// Normalize total IR energy to unity gain.
+        normalize: bool,
+    },
+}
+
 /// Authored partitioned convolution controls.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ConvolverSettings {
-    /// Ir type.
-    pub ir_type: ImpulseResponse,
+    /// Generated preset or loaded sample IR.
+    pub source: ConvolverSource,
     /// Mix.
     pub mix: crate::quantities::NormalizedValue,
     /// Pre delay.

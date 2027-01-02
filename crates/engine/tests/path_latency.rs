@@ -479,9 +479,11 @@ fn oversampled_voice_scope_history_agrees_between_ir_and_latency_analysis() {
     use perty_engine::profile::HostProfile;
     use perty_engine::quantities::{Gain, Milliseconds, NormalizedValue, SampleRate, Seconds};
     use perty_engine::tuning::PreparedTuning;
-    use perty_engine::voice::{GrainSource, GrainWindow, GranularOscSettings};
+    use perty_engine::voice::{
+        GrainSource, GrainSourceKind, GrainWindow, GranularOscSettings, PlayDirection,
+    };
     let settings = GranularOscSettings {
-        source: GrainSource::Sine,
+        source: GrainSourceKind::Waveform(GrainSource::Sine),
         grain_size: Milliseconds::new(20.0).unwrap(),
         density: NormalizedValue::new(0.5).unwrap(),
         position: NormalizedValue::new(0.5).unwrap(),
@@ -492,6 +494,9 @@ fn oversampled_voice_scope_history_agrees_between_ir_and_latency_analysis() {
         level: Gain::UNITY,
         freeze: false,
         glide_time: Seconds::ZERO,
+        pitch_tracking: true,
+        direction: PlayDirection::Forward,
+        scan_rate: Gain::UNITY,
     };
     let build = |rate: InstrumentRate| {
         GraphIr::builder()

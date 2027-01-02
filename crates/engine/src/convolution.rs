@@ -1,9 +1,13 @@
 //! Stereo overlap-save convolution. Each channel reserves its spectra and delay
 //! history at admission. Impulse responses are generated before rendering.
 use crate::dsp::NoiseState;
-use crate::inserts::{ConvolverSettings, FftSizeOption, ImpulseResponse};
-use crate::quantities::SampleRate;
+use crate::inserts::{ConvolverSettings, ConvolverSource, FftSizeOption, ImpulseResponse};
+use crate::quantities::{ChannelLayout, SampleRate};
+use crate::sample::PreparedSample;
 use crate::spectral::Direction;
+
+/// Maximum admitted duration for sample-backed convolution impulse responses (seconds).
+pub(crate) const MAX_SAMPLE_IR_SECONDS: f32 = 4.0;
 
 const HALF: usize = 512;
 /// Algorithmic block latency of overlap-save convolution (`HALF - 1 = 511` frames).
@@ -18,6 +22,8 @@ pub struct Layout {
     ir_samples: usize,
     partitions: usize,
     variants: usize,
+    /// 1 for mono / generated IRs, 2 for true stereo sample IRs.
+    ir_channels: usize,
     /// The longest pre-delay.
     delay: usize,
 }
@@ -30,29 +36,63 @@ fn character(ir: ImpulseResponse) -> (f32, f32, f32) {
     }
 }
 impl Layout {
+    pub(crate) fn max_sample_ir_frames(rate: SampleRate) -> usize {
+        let sr = rate
+            .as_f32()
+            .max(1.0)
+            .min(SampleRate::MAX_SUPPORTED.as_f32());
+        (MAX_SAMPLE_IR_SECONDS * sr).round() as usize
+    }
+
     pub(crate) fn new(settings: ConvolverSettings, rate: SampleRate) -> Self {
-        let (duration, _, _) = character(settings.ir_type);
         // Bound sizing arithmetic to the supported sample-rate ceiling so public
         // `timing_of` / `history_bytes` queries cannot overflow on extreme rates.
         let sr = rate
             .as_f32()
             .max(1.0)
             .min(SampleRate::MAX_SUPPORTED.as_f32());
-        let max_ir_samples = (2.0 * sr).round() as usize;
-        let ir_samples = ((duration * settings.decay.as_f32() * sr) as usize).min(max_ir_samples);
-        Self {
-            ir_samples,
-            partitions: ir_samples.div_ceil(HALF).max(1),
-            variants: if settings.dynamic.as_f32() > 0.01 {
-                3
-            } else {
-                1
-            },
-            delay: (0.2 * sr).ceil() as usize,
+        let delay = (0.2 * sr).ceil() as usize;
+        match settings.source {
+            ConvolverSource::Generated(ir_type) => {
+                let (duration, _, _) = character(ir_type);
+                let max_ir_samples = (2.0 * sr).round() as usize;
+                let ir_samples =
+                    ((duration * settings.decay.as_f32() * sr) as usize).min(max_ir_samples);
+                Self {
+                    ir_samples,
+                    partitions: ir_samples.div_ceil(HALF).max(1),
+                    variants: if settings.dynamic.as_f32() > 0.01 {
+                        3
+                    } else {
+                        1
+                    },
+                    ir_channels: 1,
+                    delay,
+                }
+            }
+            ConvolverSource::Sample {
+                frames, channels, ..
+            } => {
+                let max_ir_samples = Self::max_sample_ir_frames(rate);
+                let capped = (frames as usize).min(max_ir_samples);
+                let trimmed = (capped as f32 * settings.decay.as_f32() + 0.5) as usize;
+                let ir_samples = trimmed.max(1).min(capped.max(1));
+                Self {
+                    ir_samples,
+                    partitions: ir_samples.div_ceil(HALF).max(1),
+                    variants: 1,
+                    ir_channels: if channels == ChannelLayout::Stereo {
+                        2
+                    } else {
+                        1
+                    },
+                    delay,
+                }
+            }
         }
     }
     pub(crate) fn bank_samples(self) -> usize {
-        self.partitions * PLANE_PAIR * self.variants
+        self.partitions * PLANE_PAIR * self.variants * self.ir_channels
     }
     pub(crate) fn stream_samples(self) -> usize {
         self.partitions * PLANE_PAIR
@@ -109,14 +149,48 @@ pub(crate) fn initialize(
     settings: ConvolverSettings,
     rate: SampleRate,
     layout: Layout,
+    samples: &[PreparedSample],
     ir: &mut [f32],
 ) -> bool {
     if ir.len() != layout.bank_samples() {
         return false;
     }
+    match settings.source {
+        ConvolverSource::Generated(ir_type) => initialize_generated(ir_type, rate, layout, ir),
+        ConvolverSource::Sample {
+            sample, normalize, ..
+        } => {
+            let Some(pcm) = samples.get(sample.index()) else {
+                return false;
+            };
+            initialize_sample(pcm, normalize, layout, ir)
+        }
+    }
+}
+
+fn store_partition_spectrum(
+    re_buf: &mut [f32; FFT],
+    im_buf: &mut [f32; FFT],
+    spectrum: &mut [f32; PLANE_PAIR],
+) -> bool {
+    if !crate::spectral::transform(SIZE, Direction::Forward, re_buf, im_buf) {
+        return false;
+    }
+    let (re, im) = spectrum.split_at_mut(BINS);
+    re.copy_from_slice(&re_buf[..BINS]);
+    im.copy_from_slice(&im_buf[..BINS]);
+    true
+}
+
+fn initialize_generated(
+    ir_type: ImpulseResponse,
+    rate: SampleRate,
+    layout: Layout,
+    ir: &mut [f32],
+) -> bool {
     let mut re_buf = [0.0_f32; FFT];
     let mut im_buf = [0.0_f32; FFT];
-    let (_, decay, character) = character(settings.ir_type);
+    let (_, decay, character) = character(ir_type);
     for (variant, bank) in ir
         .chunks_exact_mut(layout.partitions * PLANE_PAIR)
         .enumerate()
@@ -151,12 +225,105 @@ pub(crate) fn initialize(
                     _ => value,
                 };
             }
-            if !crate::spectral::transform(SIZE, Direction::Forward, &mut re_buf, &mut im_buf) {
+            if !store_partition_spectrum(&mut re_buf, &mut im_buf, spectrum) {
                 return false;
             }
-            let (re, im) = spectrum.split_at_mut(BINS);
-            re.copy_from_slice(&re_buf[..BINS]);
-            im.copy_from_slice(&im_buf[..BINS]);
+        }
+    }
+    true
+}
+
+fn trim_fade_window(index: usize, fade_start: usize, fade_len: usize) -> f32 {
+    if fade_len > 0 && index >= fade_start {
+        let t = (index - fade_start + 1) as f32 / fade_len as f32;
+        0.5 * (1.0 + (std::f32::consts::PI * t).cos())
+    } else {
+        1.0
+    }
+}
+
+fn initialize_sample(
+    pcm: &PreparedSample,
+    normalize: bool,
+    layout: Layout,
+    ir: &mut [f32],
+) -> bool {
+    let available = pcm.frame_count.as_u32() as usize;
+    if available < layout.ir_samples {
+        return false;
+    }
+    let stereo = pcm.channels == ChannelLayout::Stereo;
+    let ir_channels = if stereo { 2 } else { 1 };
+    if layout.ir_channels != ir_channels || layout.variants != 1 {
+        return false;
+    }
+    // Unit-energy (L2-norm) normalization using the louder channel so a Dirac delta passes at
+    // unity gain (0 dB) and asymmetric/hard-panned stereo IRs never get boosted above 0 dB.
+    let fade_len = if layout.ir_samples < available {
+        64.min(layout.ir_samples)
+    } else {
+        0
+    };
+    let fade_start = layout.ir_samples.saturating_sub(fade_len);
+    let scale = if normalize {
+        let energy = if stereo {
+            let (mut el, mut er) = (0.0_f64, 0.0_f64);
+            for (index, pair) in pcm
+                .frames
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .take(layout.ir_samples)
+                .enumerate()
+            {
+                let w = f64::from(trim_fade_window(index, fade_start, fade_len));
+                let l = f64::from(pair[0]) * w;
+                let r = f64::from(pair[1]) * w;
+                el += l * l;
+                er += r * r;
+            }
+            el.max(er)
+        } else {
+            let mut e = 0.0_f64;
+            for (index, &s) in pcm.frames.iter().take(layout.ir_samples).enumerate() {
+                let v = f64::from(s) * f64::from(trim_fade_window(index, fade_start, fade_len));
+                e += v * v;
+            }
+            e
+        };
+        let norm = energy.sqrt();
+        if norm > 1e-6 {
+            (1.0 / norm) as f32
+        } else {
+            1.0
+        }
+    } else {
+        1.0
+    };
+
+    let mut re_buf = [0.0_f32; FFT];
+    let mut im_buf = [0.0_f32; FFT];
+    let bank_per_ch = layout.partitions * PLANE_PAIR;
+    for ch in 0..ir_channels {
+        let bank = &mut ir[ch * bank_per_ch..(ch + 1) * bank_per_ch];
+        for (partition, spectrum) in bank.as_chunks_mut::<PLANE_PAIR>().0.iter_mut().enumerate() {
+            re_buf.fill(0.0);
+            im_buf.fill(0.0);
+            for j in 0..HALF {
+                let index = partition * HALF + j;
+                if index >= layout.ir_samples {
+                    break;
+                }
+                let raw = if stereo {
+                    pcm.frames.get(index * 2 + ch).copied().unwrap_or(0.0)
+                } else {
+                    pcm.frames.get(index).copied().unwrap_or(0.0)
+                };
+                re_buf[j] = raw * trim_fade_window(index, fade_start, fade_len) * scale;
+            }
+            if !store_partition_spectrum(&mut re_buf, &mut im_buf, spectrum) {
+                return false;
+            }
         }
     }
     true
@@ -278,13 +445,19 @@ pub(crate) fn process(
         let start = 1 + state.pos * (layout.partitions - 1) / HALF;
         let end = (1 + (state.pos + 1) * (layout.partitions - 1) / HALF).min(state.valid + 1);
         let mut aligned_dry = [0.0_f32; 2];
+        let bank_per_ch = layout.partitions * PLANE_PAIR * layout.variants;
         for side in 0..2 {
+            let side_ir = if layout.ir_channels == 2 {
+                &ir[side * bank_per_ch..(side + 1) * bank_per_ch]
+            } else {
+                &ir[..bank_per_ch]
+            };
             let ch = &mut channels[side];
             if state.pos == 0 {
                 ch.sum.fill(0.0);
             }
             for p in start..end {
-                ch.accumulate(layout, state, ir, p);
+                ch.accumulate(layout, state, side_ir, p);
             }
 
             let dry_in = crate::spectral::spectral_input(frame[side]);
@@ -324,8 +497,13 @@ pub(crate) fn process(
                     (2, 2, 0.0)
                 };
             }
-            for ch in &mut channels {
-                if !ch.block(layout, state, ir) {
+            for (side, ch) in channels.iter_mut().enumerate() {
+                let side_ir = if layout.ir_channels == 2 {
+                    &ir[side * bank_per_ch..(side + 1) * bank_per_ch]
+                } else {
+                    &ir[..bank_per_ch]
+                };
+                if !ch.block(layout, state, side_ir) {
                     return;
                 }
             }
