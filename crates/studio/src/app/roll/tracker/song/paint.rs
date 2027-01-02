@@ -95,9 +95,8 @@ impl SongTracker {
         y: f32,
     ) -> Result<(), DrawError> {
         let width = p.size().width();
-        let tick = plan.tick(row).as_u64();
-        let beat = SongTick::TICKS_PER_QUARTER;
-        let strong = tick.is_multiple_of(beat);
+        let place = self.bars.place(plan.tick(row));
+        let strong = place.ticks == 0;
         let playing = self.playing == Some(row);
         if playing || strong {
             let role = if playing {
@@ -114,12 +113,8 @@ impl SongTracker {
         let label_width = (label.len() as f32 * 9. + 8.).min(GUTTER);
         let role = if strong { Primary } else { Muted };
         right(p, GUTTER - label_width, y, label_width, &label, role)?;
-        if strong && self.meter && label_width < GUTTER {
-            let text = format!(
-                "{}.{}",
-                tick / phrase::BAR.as_u64() + 1,
-                tick / beat % 4 + 1
-            );
+        if strong && label_width < GUTTER {
+            let text = format!("{}.{}", place.bar + 1, place.beat + 1);
             right(p, 0., y, GUTTER - label_width, &text, Primary)?;
         }
         let here = self.slot(plan);

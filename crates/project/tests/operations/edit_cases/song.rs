@@ -1,6 +1,8 @@
-//! The name of the song and the tempo it starts with.
+//! The name of the song, its tempo, its meter and its sections.
 use super::*;
-use perty_project::transport::{TempoBpm, TempoChange, TempoShape};
+use perty_project::transport::{
+    BeatDenominator, BeatsPerBar, Meter, MeterChange, TempoBpm, TempoChange, TempoShape,
+};
 
 fn bpm(value: f64) -> TempoBpm {
     TempoBpm::try_from(value).unwrap()
@@ -109,6 +111,59 @@ fn tempo_changes_are_set_together_with_undo() {
         ],
     ] {
         let edit = AtomicEdit::single(ProjectOperation::SetTempoPoints(refused));
+        let result = core.execute(current.revision().expected(), edit).unwrap();
+        assert_unchanged(&core, &current, &result);
+        assert!(!result.diagnostics().is_empty());
+    }
+}
+
+#[test]
+fn meter_changes_are_set_together_with_undo() {
+    let point = |quarters, beats, unit| MeterChange {
+        at: SongTick::new(quarters * SongTick::TICKS_PER_QUARTER),
+        meter: Meter {
+            numerator: BeatsPerBar::try_from(beats).unwrap(),
+            denominator: BeatDenominator::try_from(unit).unwrap(),
+        },
+    };
+    let (mut candidate, assets, _, _) = fixture();
+    candidate.transport.default_meter = point(0, 4, 4).meter;
+    candidate.transport.meter_changes.clear();
+    let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
+        .open(candidate, assets)
+        .unwrap();
+    let mut core = ApplicationCore::new(owner, limits()).unwrap();
+    let points = |core: &ApplicationCore| {
+        let snapshot = core.snapshot();
+        snapshot.document().data().transport.meter_points()
+    };
+    assert_eq!(points(&core), [point(0, 4, 4)]);
+    for next in [
+        vec![point(0, 4, 4), point(8, 3, 4), point(14, 7, 8)],
+        vec![point(0, 6, 8)],
+    ] {
+        let before = core.snapshot();
+        let edit = AtomicEdit::single(ProjectOperation::SetMeterPoints(next.clone()));
+        let result = core.execute(before.revision().expected(), edit.clone());
+        assert_eq!(result.unwrap().affected(), &[AffectedReference::Song]);
+        let after = core.snapshot();
+        assert_eq!(points(&core), next);
+        let transport = &after.document().data().transport;
+        assert_eq!(transport.default_meter, next[0].meter);
+        assert_eq!(transport.meter_changes, next[1..]);
+        let equal = core.execute(after.revision().expected(), edit).unwrap();
+        assert_unchanged(&core, &after, &equal);
+        assert_compound_history_round_trip(&mut core, &before, &after);
+    }
+
+    let current = core.snapshot();
+    for refused in [
+        vec![],
+        vec![point(1, 3, 4)],
+        vec![point(0, 4, 4), point(0, 3, 4)],
+        vec![point(0, 4, 4), point(4, 3, 4), point(4, 2, 4)],
+    ] {
+        let edit = AtomicEdit::single(ProjectOperation::SetMeterPoints(refused));
         let result = core.execute(current.revision().expected(), edit).unwrap();
         assert_unchanged(&core, &current, &result);
         assert!(!result.diagnostics().is_empty());

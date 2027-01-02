@@ -113,9 +113,6 @@ impl Form {
                 ),
                 ("duration", "Length (ticks or 1/4)", duration, length),
             ] {
-                if key == "position" && !crate::app::arrangement::regular_meter(s) {
-                    continue;
-                }
                 let ids = ids.clone();
                 let inspector = self.inspector.clone();
                 rows.push(self.text(ui, key, label, initial, move |s, text| {

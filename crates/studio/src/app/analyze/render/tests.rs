@@ -82,6 +82,15 @@ fn rendered_bars_repeat_exactly_and_continue_each_other() -> Result<(), Error> {
     assert_eq!((song.first, song.starts.len()), (1, 2));
     assert_eq!(both.samples[song.starts[1]..], second.samples);
     assert!(second.label.contains("bars 2–2"));
+    // A bar of 2/4 is half as long.
+    let mut short = snapshot.document().candidate();
+    short.transport.default_meter =
+        crate::app::arrangement::meter::parse("2/4").map_err(crate::document::app_error)?;
+    let short = crate::song::Song::of(short).map_err(crate::document::app_error)?;
+    let halves = bars::Bars::parse("1", "2", None, rate)?
+        .render(&short.core.snapshot(), &AtomicBool::new(false))?;
+    let halves = halves.song.as_ref().ok_or("song")?;
+    assert_eq!(halves.starts[1] * 2, song.starts[1]);
     assert!(render("9999", "1").is_err());
     for (first, count) in [("0", "1"), ("1", "0"), ("x", "1")] {
         assert!(bars::Bars::parse(first, count, None, rate).is_err());

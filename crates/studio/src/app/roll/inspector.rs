@@ -37,10 +37,47 @@ enum Target {
     Several(usize),
     Clip(PlacementId),
     Section(SectionId),
-    /// The tempo that begins there.
-    Tempo(SongTick),
+    /// The tempo or the meter that begins there.
+    Change(Kind, SongTick),
     Strip(StripId),
     Master,
+}
+
+impl Target {
+    fn change(chosen: Option<&Self>, kind: Kind) -> Option<SongTick> {
+        match chosen {
+            Some(Self::Change(own, at)) if *own == kind => Some(*at),
+            _ => None,
+        }
+    }
+}
+
+/// What changes along the song, apart from its parts.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::app) enum Kind {
+    Tempo,
+    Meter,
+}
+
+impl Kind {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Tempo => "tempo",
+            Self::Meter => "meter",
+        }
+    }
+
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Tempo => "Tempo",
+            Self::Meter => "Meter",
+        }
+    }
+
+    /// The key of its page.
+    pub fn page(self, at: SongTick) -> String {
+        format!("{}-inspector-{}", self.name(), at.as_u64())
+    }
 }
 
 #[derive(Clone)]
@@ -243,38 +280,42 @@ impl Inspector {
             _ => None,
         })
     }
-    pub(in crate::app) fn tempo(&self, at: SongTick) -> Result<(), RuntimeError> {
-        self.select(Target::Tempo(at))
-    }
-    /// A tempo has another place. Inspector shows it there, also when it is pinned.
-    pub(in crate::app) fn tempo_moved(
+    /// Shows the tempo or the meter that begins at `at`.
+    pub(in crate::app) fn choose_change(
         &self,
+        kind: Kind,
+        at: SongTick,
+    ) -> Result<(), RuntimeError> {
+        self.select(Target::Change(kind, at))
+    }
+    /// It has another place. Inspector shows it there, also when it is pinned.
+    pub(in crate::app) fn change_moved(
+        &self,
+        kind: Kind,
         from: SongTick,
         to: SongTick,
     ) -> Result<(), RuntimeError> {
-        if self.mode.get()? == Mode::Pinned(Target::Tempo(from)) {
-            self.mode.set(Mode::Pinned(Target::Tempo(to)))?;
+        if self.mode.get()? == Mode::Pinned(Target::Change(kind, from)) {
+            self.mode.set(Mode::Pinned(Target::Change(kind, to)))?;
         }
-        self.tempo(to)
+        self.choose_change(kind, to)
     }
-    /// The place of the tempo that was chosen since the last clip, track or note.
-    pub(in crate::app) fn tempo_signal(
+    /// The place of the one that was chosen since the last clip, track or note.
+    pub(in crate::app) fn change_signal(
         &self,
+        kind: Kind,
     ) -> Result<ReadSignal<Option<SongTick>>, RuntimeError> {
-        self.focus.read_only().map(|focus| match focus {
-            Some(Target::Tempo(at)) => Some(*at),
-            _ => None,
-        })
+        (self.focus.read_only()).map(move |focus| Target::change(focus.as_ref(), kind))
     }
-    pub(in crate::app) fn chosen_tempo(&self) -> Result<Option<SongTick>, RuntimeError> {
-        Ok(match self.focus.get()? {
-            Some(Target::Tempo(at)) => Some(at),
-            _ => None,
-        })
+    pub(in crate::app) fn chosen_change(
+        &self,
+        kind: Kind,
+    ) -> Result<Option<SongTick>, RuntimeError> {
+        Ok(Target::change(self.focus.get()?.as_ref(), kind))
     }
-    /// No section or tempo is chosen. Another subject stays.
+    /// No section, tempo or meter is chosen. Another subject stays.
     pub(in crate::app) fn leave_mark(&self) -> Result<(), RuntimeError> {
-        if let Some(Target::Section(_) | Target::Tempo(_)) = self.focus.get()? {
+        if let Some(Target::Section(_) | Target::Change(..)) = self.focus.get()? {
             self.focus.set(None)?;
         }
         Ok(())
@@ -334,7 +375,7 @@ impl Inspector {
                     Some(
                         Target::Strip(_)
                         | Target::Section(_)
-                        | Target::Tempo(_)
+                        | Target::Change(..)
                         | Target::Several(_),
                     ) => focus.clone(),
                     Some(Target::Clip(_)) if placement.is_some() => placement.map(Target::Clip),
@@ -342,7 +383,7 @@ impl Inspector {
                 }
             },
         )?;
-        let empty = "Select a pattern, note, clip, section, tempo or track.";
+        let empty = "Select a pattern, note, clip, section, tempo, meter or track.";
         self.showing(ui, session, message, shown, empty, Workspace::Arrangement)
     }
 
@@ -421,7 +462,8 @@ impl Inspector {
                 Target::Pattern(id) => form.pattern(cx, &snapshot, *id, &desk),
                 Target::Clip(id) => form.clip(cx, &snapshot, *id),
                 Target::Section(id) => form.section(cx, &snapshot, *id),
-                Target::Tempo(at) => form.tempo(cx, &snapshot, *at),
+                Target::Change(Kind::Tempo, at) => form.tempo(cx, &snapshot, *at),
+                Target::Change(Kind::Meter, at) => form.meter(cx, &snapshot, *at),
                 Target::Strip(id) => form.strip(cx, &snapshot, *id, &desk),
                 Target::Master => form.master(cx, &snapshot, &desk),
                 Target::Several(count) => {

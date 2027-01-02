@@ -216,11 +216,35 @@ pub(super) fn without(points: &[Knot], group: &Group) -> Vec<Knot> {
         .collect()
 }
 
-/// The multiple of `snap` nearest to `at`.
-pub(super) fn snapped(at: f64, snap: TickSpan) -> TickSpan {
-    let step = snap.as_u64().max(1);
-    // The editor's sheet ends long before a tick loses precision.
-    TickSpan::new((at.max(0.) / step as f64).round() as u64 * step)
+/// The steps that points fall on. They start over in each bar.
+pub(super) struct Snap<'a> {
+    pub step: TickSpan,
+    pub bars: &'a SongBars,
+}
+
+impl Snap<'_> {
+    /// The last step that is not after `at`.
+    pub fn back(&self, at: u64) -> u64 {
+        let start = self.bars.at(SongTick::new(at)).start.as_u64();
+        let step = self.step.as_u64().max(1);
+        start + (at - start) / step * step
+    }
+
+    /// The first step after `at`.
+    pub fn on(&self, at: u64) -> u64 {
+        let end = self.bars.at(SongTick::new(at)).end.as_u64();
+        let next = self.back(at).saturating_add(self.step.as_u64().max(1));
+        next.min(end)
+    }
+
+    /// The step nearest to `at`.
+    pub fn nearest(&self, at: f64) -> TickSpan {
+        // The editor's sheet ends long before a tick loses precision.
+        let at = at.max(0.);
+        let (back, on) = (self.back(at as u64), self.on(at as u64));
+        let near = at - (back as f64) < on as f64 - at;
+        TickSpan::new(if near { back } else { on })
+    }
 }
 
 /// How far all of `group` can move together, back and on. Each point stays between the
@@ -255,18 +279,17 @@ pub(super) fn between(
     group: &Group,
     index: usize,
     at: TickSpan,
-    snap: TickSpan,
+    snap: &Snap<'_>,
     end: TickSpan,
 ) -> TickSpan {
-    let step = snap.as_u64().max(1);
     let wanted = at.as_u64();
     let own = points.get(index).map_or(wanted, |point| point.at.as_u64());
     let (back, on) = room(points, group, end);
     let (low, high) = (own.saturating_sub(back), own.saturating_add(on));
     let nearest = if wanted < low {
-        low.div_ceil(step).saturating_mul(step)
+        low.checked_sub(1).map_or(0, |before| snap.on(before))
     } else if wanted > high {
-        high / step * step
+        snap.back(high)
     } else {
         wanted
     };

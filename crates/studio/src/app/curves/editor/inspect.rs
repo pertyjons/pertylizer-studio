@@ -29,7 +29,7 @@ impl Editor {
             .filter_map(|(index, point)| {
                 let place = self.place(g, point).ok()?;
                 Some(object([
-                    ("time", Value::Text(Self::time(point.at))),
+                    ("time", Value::Text(self.time(point.at))),
                     ("value", Value::Text(plot.scale.text(shape::level(point)))),
                     ("curve", Value::Text(format!("{:?}", point.curve))),
                     ("selected", Value::Bool(self.selected.contains(&index))),

@@ -29,9 +29,10 @@ impl Editor {
     /// The lane, or else what to do to get one.
     fn plot(&mut self, inputs: &Inputs) -> Result<Result<Plot, String>, Error> {
         let snapshot = self.curves.snapshot();
-        if let Some(reason) = inputs.subject.unruled(&snapshot) {
-            return Ok(Err(reason.to_owned()));
-        }
+        self.bars = match inputs.subject {
+            Subject::Arrangement { .. } => snapshot.document().data().transport.bars(),
+            Subject::Pattern(_) => SongBars::default(),
+        };
         let (nothing, empty) = match inputs.subject {
             Subject::Arrangement { .. } => (
                 "Select a track or a clip",

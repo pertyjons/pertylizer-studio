@@ -24,8 +24,6 @@ pub enum ModGridRefusal {
     ModuleKind,
     #[error("cannot use a grid seed")]
     Seed,
-    #[error("cannot follow the bar in a song that changes meter")]
-    MeterChange,
     #[error("can only listen to all MIDI channels")]
     MidiChannel,
     #[error("has no playable output named {}", .0.as_str())]

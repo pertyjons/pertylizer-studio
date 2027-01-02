@@ -215,23 +215,17 @@ fn a_drag_survives_an_inspector_that_opens_by_itself() -> TestResult {
 
 #[test]
 fn a_song_without_a_timeline_gets_no_hidden_sections() -> TestResult {
-    for waltz in [false, true] {
-        let song = arrangement::lab().map_err(app_error)?;
-        let mut data = song.core.snapshot().document().candidate();
-        if waltz {
-            data.transport.default_meter.numerator = 3.try_into()?;
-        } else {
-            data.tracks.clear();
-        }
-        let mut lab = open(crate::song::Song::of(data).map_err(app_error)?)?;
-        lab.click("add-section")?;
-        assert_eq!(spans(&lab), []);
-        click(&mut lab, 1.5, PointerButton::Secondary)?;
-        assert!(
-            !menu_open(&mut lab, "timeline-menu")?,
-            "No section to have a menu"
-        );
-    }
+    let song = arrangement::lab().map_err(app_error)?;
+    let mut data = song.core.snapshot().document().candidate();
+    data.tracks.clear();
+    let mut lab = open(crate::song::Song::of(data).map_err(app_error)?)?;
+    lab.click("add-section")?;
+    assert_eq!(spans(&lab), []);
+    click(&mut lab, 1.5, PointerButton::Secondary)?;
+    assert!(
+        !menu_open(&mut lab, "timeline-menu")?,
+        "No section to have a menu"
+    );
     Ok(())
 }
 

@@ -28,6 +28,7 @@ use perty_project::{
     identity::{AutomationLaneId, PatternId, PlacementId, TrackId},
     notes::TickSpan,
     timeline::Placement,
+    transport::SongBars,
 };
 use picked::{Group, Picked, members};
 pub(super) use rows::{Cell, CopiedRows, RowLane, Rows, rows};
@@ -67,12 +68,6 @@ impl Subject {
             })
             .map(Owner::Track)
     }
-
-    /// Why time cannot be shown. A pattern counts in quarters whatever the meter.
-    fn unruled(self, snapshot: &ProjectSnapshot) -> Option<&'static str> {
-        (matches!(self, Self::Arrangement { .. }) && !super::arrangement::regular_meter(snapshot))
-            .then_some("Automation requires a constant 4/4 meter")
-    }
 }
 
 /// How the editor divides time.
@@ -85,8 +80,8 @@ pub(super) struct Sheet {
     left: f32,
     /// The columns that fit before zooming.
     window: u32,
-    /// Names a column in the ruler, by its number and width.
-    label: fn(u32, f32) -> String,
+    /// Names a column in the ruler, by its number and width. The song has bars instead.
+    label: Option<fn(u32, f32) -> String>,
 }
 
 pub(super) const SONG: Sheet = Sheet {
@@ -94,14 +89,14 @@ pub(super) const SONG: Sheet = Sheet {
     unit: BAR,
     left: super::arrangement::LEFT,
     window: 4,
-    label: |column, _| format!("Bar {}", u64::from(column) + 1),
+    label: None,
 };
 pub(super) const PATTERN: Sheet = Sheet {
     anchor: FollowAnchor::Pattern,
     unit: super::phrase::STEP,
     left: super::roll::LEFT,
     window: super::phrase::STEPS as u32,
-    label: super::phrase::beat,
+    label: Some(super::phrase::beat),
 };
 
 impl Sheet {

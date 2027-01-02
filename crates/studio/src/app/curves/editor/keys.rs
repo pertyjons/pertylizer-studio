@@ -127,20 +127,20 @@ impl Editor {
             return Ok(());
         };
         let ticks = point.at.as_u64();
-        let snap = self.snap.as_u64().max(1);
+        let steps = self.steps();
         let size = match (plot.scale.stepped(), coarse) {
             (true, _) => 1.,
             (false, true) => 0.1,
             (false, false) => 0.01,
         };
         let (wanted, level) = match key {
-            KeyCode::ArrowLeft => (ticks.saturating_sub(1) / snap * snap, None),
-            KeyCode::ArrowRight => ((ticks / snap).saturating_add(1).saturating_mul(snap), None),
+            KeyCode::ArrowLeft => (steps.back(ticks.saturating_sub(1)), None),
+            KeyCode::ArrowRight => (steps.on(ticks), None),
             KeyCode::ArrowUp => (ticks, Some(shape::level(point) + size)),
             _ => (ticks, Some(shape::level(point) - size)),
         };
         let wanted = TickSpan::new(wanted);
-        let at = between(points, &self.selected, index, wanted, self.snap, self.end);
+        let at = between(points, &self.selected, index, wanted, &steps, self.end);
         let moved = shifted(points, &self.selected, index, at, level, plot.scale)
             .map_err(pert_ui::ApplicationError::from)?;
         if moved != *points && self.write(inputs.revision, &moved)? {

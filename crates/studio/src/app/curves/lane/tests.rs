@@ -11,13 +11,42 @@ fn knots(times: &[u64]) -> Vec<Knot> {
         .collect()
 }
 
+/// As in a pattern.
+fn between(
+    points: &[Knot],
+    group: &Group,
+    index: usize,
+    at: TickSpan,
+    step: TickSpan,
+    end: TickSpan,
+) -> TickSpan {
+    let bars = &SongBars::default();
+    super::between(points, group, index, at, &Snap { step, bars }, end)
+}
+
 #[test]
 fn a_time_snaps_to_the_nearest_step() {
-    let step = TickSpan::new(240);
-    assert_eq!(snapped(119., step).as_u64(), 0);
-    assert_eq!(snapped(121., step).as_u64(), 240);
-    assert_eq!(snapped(-50., step).as_u64(), 0);
-    assert_eq!(snapped(121.4, TickSpan::new(1)).as_u64(), 121);
+    let near = |step, at| {
+        let (step, bars) = (TickSpan::new(step), &SongBars::default());
+        Snap { step, bars }.nearest(at).as_u64()
+    };
+    assert_eq!([119., 121., -50.].map(|at| near(240, at)), [0, 240, 0]);
+    assert_eq!(near(1, 121.4), 121);
+}
+
+#[test]
+fn steps_start_over_in_each_bar() -> Result<(), Error> {
+    let bars = &SongBars::new(crate::app::arrangement::meter::parse("7/8")?, &[]);
+    let step = TickSpan::new(960);
+    let snap = Snap { step, bars };
+    // The last quarter of a bar is half as long.
+    assert_eq!(
+        [2880, 3359, 3360].map(|at| snap.back(at)),
+        [2880, 2880, 3360]
+    );
+    assert_eq!([2880, 3360].map(|at| snap.on(at)), [3360, 4320]);
+    assert_eq!(snap.nearest(3200.).as_u64(), 3360);
+    Ok(())
 }
 
 #[test]

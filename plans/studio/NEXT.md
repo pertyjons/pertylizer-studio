@@ -21,13 +21,12 @@ No bottom panel is planned, because the global tools are already there. Next:
 ## Song structure
 
 The saved format has sections, tempo changes, meter changes and a loop. Arrangement edits
-[sections](../../crates/studio/README.md#name-parts-of-the-song) and
-[tempo](../../crates/studio/README.md#change-the-tempo-in-the-song). Next, in this order:
+[sections](../../crates/studio/README.md#name-parts-of-the-song),
+[tempo](../../crates/studio/README.md#change-the-tempo-in-the-song) and
+[meter](../../crates/studio/README.md#change-the-meter-in-the-song). Next is a loop over part of
+the song. Playback ignores the saved loop today.
 
-1. Meter changes. Arrangement, its automation and Analyze count with bars of one length, and a
-   Mod Grid that follows the bar refuses a song that changes meter.
-2. A loop over part of the song. Playback ignores the saved loop today.
-
+Patterns, the metronome and recording still count in 4/4.
 Moving a section together with its clips is not planned yet.
 
 ## Tracker

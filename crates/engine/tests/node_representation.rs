@@ -609,7 +609,6 @@ fn discovery_and_validation_describe_the_same_ports() {
             NodeKindId::TransportClock => IrNodeKind::TransportClock {
                 source: perty_engine::ir::TransportClockSource::BeatPhase,
                 tempo: perty_engine::tempo::Bpm::DEFAULT,
-                bar_beats: perty_engine::ir::BarBeats::FOUR_FOUR,
             },
             NodeKindId::Impulse => IrNodeKind::Impulse {
                 position: PlanPosition::ZERO,

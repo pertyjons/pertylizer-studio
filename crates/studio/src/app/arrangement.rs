@@ -5,10 +5,13 @@ mod paint;
 mod update;
 mod view;
 pub(super) use view::view;
+mod bars;
+mod changes;
 mod drag;
 mod drop;
 pub(in crate::app) mod edit;
 mod marks;
+pub(in crate::app) mod meter;
 pub(in crate::app) mod sections;
 pub(in crate::app) mod tempo;
 use super::{
@@ -21,12 +24,14 @@ use super::{
 };
 use crate::components::interval::IntervalGrid;
 use crate::components::status::Message;
+pub(super) use bars::{cells, column, interval, label, number, time};
+pub(super) use changes::{Change, changed, find as find_change, typed};
 pub(super) use drag::relocated;
 pub(crate) use edit::lab;
 #[cfg(test)]
 pub(super) use edit::place_link;
 use edit::{Mode, Slot};
-pub(super) use edit::{regular_meter, track_name, tracks};
+pub(super) use edit::{track_name, tracks};
 use pert_ui::{RegionLayout, component::*, prelude::*};
 use perty_project::{
     authoring::{
@@ -37,7 +42,7 @@ use perty_project::{
     identity::{PatternId, PlacementId, SectionId, TrackId},
     notes::TickSpan,
     timeline::{LoopMode, PatternPlacement, Placement},
-    transport::Section,
+    transport::{MeterChange, Section, SongBars, TempoChange},
 };
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
@@ -51,10 +56,6 @@ pub(super) const TIMELINE_HEIGHT: f32 = TOP + 1.4 * TRACK_HEIGHT;
 pub(super) const TIMELINE_WIDTH: f32 = LEFT + 240.;
 pub(super) const LEFT: f32 = 145.;
 pub(super) const TOP: f32 = crate::components::interval::HEADER + sections::STRIP;
-
-pub(in crate::app) fn bars(ticks: u64) -> f64 {
-    ticks as f64 / BAR.as_u64() as f64
-}
 
 struct RowData {
     instrument: Option<perty_project::identity::InstrumentId>,
@@ -110,10 +111,10 @@ impl Clip {
             .is_some_and(|delta| delta < self.length.as_u64())
     }
     fn left(&self) -> f64 {
-        bars(self.placement.start.as_u64())
+        column(self.placement.start.as_u64())
     }
     fn right(&self) -> f64 {
-        self.left() + bars(self.length.as_u64())
+        self.left() + column(self.length.as_u64())
     }
 }
 #[derive(PartialEq)]
@@ -124,12 +125,12 @@ struct Page {
     selected: Option<PlacementId>,
 }
 
-struct Timeline {
+pub(in crate::app) struct Timeline {
     jump: std::cell::Cell<Option<PlacementId>>,
     /// The row to scroll to once the grid has the rows of the document.
     row: std::cell::Cell<Option<usize>>,
-    /// The start of a section to scroll to, in bars.
-    reveal_bar: std::cell::Cell<Option<f64>>,
+    /// The start of a section to scroll to, as a column.
+    reveal_part: std::cell::Cell<Option<f64>>,
     inspector: roll::inspector::Inspector,
     follow_clip: pert_ui::Mailbox<(PlacementId, PlacementId, PatternId, ProjectRevision)>,
     out_of_range: bool,
@@ -162,14 +163,15 @@ struct Timeline {
     part: Option<SectionId>,
     chosen_part: ReadSignal<Option<SectionId>>,
     part_drag: Option<sections::Drag>,
-    tempo: tempo::Row,
+    bars: SongBars,
+    meter: changes::Row<MeterChange>,
+    tempo: changes::Row<TempoChange>,
     columns: u32,
     offset: ReadSignal<usize>,
     reveal_track: Signal<Option<TrackId>>,
     grid: IntervalGrid,
     page: Option<Page>,
     rows: Vec<RowData>,
-    meter: bool,
 }
 
 impl Timeline {
@@ -242,11 +244,16 @@ impl Timeline {
 }
 
 impl Timeline {
-    /// Whether the chosen section or tempo has been removed, also by undo.
+    /// Whether the chosen section, meter or tempo has been removed, also by undo.
     fn lost_mark(&self) -> bool {
-        let tempos = &self.tempo.points;
         (self.part).is_some_and(|id| !self.parts.iter().any(|section| section.id == id))
-            || (self.tempo.chosen).is_some_and(|at| !tempos.iter().any(|point| point.at == at))
+            || self.meter.lost()
+            || self.tempo.lost()
+    }
+
+    /// The height of the meter and the tempo together.
+    fn changes_height(&self) -> f32 {
+        self.meter.height() + self.tempo.height()
     }
 
     /// Tells other editors which clips are selected.
@@ -321,11 +328,11 @@ impl Component for Timeline {
         Ok(Size::new(560., 210.)?)
     }
     fn measure_limits(&self, _: &MeasureContext<'_>) -> Result<pert_ui::SizeLimits, RuntimeError> {
-        let least = Size::new(0., TIMELINE_HEIGHT + self.tempo.height())?;
+        let least = Size::new(0., TIMELINE_HEIGHT + self.changes_height())?;
         Ok(pert_ui::SizeLimits::at_least(least))
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        let top = TOP + self.tempo.height();
+        let top = TOP + self.changes_height();
         let body = if size.width() >= TIMELINE_WIDTH && size.height() >= top + TRACK_HEIGHT {
             Some(Rect::new(
                 LEFT,
@@ -363,9 +370,9 @@ impl Component for Timeline {
             }
         }
         if body.is_some()
-            && let Some(bar) = self.reveal_bar.take()
+            && let Some(start) = self.reveal_part.take()
         {
-            self.grid.reveal(bar)?;
+            self.grid.reveal(start)?;
         }
         self.tip.arrange(cx, 0, size)
     }
@@ -376,7 +383,8 @@ impl Component for Timeline {
         self.tip.reset();
         self.drag = None;
         self.part_drag = None;
-        self.tempo.drag = None;
+        self.meter.reset();
+        self.tempo.reset();
         self.drop_preview = drop::Preview::Idle;
         self.clicks.reset();
         self.grid.reset_input();
@@ -392,8 +400,11 @@ impl Component for Timeline {
         Ok(())
     }
     fn cursor(&self, at: Point) -> Option<CursorIcon> {
-        if let Some(cursor) = self.section_cursor(at).or_else(|| self.tempo_cursor(at)) {
-            return Some(cursor);
+        let cursor = (self.section_cursor(at))
+            .or_else(|| self.change_cursor::<MeterChange>(at))
+            .or_else(|| self.change_cursor::<TempoChange>(at));
+        if cursor.is_some() {
+            return cursor;
         }
         if let Some(g) = self.grid.get()
             && let Some((_, row)) = g.cell(at)
@@ -451,7 +462,9 @@ impl Component for Timeline {
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         if event.requests_context_menu(keyboard.modifiers()) {
-            if self.tempo_menu(cx, None)? {
+            if self.change_menu::<MeterChange>(cx, None)?
+                || self.change_menu::<TempoChange>(cx, None)?
+            {
                 return Ok(InputOutcome::Handled);
             }
             // Only a section has another menu.

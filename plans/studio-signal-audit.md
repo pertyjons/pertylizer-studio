@@ -110,7 +110,7 @@ and matrix routes explicit.
   independent of playback processing.
 - Share bar, beat and tick conversions and note naming primitives. Preserve
   local display choices such as tracker padding and keyboard sharp symbols.
-  Check fixed 4/4 assumptions before supporting meter changes. Distinguish
+  `SongBars` owns the bars of the song; patterns count in 4/4. Distinguish
   a 440 Hz reference from project tuning in pitch readouts.
 
 ## Repeatable checks

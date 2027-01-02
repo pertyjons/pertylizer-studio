@@ -118,7 +118,11 @@ pub(super) const SONG: &str = "arrange";
 
 /// The lab with one clip on its first track and the panel open.
 fn arranged() -> Result<Lab, Failure> {
-    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    arranged_in(arrangement::lab().map_err(app_error)?)
+}
+
+fn arranged_in(song: Song) -> Result<Lab, Failure> {
+    let mut lab = Lab::mount(song)?;
     let r = open(&mut lab, Workspace::Arrangement, "timeline")?;
     Driver::new(&mut lab.ui).click_at(Point::new(
         r.x() + arrangement::LEFT + 12.,
@@ -388,19 +392,19 @@ fn each_track_has_its_own_lanes() -> TestResult {
     Ok(())
 }
 
-/// Bars are drawn in 4/4, so another meter would put points in the wrong place.
+/// The curve has the bars of the timeline above it, and points fall on their beats.
 #[test]
-fn another_meter_has_no_curve_to_edit() -> TestResult {
+fn a_curve_follows_the_meter_of_the_song() -> TestResult {
     let song = arrangement::lab().map_err(app_error)?;
     let mut project = song.core.snapshot().document().candidate();
-    project.transport.default_meter.numerator = 3.try_into()?;
-    let mut lab = Lab::mount(Song::of(project).map_err(app_error)?)?;
-    open(&mut lab, Workspace::Arrangement, "timeline")?;
-    panel(&mut lab, SONG, "Automation")?;
-    let curve = part(&lab, SONG, "automation-curve")?;
-    let name = (Driver::new(&mut lab.ui).semantics(&curve)?.name).ok_or("name")?;
-    assert!(name.contains("4/4"), "{name}");
-    assert!(part(&lab, SONG, "add-lane").is_err());
+    project.transport.default_meter = arrangement::meter::parse("7/8").map_err(app_error)?;
+    let mut lab = arranged_in(Song::of(project).map_err(app_error)?)?;
+    add(&mut lab, SONG, ("track", "Track"), "Volume")?;
+    // Just before the second bar.
+    let place = at(&lab, SONG, arrangement::LEFT, 3300. / 15_360., 0.5)?;
+    Driver::new(&mut lab.ui).click_at(place)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert_eq!(values(&lanes(&lab, 0)?[0])[0].0, 3360);
     Ok(())
 }
 

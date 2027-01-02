@@ -180,6 +180,34 @@ fn a_tempo_outside_its_domain_is_refused_at_construction() {
 }
 
 #[test]
+fn a_bar_begins_at_each_change_of_bar_length() {
+    let bars = |changes: &[(u64, f64)]| {
+        let changes = changes.iter().map(|&(at, beats)| BarChange {
+            at: MusicalTick::new(at),
+            length: BarBeats::new(beats).unwrap(),
+        });
+        let map = TempoMap::new(bpm(120.0), &[], rate()).unwrap();
+        map.with_bars(changes.collect())
+    };
+    let phases = |changes, beats: [f64; 4]| {
+        let map = bars(changes).unwrap();
+        beats.map(|beat| map.bar_phase(beat))
+    };
+    assert_eq!(phases(&[], [0.0, 1.0, 3.0, 5.0]), [0.0, 0.25, 0.75, 0.25]);
+    // The second bar of 4/4 is cut off after two beats.
+    let changes = [(0, 4.0), (6 * 960, 3.0)];
+    let heard = phases(&changes, [5.0, 6.0, 7.5, 10.5]);
+    assert_eq!(heard, [0.25, 0.0, 0.5, 0.5]);
+    assert!(matches!(
+        bars(&[(960, 4.0), (960, 3.0)]),
+        Err(TempoError::ChangesOutOfOrder { index: 1, .. })
+    ));
+    for refused in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert!(BarBeats::new(refused).is_err());
+    }
+}
+
+#[test]
 fn a_change_at_tick_zero_replaces_the_initial_tempo() {
     // Otherwise the map would carry a zero-length segment at the start, and a zero-length
     // ramp is the `0/0` case arriving by a different door.

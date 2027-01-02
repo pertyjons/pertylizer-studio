@@ -8,7 +8,7 @@ use perty_engine::{
     quantities::{MidiNote, Seconds, Semitones, UnitError, Velocity},
     schedule::exact::notes::{ExactNoteTarget, ProjectedNoteIntent, admit_projected_notes},
     tempo::{
-        Bpm, MusicalTick, TempoChange, TempoMap,
+        BarBeats, BarChange, Bpm, MusicalTick, TempoChange, TempoMap,
         projection::{IntervalProjectionInput, ProjectionInterval, project_intervals},
     },
 };

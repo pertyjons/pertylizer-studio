@@ -56,7 +56,6 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         IrNodeKind::TransportClock {
             source: crate::ir::TransportClockSource::BeatPhase,
             tempo: crate::tempo::Bpm::DEFAULT,
-            bar_beats: crate::ir::BarBeats::FOUR_FOUR,
         },
         IrNodeKind::Impulse {
             position: PlanPosition::ZERO,

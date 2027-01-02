@@ -16,6 +16,8 @@ pub(super) struct Session {
     pub(super) audition: Rc<playback::Controller>,
     /// The tempo that the song starts with, in beats per minute.
     pub(super) tempo: Signal<f64>,
+    /// The bars of the song.
+    pub(super) bars: Signal<perty_project::transport::SongBars>,
     pub(super) recorder: Rc<record::Recorder>,
     pub(super) owner: SongOwner,
     pub(super) projection: Rc<canvas::Palette>,

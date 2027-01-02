@@ -22,7 +22,9 @@ owner. The code is `crates/project/src/authoring/` and `crates/files/`.
 
 `SetSongName` sets the name of the song, which can be empty. `SetSongTempo` sets the tempo at the
 start; later tempo changes stay. `SetTempoPoints` sets all of them, where the first must be at the
-start. A playing arrangement goes on from the same beat, and a playing pattern loop stops. `CreateSection`, `SetSection` and `Delete` handle the named
+start. A playing arrangement goes on from the same beat, and a playing pattern loop stops.
+`SetMeterPoints` sets the meters in the same way. Each one begins a bar, and nothing else moves.
+`CreateSection`, `SetSection` and `Delete` handle the named
 parts of the song, which are kept in the order of their start and change nothing that is heard.
 `SetProjectSeed` sets the seed; a project without one plays with seed 1.
 `CreateSlot`, `BindSlot` and `DeleteSlot` handle the node slots of patterns: a slot has a binding,

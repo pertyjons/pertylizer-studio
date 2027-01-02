@@ -544,8 +544,6 @@ pub enum PreparedNode {
         fallback_bpm: f64,
         /// Prepared stream sample rate in Hz.
         sample_rate: f32,
-        /// Quarter-note beats per bar for `BarPhase`.
-        bar_beats: f64,
     },
     /// One sample of `1.0` at a plan position.
     Impulse {
@@ -3076,7 +3074,6 @@ pub fn transport_clock(prepared: &PreparedNode, _state: &mut NodeState, io: &mut
         source,
         fallback_bpm,
         sample_rate,
-        bar_beats,
     } = prepared
     else {
         return;
@@ -3098,9 +3095,7 @@ pub fn transport_clock(prepared: &PreparedNode, _state: &mut NodeState, io: &mut
         };
         let value = match source {
             crate::ir::TransportClockSource::BeatPhase => beats.rem_euclid(1.0) as f32,
-            crate::ir::TransportClockSource::BarPhase => {
-                (beats / *bar_beats).rem_euclid(1.0) as f32
-            }
+            crate::ir::TransportClockSource::BarPhase => io.timeline.bar_phase(beats) as f32,
             crate::ir::TransportClockSource::Tempo => {
                 ((tempo_at(io.timeline, frame, *sample_rate, *fallback_bpm) - 20.0) / 280.0)
                     .clamp(0.0, 1.0) as f32

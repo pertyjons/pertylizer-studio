@@ -44,6 +44,12 @@ pub(super) fn header(
             more_tracks(session, shared),
             add_section(session, shared),
             toolbar::toggle(
+                "meter-row",
+                &shared.meter.shown,
+                nav.icons.time_signature.clone(),
+                "Show the meter of the song, and change it in a row above the tracks",
+            ),
+            toolbar::toggle(
                 "tempo-row",
                 &shared.tempo.shown,
                 Icon::Timer,
@@ -242,8 +248,7 @@ fn remove_placement(
                 return feedback.set("Select a placement first".into());
             };
             let snapshot = owner.borrow().core.snapshot();
-            let visible = edit::regular_meter(&snapshot)
-                && observed.get().is_some_and(|g| shows(g, &snapshot, id));
+            let visible = observed.get().is_some_and(|g| shows(g, &snapshot, id));
             if !visible {
                 return feedback.set("Choose a visible placement to remove".into());
             }
@@ -278,8 +283,8 @@ fn shows(g: Geometry, snapshot: &ProjectSnapshot, id: PlacementId) -> bool {
                     .map(|p| p.length.as_u64())
             })
             .unwrap_or(0);
-        g.x(bars(p.start.as_u64())) < LEFT + g.body.width()
-            && g.x(bars(p.start.as_u64().saturating_add(length))) > LEFT
+        g.x(column(p.start.as_u64())) < LEFT + g.body.width()
+            && g.x(column(p.start.as_u64().saturating_add(length))) > LEFT
             && edit::tracks(snapshot).enumerate().any(|(i, t)| {
                 t.id == p.track && u32::try_from(i).is_ok_and(|r| g.visible_rows().contains(&r))
             })

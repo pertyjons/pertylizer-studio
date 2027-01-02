@@ -55,7 +55,7 @@ impl Timeline {
                 ..
             }) = &self.part_drag
             {
-                let (left, right) = (g.x(bars(start.as_u64())), g.x(bars(end.as_u64())));
+                let (left, right) = (g.x(column(start.as_u64())), g.x(column(end.as_u64())));
                 let color = p.color(ColorRole::Primary);
                 p.draw_shape(
                     Rect::new(left, HEADER, right - left, STRIP)?,
@@ -71,12 +71,12 @@ impl Timeline {
     pub(in crate::app::arrangement) fn inspect_sections(&self, g: Geometry) -> Value {
         let sections = self.parts.iter().filter_map(|section| {
             let (left, width) = visible(g, section)?;
-            let (start, _) = edges(section);
+            let [start, end] = [section.start, section.end()].map(|at| self.bars.position(at));
             Some(object([
                 ("section", identity(section.id.as_u64())),
                 ("name", Value::Text(title(section).to_owned())),
                 ("start_bar", Value::Number(start + 1.)),
-                ("bars", Value::Number(bars(section.length.as_u64()))),
+                ("bars", Value::Number(end - start)),
                 ("selected", Value::Bool(self.part == Some(section.id))),
                 ("x", Value::from(left)),
                 ("width", Value::from(width)),

@@ -7,6 +7,9 @@ use std::num::NonZeroU16;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+mod bars;
+pub use bars::{SongBar, SongBars, SongPlace};
+
 use crate::{
     automation::SongTick, document::DocumentWalk, identity::SectionId, schema::required_option,
     values::ProjectColor,
@@ -97,6 +100,15 @@ meter_unit!(BeatDenominator);
 pub struct Meter {
     pub numerator: BeatsPerBar,
     pub denominator: BeatDenominator,
+}
+impl Meter {
+    pub const FOUR_FOUR: Self = {
+        let four = NonZeroU16::MIN.saturating_add(3);
+        Self {
+            numerator: BeatsPerBar(four),
+            denominator: BeatDenominator(four),
+        }
+    };
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -191,6 +203,34 @@ impl Transport {
         }
         self.tempo_changes = points;
         true
+    }
+    /// Every meter of the song in order. The first one is at the start.
+    #[must_use]
+    pub fn meter_points(&self) -> Vec<MeterChange> {
+        let mut points = self.meter_changes.clone();
+        if points.first().is_none_or(|first| first.at.as_u64() != 0) {
+            let start = MeterChange {
+                at: SongTick::new(0),
+                meter: self.default_meter,
+            };
+            points.insert(0, start);
+        }
+        points
+    }
+    /// Takes what [`Self::meter_points`] gives. False unless only the first one is at the
+    /// start.
+    pub(crate) fn set_meter_points(&mut self, mut points: Vec<MeterChange>) -> bool {
+        let starts = |point: &MeterChange| point.at.as_u64() == 0;
+        if !points.first().is_some_and(starts) || points.get(1).is_some_and(starts) {
+            return false;
+        }
+        self.default_meter = points.remove(0).meter;
+        self.meter_changes = points;
+        true
+    }
+    /// The bars that the meters make.
+    pub fn bars(&self) -> SongBars {
+        SongBars::new(self.default_meter, &self.meter_changes)
     }
     /// Whether beats and bars fall at the same times. Sections and the loop do not count.
     pub fn same_time(&self, other: &Self) -> bool {

@@ -1,6 +1,6 @@
 //! Pointer gestures on the curve.
 use super::*;
-use crate::app::curves::lane::{between, shape_after, shifted, snapped};
+use crate::app::curves::lane::{between, shape_after, shifted};
 
 /// A shorter move, in pixels, is a slip of the hand.
 const SLIP: f32 = 3.;
@@ -194,13 +194,13 @@ impl Editor {
                         let moved = g.column(at.x()) - g.column(drag.start.x());
                         self.sheet.column(origin.at) + moved
                     };
-                    let wanted = snapped(self.sheet.ticks(column), self.snap);
+                    let wanted = self.steps().nearest(self.sheet.ticks(column));
                     time = between(
                         &drag.origin,
                         &drag.group,
                         index,
                         wanted,
-                        self.snap,
+                        &self.steps(),
                         self.end,
                     );
                 }
@@ -227,7 +227,7 @@ impl Editor {
         match drag.handle {
             Handle::Knot(index) => drag.current.get(index).map(|point| {
                 let value = scale.text(shape::level(point));
-                format!("{} · {value}", Self::time(point.at))
+                format!("{} · {value}", self.time(point.at))
             }),
             Handle::Bend(index) => drag.current.get(index).map(|point| match point.curve {
                 AutomationCurve::Exponential(strength) => {

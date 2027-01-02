@@ -13,10 +13,7 @@ impl Timeline {
         }
         self.chosen = cx.read_paint(&self.browser.track())?;
         self.part = cx.read_paint(&self.chosen_part)?;
-        self.tempo.chosen = cx.read_paint(&self.tempo.chosen_signal)?;
-        let shown = cx.read(&self.tempo.actions.shown.read_only())?;
-        if self.tempo.shown != shown {
-            self.tempo.shown = shown;
+        if self.meter.follow(cx)? | self.tempo.follow(cx)? {
             self.input_reset();
             cx.cancel_input();
             cx.request_layout();
@@ -32,11 +29,12 @@ impl Timeline {
             && !self.grid.panning()
             && self.drag.is_none()
             && self.part_drag.is_none()
-            && self.tempo.drag.is_none()
+            && !self.meter.dragging()
+            && !self.tempo.dragging()
             && self.drop_preview == drop::Preview::Idle
         {
             if follow && cx.motion() != pert_ui::MotionPreference::Reduced {
-                self.grid.follow(bars(at.as_u64()), FollowAnchor::Song)?;
+                self.grid.follow(column(at.as_u64()), FollowAnchor::Song)?;
             }
             if patterns
                 && let Some(previous) = selected
@@ -73,7 +71,7 @@ impl Timeline {
         if let Some(id) = cx.read(&self.sections.reveal.read_only())? {
             let snapshot = self.owner.borrow().core.snapshot();
             if let Ok(section) = sections::find(&snapshot, id) {
-                self.reveal_bar.set(Some(bars(section.start.as_u64())));
+                (self.reveal_part).set(Some(column(section.start.as_u64())));
                 cx.request_layout();
             }
             cx.notifier().request();
@@ -110,14 +108,12 @@ impl Timeline {
         }
         self.page = Some(page);
         let snapshot = self.owner.borrow().core.snapshot();
-        self.meter = edit::regular_meter(&snapshot);
         self.rows.clear();
         let data = snapshot.document().data();
         self.parts.clone_from(&data.transport.sections);
         self.tempo.points = data.transport.tempo_points();
-        if !self.meter {
-            return Ok(());
-        }
+        self.meter.points = data.transport.meter_points();
+        self.bars = data.transport.bars();
         self.marked
             .retain(|id| data.placements.iter().any(|p| p.id() == *id));
         let mut refs = BTreeMap::new();
@@ -125,7 +121,9 @@ impl Timeline {
         self.columns = 16;
         self.out_of_range = false;
         let sections = self.parts.iter().map(Section::end);
-        for end in sections.chain(self.tempo.points.iter().map(|point| point.at)) {
+        let tempos = self.tempo.points.iter().map(|point| point.at);
+        let meters = self.meter.points.iter().map(|point| point.at);
+        for end in sections.chain(tempos).chain(meters) {
             match u32::try_from(end.as_u64().div_ceil(BAR.as_u64())) {
                 Ok(last) => self.columns = self.columns.max(last.saturating_add(12)),
                 Err(_) => self.out_of_range = true,

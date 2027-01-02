@@ -222,6 +222,15 @@ fn moving_sources_follow_their_own_clock() -> Checked {
     let down = |value: f32| -0.5 * SPAN_DB * value;
     let bar = volume(&[transport("bar_phase")], -0.5)?;
     follows("bar phase", &bar, &dry, |time| down(time / 2.));
+    // Two beats of 2/4 take a second. Then a bar of 3/4 takes one and a half.
+    let bar_phase = [transport("bar_phase")];
+    let mut meters = project(&[grid(300, &[TRACK], &bar_phase, relative("volume"), -0.5)])?;
+    meters["transport"]["default_meter"] = json!({"numerator":2,"denominator":4});
+    meters["transport"]["meter_changes"] =
+        json!([{"at":1920,"meter":{"numerator":3,"denominator":4}}]);
+    follows("bar phase in two meters", &render(meters)?, &dry, |time| {
+        down(if time < 1. { time } else { (time - 1.) / 1.5 })
+    });
     let tempo = volume(&[transport("tempo")], -0.5)?;
     // 120 on a scale from 20 to 300 beats per minute.
     follows("tempo", &tempo, &dry, |_| down(100. / 280.));
@@ -513,9 +522,6 @@ fn unplayable_modules_are_left_out_by_name() -> Checked {
         .as_array_mut()
         .ok_or("placements")?
         .pop();
-    let mut meters = project(&[one(transport("bar_phase"), relative("volume"))])?;
-    meters["transport"]["meter_changes"] =
-        json!([{"at":3840,"meter":{"numerator":3,"denominator":4}}]);
     let mut loud = project(&[global(
         constant(1.),
         absolute(json!({"bus":MASTER}), "volume"),
@@ -572,10 +578,6 @@ fn unplayable_modules_are_left_out_by_name() -> Checked {
         (
             loud,
             "Target · 302 in Motion: needs a master volume of at most +6 dB",
-        ),
-        (
-            meters,
-            "Transport · 301 in Motion: cannot follow the bar in a song that changes meter",
         ),
         (
             project(&[one(

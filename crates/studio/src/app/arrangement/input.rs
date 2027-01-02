@@ -3,6 +3,16 @@ use super::*;
 use crate::components::status::Message;
 
 impl Timeline {
+    /// The bar and the row at a place in the grid.
+    pub(super) fn bar_cell(
+        &self,
+        g: crate::components::interval::Geometry,
+        at: Point,
+    ) -> Option<(u64, u32)> {
+        let (_, row) = g.cell(at)?;
+        Some((self.bars.at(bars::time_at(g, at.x())).index, row))
+    }
+
     pub(super) fn pointer_gesture(
         &mut self,
         cx: &mut EventContext,
@@ -15,7 +25,7 @@ impl Timeline {
             }
             drag.target = local
                 .filter(|_| !event.is_outside())
-                .and_then(|at| drag.grid.cell(at));
+                .and_then(|at| self.bar_cell(drag.grid, at));
             if drag.target != Some(drag.anchor) {
                 self.clicks.reset();
             }
@@ -50,13 +60,14 @@ impl Timeline {
             cx.invalidate(Invalidation::Paint);
             return Ok(InputOutcome::Handled);
         }
-        if self.section_drag(cx, event)? || self.tempo_drag(cx, event)? {
+        if self.section_drag(cx, event)?
+            || self.change_drag::<MeterChange>(cx, event)?
+            || self.change_drag::<TempoChange>(cx, event)?
+        {
             return Ok(InputOutcome::Handled);
         }
         if self.grid.navigate(cx, event, &self.follow, |column| {
-            // Round down to the containing tick. The grid spans at most u32::MAX columns.
-            let tick = SongTick::new((column * BAR.as_u64() as f64).floor() as u64);
-            if !self.audition.seek_song(tick)? {
+            if !self.audition.seek_song(time(column))? {
                 self.message
                     .set("Start arrangement playback to seek".into())?;
             }
@@ -65,7 +76,9 @@ impl Timeline {
             self.clicks.reset();
             return Ok(InputOutcome::Handled);
         }
-        if self.tempo_press(cx, event)? {
+        if self.change_press::<MeterChange>(cx, event)?
+            || self.change_press::<TempoChange>(cx, event)?
+        {
             return Ok(InputOutcome::Handled);
         }
         if let Some(outcome) = self.section_press(cx, event)? {
@@ -126,14 +139,14 @@ impl Timeline {
         if event.kind() == PointerKind::Press(PointerButton::Primary)
             && !event.is_outside()
             && let (Some(at), Some(g)) = (local, self.grid.get())
-            && let Some((column, index)) = g.cell(at)
+            && let Some((bar, index)) = self.bar_cell(g, at)
             && let Some(row) = self.rows.get(index as usize)
         {
             self.patterns.set(false)?;
             self.inspector.leave_mark()?;
             let slot = Slot {
                 track: row.id,
-                start: SongTick::new(u64::from(column) * BAR.as_u64()),
+                start: self.bars.bar(bar).start,
             };
             let clip = row
                 .cells
@@ -193,8 +206,8 @@ impl Timeline {
                             preview: Vec::new(),
                             pointer: at,
                             held: id,
-                            anchor: (column, index),
-                            target: Some((column, index)),
+                            anchor: (bar, index),
+                            target: Some((bar, index)),
                             grid: g,
                             revision: page.revision,
                             resize,
@@ -222,7 +235,11 @@ impl Timeline {
     ) -> Result<InputOutcome, RuntimeError> {
         if event.transition == KeyTransition::Pressed {
             let key = keyboard.control_key(event);
-            if self.drag.is_some() || self.part_drag.is_some() || self.tempo.drag.is_some() {
+            if self.drag.is_some()
+                || self.part_drag.is_some()
+                || self.meter.dragging()
+                || self.tempo.dragging()
+            {
                 if key == KeyCode::Escape {
                     self.cancel_input(cx);
                 }
@@ -241,14 +258,11 @@ impl Timeline {
                 }
                 return Ok(InputOutcome::Handled);
             }
-            if self.tempo.shown && self.tempo.chosen.is_some() && !self.grid.panning() {
-                match key {
-                    KeyCode::Escape => self.inspector.leave_mark()?,
-                    KeyCode::Delete => self.tempo.actions.remove()?,
-                    KeyCode::Enter | KeyCode::F2 => self.tempo.actions.edit(cx)?,
-                    _ => return self.grid.key(cx, key),
-                }
-                return Ok(InputOutcome::Handled);
+            if let Some(outcome) = self.change_key::<MeterChange>(cx, key)? {
+                return Ok(outcome);
+            }
+            if let Some(outcome) = self.change_key::<TempoChange>(cx, key)? {
+                return Ok(outcome);
             }
             if !self.grid.panning() && key == KeyCode::Escape && !self.marked.is_empty() {
                 self.marked.clear();

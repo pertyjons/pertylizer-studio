@@ -77,13 +77,9 @@ pub(super) fn parse_vibrato_depth(text: &str) -> Result<PitchOffset, Error> {
 }
 
 pub(in crate::app) fn position(t: ClipTick) -> String {
-    let beat = SongTick::TICKS_PER_QUARTER;
-    let ticks = t.as_u64();
-    format!(
-        "{}.{}.{:03}",
-        ticks / phrase::BAR.as_u64() + 1,
-        ticks / beat % 4 + 1,
-        ticks % beat
+    crate::app::arrangement::label(
+        &perty_project::transport::SongBars::default(),
+        SongTick::new(t.as_u64()),
     )
 }
 

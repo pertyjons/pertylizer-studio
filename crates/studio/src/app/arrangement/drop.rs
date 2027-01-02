@@ -29,7 +29,7 @@ impl Timeline {
         {
             return Ok(None);
         }
-        let Some((column, index)) = g.cell(Point::new(at.x().max(LEFT), at.y())?) else {
+        let Some((bar, index)) = self.bar_cell(g, Point::new(at.x().max(LEFT), at.y())?) else {
             return Ok(None);
         };
         let Some(row) = self.rows.get(index as usize) else {
@@ -47,7 +47,7 @@ impl Timeline {
                 else {
                     return Ok(None);
                 };
-                let start = SongTick::new(u64::from(column) * BAR.as_u64());
+                let start = self.bars.bar(bar).start;
                 let slot = Slot {
                     track: row.id,
                     start,
@@ -61,8 +61,8 @@ impl Timeline {
                 } else {
                     Mode::Link
                 };
-                let x = g.x(f64::from(column));
-                let right = g.x(f64::from(column) + bars(length.as_u64()));
+                let from = column(start.as_u64());
+                let (x, right) = (g.x(from), g.x(from + column(length.as_u64())));
                 let rect = Rect::new(x, y, (right - x).max(0.), g.height)?.intersection(g.body);
                 Ok(Some((Target::Bar(slot, id, mode), rect)))
             }

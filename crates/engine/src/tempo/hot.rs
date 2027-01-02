@@ -1,7 +1,7 @@
 //! Bounded allocation-free queries over an immutable admitted tempo map.
 use super::{
-    Bpm, EXACT_INTEGER_LIMIT, MusicalTick, PlanPosition, Segment, TICKS_PER_QUARTER, TempoError,
-    TempoMap,
+    BarBeats, BarChange, Bpm, EXACT_INTEGER_LIMIT, MusicalTick, PlanPosition, Segment,
+    TICKS_PER_QUARTER, TempoError, TempoMap,
 };
 impl TempoMap {
     /// The plan position of a musical tick.
@@ -109,6 +109,20 @@ impl TempoMap {
         let current_period =
             (initial * (1.0 - fraction).sqrt()).hypot(final_period * fraction.sqrt());
         start_beats + (2.0 * dt) / (initial + current_period)
+    }
+
+    /// How much of its bar has passed at a beat, from zero to one.
+    pub(crate) fn bar_phase(&self, beats: f64) -> f64 {
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "the ticks are bounded by EXACT_INTEGER_LIMIT"
+        )]
+        let start = |bar: &BarChange| bar.at.as_u64() as f64 / f64::from(TICKS_PER_QUARTER);
+        let next = self.bars.partition_point(|bar| start(bar) <= beats);
+        match next.checked_sub(1).and_then(|last| self.bars.get(last)) {
+            Some(bar) => bar.length.phase(beats - start(bar)),
+            None => BarBeats::FOUR_FOUR.phase(beats),
+        }
     }
 
     /// The segment governing `tick`.

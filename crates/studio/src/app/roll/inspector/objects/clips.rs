@@ -52,9 +52,8 @@ fn clip_edit(
     let mut p = old.clone();
     change(&mut p)?;
     if p.start != old.start || p.length_override != old.length_override || p.track != old.track {
-        if !crate::app::arrangement::regular_meter(s) || track(data, p.track)?.instrument.is_none()
-        {
-            return Err("Choose a bound track in a 4/4 project".into());
+        if track(data, p.track)?.instrument.is_none() {
+            return Err("Choose a bound track".into());
         }
         check_space(data, &p, span(data, &p)?)?;
     }

@@ -13,18 +13,23 @@ impl Timeline {
             return details;
         };
         let (first, count) = g.window();
+        let bar = |at| self.bars.position(at);
+        let [from, to] = [first, first + count].map(|at| bar(time(at)));
+        let shown = self.bars.at(time(first));
+        let [left, right] = [shown.start, shown.end].map(|at| g.x(column(at.as_u64())));
         let state = object([
-            ("first_bar", Value::Number(first + 1.)),
-            ("visible_bars", Value::Number(count)),
-            ("bar_width", Value::from(g.width())),
+            ("first_bar", Value::Number(from + 1.)),
+            ("visible_bars", Value::Number(to - from)),
+            ("bar_width", Value::from(right - left)),
             ("first_bar_x", Value::from(g.x(first))),
             ("sections", self.inspect_sections(g)),
+            ("meter", self.inspect_meter(g)),
             ("tempo", self.inspect_tempo(g)),
             ("tracks", self.inspect_tracks(g)),
             (
                 "playing_bar",
                 self.playhead.map_or(Value::Bool(false), |at| {
-                    Value::Number(bars(at.as_u64()) + 1.)
+                    Value::Number(bar(SongTick::new(at.as_u64())) + 1.)
                 }),
             ),
         ]);
@@ -63,11 +68,14 @@ impl Timeline {
     /// `x` and `width` describe the part that is in view.
     fn inspect_clip(&self, clip: &Clip, left: f32, right: f32) -> Value {
         let id = clip.placement.id;
+        let start = clip.placement.start;
+        let end = SongTick::new(start.as_u64().saturating_add(clip.length.as_u64()));
+        let [from, to] = [start, end].map(|at| self.bars.position(at));
         object([
             ("clip", identity(id.as_u64())),
             ("pattern", identity(clip.placement.pattern.as_u64())),
-            ("start_bar", Value::Number(clip.left() + 1.)),
-            ("bars", Value::Number(clip.right() - clip.left())),
+            ("start_bar", Value::Number(from + 1.)),
+            ("bars", Value::Number(to - from)),
             ("linked", Value::Bool(clip.shared)),
             ("selected", Value::Bool(self.marked.contains(&id))),
             (
