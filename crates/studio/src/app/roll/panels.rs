@@ -223,8 +223,8 @@ pub(in crate::app) enum Editor {
     Arrangement {
         roll: ReadSignal<bool>,
         mini: ReadSignal<bool>,
-        /// Whether the timeline has a row for the tempo.
-        tempo: ReadSignal<bool>,
+        /// The height of the meter and the tempo in the timeline.
+        changes: ReadSignal<f32>,
         curves: ReadSignal<bool>,
     },
 }
@@ -243,7 +243,7 @@ struct EditorSpace {
     editor: Editor,
     roll_open: bool,
     mini_open: bool,
-    tempo_shown: bool,
+    changes: f32,
     curves_open: bool,
     inspector: ReadSignal<bool>,
     inspecting: bool,
@@ -271,12 +271,15 @@ impl Component for EditorSpace {
             cx.request_layout();
         }
         if let Editor::Arrangement {
-            roll, mini, tempo, ..
+            roll,
+            mini,
+            changes,
+            ..
         } = &self.editor
         {
-            let shown = cx.read(tempo)?;
-            if self.tempo_shown != shown {
-                self.tempo_shown = shown;
+            let height = cx.read(changes)?;
+            if self.changes != height {
+                self.changes = height;
                 cx.request_layout();
             }
             let opened = cx.read(mini)?;
@@ -330,10 +333,7 @@ impl Component for EditorSpace {
             }
             Editor::Arrangement { .. } => {
                 // The bottom stripe comes below the timeline.
-                let mut height = row + crate::app::arrangement::TIMELINE_HEIGHT;
-                if self.tempo_shown {
-                    height += crate::app::arrangement::tempo::ROW;
-                }
+                let mut height = row + crate::app::arrangement::TIMELINE_HEIGHT + self.changes;
                 if self.roll_open {
                     // Panel title, grid tools, a row that the tracker or the
                     // numeric note editor can add, and the divider.
@@ -369,7 +369,7 @@ pub(in crate::app) fn viewport(
             editor,
             roll_open: false,
             mini_open: false,
-            tempo_shown: false,
+            changes: 0.,
             curves_open: false,
             inspector,
             inspecting: false,

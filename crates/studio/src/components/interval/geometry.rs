@@ -159,8 +159,19 @@ impl Geometry {
         })
     }
 
+    /// A cell in four parts for each visible column, without those that are too narrow.
+    pub fn cells(self, label: impl Fn(u32) -> String) -> Vec<RulerCell> {
+        let cells = self.divisions().map(|column| RulerCell {
+            start: f64::from(column),
+            end: f64::from(column) + 1.,
+            beat: 0.25,
+            label: label(column),
+        });
+        cells.collect()
+    }
+
     /// The fixed ruler shares the content axis. Show subdivisions as space permits.
-    pub fn ruler(self, p: &mut Painter, label: impl Fn(u32) -> String) -> Result<(), DrawError> {
+    pub fn ruler(self, p: &mut Painter, cells: &[RulerCell]) -> Result<(), DrawError> {
         let area = Rect::new(
             self.body.x(),
             MAP_HEIGHT,
@@ -171,38 +182,52 @@ impl Geometry {
         let line = p.color(ColorRole::Outline);
         p.with_clip(area, |p| -> Result<(), DrawError> {
             p.fill_rect(area, p.color(ColorRole::SurfaceContainer));
-            for column in self.divisions() {
-                let x = self.x(f64::from(column));
-                if x + self.width() <= area.x() || x >= area.x() + area.width() {
+            for cell in cells {
+                let (x, end) = (self.x(cell.start), self.x(cell.end));
+                if end <= area.x() || x >= area.x() + area.width() {
                     continue;
                 }
-                let divisions = if self.width() >= 224. {
-                    16
-                } else if self.width() >= 48. {
-                    4
+                let beat = cell.beat * f64::from(self.width());
+                let (part, in_beat) = if beat >= 56. {
+                    (cell.beat / 4., 4)
+                } else if beat >= 12. {
+                    (cell.beat, 1)
                 } else {
-                    1
+                    (cell.end - cell.start, 1)
                 };
-                for i in 0..divisions {
-                    let pos = self.x(f64::from(column) + f64::from(i) / f64::from(divisions));
+                for i in 0_u32.. {
+                    let at = cell.start + f64::from(i) * part;
+                    if at >= cell.end {
+                        break;
+                    }
+                    let pos = self.x(at);
                     let h = if i == 0 {
                         area.height()
-                    } else if i % 4 == 0 {
+                    } else if in_beat > 1 && i % in_beat == 0 {
                         7.
                     } else {
                         3.
                     };
                     p.fill_line(Rect::new(pos, HEADER - h, 1., h)?, line);
                 }
-                let text = p.text(&label(column), None, TextStyle::Caption)?;
+                let text = p.text(&cell.label, None, TextStyle::Caption)?;
                 let left = x.max(area.x());
-                if left + text.size().width() + 6. <= x + self.width() {
+                if left + text.size().width() + 6. <= end {
                     text.paint(p, Point::new(left + 4., MAP_HEIGHT + 1.)?, ink)?;
                 }
             }
             Ok(())
         })
     }
+}
+
+/// A part of the ruler with a name, in columns.
+pub(crate) struct RulerCell {
+    pub start: f64,
+    pub end: f64,
+    /// How long a beat is. The last one can be cut short.
+    pub beat: f64,
+    pub label: String,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -7,7 +7,7 @@ mod read;
 use super::{shape, targets::Scale, *};
 use crate::{
     app::playback,
-    components::interval::{Geometry, HEADER, IntervalGrid},
+    components::interval::{Geometry, HEADER, IntervalGrid, RulerCell},
     views::module::curve_plot,
 };
 use pert_ui::component::*;
@@ -76,6 +76,8 @@ pub(super) struct Editor {
     clips: Vec<(f64, f64)>,
     color: Option<Color>,
     columns: u32,
+    /// The bars of the song, or of 4/4 in a pattern.
+    bars: SongBars,
     /// The last time that a point can have.
     end: TickSpan,
     snap: TickSpan,
@@ -110,6 +112,7 @@ impl Editor {
             clips: Vec::new(),
             color: None,
             columns: 16,
+            bars: SongBars::default(),
             end: BAR,
             snap: crate::app::phrase::STEP,
             selected: Group::new(),
@@ -149,7 +152,22 @@ impl Editor {
     /// The snap position nearest to a place on the curve, where a new point can go.
     fn time_at(&self, g: Geometry, at: Point) -> TickSpan {
         let ticks = self.sheet.ticks(g.column(at.x()));
-        lane::snapped(ticks, self.snap).min(self.end)
+        self.steps().nearest(ticks).min(self.end)
+    }
+
+    const fn steps(&self) -> lane::Snap<'_> {
+        lane::Snap {
+            step: self.snap,
+            bars: Some(&self.bars),
+        }
+    }
+
+    /// The parts of the ruler that are in view.
+    fn cells(&self, g: Geometry) -> Vec<RulerCell> {
+        match self.sheet.label {
+            Some(label) => g.cells(|column| label(column, g.width())),
+            None => crate::app::arrangement::cells(&self.bars, g),
+        }
     }
 
     fn place(&self, g: Geometry, point: &Knot) -> Result<Point, pert_ui::GeometryError> {
@@ -197,17 +215,16 @@ impl Editor {
     }
 
     /// A position in the song, as bar, beat and sixteenth.
-    fn time(at: TickSpan) -> String {
-        let beat = BAR.as_u64() / 4;
-        let sixteenth = beat / 4;
-        let ticks = at.as_u64();
+    fn time(&self, at: TickSpan) -> String {
+        let sixteenth = SongTick::TICKS_PER_QUARTER / 4;
+        let place = self.bars.place(SongTick::new(at.as_u64()));
         let mut text = format!(
             "{}.{}.{}",
-            ticks / BAR.as_u64() + 1,
-            ticks % BAR.as_u64() / beat + 1,
-            ticks % beat / sixteenth + 1
+            place.bar + 1,
+            place.beat + 1,
+            place.ticks / sixteenth + 1
         );
-        let rest = ticks % sixteenth;
+        let rest = place.ticks % sixteenth;
         if rest > 0 {
             text.push_str(&format!(" + {rest}"));
         }

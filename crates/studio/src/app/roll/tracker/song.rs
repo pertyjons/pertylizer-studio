@@ -20,6 +20,7 @@ use perty_project::{
     authoring::operations::AtomicEdit,
     automation::SongTick,
     identity::{PlacementId, TrackId},
+    transport::SongBars,
 };
 use plan::{Clip, Occurrence, Plan, Slot, Window};
 use std::cell::Cell;
@@ -69,8 +70,7 @@ pub(in crate::app::roll) struct SongTracker {
     plan: Option<Plan>,
     playing: Option<usize>,
     following: bool,
-    /// Bars and beats can be counted, since the whole song is in 4/4.
-    meter: bool,
+    bars: SongBars,
     cursor: SongTick,
     place: Option<Place>,
     field: usize,
@@ -124,7 +124,7 @@ impl SongTracker {
             plan: None,
             playing: None,
             following: false,
-            meter: true,
+            bars: SongBars::default(),
             cursor: SongTick::new(0),
             place: None,
             field: 0,
@@ -185,7 +185,7 @@ impl Component for SongTracker {
             if self.plan.is_none() || !self.seen.as_ref().is_some_and(same) {
                 let before = self.plan.as_ref().map(|plan| self.slot(plan));
                 let plan = Plan::of(&snapshot, spacing, seen.draft.as_deref());
-                self.meter = crate::app::arrangement::regular_meter(&snapshot);
+                self.bars = snapshot.document().data().transport.bars();
                 kept = self.keep(&plan, before.unwrap_or(0));
                 if plan.slots.is_empty() {
                     self.release_keys();

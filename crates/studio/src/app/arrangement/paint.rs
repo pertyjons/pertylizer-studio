@@ -5,9 +5,7 @@ impl Timeline {
     pub(super) fn paint_timeline(&self, p: &mut Painter) -> Result<(), DrawError> {
         let ink = p.color(ColorRole::OnSurface);
         let Some(g) = self.grid.get() else {
-            let msg = if !self.meter {
-                "Bar placement requires a constant 4/4 meter"
-            } else if self.rows.is_empty() {
+            let msg = if self.rows.is_empty() {
                 "Add an instrument track or cycle More tracks"
             } else {
                 "Enlarge the timeline"
@@ -23,7 +21,8 @@ impl Timeline {
                 .paint(p, Point::new(70., 4.)?, ink)?;
         }
         let h = g.height;
-        g.ruler(p, |column| format!("Bar {}", u64::from(column) + 1))?;
+        let bars = cells(&self.bars, g);
+        g.ruler(p, &bars)?;
         let gutter = Rect::new(0., g.body.y(), LEFT, g.body.height())?;
         g.overview(
             p,
@@ -38,7 +37,7 @@ impl Timeline {
                         selected: self.marked.contains(&c.placement.id),
                     })
             }),
-            self.playhead.map(|at| bars(at.as_u64())),
+            self.playhead.map(|at| column(at.as_u64())),
         )?;
         p.with_clip(gutter, |p| -> Result<(), DrawError> {
             for i in g.visible_rows() {
@@ -92,6 +91,7 @@ impl Timeline {
             Ok(())
         })?;
         self.paint_sections(p, g)?;
+        self.paint_meter(p, g)?;
         self.paint_tempo(p, g)?;
         p.with_clip(g.body, |p| -> Result<(), DrawError> {
             for i in g.visible_rows() {
@@ -99,10 +99,10 @@ impl Timeline {
                     continue;
                 };
                 let y = g.y(i);
-                for j in g.divisions() {
-                    let x = g.x(f64::from(j));
+                for bar in &bars {
+                    let (x, end) = (g.x(bar.start), g.x(bar.end));
                     p.fill_rect(
-                        Rect::new(x + 1., y + 1., (g.width() - 2.).max(0.), h - 2.)?,
+                        Rect::new(x + 1., y + 1., (end - x - 2.).max(0.), h - 2.)?,
                         p.color(ColorRole::SurfaceContainer),
                     );
                 }
@@ -130,8 +130,8 @@ impl Timeline {
                             .paint(p, Point::new(x.max(LEFT) + 7., y + 2.)?, ink)?;
                         if let Some(bar) = &c.bar {
                             for (_, n) in &bar.notes {
-                                let left = x + bars(n.start.as_u64()) as f32 * g.width();
-                                let length = bars(n.length.as_u64()) as f32 * g.width();
+                                let left = x + column(n.start.as_u64()) as f32 * g.width();
+                                let length = column(n.length.as_u64()) as f32 * g.width();
                                 let top = y
                                     + 21.
                                     + (h - 28.)
@@ -149,7 +149,7 @@ impl Timeline {
             Ok(())
         })?;
         if let Some(offset) = self.playhead {
-            let x = g.x(offset.as_u64() as f64 / BAR.as_u64() as f64);
+            let x = g.x(column(offset.as_u64()));
             if x >= LEFT && x < p.size().width() {
                 p.fill_line(
                     Rect::new(

@@ -7,13 +7,20 @@ use perty_project::{
     document::ProjectCandidate,
 };
 
+/// The row of a clip, the clip as it would be, and how long it is then.
+type Proposed = (usize, PatternPlacement, TickSpan);
+
 pub(super) struct Drag {
+    pub pressed: Point,
     pub pointer: Point,
-    pub preview: Vec<(usize, PatternPlacement, TickSpan)>,
+    /// Not a click.
+    pub moved: bool,
+    pub preview: Vec<Proposed>,
     pub held: PlacementId,
     pub grid: Geometry,
-    pub anchor: (u32, u32),
-    pub target: Option<(u32, u32)>,
+    /// The bar and the row at the press, and under the pointer.
+    pub anchor: (u64, u32),
+    pub target: Option<(u64, u32)>,
     pub resize: Option<PlacementId>,
     pub copy: Option<Mode>,
     pub revision: ProjectRevision,
@@ -79,42 +86,73 @@ pub(super) fn adjust(owner: &SongOwner, id: PlacementId, action: &str) -> Result
 }
 
 impl Timeline {
-    fn proposal(&self, d: &Drag) -> Result<Vec<(usize, PatternPlacement, TickSpan)>, Error> {
+    /// A clip and its row.
+    fn clip(&self, id: PlacementId) -> Option<(usize, &Clip)> {
+        let mut rows = self.rows.iter().enumerate();
+        rows.find_map(|(index, row)| {
+            let clip = row.cells.iter().find(|clip| clip.placement.id == id)?;
+            Some((index, clip))
+        })
+    }
+
+    /// How far the held clip moves, in ticks. The other clips go with it.
+    fn moved(&self, d: &Drag, to: u64) -> Result<i64, Error> {
+        let (_, held) = self.clip(d.held).ok_or("Dragged clip unavailable")?;
+        let start = held.placement.start;
+        let bars = i64::try_from(to)? - i64::try_from(d.anchor.0)?;
+        let bar = self.bars.at(start).index.checked_add_signed(bars);
+        let to = bars::carried(
+            &self.bars,
+            start,
+            bar.ok_or("Keep all clips inside the song")?,
+        );
+        Ok(i64::try_from(to.as_u64())? - i64::try_from(start.as_u64())?)
+    }
+
+    /// How long a clip is when its end goes to that of a bar.
+    fn resized(&self, d: &Drag, clip: &Clip, bar: u64) -> Result<TickSpan, Error> {
+        if !d.moved {
+            return Ok(clip.length);
+        }
+        let end = self.bars.bar(bar).end.as_u64();
+        let length = end.checked_sub(clip.placement.start.as_u64());
+        let length = length.filter(|ticks| *ticks > 0);
+        Ok(TickSpan::new(length.ok_or("Drag past the clip start")?))
+    }
+
+    fn proposal(&self, d: &Drag) -> Result<Vec<Proposed>, Error> {
         let (x, y) = d.target.ok_or("Drop inside the timeline")?;
-        let delta = (i64::from(x) - i64::from(d.anchor.0)) * i64::try_from(BAR.as_u64())?;
+        if let Some(id) = d.resize {
+            let Some((row, clip)) = self.clip(id) else {
+                return Ok(Vec::new());
+            };
+            let (mut p, length) = (clip.placement.clone(), self.resized(d, clip, x)?);
+            p.length_override = Some(length);
+            return Ok(vec![(row, p, length)]);
+        }
+        let delta = self.moved(d, x)?;
         let mut edits = Vec::new();
         for (i, row) in self.rows.iter().enumerate() {
             for c in &row.cells {
                 let mut p = c.placement.clone();
-                if let Some(id) = d.resize {
-                    if p.id != id {
-                        continue;
-                    }
-                    let end = (u64::from(x) + 1) * BAR.as_u64();
-                    let length = TickSpan::new(
-                        end.checked_sub(p.start.as_u64())
-                            .filter(|n| *n > 0)
-                            .ok_or("Drag past the clip start")?,
-                    );
-                    p.length_override = Some(length);
-                    edits.push((i, p, length));
-                } else if self.marked.contains(&p.id) {
-                    let row_index =
-                        usize::try_from(i64::try_from(i)? + i64::from(y) - i64::from(d.anchor.1))
-                            .map_err(|_| "Keep all clips on tracks")?;
-                    p.track = self
-                        .rows
-                        .get(row_index)
-                        .ok_or("Keep all clips on tracks")?
-                        .id;
-                    p.start = SongTick::new(
-                        p.start
-                            .as_u64()
-                            .checked_add_signed(delta)
-                            .ok_or("Keep all clips inside the song")?,
-                    );
-                    edits.push((row_index, p, c.length));
+                if !self.marked.contains(&p.id) {
+                    continue;
                 }
+                let row_index =
+                    usize::try_from(i64::try_from(i)? + i64::from(y) - i64::from(d.anchor.1))
+                        .map_err(|_| "Keep all clips on tracks")?;
+                p.track = self
+                    .rows
+                    .get(row_index)
+                    .ok_or("Keep all clips on tracks")?
+                    .id;
+                p.start = SongTick::new(
+                    p.start
+                        .as_u64()
+                        .checked_add_signed(delta)
+                        .ok_or("Keep all clips inside the song")?,
+                );
+                edits.push((row_index, p, c.length));
             }
         }
         Ok(edits)
@@ -125,10 +163,16 @@ impl Timeline {
         {
             return Err("Timeline changed during drag".into());
         }
-        if d.target == Some(d.anchor) {
+        // An edge can lie inside a bar, and then moves to the end of it.
+        if d.resize.is_none() && d.target == Some(d.anchor) {
             return Ok(None);
         }
         let edits = self.proposal(d)?;
+        if let (Some(id), [(_, _, length)]) = (d.resize, &edits[..])
+            && (self.clip(id)).is_some_and(|(_, clip)| clip.length == *length)
+        {
+            return Ok(None);
+        }
         let mut ops = Vec::new();
         let mut destination = None;
         let snapshot = self.owner.borrow().core.snapshot();
@@ -207,8 +251,8 @@ impl Timeline {
         let color = p.color(ColorRole::Primary);
         p.with_clip(g.body, |p| -> Result<(), DrawError> {
             for (row, item, length) in &d.preview {
-                let x = g.x(bars(item.start.as_u64()));
-                let width = g.width() * bars(length.as_u64()) as f32;
+                let x = bars::x(g, item.start);
+                let width = g.width() * column(length.as_u64()) as f32;
                 p.draw_shape(
                     Rect::new(x, g.y(*row as u32), width, g.height)?,
                     Shape::RECTANGLE,
@@ -244,8 +288,7 @@ impl Timeline {
                 item.track.as_u64(),
                 item.loop_mode
             );
-            let detail =
-                super::super::phrase::interval_label(TickSpan::new(item.start.as_u64()), *length);
+            let detail = interval(&self.bars, item.start, length.as_u64());
             self.tip.show(cx, d.pointer, format!("{title}\n{detail}"))?;
         }
         self.drag = Some(d);

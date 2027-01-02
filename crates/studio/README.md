@@ -431,7 +431,6 @@ are:
 
 - The target or audio tap belongs to a track without notes in the arrangement.
 - The target is track pitch, or a parameter that cannot be modulated.
-- **Transport** follows the bar in a song that changes meter.
 - **MIDI CC** listens to a single channel.
 
 Patterns opens a Note FX binding when available. Mixer checks for track
@@ -907,8 +906,8 @@ until you switch back to a following mode.
   **Notes** lists authored notes, including notes the grid cannot show.
   **Usage** lists linked placements. Click a row to inspect it.
 - Select a note in either piano roll. Enter a pitch as C4, F#3 or a MIDI
-  number in the corresponding field. In regular 4/4, enter a position
-  such as 1.2.000 or use ticks. Length accepts ticks or a fraction of a
+  number in the corresponding field. Enter a position
+  such as 1.2.000, counted in 4/4, or use ticks. Length accepts ticks or a fraction of a
   whole note such as 1/8. A quarter note is 960 ticks. Shift-select notes
   to set a common value in one undo step. A dash indicates mixed values.
 - **Note Grid** on a pattern's **General** page and on **Expression** for notes
@@ -1207,7 +1206,7 @@ stops playback.
 **Next pattern** changes the source for subsequent clicks. Placing a copy
 keeps the original as source until you click the copy. **Remove clip**
 removes the selected visible clip and keeps its pattern. Double-click a clip
-or press Enter on the selected clip to open Patterns. **Earlier** and **Later** move four bars at a time.
+or press Enter on the selected clip to open Patterns. **Earlier** and **Later** move four whole notes at a time, which is four bars of 4/4.
 **More tracks** cycles through bound tracks. **Add track** uses the active
 instrument. Click **M** to mute a track or click its level strip to set
 the track volume. Click a track name to mark the track and select its clips. **Remove track** then
@@ -1221,7 +1220,7 @@ the placement length. **Natural length** clears that override. **Clip /
 Repeat**, **Pitch** and **Gain** affect the current placement. The embedded
 editor always shows the source before placement processing.
 
-Placement requires constant 4/4. The editor refuses occupied destinations
+Placement starts at a bar line. The editor refuses occupied destinations
 and independent copies of patterns with automation, node slots, editor lane
 assignments or Note Grids, bound to the pattern or to notes. Use a linked placement to share the original
 pattern and its graphs explicitly.
@@ -1278,6 +1277,27 @@ changes tempo. The line has a point for each tempo, with its number.
 While the song plays, the left end of the row shows the tempo at the playhead. A change is heard
 at once, and the song goes on from the same beat. Each change is one undo step. Delays,
 LFOs, Scripts and Mod Grid modules that count beats follow the tempo.
+
+### Change the meter in the song
+
+The time signature in the toolbar of Arrangement, which is behind **…** in a narrow window, shows
+the **Meter** row above the tracks. It is hidden at first, and open from the start in a song that
+changes meter. Bars are as wide as they are long, so one of 3/4 is narrower than one of 4/4.
+
+- Click a bar in the row to begin a new meter there. It is the same as before until you change it.
+- Right-click a meter to choose a common one, or press Enter or F2, or double-click it, to type
+  another in Inspector, such as 7/8.
+- Drag it to another bar line between its neighbours, or type any other bar in Inspector.
+  Escape cancels the drag.
+- Delete removes the chosen one. The first stays at the start of the song.
+
+Each change is one undo step. Clips, sections, tempos and later meters keep their time. A new
+meter always begins a bar, so the bar before it can become shorter than the others.
+
+Clips and sections are placed by these bars. The curves of Arrangement, Tracker over the song, the
+position in the top toolbar, bars in Analyze and Mod Grid modules that follow the bar use them
+too. A pattern counts in 4/4. To fill bars of 3/4, set its **Length** in Inspector, where a bar of
+3/4 is 2880 ticks, or drag the right edge of its clip.
 
 ### Add an instrument
 
@@ -1378,7 +1398,8 @@ Not available yet:
 
 - Module values show how far they are through their range, not Hz or seconds.
 - Track pitch cannot be automated. The menu says so.
-- The timeline needs a constant 4/4 meter, and so does its automation.
+- Patterns, their automation, the metronome and recording count in 4/4 also in a song with
+  [another meter](#change-the-meter-in-the-song).
 - Lanes of the project, such as for returns and the master, automation tracks and
   automation clips play but cannot be edited.
 

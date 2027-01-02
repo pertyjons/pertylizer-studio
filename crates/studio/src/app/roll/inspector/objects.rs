@@ -1,10 +1,10 @@
+mod changes;
 mod clips;
 pub(super) mod modulators;
 mod sections;
 mod sends;
 mod slots;
 mod strips;
-mod tempo;
 use super::*;
 use crate::components::toolbar;
 use clips::check_space;

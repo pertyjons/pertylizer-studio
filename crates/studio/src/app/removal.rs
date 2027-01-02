@@ -311,8 +311,9 @@ fn place(data: &ProjectCandidate, id: EntityIdentity) -> (String, Option<Place>)
             { matches!(entry, Track::Instrument(_)).then_some(Place::Track(entry.id())) },
         )
     });
+    let bars = data.transport.bars();
     let clips = data.placements.iter().map(|entry| {
-        let at = |start| bar_and_beat(&data.transport, start);
+        let at = |start| bar_and_beat(&bars, start);
         let (name, place) = match entry {
             Placement::Pattern(clip) => (
                 format!("clip on {} at {}", track(clip.track), at(clip.start)),

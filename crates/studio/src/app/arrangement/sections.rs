@@ -20,7 +20,7 @@ pub(in crate::app) const SONG_BARS: u32 = 4096;
 /// The key of the name in Inspector.
 const NAME_FIELD: &str = "music-section-name";
 
-const NEEDS: &str = "Sections need a track and a constant 4/4 meter";
+const NEEDS: &str = "Sections need a track";
 
 /// The height of the strip.
 pub(super) const STRIP: f32 = 22.;
@@ -46,9 +46,9 @@ fn color(kind: SectionKind) -> ProjectColor {
     ProjectColor::new(found.map_or([140, 140, 140, 255], |(.., color)| color))
 }
 
-/// Where a section starts and ends, in bars.
+/// Where a section starts and ends in the grid.
 fn edges(section: &Section) -> (f64, f64) {
-    let [start, end] = [section.start, section.end()].map(|at| bars(at.as_u64()));
+    let [start, end] = [section.start, section.end()].map(|at| column(at.as_u64()));
     (start, end)
 }
 
@@ -78,8 +78,8 @@ pub(in crate::app) fn find(snapshot: &ProjectSnapshot, id: SectionId) -> Result<
 }
 
 /// How long a section is from `start` to `end`, if it has a place in a song.
-fn length(start: SongTick, end: SongTick) -> Result<SectionLength, Error> {
-    if end.as_u64() > u64::from(SONG_BARS) * BAR.as_u64() {
+fn length(bars: &SongBars, start: SongTick, end: SongTick) -> Result<SectionLength, Error> {
+    if end > bars.bar(u64::from(SONG_BARS)).start {
         return Err(format!("Keep sections within {SONG_BARS} bars").into());
     }
     let ticks = end.as_u64().saturating_sub(start.as_u64());
@@ -93,12 +93,9 @@ pub(in crate::app) fn placed(
     start: SongTick,
     end: SongTick,
 ) -> Result<Op, Error> {
-    let sections = &snapshot.document().data().transport.sections;
-    let length = length(start, end)?;
-    if !edit::regular_meter(snapshot) {
-        return Err(NEEDS.into());
-    }
-    gesture::check_space(sections, id, start, end)?;
+    let transport = &snapshot.document().data().transport;
+    let length = length(&transport.bars(), start, end)?;
+    gesture::check_space(&transport.sections, id, start, end)?;
     let draft = SectionDraft {
         start,
         length,
@@ -133,12 +130,13 @@ impl Sections {
         } else {
             SectionKind::Verse
         };
-        self.marks.apply(|_| {
+        self.marks.apply(|snapshot| {
+            let bars = snapshot.document().data().transport.bars();
             Ok(Op::CreateSection(SectionDraft {
                 name: String::new(),
                 kind,
                 start,
-                length: length(start, end)?,
+                length: length(&bars, start, end)?,
                 color: color(kind),
             }))
         })?;
@@ -152,14 +150,15 @@ impl Sections {
     pub fn append(&self) -> Result<(), RuntimeError> {
         let snapshot = self.marks.owner.borrow().core.snapshot();
         // The strip is a part of the timeline, which needs both to be drawn.
-        if edit::tracks(&snapshot).next().is_none() || !edit::regular_meter(&snapshot) {
+        if edit::tracks(&snapshot).next().is_none() {
             return self.marks.message.set(NEEDS.into());
         }
-        let sections = &snapshot.document().data().transport.sections;
-        let end = sections.iter().map(|section| section.end().as_u64()).max();
-        let start = end.unwrap_or(0).next_multiple_of(BAR.as_u64());
-        let [start, end] = [start, start.saturating_add(4 * BAR.as_u64())].map(SongTick::new);
-        self.create(start, end)?;
+        let transport = &snapshot.document().data().transport;
+        let bars = transport.bars();
+        let last = transport.sections.iter().map(Section::end).max();
+        let last = last.unwrap_or(SongTick::new(0));
+        let first = bars.first_from(last);
+        self.create(first.start, bars.bar(first.index + 4).start)?;
         self.show()
     }
 

@@ -98,28 +98,15 @@ fn take_address(next: &mut u32, what: &'static str) -> Result<CoreNode> {
     Ok(address)
 }
 
-/// A clock that follows the song, or none for the bar in a song that changes meter.
+/// A clock that follows the song.
 fn transport_clock(
     transport: &perty_project::transport::Transport,
     source: perty_engine::ir::TransportClockSource,
-) -> Result<Option<IrNodeKind>> {
-    use perty_engine::ir::{BarBeats, TransportClockSource};
-    let bar_beats = if source == TransportClockSource::BarPhase {
-        if !transport.meter_changes.is_empty() {
-            return Ok(None);
-        }
-        let meter = transport.default_meter;
-        checked(BarBeats::new(
-            f64::from(meter.numerator.as_u16()) * 4.0 / f64::from(meter.denominator.as_u16()),
-        ))?
-    } else {
-        BarBeats::FOUR_FOUR
-    };
-    Ok(Some(IrNodeKind::TransportClock {
+) -> Result<IrNodeKind> {
+    Ok(IrNodeKind::TransportClock {
         source,
         tempo: clock_tempo(transport)?,
-        bar_beats,
-    }))
+    })
 }
 mod native_kinds;
 mod scripts;

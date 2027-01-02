@@ -11,13 +11,44 @@ fn knots(times: &[u64]) -> Vec<Knot> {
         .collect()
 }
 
+/// As in a pattern.
+fn between(
+    points: &[Knot],
+    group: &Group,
+    index: usize,
+    at: TickSpan,
+    step: TickSpan,
+    end: TickSpan,
+) -> TickSpan {
+    super::between(points, group, index, at, &Snap { step, bars: None }, end)
+}
+
 #[test]
 fn a_time_snaps_to_the_nearest_step() {
-    let step = TickSpan::new(240);
-    assert_eq!(snapped(119., step).as_u64(), 0);
-    assert_eq!(snapped(121., step).as_u64(), 240);
-    assert_eq!(snapped(-50., step).as_u64(), 0);
-    assert_eq!(snapped(121.4, TickSpan::new(1)).as_u64(), 121);
+    let near = |step, at| {
+        let step = TickSpan::new(step);
+        Snap { step, bars: None }.nearest(at).as_u64()
+    };
+    assert_eq!([119., 121., -50.].map(|at| near(240, at)), [0, 240, 0]);
+    assert_eq!(near(1, 121.4), 121);
+    // Rows of a pattern do not start over at 3840.
+    assert_eq!(near(300, 3900.), 3900);
+}
+
+#[test]
+fn steps_start_over_in_each_bar() -> Result<(), Error> {
+    let bars = SongBars::new(crate::app::arrangement::meter::parse("7/8")?, &[]);
+    let bars = Some(&bars);
+    let step = TickSpan::new(960);
+    let snap = Snap { step, bars };
+    // The last quarter of a bar is half as long.
+    assert_eq!(
+        [2880, 3359, 3360].map(|at| snap.back(at)),
+        [2880, 2880, 3360]
+    );
+    assert_eq!([2880, 3360].map(|at| snap.on(at)), [3360, 4320]);
+    assert_eq!(snap.nearest(3200.).as_u64(), 3360);
+    Ok(())
 }
 
 #[test]
@@ -145,9 +176,10 @@ fn automation_drag_discards_excess_at_group_and_bend_limits() -> Result<(), Erro
     points[1].value = UnitValue::try_from(0.25)?;
     points[2].value = UnitValue::try_from(0.75)?;
     let group = Group::from([1, 2]);
-    let step = TickSpan::new(240);
+    let (step, bars) = (TickSpan::new(240), None);
+    let snap = &Snap { step, bars };
     let end = TickSpan::new(3840);
-    let mut drag = Motion::new(&points, Handle::Knot(1), &group, step, end);
+    let mut drag = Motion::new(&points, Handle::Knot(1), &group, snap, end);
     assert_eq!(drag.value(0., 200., 100., false, SLIP), 0.25);
     assert_eq!(drag.value(0., 190., 100., true, SLIP), 0.24);
     assert_eq!(drag.time(0., 200., 12., false, 0.), 720.);
@@ -157,7 +189,7 @@ fn automation_drag_discards_excess_at_group_and_bend_limits() -> Result<(), Erro
         points[2].value = UnitValue::try_from(to)?;
         points[1].curve = AutomationCurve::Linear;
         points[1].curve = shape::bent(&points[1], &points[2], 0.2);
-        let mut bend = Motion::new(&points, Handle::Bend(1), &group, step, end);
+        let mut bend = Motion::new(&points, Handle::Bend(1), &group, snap, end);
         let high = bend.value(0., 200., 100., false, 0.);
         let back = bend.value(0., 190., 100., true, 0.);
         assert!((high - 0.3).abs() < 0.003);
@@ -170,11 +202,12 @@ fn automation_drag_discards_excess_at_group_and_bend_limits() -> Result<(), Erro
 fn shift_applies_to_each_move_before_the_drag_threshold() -> Result<(), Error> {
     let mut points = knots(&[0, 480, 960]);
     points[1].value = UnitValue::try_from(0.5)?;
+    let (step, bars) = (TickSpan::new(1), None);
     let mut motion = Motion::new(
         &points,
         Handle::Knot(1),
         &Group::from([1]),
-        TickSpan::new(1),
+        &Snap { step, bars },
         TickSpan::new(960),
     );
     assert_eq!(motion.time(0., 2., 10., false, 0.), 0.);

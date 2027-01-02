@@ -6,7 +6,7 @@ use crate::{
     graph::GraphDefinition,
     identity::{AllocationError, AllocationState, ProjectNamespace},
     sampling::{SamplingData, SamplingError},
-    transport::{BeatDenominator, BeatsPerBar, Meter, TempoBpm, Transport, TransportError},
+    transport::{Meter, TempoBpm, Transport, TransportError},
     tuning::{
         KeyboardMapping, ReferenceFrequency, ScaleCents, ScaleDefinition, ScaleDegree,
         ScaleInterval, TuningDefinition, TuningError,
@@ -110,10 +110,7 @@ pub fn prepare_fresh_project_root(
         transport: Transport {
             default_tempo: TempoBpm::try_from(120.0)?,
             tempo_changes: Vec::new(),
-            default_meter: Meter {
-                numerator: BeatsPerBar::try_from(4)?,
-                denominator: BeatDenominator::try_from(4)?,
-            },
+            default_meter: Meter::FOUR_FOUR,
             meter_changes: Vec::new(),
             loop_region: None,
             sections: Vec::new(),

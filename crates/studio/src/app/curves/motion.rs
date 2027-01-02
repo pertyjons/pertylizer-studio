@@ -51,7 +51,7 @@ impl Motion {
         points: &[Knot],
         handle: Handle,
         group: &Group,
-        snap: TickSpan,
+        snap: &lane::Snap<'_>,
         end: TickSpan,
     ) -> Self {
         let (ticks, levels) = match handle {

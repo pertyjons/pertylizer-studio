@@ -184,8 +184,7 @@ fn module(
                 ModTransportSource::Tempo => TransportClockSource::Tempo,
                 ModTransportSource::PositionBeats => TransportClockSource::PositionBeats,
             };
-            let kind = transport_clock(&data.transport, src)?.ok_or(ModGridRefusal::MeterChange)?;
-            (kind, None)
+            (transport_clock(&data.transport, src)?, None)
         }
         ModGridConfig::MidiCc { cc, channel, .. } => {
             require_omni(channel)?;

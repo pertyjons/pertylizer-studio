@@ -152,6 +152,45 @@ impl TempoChange {
     }
 }
 
+/// The length of a bar in quarter notes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub struct BarBeats(f64);
+
+impl BarBeats {
+    /// A bar of 4/4.
+    pub const FOUR_FOUR: Self = Self(4.0);
+
+    /// A positive and finite length.
+    pub fn new(beats: f64) -> Result<Self, crate::quantities::QuantityError> {
+        use crate::quantities::QuantityError;
+        let quantity = "BarBeats";
+        let value = beats as f32;
+        if !beats.is_finite() {
+            return Err(QuantityError::NotFinite { quantity, value });
+        }
+        if beats <= 0.0 {
+            return Err(QuantityError::NotPositive { quantity, value });
+        }
+        Ok(Self(beats))
+    }
+
+    /// How much of its bar has passed after `beats`, from zero to one.
+    pub(crate) fn phase(self, beats: f64) -> f64 {
+        (beats / self.0).rem_euclid(1.0)
+    }
+}
+
+/// Bars of another length from a place in the song. A new bar begins there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub struct BarChange {
+    /// Where the first of them begins.
+    pub at: MusicalTick,
+    /// How long they are.
+    pub length: BarBeats,
+}
+
 /// Why a tempo map could not be built, or could not answer.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum TempoError {
@@ -159,11 +198,11 @@ pub enum TempoError {
     #[error(transparent)]
     Unit(#[from] perty_core::units::UnitError),
 
-    /// Changes were not in ascending tick order, or repeated a tick.
+    /// Changes of tempo or bars were not in ascending tick order, or repeated a tick.
     ///
     /// Refused rather than sorted: two changes at one tick have no defined order, and
     /// sorting here would pick one silently.
-    #[error("tempo change {index} at {tick} does not follow {previous}")]
+    #[error("change {index} at {tick} does not follow {previous}")]
     ChangesOutOfOrder {
         /// Position in the supplied list.
         index: usize,
@@ -209,11 +248,34 @@ struct RampEnd {
     end_bpm: Bpm,
 }
 
-/// A plan's tempo over musical time.
+/// Refuses changes that do not ascend, or that lie past exact conversion.
+fn check_order(ticks: impl Iterator<Item = MusicalTick>) -> Result<(), TempoError> {
+    let mut previous: Option<MusicalTick> = None;
+    for (index, tick) in ticks.enumerate() {
+        if let Some(previous) = previous
+            && tick <= previous
+        {
+            return Err(TempoError::ChangesOutOfOrder {
+                index,
+                tick,
+                previous,
+            });
+        }
+        if tick.as_u64() > EXACT_INTEGER_LIMIT {
+            return Err(TempoError::PositionNotExactlyRepresentable { tick });
+        }
+        previous = Some(tick);
+    }
+    Ok(())
+}
+
+/// A plan's tempo and bars over musical time.
 #[derive(Debug, Clone, PartialEq)]
 #[must_use]
 pub struct TempoMap {
     segments: Vec<Segment>,
+    /// In order. Bars are in 4/4 before the first change.
+    bars: Vec<BarChange>,
     sample_rate: SampleRate,
 }
 
@@ -223,6 +285,7 @@ impl TempoMap {
     }
     pub(crate) fn bytes_held(&self) -> usize {
         self.segments.capacity() * size_of::<Segment>()
+            + self.bars.capacity() * size_of::<BarChange>()
     }
     /// Heap payload retained by a shared plan clock, including the two Arc counters.
     pub(crate) fn shared_clock_bytes(&self) -> Option<u64> {
@@ -241,24 +304,7 @@ impl TempoMap {
         changes: &[TempoChange],
         sample_rate: SampleRate,
     ) -> Result<Self, TempoError> {
-        let mut previous: Option<MusicalTick> = None;
-        for (index, change) in changes.iter().enumerate() {
-            if let Some(previous_tick) = previous
-                && change.tick() <= previous_tick
-            {
-                return Err(TempoError::ChangesOutOfOrder {
-                    index,
-                    tick: change.tick(),
-                    previous: previous_tick,
-                });
-            }
-            if change.tick().as_u64() > EXACT_INTEGER_LIMIT {
-                return Err(TempoError::PositionNotExactlyRepresentable {
-                    tick: change.tick(),
-                });
-            }
-            previous = Some(change.tick());
-        }
+        check_order(changes.iter().map(|change| change.tick()))?;
 
         let mut points = Vec::with_capacity(changes.len() + 1);
         if changes.first().map(|change| change.tick()) != Some(MusicalTick::ZERO) {
@@ -295,8 +341,16 @@ impl TempoMap {
 
         Ok(Self {
             segments,
+            bars: Vec::new(),
             sample_rate,
         })
+    }
+
+    /// The same tempo with these bars. Without any, every bar is in 4/4.
+    pub fn with_bars(mut self, changes: Vec<BarChange>) -> Result<Self, TempoError> {
+        check_order(changes.iter().map(|change| change.at))?;
+        self.bars = changes;
+        Ok(self)
     }
 
     /// The tempo in force at a tick, for a report or a display.

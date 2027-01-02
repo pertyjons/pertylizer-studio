@@ -3,6 +3,7 @@ mod cutoff;
 mod held_keys;
 mod interval_grid;
 mod linked_clips;
+mod meter;
 mod mixer;
 mod module_inspector;
 mod music;

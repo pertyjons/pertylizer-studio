@@ -2,7 +2,7 @@
 use super::*;
 
 #[test]
-fn review_reread_filter_resonance_curves_tick_ramps_and_bar_phase_meter() {
+fn review_reread_filter_resonance_curves_and_tick_ramps() {
     use perty_engine::{
         profile::HostProfile,
         quantities::{ChannelLayout, SampleRate},
@@ -12,7 +12,6 @@ fn review_reread_filter_resonance_curves_tick_ramps_and_bar_phase_meter() {
     use perty_project::{
         occurrence::{PlacementPass, TransportPass},
         placement_source::PlacementSourceRequest,
-        transport::{BeatDenominator, BeatsPerBar, Meter, MeterChange},
     };
     use perty_render::owned_patch;
 
@@ -327,101 +326,4 @@ fn review_reread_filter_resonance_curves_tick_ramps_and_bar_phase_meter() {
         (at_tempo_change.1 - 1.0).abs() < 0.02,
         "linear automation across 120->60 BPM at tick 480 must be TrimGain(0.5) ~= 1.0 (not 0.667), got {at_tempo_change:?}"
     );
-
-    // 5. BarPhase respects 3/4 meter (compiles with bar_beats=3.0) and explicitly refuses meter_changes.
-    let mut bar_cand = base_cand;
-    bar_cand.transport.default_meter = Meter {
-        numerator: BeatsPerBar::try_from(3_u16).unwrap(),
-        denominator: BeatDenominator::try_from(4_u16).unwrap(),
-    };
-    let auth = AllocationAuthority::open(bar_cand.allocation.clone());
-    let mut batch = auth.begin();
-    let gid = batch.allocate().unwrap();
-    let bn = batch.allocate().unwrap();
-    let tn = batch.allocate().unwrap();
-    let en = batch.allocate().unwrap();
-    bar_cand.mod_grids.push(
-        ModGridDefinition::try_from(ModGridCandidate {
-            version: ModGridVersion,
-            id: gid,
-            name: "BarPhase 3/4".into(),
-            description: String::new(),
-            color: None,
-            scope: ModGridScope::Global,
-            assigned_tracks: Vec::new(),
-            nodes: vec![
-                ModGridNode {
-                    id: bn,
-                    description: "BarPhase".into(),
-                    config: ModGridConfig::Transport {
-                        source: ModTransportSource::BarPhase,
-                    },
-                },
-                ModGridNode {
-                    id: tn,
-                    description: "Master vol".into(),
-                    config: ModGridConfig::Target {
-                        target: ModGridTarget::Absolute(AbsoluteTarget {
-                            owner: TargetOwner::Bus(bar_cand.master.id),
-                            parameter: ParameterSelector::Native(
-                                ParameterKey::try_from("volume".to_owned()).unwrap(),
-                            ),
-                        }),
-                        amount: TargetRelativeDepth::try_from(0.5_f32).unwrap(),
-                        combine: ModCombine::Add,
-                    },
-                },
-            ],
-            edges: vec![ModGridEdge {
-                id: en,
-                from: GraphEndpoint {
-                    node: bn,
-                    port: port("out"),
-                },
-                to: GraphEndpoint {
-                    node: tn,
-                    port: port("in"),
-                },
-            }],
-        })
-        .unwrap(),
-    );
-    bar_cand.allocation = batch.candidate_snapshot(&auth).unwrap();
-    let bar_34_snap = registry
-        .open(bar_cand.clone(), assets.clone())
-        .unwrap()
-        .snapshot();
-    let bar_34_prog = owned_patch::compile(
-        &bar_34_snap,
-        &[req],
-        host,
-        test_limits(host),
-        owned_patch::MixPolicy::FloatHeadroom,
-    )
-    .unwrap();
-    let has_34_clock = bar_34_prog.lowered_nodes().iter().any(|n| {
-        matches!(
-            n.kind(),
-            perty_engine::ir::IrNodeKind::TransportClock {
-                source: perty_engine::ir::TransportClockSource::BarPhase,
-                bar_beats,
-                ..
-            } if (bar_beats.as_f64() - 3.0).abs() < 1e-9
-        )
-    });
-    assert!(
-        has_34_clock,
-        "BarPhase in 3/4 must lower TransportClock with bar_beats == 3.0"
-    );
-
-    // The bar of a song that changes meter is left out.
-    bar_cand.transport.meter_changes.push(MeterChange {
-        at: SongTick::new(960),
-        meter: Meter {
-            numerator: BeatsPerBar::try_from(4_u16).unwrap(),
-            denominator: BeatDenominator::try_from(4_u16).unwrap(),
-        },
-    });
-    let bar_dyn_snap = registry.open(bar_cand, assets).unwrap().snapshot();
-    plays_without(&bar_dyn_snap, "changes meter");
 }

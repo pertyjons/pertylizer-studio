@@ -1,6 +1,6 @@
 //! Pointer gestures on the curve.
 use super::*;
-use crate::app::curves::lane::{between, shape_after, shifted, snapped};
+use crate::app::curves::lane::{between, shape_after, shifted};
 
 impl Editor {
     pub(super) fn pointer_gesture(
@@ -144,7 +144,7 @@ impl Editor {
         self.drag = Some(Drag {
             revision: inputs.revision,
             lane: plot.lane.id,
-            motion: Motion::new(&points, handle, &group, self.snap, self.end),
+            motion: Motion::new(&points, handle, &group, &self.steps(), self.end),
             toggle,
             handle,
             group,
@@ -211,13 +211,13 @@ impl Editor {
                     return Ok(());
                 }
                 if delta != 0. {
-                    let wanted = snapped(origin.at.as_u64() as f64 + delta, self.snap);
+                    let wanted = self.steps().nearest(origin.at.as_u64() as f64 + delta);
                     time = between(
                         &drag.origin,
                         &drag.group,
                         index,
                         wanted,
-                        self.snap,
+                        &self.steps(),
                         self.end,
                     );
                 }
@@ -238,7 +238,7 @@ impl Editor {
         match drag.handle {
             Handle::Knot(index) => drag.current.get(index).map(|point| {
                 let value = scale.text(shape::level(point));
-                format!("{} · {value}", Self::time(point.at))
+                format!("{} · {value}", self.time(point.at))
             }),
             Handle::Bend(index) => drag.current.get(index).map(|point| match point.curve {
                 AutomationCurve::Exponential(strength) => {

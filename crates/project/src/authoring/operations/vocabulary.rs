@@ -134,6 +134,8 @@ pub enum ProjectOperation {
     SetSongTempo(crate::transport::TempoBpm),
     /// Set every tempo of the song, in order. The first one must be at the start.
     SetTempoPoints(Vec<crate::transport::TempoChange>),
+    /// Set every meter of the song, in order. The first one must be at the start.
+    SetMeterPoints(Vec<crate::transport::MeterChange>),
     CreateSection(SectionDraft),
     SetSection {
         section: crate::identity::SectionId,

@@ -31,10 +31,9 @@ impl Sections {
             if all.is_empty() {
                 return Label::new("No sections").key("empty");
             }
-            // Other meters have bars of another length.
-            let regular = edit::regular_meter(&snapshot);
+            let bars = snapshot.document().data().transport.bars();
             let rows = (all.iter())
-                .map(|section| sections.row(section, *chosen == Some(section.id), regular));
+                .map(|section| sections.row(section, *chosen == Some(section.id), &bars));
             match rows.collect::<Result<Vec<_>, _>>() {
                 Ok(rows) => Column::new(rows)
                     .gap(1)
@@ -61,13 +60,12 @@ impl Sections {
         .group(pert_ui::StripeGroup::End))
     }
 
-    fn row(&self, section: &Section, selected: bool, regular: bool) -> Result<Element, Error> {
-        let (start, _) = edges(section);
-        let length = bars(section.length.as_u64());
-        let unit = if length == 1. { "bar" } else { "bars" };
-        let place = regular.then(|| format!("Bar {} · {length} {unit}", start + 1.));
+    fn row(&self, section: &Section, selected: bool, bars: &SongBars) -> Result<Element, Error> {
+        let [start, end] = [section.start, section.end()].map(|at| bars.position(at));
+        let length = number(end - start);
+        let unit = if length == "1" { "bar" } else { "bars" };
+        let place = format!("Bar {} · {length} {unit}", number(start + 1.));
         let name = title(section).to_owned();
-        let help = place.as_ref().map(|place| format!("{name} · {place}"));
         let [r, g, b, _] = section.color.as_rgba();
         let color = pert_ui::Container::new(Label::new("").key("none"))
             .background(Color::from_srgb8(r, g, b, 255))
@@ -76,9 +74,9 @@ impl Sections {
         let (sections, id) = (self.clone(), section.id);
         let select = BrowserRow {
             transfer: None,
-            help: help.unwrap_or_else(|| name.clone()),
+            help: format!("{name} · {place}"),
             name,
-            usage: place,
+            usage: Some(place),
             selected,
         }
         .build("choose".to_owned(), move || {

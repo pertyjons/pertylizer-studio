@@ -189,6 +189,8 @@ fn unchanged_remainder(old: &ProjectCandidate, new: &ProjectCandidate) -> bool {
     remainder.seed = old.seed;
     remainder.transport.default_tempo = old.transport.default_tempo;
     (remainder.transport.tempo_changes).clone_from(&old.transport.tempo_changes);
+    remainder.transport.default_meter = old.transport.default_meter;
+    (remainder.transport.meter_changes).clone_from(&old.transport.meter_changes);
     (remainder.transport.sections).clone_from(&old.transport.sections);
     remainder.allocation = old.allocation.clone();
     remainder.sampling = old.sampling.clone();

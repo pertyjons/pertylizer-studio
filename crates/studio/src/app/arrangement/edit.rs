@@ -2,7 +2,7 @@
 //! placed in one transaction so undo never leaves an orphan pattern.
 use super::super::{
     curves::bindings,
-    phrase::{self, BAR, Bar, Tone},
+    phrase::{self, Bar, Tone},
 };
 use crate::{document::Error, song::Song};
 use perty_core::{
@@ -73,13 +73,6 @@ pub(in crate::app) fn tracks(s: &ProjectSnapshot) -> impl Iterator<Item = &Instr
     })
 }
 
-pub(in crate::app) fn regular_meter(s: &ProjectSnapshot) -> bool {
-    let t = &s.document().data().transport;
-    t.default_meter.numerator.as_u16() == 4
-        && t.default_meter.denominator.as_u16() == 4
-        && t.meter_changes.is_empty()
-}
-
 #[derive(Clone, Copy)]
 pub(super) struct Slot {
     pub track: TrackId,
@@ -143,11 +136,9 @@ pub(super) fn place(
     mode: Mode,
 ) -> Result<PlacementId, Error> {
     let before = song.core.snapshot();
-    if !regular_meter(&before)
-        || !slot.start.as_u64().is_multiple_of(BAR.as_u64())
-        || !tracks(&before).any(|t| t.id == slot.track)
-    {
-        return Err("Choose a bar on a bound 4/4 instrument track".into());
+    let bars = before.document().data().transport.bars();
+    if bars.at(slot.start).start != slot.start || !tracks(&before).any(|t| t.id == slot.track) {
+        return Err("Choose a bar on a bound instrument track".into());
     }
     let span = Bar::grid(&before, pattern)?.length;
     if !matches!(slot.occupancy(&before, span), Occupancy::Free) {
