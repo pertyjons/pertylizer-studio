@@ -57,7 +57,8 @@ impl Lab {
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(15) {
             // pert-ui waits out the time of a double click before it clicks again.
-            let step = Duration::from_millis(5);
+            // Reading takes no time, or a slow machine would finish an animation.
+            let step = Duration::from_millis(if name == "ui_inspect" { 0 } else { 5 });
             self.ui.flush_windows(self.ui.now() + step)?;
             if let Some(outcome) = call.try_result() {
                 return Ok(outcome.map(|output| output.structured));
