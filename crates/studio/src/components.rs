@@ -10,7 +10,7 @@ pub(crate) mod toolbar;
 
 pub(crate) use progressive::{LogScale, ProgressiveKnob};
 
-/// Preferred sizes from pert-ui-extras Knob at the pinned revision.
+/// Preferred sizes from pert-ui-extras Knob.
 pub(crate) fn dial_diameter(density: pert_ui::Density) -> f32 {
     match density {
         pert_ui::Density::Compact => 32.,

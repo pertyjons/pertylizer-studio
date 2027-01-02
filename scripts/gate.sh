@@ -19,7 +19,8 @@ fi
 python3 -B -m unittest -q scripts.test_check_docs
 python3 -B scripts/check_docs.py
 python3 -B scripts/generate_v2_parameter_domains.py --check
-cargo fmt --all --check
+# --all would also check pert-ui, which is a path dependency.
+cargo fmt --check
 cargo clippy "${scope[@]}" --all-targets -- -D warnings
 cargo test "${scope[@]}"
 if [[ $1 == full ]]; then
