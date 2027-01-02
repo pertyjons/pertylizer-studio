@@ -231,7 +231,7 @@ fn plays_without(snapshot: &perty_project::authoring::revision::ProjectSnapshot,
             snapshot, rate,
         )
         .unwrap();
-    let warning = playback.parameter_warning().unwrap_or_default().to_owned();
+    let warning = playback.parameter_warnings().join(" · ");
     assert!(warning.contains(reason), "{warning:?}");
 }
 

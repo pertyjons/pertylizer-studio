@@ -8,6 +8,7 @@ pub(super) use help::{caption, help};
 pub(super) use read::read;
 pub(super) use readout::Readout;
 use readout::Scale;
+pub(crate) use readout::automation_units;
 pub(super) mod grid;
 use crate::components::LogScale;
 use crate::document::Error;

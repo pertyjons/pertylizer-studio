@@ -195,5 +195,41 @@ pub(super) fn automation(node: &NodeDefinition, key: &str) -> Option<(ParameterI
     Some((parameter, travel(node, key)?))
 }
 
+/// Native travel of a module lane, using the same map as playback.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AutomationScale(ValueMap);
+
+impl AutomationScale {
+    pub fn for_parameter(
+        node: &NodeDefinition,
+        key: &str,
+    ) -> Option<(Self, &'static parameter_domains::ParameterDomain)> {
+        let (_, map) = automation(node, key)?;
+        let (domain, _) = setting(node, key)?;
+        let (lo, hi) = (map.map(0.), map.map(1.));
+        (lo.is_finite() && hi.is_finite() && lo < hi && !matches!(map, ValueMap::Bool))
+            .then_some((Self(map), domain))
+    }
+
+    pub fn native(self, value: perty_project::sampling::UnitValue) -> f32 {
+        self.0.map(value.as_normalized().as_f32())
+    }
+
+    pub fn normalized(self, native: f64) -> Option<perty_project::sampling::UnitValue> {
+        let (lo, hi) = (f64::from(self.0.map(0.)), f64::from(self.0.map(1.)));
+        if !(lo..=hi).contains(&native) {
+            return None;
+        }
+        let fraction = (native - lo) / (hi - lo);
+        let unit = match self.0 {
+            ValueMap::LogRange { .. } if lo > 0. => (native / lo).ln() / (hi / lo).ln(),
+            ValueMap::SquareRange { .. } => fraction.sqrt(),
+            ValueMap::LinearRange { .. } => fraction,
+            _ => return None,
+        };
+        perty_project::sampling::UnitValue::try_from(unit as f32).ok()
+    }
+}
+
 #[cfg(test)]
 mod tests;

@@ -39,12 +39,13 @@ fn console_selects_copies_and_collects_hidden_or_paused_output() -> TestResult {
     driver.chord(KeyChord::primary('c'), KeyCode::KeyC)?;
     driver.settle()?;
     let part = ui.clipboard_text()?;
-    assert!(!part.is_empty() && part.contains("Proj"), "{part:?}");
+    assert!(part.contains(':'), "{part:?}");
     let mut driver = Driver::new(&mut ui);
     driver.chord(KeyChord::primary('a'), KeyCode::KeyA)?;
     driver.chord(KeyChord::primary('c'), KeyCode::KeyC)?;
     driver.settle()?;
     let original = ui.clipboard_text()?;
+    assert!(original.contains(" UTC [Project]"));
     assert!(original.starts_with(&part) && original.len() > part.len());
     click(&mut ui, "pause-console")?;
     click(&mut ui, "play")?;

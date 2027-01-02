@@ -44,6 +44,7 @@ pub(super) const HEIGHT: f32 = crate::components::interval::HEADER + 72.;
 /// What an editor has selected, before the document says whose lanes that means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Subject {
+    Project,
     Arrangement {
         /// The track that was chosen by itself. It comes first while it exists.
         track: Option<TrackId>,
@@ -56,6 +57,7 @@ impl Subject {
     fn owner(self, data: &ProjectCandidate) -> Option<Owner> {
         let (track, placement) = match self {
             Self::Arrangement { track, placement } => (track, placement),
+            Self::Project => return Some(Owner::Project),
             Self::Pattern(id) => return id.map(Owner::Pattern),
         };
         track
@@ -118,13 +120,14 @@ struct Curves {
     song: SongOwner,
     revision: ReadSignal<ProjectRevision>,
     subject: ReadSignal<Subject>,
+    project: Signal<bool>,
     /// The lane chosen last. Another owner shows its first lane instead.
     lane: Signal<Option<AutomationLaneId>>,
     picked: Signal<Picked>,
     snap: Signal<TickSpan>,
     /// The points copied last, in any of the panels.
     copied: Signal<Option<Copied>>,
-    message: Signal<Message>,
+    message: crate::console::EditorStatus,
     /// The curve on screen.
     editor: Rc<RefCell<Option<WidgetId>>>,
     /// The parameters offered last. The renderer looks through the whole song for them.
@@ -147,12 +150,13 @@ impl Shown {
 }
 
 impl Curves {
-    fn new(ui: &Runtime, session: &Session, host: Host) -> Self {
+    fn new(ui: &Runtime, session: &Session, host: Host, project: Signal<bool>) -> Self {
         let objects: &Browser = &session.nav.objects;
         Self {
             song: session.owner.clone(),
             revision: objects.revision(),
             subject: host.subject,
+            project,
             lane: host.lane,
             picked: ui.signal(Picked::default()),
             snap: ui.signal(super::phrase::STEP),

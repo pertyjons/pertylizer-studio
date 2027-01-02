@@ -53,7 +53,7 @@ On 2026-12-28 lanes as columns and **All tracks** worked in hidden windows of 10
 selected clip, Delete, a Transform preview, undo, playback and going back to one pattern. Still check
 them by hand and with sound, and:
 
-- **All tracks** shows no automation lanes and no minimap.
+- **All tracks** shows track and repeating pattern curves. It has no minimap.
 - With a panel open beside it, **Rows**, **Hex** and **Compact** are in the overflow menu.
 - A lane whose slot is unbound in a clip stops the whole arrangement. Studio says which clip.
 
@@ -434,7 +434,7 @@ for pert-ui findings, including the UI tooling plan exception.
 
 ## Automation
 
-Track and pattern lanes have a curve editor in Arrangement and Patterns. See
+Track, pattern, master and return lanes have a curve editor in Arrangement and Patterns. See
 [Automate a parameter](../../crates/studio/README.md#automate-a-parameter) for use and
 limits. What the other crates lack is explained in the panel. Module lanes of patterns use
 the node slots of ADR-0113.
@@ -448,13 +448,10 @@ Still to try by hand: listening during playback, physical input, and save and re
 
 Needs work outside Studio, each to be discussed first:
 
-1. Public native units for a normalized value, so a cutoff can read in Hz.
-2. Loop preview of patterns with lanes.
-3. Pitch automation in the renderer.
-4. Operations that create and remove automation clips.
+1. Pitch automation in the renderer.
+2. Operations that create and remove automation clips.
 
-Within Studio: lanes of the project for returns and the master, automation tracks, the
-lanes of existing automation clips, and one zoom for the timeline and the curve.
+Within Studio: automation tracks and the lanes of existing automation clips.
 
 ## Sample Map and Instrument Map
 

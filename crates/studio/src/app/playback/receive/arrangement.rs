@@ -8,7 +8,7 @@ impl State {
         match event {
             Event::ArrangementPrepared(rate, targets, warning) => {
                 self.apply_prepared_targets(press, rate, targets)?;
-                self.plan_warning.replace(warning.unwrap_or_default());
+                self.plan_warning.replace(warning);
                 self.show_plan_warning()?;
                 self.status.set(format!(
                     "Playing arrangement · {} · {} Hz",
@@ -56,7 +56,7 @@ impl State {
         press: &Press,
         installed_snapshot: ProjectSnapshot,
         targets: BTreeSet<LiveParameterTarget>,
-        warning: Option<String>,
+        warning: Vec<String>,
     ) -> Result<(), RuntimeError> {
         let latest_doc = self.snapshot.borrow().clone();
         // While a newer plan is on its way the project stays unsynced, even if this
@@ -94,7 +94,7 @@ impl State {
             .retain(|target, _| targets.contains(target));
         self.show_rejections()?;
         self.available.replace(Some(targets));
-        self.plan_warning.replace(warning.unwrap_or_default());
+        self.plan_warning.replace(warning);
         self.forget_commit();
         // A gesture that was confirmed before this plan has nothing to say after it.
         let superseded = press.controls.superseded();
@@ -129,7 +129,7 @@ impl State {
     }
 
     fn show_plan_warning(&self) -> Result<(), RuntimeError> {
-        self.warning.set(self.plan_warning.borrow().clone())
+        self.warning.set_messages(&self.plan_warning.borrow())
     }
 
     /// The plan of an edit cannot play. That matters only for the newest edit.

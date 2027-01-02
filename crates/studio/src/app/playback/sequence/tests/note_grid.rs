@@ -235,9 +235,10 @@ fn a_script_is_reported_with_its_place_and_reason() -> Result<(), Error> {
         bind(&mut song, Some(graph))?;
         let (source, mut cursor, mut plan) = running(&song.core.snapshot())?;
         cursor.block(&source, &mut plan, &mut [0.; 512])?;
-        let Event::Bar(_, Some(told)) = cursor.event(&cursor.standing(&plan)) else {
+        let Event::Bar(_, told) = cursor.event(&cursor.standing(&plan)) else {
             return Err("nothing told".into());
         };
+        let told = told.join(" · ");
         for part in expected {
             assert!(told.contains(part), "{told}");
         }
@@ -264,6 +265,7 @@ fn a_module_that_cannot_play_is_named_and_the_loop_goes_on() -> Result<(), Error
     let Event::BarRefused(revision, reason, _) = cursor.event(&cursor.standing(&plan)) else {
         return Err("not refused".into());
     };
+    let reason = reason.join(" · ");
     assert_eq!(revision, refused.revision());
     assert!(
         reason.contains("Chord") && reason.contains("MIDI range"),

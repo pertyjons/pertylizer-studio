@@ -110,7 +110,7 @@ impl Binding {
         ui: &mut Runtime,
         owner: &SongOwner,
         field: Field,
-        status: &Signal<Message>,
+        status: &crate::console::EditorStatus,
     ) -> Result<Self, Error> {
         let song = owner.borrow();
         let snapshot = song.core.snapshot();

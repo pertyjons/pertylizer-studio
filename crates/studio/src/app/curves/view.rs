@@ -25,24 +25,32 @@ const HINT: &str = "Click to add a point · Drag to move it · Drag a hollow han
 /// What the view around the panel shares with it.
 pub(in crate::app) struct Host {
     pub subject: ReadSignal<Subject>,
-    pub message: Signal<Message>,
+    pub message: crate::console::EditorStatus,
     /// The lane chosen last.
     pub lane: Signal<Option<AutomationLaneId>>,
     /// Scrolls along with the playhead, as the editor above.
     pub follow: Signal<bool>,
     pub sheet: Sheet,
+    pub grid: crate::components::interval::IntervalGrid,
 }
 
 pub(in crate::app) fn window(
     ui: &Runtime,
     session: &Session,
     controller: &ToolWindowController,
-    host: Host,
+    mut host: Host,
 ) -> Result<ToolWindow, RuntimeError> {
     let follow = host.follow.clone();
+    let grid = std::mem::take(&mut host.grid);
     let sheet = host.sheet;
-    let curves = Curves::new(ui, session, host);
-    let editor = editor::Editor::new(ui, session, curves.clone(), sheet, follow)?;
+    let project = ui.signal(false);
+    if matches!(sheet.anchor, FollowAnchor::Song) {
+        host.subject = ReadSignal::combine(
+            (&host.subject, &project.read_only()),
+            |(subject, project)| if *project { Subject::Project } else { *subject },
+        )?;
+    }
+    let curves = Curves::new(ui, session, host, project);
     let open = controller.expanded_binding(ui, KEY)?;
     let state = ReadSignal::combine(
         (
@@ -71,7 +79,13 @@ pub(in crate::app) fn window(
         let (revision, subject, lane) = (*revision, *subject, *lane);
         Curves::shown(&snapshot, subject, lane)
             .map_or_else(
-                || Ok(Label::new("").key("nothing")),
+                || {
+                    if matches!(subject, Subject::Arrangement { .. }) {
+                        tools.scope(cx)
+                    } else {
+                        Ok(Label::new("").key("nothing"))
+                    }
+                },
                 |shown| tools.toolbar(cx, revision, &snapshot, &shown, (picked, *copied)),
             )
             .unwrap_or_else(|error| Label::new(error.to_string()).key("error"))
@@ -94,12 +108,13 @@ pub(in crate::app) fn window(
                         .is_some_and(|shown| !shown.lanes.is_empty())
             });
             if lanes {
-                format!("Listen in the Arrangement. Loop plays without automation · {HINT}")
+                format!("Listen with Loop pattern or in Arrangement · {HINT}")
             } else {
                 HINT.to_owned()
             }
         }
     })?;
+    let editor = editor::Editor::new(ui, session, curves, sheet, follow, grid, warning.clone())?;
     let body = RegionLayout::new()
         .fixed()
         .top(header.key("automation-tools"))
@@ -119,6 +134,19 @@ pub(in crate::app) fn window(
 }
 
 impl Curves {
+    fn scope(&self, ui: &impl StateOwner) -> Result<Element, Error> {
+        let options = [
+            pert_ui::Choice::new(false, "Track"),
+            pert_ui::Choice::new(true, "Master & returns"),
+        ];
+        let field = InlineSelect::new(ui, self.project.clone(), options)?.label("Scope");
+        Ok(toolbar::explained(
+            "automation-scope",
+            field,
+            "Choose track or project automation",
+        ))
+    }
+
     fn toolbar(
         &self,
         ui: &impl StateOwner,
@@ -172,6 +200,9 @@ impl Curves {
             snap,
             "Step that points snap to when added or moved",
         )]);
+        if !matches!(shown.owner, Owner::Pattern(_)) {
+            tools = tools.secondary([self.scope(ui)?]);
+        }
         Ok(tools.build(ui, "automation-bar")?)
     }
 
@@ -199,7 +230,7 @@ impl Curves {
             "automation-lane",
             select,
             match shown.owner {
-                Owner::Track(_) => "The parameter that the curve changes",
+                Owner::Project | Owner::Track(_) => "The parameter that the curve changes",
                 Owner::Pattern(_) => {
                     "The parameter that the curve changes. It keeps its last value after a clip"
                 }

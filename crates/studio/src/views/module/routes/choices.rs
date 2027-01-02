@@ -49,7 +49,7 @@ impl Choices {
                 choices.source(signal, name, port.short_name, port.description, plays)?;
             }
             if let NodeDefinition::Script(script) = &node.definition {
-                for (id, label) in script_parameters(script)? {
+                for (id, label) in script_parameters(script) {
                     let target = ModulationParameter {
                         node: node.id,
                         parameter: ParameterSelector::Script(id),

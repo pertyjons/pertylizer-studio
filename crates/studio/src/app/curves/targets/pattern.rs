@@ -109,7 +109,7 @@ pub(super) fn sections(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Vec<
             RelativeTarget::ThisSourcePatchTrim,
         ),
     ] {
-        whole.push(choice(key, label, target, Scale::Percent)?);
+        whole.push(choice(key, label, target, Scale::Trim)?);
     }
     let section = |key: &str, label: &str, choices, note| Section {
         key: key.to_owned(),
@@ -217,6 +217,9 @@ pub(super) fn standing(
             .find(|(known, ..)| known == parameter)
             .map(|(.., scale)| *scale),
         RelativeTarget::ThisTrackPitch => Some(Scale::Pitch),
+        RelativeTarget::ThisSourceInstanceTrim | RelativeTarget::ThisSourcePatchTrim => {
+            Some(Scale::Trim)
+        }
         _ => None,
     };
     let data = snapshot.document().data();
@@ -243,7 +246,11 @@ pub(super) fn standing(
             ClipTargetResolution::Resolved(resolved) => match absolute_of(resolved)? {
                 Some(target) => {
                     let (read, refusal) = standing::absolute(snapshot, &reach, &target)?;
-                    scale = scale.or(Some(read));
+                    scale = Some(if scale.is_some_and(|previous| previous != read) {
+                        Scale::Percent
+                    } else {
+                        read
+                    });
                     refusal
                 }
                 None => Some(Refusal::Pitch),

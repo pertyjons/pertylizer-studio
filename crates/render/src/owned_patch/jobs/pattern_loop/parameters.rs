@@ -16,8 +16,8 @@ impl PatternLoopPlayback {
         self.params.targets()
     }
 
-    pub fn parameter_warning(&self) -> Option<&str> {
-        self.param_warning.as_deref()
+    pub fn parameter_warnings(&self) -> &[String] {
+        &self.param_warnings
     }
 
     pub fn set_parameter(
@@ -28,6 +28,10 @@ impl PatternLoopPlayback {
     ) -> Result<UpdateVersion, JobError> {
         let version = next_param_version(self.version)?;
         (self.params).write(&mut self.stream, target, value, dial, version)?;
+        if let Some(entry) = self.params.entry(target) {
+            self.automation
+                .hold(&entry.slots, matches!(dial, Dial::Held));
+        }
         self.version = Some(version);
         Ok(version)
     }

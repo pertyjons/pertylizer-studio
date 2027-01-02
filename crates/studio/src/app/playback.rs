@@ -124,12 +124,12 @@ impl Controller {
         coordinator: Rc<Coordinator>,
         console: &crate::console::Console,
     ) -> Result<Rc<Self>, RuntimeError> {
+        let audio_status = || console.status(ui, crate::console::Source::Audio);
+        let audio_warning = || audio_status().with_level(crate::console::Level::Warning);
         let state = Rc::new(State {
             current: RefCell::default(),
             cancelled: RefCell::default(),
-            rejection: console
-                .status(ui, crate::console::Source::Audio)
-                .with_level(crate::console::Level::Warning),
+            rejection: audio_warning(),
             rejected: RefCell::default(),
             physical: Cell::default(),
             failed_key: RefCell::default(),
@@ -141,25 +141,23 @@ impl Controller {
             meters: ui.signal(None),
             loop_at: ui.signal(None),
             audio: coordinator.enabled.clone(),
-            status: console.status(ui, crate::console::Source::Audio),
-            live: ui.signal(String::new()),
-            heard: ui.signal(String::new()),
+            status: audio_status(),
+            live: audio_status(),
+            heard: audio_status(),
             recent: ui.signal(Vec::new()),
             take: ui.signal(Take::default()),
             recording: ui.signal(None),
             kept: ui.signal(None),
             layer: RefCell::default(),
             metronome: Arc::default(),
-            warning: console
-                .status(ui, crate::console::Source::Audio)
-                .with_level(crate::console::Level::Warning),
-            underrun: ui.signal(String::new()),
+            warning: audio_warning(),
+            underrun: audio_warning(),
             load: ui.signal(String::new()),
             latest: RefCell::default(),
             underrun_missing: Cell::new(FrameCount::ZERO),
             underrun_detailed: Cell::new(false),
             last_underrun_log: Cell::new(None),
-            previous: ui.signal(String::new()),
+            previous: audio_warning(),
             waiting: Cell::new(None),
             updating: Cell::new(false),
             deferred: RefCell::default(),
@@ -176,26 +174,18 @@ impl Controller {
             arrangement_synced_ordinal: Cell::new(0),
             settled: Cell::new(false),
         });
-        let diagnostics = ReadSignal::combine(
-            (&state.underrun, &state.previous),
-            |(underrun, previous)| {
-                let [underrun, previous] =
-                    [underrun, previous].map(|text| Message::warning(text.as_str()));
-                Message::joined([&underrun, &previous])
-            },
-        )?;
         let summary = ReadSignal::combine(
             (
                 &state.status.binding(),
-                &state.live,
-                &state.heard,
+                &state.live.binding(),
+                &state.heard.binding(),
                 &state.warning.binding(),
                 &state.rejection.binding(),
-                &diagnostics,
+                &state.underrun.binding(),
+                &state.previous.binding(),
             ),
-            |(status, live, heard, warning, rejection, diagnostics)| {
-                let [live, heard] = [live, heard].map(|text| Message::info(text.as_str()));
-                Message::joined([status, &live, &heard, warning, rejection, diagnostics])
+            |(status, live, heard, warning, rejection, underrun, previous)| {
+                Message::joined([status, live, heard, warning, rejection, underrun, previous])
             },
         )?;
         let receiver = state.clone();
@@ -208,7 +198,7 @@ impl Controller {
             reset.finish_cancel(false)?;
             reset.show_rejections()
         })?;
-        let (analyze, input) = super::analyze::Editor::new(ui)?;
+        let (analyze, input) = super::analyze::Editor::new(ui, console)?;
         analyze.changed(&state.snapshot.borrow())?;
         let sender = reports.sender();
         let (requests, incoming) = mpsc::sync_channel(1);

@@ -28,7 +28,7 @@ pub(super) fn pattern(
         report(Event::Prepared(
             rate,
             plan.live_targets().cloned().collect(),
-            plan.parameter_warning().map(str::to_owned),
+            plan.parameter_warnings().to_vec(),
         ))
     };
     if !send(ui, prepared(&plan)) {

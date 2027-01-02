@@ -4,7 +4,7 @@ use super::*;
 use perty_project::{authoring::parameter_domains, graph::NodeDefinition};
 
 /// What is known of a lane.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::app::curves) struct Standing {
     pub scale: Scale,
     pub refusal: Option<Refusal>,
@@ -136,7 +136,12 @@ pub(super) fn absolute(
     let absolute = &plain(data, target.clone())?;
     let listed = Target::Track(TrackLaneTarget::Absolute(absolute.clone()));
     let TargetOwner::Node(id) = absolute.owner else {
-        return Ok((mix_scale(&absolute.parameter), reach.ask(absolute)));
+        let scale = match absolute.owner {
+            TargetOwner::Instance(_) | TargetOwner::Patch(_) => Scale::Trim,
+            TargetOwner::Bus(id) if id == data.master.id => Scale::Trim,
+            _ => mix_scale(&absolute.parameter),
+        };
+        return Ok((scale, reach.ask(absolute)));
     };
     let Some(node) = node(data, id) else {
         return Ok((Scale::Percent, Some(Refusal::Silent)));
@@ -147,7 +152,9 @@ pub(super) fn absolute(
     }
     let known = (addressable(&node.definition)?.into_iter())
         .find(|parameter| parameter.selector == absolute.parameter);
-    let scale = known.as_ref().map_or(Scale::Percent, Scale::of);
+    let scale = known
+        .as_ref()
+        .map_or(Scale::Percent, |p| Scale::module(node, p));
     let silent = choices
         .iter()
         .any(|choice| choice.refusal == Some(Refusal::Silent));

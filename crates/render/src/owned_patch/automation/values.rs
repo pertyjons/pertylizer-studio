@@ -1,7 +1,7 @@
 //! Reads authored values and maps curve positions.
 use super::*;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::owned_patch) enum ValueMap {
     /// Direct `[0, 1]` linear value.
     Unit,

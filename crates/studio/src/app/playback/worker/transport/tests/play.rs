@@ -249,7 +249,7 @@ fn natural_end_reports_prepared_first_and_finished_once_last() -> TestResult {
     let seen = stage.seen.borrow();
     assert!(matches!(
         seen.first(),
-        Some(Event::ArrangementPrepared(rate, targets, None)) if *rate == RATE && !targets.is_empty()
+        Some(Event::ArrangementPrepared(rate, targets, warnings)) if warnings.is_empty() && *rate == RATE && !targets.is_empty()
     ));
     assert!(seen.last().is_some_and(finished));
     assert_eq!(seen.iter().filter(|event| finished(event)).count(), 1);

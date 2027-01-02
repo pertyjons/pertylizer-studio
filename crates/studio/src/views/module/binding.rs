@@ -35,7 +35,7 @@ pub(super) struct Target {
     pub owner: Rc<RefCell<Song>>,
     pub node: NodeId,
     pub path: String,
-    pub status: Signal<Message>,
+    pub status: crate::console::EditorStatus,
     pub mixer: Option<crate::views::outline::MixerLink>,
 }
 

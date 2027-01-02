@@ -123,6 +123,12 @@ impl SongTracker {
         let Some(plan) = self.plan.as_ref().filter(|plan| !plan.slots.is_empty()) else {
             return Ok(InputOutcome::Ignored);
         };
+        if self.curves.drag.is_some() {
+            if k.control_key(event) == Escape {
+                self.cancel_input(cx);
+            }
+            return Ok(InputOutcome::Handled);
+        }
         if self.grab.is_some() && k.control_key(event) == Escape {
             self.cancel_input(cx);
             return Ok(InputOutcome::Handled);
@@ -290,8 +296,8 @@ impl SongTracker {
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
         let plan = self.plan.as_ref().filter(|plan| !plan.slots.is_empty());
-        let (Some(at), Some(plan)) = (cx.to_local(event.position()), plan) else {
-            if self.grab.is_some() {
+        let (Some(at), Some(_)) = (cx.to_local(event.position()), plan) else {
+            if self.grab.is_some() || self.curves.drag.is_some() {
                 self.cancel_input(cx);
             }
             return Ok(InputOutcome::Ignored);
@@ -305,6 +311,12 @@ impl SongTracker {
             self.inspector.transform.cancel()?;
             return Ok(InputOutcome::Handled);
         }
+        if self.grab.is_none() && self.curve_pointer(cx, event, at)? {
+            return Ok(InputOutcome::Handled);
+        }
+        let Some(plan) = &self.plan else {
+            return Ok(InputOutcome::Ignored);
+        };
         let bar = self.scrollbar(plan)?;
         let pressed = event.kind() == PointerKind::Press(PointerButton::Primary);
         if self.grab.is_none()

@@ -56,7 +56,7 @@ impl Browser {
     // mutably borrowed when it publishes a new immutable snapshot.
     pub(in crate::app) fn observer(
         &self,
-        status: Signal<Message>,
+        status: crate::console::EditorStatus,
     ) -> crate::document::SnapshotObserver {
         let revision = self.revision.clone();
         let selections = self.selections.clone();

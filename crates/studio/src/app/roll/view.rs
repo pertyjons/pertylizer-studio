@@ -16,12 +16,13 @@ pub(super) const DOCKED_HEIGHT: f32 = TOP + 13. * 8.;
 pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
     let nav = &session.nav;
     let selected = nav.objects.pattern()?;
-    let message = ui.signal(Message::default());
+    let message = session.owner.borrow().editor_status(ui);
     let owner = session.owner.clone();
     let navigation = nav.clone();
     let feedback = message.clone();
     let inspector = inspector::Inspector::with(
         ui,
+        session,
         session.pattern_tracker.clone(),
         session.pattern_panels.clone(),
     )?;
@@ -150,6 +151,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         lane: session.pattern_lane.clone(),
         follow: surface.follow,
         sheet: curves::PATTERN,
+        grid: surface.curve_grid,
     };
     let automation = curves::window(ui, session, controller, host)?;
     let layout = panels::layout(ui, session, &inspector, &message, surface.grid, &editor, [])?
@@ -182,7 +184,7 @@ pub(in crate::app) fn editor(
     ui: &Runtime,
     session: &Session,
     selected: ReadSignal<Option<PatternId>>,
-    message: Signal<Message>,
+    message: crate::console::EditorStatus,
     key: &str,
     inspector: inspector::Inspector,
 ) -> Result<Element, RuntimeError> {
@@ -204,6 +206,7 @@ pub(in crate::app) fn editor(
 
 /// The note grid and everything above it, so a tab can put both where it wants.
 struct Surface {
+    curve_grid: IntervalGrid,
     header: Element,
     grid: Element,
     follow: Signal<bool>,
@@ -214,7 +217,7 @@ fn surface(
     ui: &Runtime,
     session: &Session,
     selected: ReadSignal<Option<PatternId>>,
-    message: Signal<Message>,
+    message: crate::console::EditorStatus,
     key: &str,
     inspector: inspector::Inspector,
     bar: toolbar::Tools,
@@ -266,6 +269,11 @@ fn surface(
     };
     let panels = inspector.clone();
     let visits = options.tracker.visits.clone();
+    let (note_grid, curve_grid) = if arranging {
+        (IntervalGrid::default(), IntervalGrid::default())
+    } else {
+        IntervalGrid::pair()
+    };
     let grid = ScrollArea::new(Element::new(
         key,
         Roll {
@@ -294,7 +302,7 @@ fn surface(
             selected,
             revision: session.nav.objects.revision(),
             message,
-            grid: IntervalGrid::default(),
+            grid: note_grid,
             bar: Err("Choose a pattern or use Patterns → New bar"),
             drag: None,
             marked: BTreeSet::new(),
@@ -323,6 +331,7 @@ fn surface(
         ),
     };
     Ok(Surface {
+        curve_grid,
         header,
         grid,
         follow,

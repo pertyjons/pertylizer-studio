@@ -51,8 +51,8 @@ impl Audition {
         Ok(())
     }
 
-    pub fn live_warning(&self) -> Option<&str> {
-        self.unavailable.as_deref()
+    pub fn live_warnings(&self) -> &[String] {
+        &self.unavailable
     }
 
     /// All live-controllable quantum-rate parameter targets resolved on this preview plan.

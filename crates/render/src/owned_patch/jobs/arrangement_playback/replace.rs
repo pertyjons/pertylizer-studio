@@ -39,7 +39,7 @@ pub(super) struct PendingReplacement {
     pub(super) end_frame: FrameCount,
     pub(super) params: LiveParameterTable,
     pub(super) observation: ObservationMap,
-    pub(super) param_warning: Option<String>,
+    pub(super) param_warnings: Vec<String>,
     /// Active overrides that must persist across future seeks/loops once installed.
     pub(super) active_overrides: BTreeMap<LiveParameterTarget, ActiveOverride>,
     /// Overrides to publish on the successor immediately upon installation.
@@ -113,7 +113,7 @@ impl ArrangementPlayback {
             end_frame: new_end_frame,
             params: mut new_params,
             observation: new_observation,
-            missing: mut param_warning,
+            missing: mut param_warnings,
             ..
         } = *compiled;
 
@@ -155,7 +155,7 @@ impl ArrangementPlayback {
             if let Err(error) = candidate.prepare_parameters(new_params.slots(), PARAM_BUDGET) {
                 new_params.clear();
                 next_active_overrides.clear();
-                param_warning = Some(format!(
+                param_warnings.push(format!(
                     "Live arrangement parameters unavailable after edit: {error}"
                 ));
             } else {
@@ -222,7 +222,7 @@ impl ArrangementPlayback {
             end_frame: new_end_frame,
             params: new_params,
             observation: new_observation,
-            param_warning,
+            param_warnings,
             active_overrides: next_active_overrides,
             deferred_overrides,
         });
@@ -242,7 +242,7 @@ impl ArrangementPlayback {
             end_frame,
             params,
             observation,
-            param_warning,
+            param_warnings,
             active_overrides,
             deferred_overrides,
             ..
@@ -265,7 +265,7 @@ impl ArrangementPlayback {
                 if let Some(prepared) = meters {
                     self.install_meters(prepared);
                 }
-                self.param_warning = param_warning;
+                self.param_warnings = param_warnings;
                 self.active_overrides = active_overrides;
                 if let PlaybackState::Playing(anchor) = snapshot.playback {
                     self.active_origin_output = anchor.time().as_u64() + u64::from(QUANTUM_FRAMES);

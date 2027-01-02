@@ -66,6 +66,7 @@ impl SongTracker {
     fn inspect_columns(&self, plan: &Plan) -> Value {
         let columns = self.slots(plan).filter_map(|(index, slot, x)| {
             let (group, what) = match slot {
+                Slot::Curve(group, i) => (group, plan.curves[i].title()),
                 Slot::Clips(group) => (group, "clips".to_owned()),
                 Slot::Voice(group, voice) => (group, format!("voice {}", voice + 1)),
             };

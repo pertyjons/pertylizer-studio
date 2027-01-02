@@ -102,6 +102,14 @@ fn mixer_solo_restores_mutes_and_tracks_follow_history() -> TestResult {
     let key = format!("solo-{first}");
     lab.click(&key)?;
     let solo = lab.snapshot();
+    assert!(
+        lab.commands
+            .console
+            .entries()?
+            .iter()
+            .any(|entry| entry.level == crate::console::Level::Warning
+                && entry.message.contains("Solo changes project mutes"))
+    );
     for t in &solo.document().data().tracks {
         if let Track::Instrument(i) = t {
             assert_eq!(i.mix.mute, i.id.as_u64() != first);

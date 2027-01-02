@@ -81,7 +81,7 @@ fn find(data: &ProjectCandidate, id: InstrumentId) -> Option<&InstrumentInstance
 }
 
 /// The name of the open project, which a double click opens for editing.
-fn song_name(owner: &SongOwner, status: &Signal<Message>, name: &str) -> Element {
+fn song_name(owner: &SongOwner, status: &crate::console::EditorStatus, name: &str) -> Element {
     let (owner, status) = (owner.clone(), status.clone());
     let field = InlineText::controlled(name, move |_, name| {
         let edit = ProjectOperation::SetSongName(name.trim().to_owned());

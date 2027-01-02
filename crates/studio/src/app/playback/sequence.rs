@@ -638,14 +638,8 @@ impl Warnings {
             });
         }
     }
-    pub fn summary(&self) -> Option<String> {
-        (!self.0.is_empty()).then(|| {
-            self.0
-                .iter()
-                .map(AsRef::as_ref)
-                .collect::<Vec<&str>>()
-                .join(" · ")
-        })
+    fn messages(&self) -> impl Iterator<Item = String> + '_ {
+        self.0.iter().map(ToString::to_string)
     }
 }
 
@@ -686,7 +680,7 @@ pub(super) struct Standing {
     /// Why the notes are silent in this pass.
     silent: Option<String>,
     /// What these notes and this instrument call for as they are now.
-    notes: Option<String>,
+    notes: Vec<String>,
 }
 
 pub(super) struct Cursor {
@@ -726,9 +720,6 @@ impl Cursor {
         use PatternPlaybackDiagnostic::PassPreparationFailed;
         let problems = plan.diagnostics();
         let mut notes = Warnings::default();
-        if let Some(parameter) = plan.parameter_warning() {
-            notes.insert(parameter.to_owned());
-        }
         notes.schedule(problems, &self.installed);
         Standing {
             installed: plan.snapshot_revision(),
@@ -737,7 +728,12 @@ impl Cursor {
                 PassPreparationFailed { message, .. } => Some(message.clone()),
                 _ => None,
             }),
-            notes: notes.summary(),
+            notes: plan
+                .parameter_warnings()
+                .iter()
+                .cloned()
+                .chain(notes.messages())
+                .collect(),
         }
     }
 
@@ -753,37 +749,37 @@ impl Cursor {
         self.keys.lost = false;
     }
 
+    fn append_news(&self, messages: &mut Vec<String>, known_failure: Option<&str>) {
+        for failure in &self.failed {
+            if Some(failure.as_str()) != known_failure {
+                messages.push(format!("The notes were silent in one pass · {failure}"));
+            }
+        }
+        messages.extend(self.warnings.messages());
+        if self.keys.lost {
+            messages.push("Some played keys are not shown".to_owned());
+        }
+    }
+
     /// The report of the loop as it stands, with every warning that waits.
     pub fn event(&self, standing: &Standing) -> super::press::Event {
-        let refused = self.refused.as_ref();
-        let join = |parts: Vec<Option<String>>| {
-            let parts: Vec<_> = parts.into_iter().flatten().collect();
-            (!parts.is_empty()).then(|| parts.join(" · "))
-        };
-        let news = |known: Option<&String>| {
-            let failed = self.failed.iter().filter(|message| Some(*message) != known);
-            join(vec![
-                join(failed.cloned().map(Some).collect())
-                    .map(|failed| format!("The notes were silent in one pass · {failed}")),
-                self.warnings.summary(),
-                (self.keys.lost).then(|| "Some played keys are not shown".to_owned()),
-            ])
-        };
-        let text = join(vec![
-            refused.map(|refused| refused.reason.clone()),
-            standing.notes.clone(),
-            // While the notes are still silent, the standing gives the reason.
-            news(standing.silent.as_ref()),
-        ]);
-        match refused {
-            // The part that is told once stands alone, in case the rest is out of date.
-            Some(refused) => super::press::Event::BarRefused(
-                refused.revision,
-                text.unwrap_or_default(),
-                news(None),
-            ),
-            None => super::press::Event::Bar(standing.installed, text),
+        use super::press::Event;
+
+        let mut messages = Vec::new();
+        if let Some(refused) = &self.refused {
+            messages.push(refused.reason.clone());
         }
+        messages.extend_from_slice(&standing.notes);
+        // While the notes are still silent, the standing gives the reason.
+        self.append_news(&mut messages, standing.silent.as_deref());
+
+        let Some(refused) = &self.refused else {
+            return Event::Bar(standing.installed, messages);
+        };
+        // A newer revision may supersede the refusal before the UI receives it.
+        let mut news = Vec::new();
+        self.append_news(&mut news, None);
+        Event::BarRefused(refused.revision, messages, news)
     }
 
     /// Ends the recording and hands the take over. The loop plays on.

@@ -1,7 +1,6 @@
 //! Instrument-specific projection and connection rules for the shared canvas.
 use super::graph::{Adapter, Cable, Endpoint, GraphCanvas, Origin, Scene};
 use super::module_frame::Chrome;
-use crate::components::status::Message;
 use crate::song::Song;
 use pert_ui::{Runtime, component::*};
 use perty_project::{
@@ -48,7 +47,7 @@ pub(crate) mod probes;
 pub(crate) struct Patch {
     instrument: perty_project::identity::InstrumentId,
     menus: Rc<probes::Menus>,
-    notice: Signal<Message>,
+    notice: crate::console::EditorStatus,
     song: Rc<RefCell<Song>>,
     sockets: Vec<(Endpoint, GraphId, GraphEndpoint)>,
     routes: ReadSignal<Vec<crate::scripting::matrix::RouteEnds>>,
@@ -108,7 +107,7 @@ impl Adapter for Patch {
 pub(crate) struct MonitorCard {
     pub card: CardBuilder,
     pub menus: Rc<probes::Menus>,
-    pub notice: Signal<Message>,
+    pub notice: crate::console::EditorStatus,
     pub open: OpenMonitor,
 }
 type OpenMonitor = Rc<

@@ -193,7 +193,7 @@ fn remove_track(
     // The track that the Inspector shows. A clip that was clicked later takes its place.
     let selected = (inspector.subject(&session.nav.objects)?).map(|subject| match subject {
         crate::app::curves::Subject::Arrangement { track, .. } => *track,
-        crate::app::curves::Subject::Pattern(_) => None,
+        crate::app::curves::Subject::Pattern(_) | crate::app::curves::Subject::Project => None,
     })?;
     let enabled = selected.map(Option::is_some)?;
     let views = session.views();

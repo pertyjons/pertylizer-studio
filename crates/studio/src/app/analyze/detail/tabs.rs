@@ -13,7 +13,7 @@ impl Inspector {
         overview: Element,
         icons: &crate::icons::Icons,
         session: &crate::app::Session,
-        notice: &Signal<Message>,
+        notice: &crate::console::EditorStatus,
     ) -> Element {
         let mut tabs = vec![
             Tab::new("overview", "Overview", overview)

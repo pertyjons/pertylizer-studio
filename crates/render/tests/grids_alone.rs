@@ -146,7 +146,7 @@ fn held(key: &mut Audition, blocks: usize) -> Checked<Vec<[f32; 2]>> {
 /// About half a second of a held key, which plays everything that it should.
 fn heard(source: &[u8], grids: &[Value]) -> Checked<Vec<[f32; 2]>> {
     let mut key = key(&song(source, grids)?.snapshot())?;
-    assert_eq!(key.live_warning(), None);
+    assert!(key.live_warnings().is_empty());
     held(&mut key, 100)
 }
 
@@ -223,7 +223,7 @@ fn what_is_not_heard_with_a_key_is_left_out_quietly() -> Checked {
     ];
     let song = edited_song(RETURNS, &away, |data| add_track(data, Value::Null))?;
     let mut alone = key(&song.snapshot())?;
-    assert_eq!(alone.live_warning(), None);
+    assert!(alone.live_warnings().is_empty());
     let plain = heard(RETURNS, &[])?;
     assert_eq!(held(&mut alone, 100)?, plain);
 
@@ -242,7 +242,7 @@ fn what_is_not_heard_with_a_key_is_left_out_quietly() -> Checked {
 fn a_part_that_belongs_to_the_key_and_cannot_play_is_named() -> Checked {
     let song = self::song(RETURNS, &[grid(100, &[], &broken(), &cutoff("23"), 0.5)])?;
     let key = self::key(&song.snapshot())?;
-    let warning = key.live_warning().ok_or("no warning")?;
+    let warning = key.live_warnings().first().ok_or("no warning")?;
     assert!(
         warning.contains("can only listen to all MIDI channels"),
         "{warning}"
@@ -251,7 +251,7 @@ fn a_part_that_belongs_to_the_key_and_cannot_play_is_named() -> Checked {
     let pitch = json!({"relative": "this_track_pitch"});
     let song = self::song(RETURNS, &[grid(100, &[10], &lfo(), &pitch, 0.5)])?;
     let key = self::key(&song.snapshot())?;
-    let warning = key.live_warning().ok_or("no warning")?;
+    let warning = key.live_warnings().first().ok_or("no warning")?;
     assert!(warning.contains("track pitch"), "{warning}");
     Ok(())
 }

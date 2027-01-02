@@ -90,7 +90,7 @@ struct Roll {
     owner: SongOwner,
     selected: ReadSignal<Option<PatternId>>,
     revision: ReadSignal<ProjectRevision>,
-    message: Signal<Message>,
+    message: crate::console::EditorStatus,
     grid: IntervalGrid,
     bar: Result<Bar, &'static str>,
     drag: Option<Drag>,
@@ -200,6 +200,7 @@ impl Component for Roll {
         Ok(())
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.grid.sync(cx)?;
         self.follow_inputs(cx)
     }
     fn measure(&self, _: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
@@ -294,7 +295,8 @@ impl Component for Roll {
         self.cancel_input(cx);
         Ok(())
     }
-    fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+    fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        self.grid.notified(cx)?;
         self.publish_single_note()?;
         self.tell_lane_news()?;
         self.sync_transform()

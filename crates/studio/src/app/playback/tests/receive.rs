@@ -58,6 +58,7 @@ fn token() -> Result<EditToken, Error> {
 /// The controller with one gesture the worker reports about.
 struct Rig {
     _ui: Runtime,
+    console: crate::console::Console,
     controller: Rc<Controller>,
     press: Arc<Press>,
 }
@@ -99,6 +100,7 @@ impl Rig {
         controller.state.current.replace(Some(press.clone()));
         Ok(Self {
             _ui: ui,
+            console,
             controller,
             press,
         })

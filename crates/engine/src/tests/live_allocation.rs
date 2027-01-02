@@ -160,6 +160,12 @@ fn live_ingress_delivery_and_parameter_updates_allocate_nothing() {
         live.queue(off, live.clock(), midi([0x80, 60, 0]))
             .expect("an admitted release");
         render(&mut live, &mut pcm);
+        live.render_automated(
+            AudioBlockMut::new(&mut pcm, Q, ChannelLayout::Mono).expect("valid block"),
+            None,
+            &[(slot, ParameterValue::new(0.25).expect("finite"))],
+        )
+        .expect("loop automation");
         outcomes = [live.take_outcome(on), live.take_outcome(off)];
         live.end_at(live.clock(), ReleaseCause::Stop)
             .expect("an ordered stop");

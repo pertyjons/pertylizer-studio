@@ -112,9 +112,9 @@ impl Commands {
                         Err(error) => (Level::Error, format!("{name} failed: {error}")),
                     };
                     let notice = session.nav.status.get()?;
-                    let outcome = Message::joined([&Message::at(level, message), &notice]);
-                    session.nav.status.set(outcome.clone())?;
-                    log.record(crate::console::Source::History, level, &outcome.to_string());
+                    let outcome = Message::joined([&Message::at(level, message.clone()), &notice]);
+                    session.nav.status.show(outcome)?;
+                    log.record(crate::console::Source::History, level, &message);
                     Ok(())
                 })?;
             ui.set_command_icon(

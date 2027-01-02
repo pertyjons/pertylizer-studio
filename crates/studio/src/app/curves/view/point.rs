@@ -30,24 +30,25 @@ fn exact(value: f64, range: (f64, f64)) -> String {
     digits(if kept { short } else { value.to_string() })
 }
 
-/// Shows tenths, and every digit that a value has while it is edited.
-fn tenths(range: (f64, f64)) -> NumberFormat<f64> {
+/// Keep the full precision of a point when editing a rounded readout.
+fn value_format(scale: Scale, range: (f64, f64)) -> NumberFormat<f64> {
+    let module = scale.uses_module_units();
     NumberFormat::new(
-        "-000.0",
-        move |value| {
-            let text = format!("{value:.1}");
-            digits(
-                text.strip_suffix(".0")
-                    .map_or_else(|| text.clone(), str::to_owned),
-            )
-        },
+        if module { "-000.0000" } else { "-000.0" },
+        move |value| scale.decimal(value),
         |text| {
             text.trim()
                 .parse()
                 .map_err(|_| NumberInputError::InvalidNumber)
         },
     )
-    .edit_text(move |value| exact(value, range))
+    .edit_text(move |value| {
+        if module {
+            digits(value.to_string())
+        } else {
+            exact(value, range)
+        }
+    })
 }
 
 /// Where a typed change leaves the selected point, and all the points with it.
@@ -193,18 +194,23 @@ impl Curves {
                 });
             return Ok(toolbar::explained("point-switch", field, scale.help()));
         };
-        let initial = low + f64::from(level) * (high - low);
+        let initial = scale.display(level, (low, high));
         let value = ui.signal(initial);
         let (edit, reset) = (self.edit(point), value.clone());
         let mut field = InlineDecimal::new(value)
             .label("Value")
             .range(low, high)?
-            .format(tenths((low, high)));
+            .format(value_format(scale, (low, high)));
         if !unit.is_empty() {
             field = field.unit(unit);
         }
         let field = field.on_save(move |_, value| {
-            let level = through(value, (low, high));
+            if value == initial {
+                return Ok(());
+            }
+            let level = scale
+                .normalized(value, (low, high))
+                .map_err(crate::document::app_error)?;
             // The field was opened and left as it was.
             if scale.value(level).is_ok_and(|value| value == current.value) {
                 return Ok(());

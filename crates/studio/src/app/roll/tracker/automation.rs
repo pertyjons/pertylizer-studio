@@ -12,7 +12,7 @@ use pert_ui::InspectValue as Value;
 use perty_project::identity::AutomationLaneId;
 
 /// The width of a lane, with room for the head's longest name.
-const WIDTH: f32 = 192.;
+pub(super) const WIDTH: f32 = 192.;
 
 /// Where a lane opens as a curve. Patterns has the panel, also for Arrangement.
 pub(in crate::app::roll) struct Panel {

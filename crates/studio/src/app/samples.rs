@@ -60,7 +60,7 @@ pub(super) struct Editor {
     cursors: std::cell::RefCell<std::collections::BTreeMap<SampleMapId, audition::Cursor>>,
     draft: std::cell::RefCell<Option<draft::Draft>>,
     selection: Cell<Selection>,
-    status: Signal<Message>,
+    status: crate::console::EditorStatus,
 }
 
 /// What the selected sample or map adds to the toolbar.
@@ -82,6 +82,7 @@ impl Editor {
     ) -> Rc<Self> {
         Rc::new(Self {
             browsers: browser::Browsers::new(ui),
+            status: nav.status.sibling(ui),
             wave_state: Default::default(),
             owner,
             nav,
@@ -91,7 +92,6 @@ impl Editor {
             cursors: Default::default(),
             draft: Default::default(),
             selection: Cell::default(),
-            status: ui.signal(Message::default()),
         })
     }
     pub(super) fn view(self: &Rc<Self>, ui: &Runtime) -> Result<Element, RuntimeError> {

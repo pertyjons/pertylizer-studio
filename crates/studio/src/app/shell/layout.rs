@@ -130,7 +130,7 @@ pub(in crate::app) type Requests = Signal<Vec<(Option<&'static str>, Presentatio
 pub(in crate::app) struct WindowFeedback {
     pub(in crate::app) children: Vec<Element>,
     pub(in crate::app) requests: Requests,
-    pub(in crate::app) status: Signal<Message>,
+    pub(in crate::app) status: crate::console::EditorStatus,
 }
 fn workspace_windows(ui: &Runtime) -> impl Iterator<Item = pert_ui::NativeWindowId> {
     let primary = ui.primary_window();
@@ -255,13 +255,15 @@ impl Component for WindowFeedback {
             }
         }
         if !messages.is_empty() {
-            self.status.update(|status| {
-                for message in messages {
-                    if !status.to_string().contains(&message) {
-                        *status = Message::joined([&*status, &Message::warning(message)]);
-                    }
+            let mut shown = self.status.get()?;
+            for message in messages {
+                if !shown.to_string().contains(&message) {
+                    let warning = Message::warning(message);
+                    self.status.record(&warning);
+                    shown = Message::joined([&shown, &warning]);
                 }
-            })?;
+            }
+            self.status.show(shown)?;
         }
         self.requests.set(pending)
     }

@@ -8,7 +8,7 @@ use crate::{
 use pert_ui::{FillRule, PathBuilder};
 
 const INSET: f32 = 8.;
-const LABEL: f32 = 84.;
+pub(super) const LABEL: f32 = 84.;
 pub(super) const END_MARGIN: f32 = ROW * 0.5;
 const REACH: f32 = 7.;
 
@@ -19,17 +19,18 @@ pub(super) struct Interaction {
     drag: Option<Pull>,
 }
 
-struct Pull {
-    slot: usize,
-    handle: Handle,
+pub(super) struct Pull {
+    pub(super) slot: usize,
+    pub(super) handle: Handle,
     start: Point,
     grid: Grid,
     motion: crate::app::curves::Motion,
-    preview: RowLane,
+    pub(super) preview: RowLane,
 }
 
 #[derive(Clone, Copy)]
-struct Grid {
+pub(super) struct Grid {
+    top: f32,
     left: f32,
     width: f32,
     from: f64,
@@ -38,6 +39,15 @@ struct Grid {
 }
 
 impl Grid {
+    pub(super) fn rows(self, top: f32, count: usize) -> std::ops::Range<usize> {
+        let first = ((self.top - top) / ROW).floor() as usize;
+        let end = ((self.y(self.to) - top) / ROW).ceil() as usize;
+        first..end.min(count)
+    }
+
+    pub(super) fn includes(self, tick: f64) -> bool {
+        (self.from..=self.to).contains(&tick)
+    }
     fn new(t: &Tracker, bar: &Bar, x: f32, width: f32) -> Option<Self> {
         let width = width - LABEL - 2. * INSET;
         if width < 24. {
@@ -52,6 +62,7 @@ impl Grid {
         // Only the final page includes the boundary beyond the last row.
         let to = if next >= end { end } else { next - half_row };
         Some(Self {
+            top: ROW,
             left: x + LABEL + INSET,
             width,
             from,
@@ -61,20 +72,39 @@ impl Grid {
     }
 
     fn y(self, tick: f64) -> f32 {
-        ROW + ((tick - self.from) / self.step.as_u64() as f64) as f32 * ROW
+        self.top + ((tick - self.from) / self.step.as_u64() as f64) as f32 * ROW
     }
 
-    fn tick(self, y: f32) -> f64 {
-        self.from + f64::from((y - ROW) / ROW) * self.step.as_u64() as f64
+    pub(super) fn song(
+        x: f32,
+        width: f32,
+        top: f32,
+        from: f64,
+        to: f64,
+        step: TickSpan,
+    ) -> Option<Self> {
+        let width = width - LABEL - 2. * INSET;
+        (width >= 24. && from <= to).then_some(Self {
+            left: x + LABEL + INSET,
+            width,
+            top,
+            from,
+            to,
+            step,
+        })
     }
 
-    fn level(self, x: f32) -> f32 {
+    pub(super) fn tick(self, y: f32) -> f64 {
+        self.from + f64::from((y - self.top) / ROW) * self.step.as_u64() as f64
+    }
+
+    pub(super) fn level(self, x: f32) -> f32 {
         (x - self.left) / self.width
     }
 
-    fn contains(self, at: Point) -> bool {
+    pub(super) fn contains(self, at: Point) -> bool {
         (self.left - INSET..self.left + self.width + INSET).contains(&at.x())
-            && (ROW..=self.y(self.to)).contains(&at.y())
+            && (self.top..=self.y(self.to)).contains(&at.y())
     }
 
     fn places(self, lane: &RowLane) -> impl Iterator<Item = (Handle, f32, f32)> + '_ {
@@ -83,7 +113,7 @@ impl Grid {
             .map(move |(h, t, v)| (h, self.left + self.width * v, self.y(t)))
     }
 
-    fn hit(self, lane: &RowLane, at: Point) -> Option<Handle> {
+    pub(super) fn hit(self, lane: &RowLane, at: Point) -> Option<Handle> {
         self.places(lane)
             .map(|(h, x, y)| (h, (at.x() - x).hypot(at.y() - y)))
             .filter(|(_, d)| *d <= REACH)
@@ -91,7 +121,7 @@ impl Grid {
             .map(|(h, _)| h)
     }
 
-    fn draw(
+    pub(super) fn draw(
         self,
         p: &mut Painter,
         lane: &RowLane,
@@ -101,7 +131,12 @@ impl Grid {
         let accent = p.color(ColorRole::Primary);
         let shade = p.color(ColorRole::Outline).with_alpha(0.13)?;
         p.fill_rect(
-            Rect::new(self.left, ROW, self.width, self.y(self.to) - ROW)?,
+            Rect::new(
+                self.left,
+                self.top,
+                self.width,
+                (self.y(self.to) - self.top).max(0.),
+            )?,
             shade,
         );
         let line = lane

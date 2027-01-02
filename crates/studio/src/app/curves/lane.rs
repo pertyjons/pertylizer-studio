@@ -17,6 +17,7 @@ use perty_project::{
 /// Whose lanes an editor shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Owner {
+    Project,
     Track(TrackId),
     Pattern(PatternId),
 }
@@ -58,10 +59,31 @@ pub(super) struct Lane {
     pub points: Vec<Knot>,
 }
 
+fn song_points(points: &[AutomationPoint]) -> Vec<Knot> {
+    points
+        .iter()
+        .map(|point| Knot {
+            at: TickSpan::new(point.at.as_u64()),
+            value: point.value,
+            curve: point.curve,
+        })
+        .collect()
+}
+
 impl Owner {
     /// Nothing when the owner is gone or cannot hold lanes that Studio edits.
     pub fn lanes(self, data: &ProjectCandidate) -> Option<Vec<Lane>> {
         match self {
+            Self::Project => Some(
+                data.automation
+                    .iter()
+                    .map(|lane| Lane {
+                        id: lane.id,
+                        target: Target::Track(TrackLaneTarget::Absolute(lane.target.clone())),
+                        points: song_points(&lane.points),
+                    })
+                    .collect(),
+            ),
             Self::Track(id) => {
                 let track = data.tracks.iter().find_map(|track| match track {
                     Track::Instrument(track) if track.id == id => Some(track),
@@ -70,13 +92,7 @@ impl Owner {
                 let lanes = track.automation.iter().map(|lane| Lane {
                     id: lane.id,
                     target: Target::Track(lane.target.clone()),
-                    points: (lane.points.iter())
-                        .map(|point| Knot {
-                            at: TickSpan::new(point.at.as_u64()),
-                            value: point.value,
-                            curve: point.curve,
-                        })
-                        .collect(),
+                    points: song_points(&lane.points),
                 });
                 Some(lanes.collect())
             }
@@ -99,18 +115,27 @@ impl Owner {
     }
 
     fn draft(self, target: Target, points: &[Knot]) -> Result<AutomationLaneDraft, Error> {
+        let absolute = || {
+            points
+                .iter()
+                .map(|point| AutomationPoint {
+                    at: SongTick::new(point.at.as_u64()),
+                    value: point.value,
+                    curve: point.curve,
+                })
+                .collect()
+        };
         match (self, target) {
+            (Self::Project, Target::Track(TrackLaneTarget::Absolute(target))) => {
+                Ok(AutomationLaneDraft::Project {
+                    target,
+                    points: absolute(),
+                })
+            }
             (Self::Track(track), Target::Track(target)) => Ok(AutomationLaneDraft::Track {
                 track: TrackTarget::Existing(track),
                 target,
-                points: points
-                    .iter()
-                    .map(|point| AutomationPoint {
-                        at: SongTick::new(point.at.as_u64()),
-                        value: point.value,
-                        curve: point.curve,
-                    })
-                    .collect(),
+                points: absolute(),
             }),
             (Self::Pattern(pattern), Target::Pattern(target)) => Ok(AutomationLaneDraft::Pattern {
                 pattern,
@@ -164,6 +189,7 @@ impl Owner {
     /// Removes a lane, and its node slot if no other lane uses that.
     pub fn remove(self, data: &ProjectCandidate, lane: AutomationLaneId) -> Vec<Op> {
         let owner = match self {
+            Self::Project => AutomationLaneOwner::Project,
             Self::Track(track) => AutomationLaneOwner::Track(track),
             Self::Pattern(pattern) => AutomationLaneOwner::Pattern(pattern),
         };

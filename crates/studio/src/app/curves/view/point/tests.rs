@@ -26,7 +26,7 @@ fn a_typed_time_keeps_the_points_in_order() -> Result<(), Error> {
 
 #[test]
 fn a_value_shows_tenths_and_is_edited_exactly() {
-    let format = tenths((-100., 100.));
+    let format = value_format(Scale::Pan, (-100., 100.));
     for (value, shown) in [
         (50., "50"),
         (49.96, "50"),
@@ -49,4 +49,14 @@ fn a_value_shows_tenths_and_is_edited_exactly() {
     let read: f64 = exact(value, pan).parse().unwrap_or(f64::NAN);
     assert!(through(read, pan) > 0.);
     assert_eq!(through(read, pan), through(value, pan));
+}
+
+#[test]
+fn module_values_share_the_trackers_precision() {
+    let scale = Scale::Script(0., 1., "Hz");
+    let field = value_format(scale, (0., 1.));
+    for (value, shown) in [(0.123456_f32, "0.1235"), (0.25, "0.25"), (0., "0")] {
+        assert_eq!(field.display_text(f64::from(value)), shown);
+        assert_eq!(scale.number(value), format!("{shown}Hz"));
+    }
 }

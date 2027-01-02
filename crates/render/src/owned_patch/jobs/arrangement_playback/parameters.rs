@@ -62,8 +62,8 @@ pub(super) fn next_version(current: Option<UpdateVersion>) -> Result<UpdateVersi
 }
 
 impl ArrangementPlayback {
-    pub fn parameter_warning(&self) -> Option<&str> {
-        self.param_warning.as_deref()
+    pub fn parameter_warnings(&self) -> &[String] {
+        &self.param_warnings
     }
 
     fn active_params(&self) -> &LiveParameterTable {
