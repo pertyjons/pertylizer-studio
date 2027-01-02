@@ -725,7 +725,7 @@ Window positions and project selections do not carry across.
 
 Script, Piano Roll in Arrangement, Automation, Scope, Spectrum and Console have a
 button in their header that lets the panel fill its editor. Console fills everything
-below the transport. Click the button again to return the panel to its place.
+between the transport and the status bar. Click the button again to return the panel to its place.
 
 ## Console
 

@@ -312,17 +312,16 @@ impl Component for EditorSpace {
     }
 
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        if self.filled {
+            return Ok(SizeLimits::at_least(Size::new(GRID_WIDTH + 1., 0.)?));
+        }
         // Keep both stripes and the browser reachable without starving the grid.
         let stripes = 2. * cx.metric(pert_ui::MetricRole::ControlHeight);
         let width = match self.editor {
             Editor::Patterns { .. } => GRID_WIDTH + 1. + f32::from(panels::BROWSER_WIDTH),
             Editor::Arrangement { .. } => crate::app::arrangement::TIMELINE_WIDTH + 80.,
         };
-        let details = if self.inspecting && !self.filled {
-            400.
-        } else {
-            0.
-        };
+        let details = if self.inspecting { 400. } else { 0. };
         Ok(SizeLimits::at_least(Size::new(
             width + stripes + details,
             0.,

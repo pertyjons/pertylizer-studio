@@ -146,6 +146,8 @@ impl Navigation {
         if ui.children(&root).is_err() {
             return Ok(());
         }
+        // An editor cannot return to tabs that Console hides.
+        self.defaults.global.set_maximized("console", false)?;
         let patch = ui
             .find_descendant(&root, "patch-view")?
             .ok_or(RuntimeError::Unmounted)?;

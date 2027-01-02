@@ -17,8 +17,7 @@ use std::rc::Rc;
 pub(super) fn show(tools: &ToolWindowController, mode: ToolWindowMode) -> Result<(), RuntimeError> {
     tools.set_mode("keyboard", mode)?;
     tools.set_overlay("keyboard", false)?;
-    tools.expand("keyboard")?;
-    Ok(())
+    crate::components::panels::show(tools, "keyboard")
 }
 
 pub(super) fn panels(

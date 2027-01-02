@@ -123,7 +123,7 @@ impl Inspector {
         }
         self.page.set(key);
         self.pages.set(self.pages.get()?.wrapping_add(1))?;
-        self.controller.expand("inspector")?;
+        crate::components::panels::show(&self.controller, "inspector")?;
         Ok(true)
     }
 

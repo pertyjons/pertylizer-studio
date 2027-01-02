@@ -1071,3 +1071,22 @@ fn a_maximized_panel_fits_the_editor_and_returns() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn a_command_shows_its_panel_from_behind_a_maximized_one() -> TestResult {
+    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    let global = lab.session.nav.defaults.global.clone();
+    global.expand("keyboard")?;
+    global.set_maximized("console", true)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let shown = |lab: &Lab, key: &str| -> Result<bool, Box<dyn std::error::Error>> {
+        let id = lab.ui.find_descendant(&lab.root, key)?.ok_or("panel")?;
+        Ok(ui_pilot::inspect(&lab.ui, &id)?.visible)
+    };
+    assert!(!shown(&lab, "piano-keys")?);
+    crate::app::keyboard::show(&global, pert_ui::ToolWindowMode::Docked)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert!(shown(&lab, "piano-keys")?);
+    assert!(!global.is_maximized("console")?);
+    Ok(())
+}
